@@ -83,12 +83,22 @@ export function layoutLabels(cands, bounds, { pad = 3, max = 160, cell = 48, blo
     const texts = [c.text, ...(c.alts || [])];
     const tries = texts.map((text) => [text, null]);
     if (c.flip && c.anchor === 'start') for (const text of texts) tries.push([text, 'left']);
-    if (c.around) for (const text of texts) tries.push([text, 'above'], [text, 'below']);
+    if (c.around) {
+      for (const text of texts) {
+        tries.push([text, 'above'], [text, 'below'], [text, 'above-left'], [text, 'above-right'], [text, 'below-left'], [text, 'below-right']);
+      }
+    }
     for (const [text, side] of tries) {
       const w = textWidth(text, c.size);
       const h = c.size * 1.25;
-      const y = c.y + (c.dy || 0) + (side === 'above' ? -c.around : side === 'below' ? c.around : 0);
-      const x0 = side === 'left' ? c.x - (c.dx || 0) - w : side === 'above' || side === 'below' ? c.x - w / 2 : c.anchor === 'start' ? c.x + (c.dx || 0) : c.x + (c.dx || 0) - w / 2;
+      const isAbove = side === 'above' || side === 'above-left' || side === 'above-right';
+      const isBelow = side === 'below' || side === 'below-left' || side === 'below-right';
+      const y = c.y + (c.dy || 0) + (isAbove ? -c.around : isBelow ? c.around : 0);
+      const x0 = side === 'left' ? c.x - (c.dx || 0) - w
+        : side === 'above-left' || side === 'below-left' ? c.x + (c.dx || 0) * 0.45 - w
+        : side === 'above-right' || side === 'below-right' ? c.x - (c.dx || 0) * 0.45
+        : isAbove || isBelow ? c.x - w / 2
+        : c.anchor === 'start' ? c.x + (c.dx || 0) : c.x + (c.dx || 0) - w / 2;
       const rect = [x0 - pad, y - h / 2 - pad, x0 + w + pad, y + h / 2 + pad];
       if (!fits(rect)) continue;
       out.push(side ? { ...c, text, rect, side } : { ...c, text, rect });

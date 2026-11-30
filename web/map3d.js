@@ -20,12 +20,12 @@ const PIN_REACH = 11; // 번호 원의 테두리 밖으로 이만큼까지(원 �
 const TIE = 3;
 const EDGE = 10;
 
-// 장소 하나의 바닥 높이와 꼭대기 높이.
+// 장소 하나의 바닥 높이와 꼭대기 높이. 공개 자료(오픈스트리트맵 높이 · 층 수)로 확인된 높이가 있으면 그 값을 쓰고, 없으면 어림(홀 16m · 회의실 8m).
 function heights(p) {
   if (p.kind === 'hotel') return [0, p.height || 40];
-  if (p.kind === 'room') return [p.floorY || 0, (p.floorY || 0) + 8];
-  if (p.kind === 'hall') return [p.floorY || 0, (p.floorY || 0) + 16];
-  return [0, 2];
+  if (p.kind === 'room') return [p.floorY || 0, (p.floorY || 0) + (p.height || 8)];
+  if (p.kind === 'hall') return [p.floorY || 0, (p.floorY || 0) + (p.height || 16)];
+  return [0, p.height || 2];
 }
 // 오픈스트리트맵 건물의 높이(미터): 아는 높이 → 층 수 × 3.5 → 어림(넓으면 12m, 작으면 7m).
 export function osmHeight(h, levels, area) {
@@ -33,8 +33,9 @@ export function osmHeight(h, levels, area) {
   if (Number.isFinite(levels) && levels > 0) return levels * 3.5;
   return area > 6000 ? 12 : 7;
 }
-// 부스 칸 상자의 높이(미터).
+// 부스 칸 상자의 높이(미터)와 실내 벽 높이(미터).
 export const BOOTH_H = 3;
+export const WALL_H = 2.6;
 // 길 · 모노레일: 등급별 너비(미터)와 모노레일이 뜬 높이.
 const ROAD_W = [0, 18, 13, 9, 6, 3];
 const RAIL_Y = 9;
@@ -42,18 +43,23 @@ const pairs = (f) => { const o = []; for (let i = 0; i + 1 < f.length; i += 2) o
 const signedArea = (poly) => poly.reduce((a, p, i) => { const q = poly[(i + 1) % poly.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0) / 2;
 
 // 갈 곳 번호 원이 서로 덮지 않게 위로(안 되면 옆으로) 비킨다. 원의 아랫점(꽂힌 자리)은 그대로 두고 줄기만 길어진다.
-// heads: [{ sx, ty, r }] (뒤 → 앞 차례). 돌려주는 것: 같은 차례의 새 ty · sx.
-export function spreadHeads(heads, gap = 4) {
+// heads: [{ sx, ty, r }] (뒤 → 앞 차례). minY를 주면 그보다 위로 밀려 글자 놓을 자리가 사라지지 않게 옆 자리를 먼저 쓴다.
+export function spreadHeads(heads, gap = 4, minY = -Infinity) {
   const placed = [];
   return heads.map((h) => {
     const tries = [[0, 0]];
-    for (let k = 1; k <= 4; k += 1) tries.push([0, -k], [k * 0.9, -k * 0.5], [-k * 0.9, -k * 0.5]);
+    for (let k = 1; k <= 4; k += 1) tries.push([0, -k], [k * 0.9, -k * 0.5], [-k * 0.9, -k * 0.5], [k * 1.05, 0], [-k * 1.05, 0], [k * 0.9, k * 0.4], [-k * 0.9, k * 0.4]);
+    let fallback = null;
     for (const [ox, oy] of tries) {
       const x = h.sx + ox * (2 * h.r + gap), y = h.ty + oy * (2 * h.r + gap);
-      if (placed.every((p) => Math.hypot(p.x - x, p.y - y) >= p.r + h.r + gap)) { placed.push({ x, y, r: h.r }); return { sx: x, ty: y }; }
+      if (placed.every((p) => Math.hypot(p.x - x, p.y - y) >= p.r + h.r + gap)) {
+        if (y >= minY) { placed.push({ x, y, r: h.r }); return { sx: x, ty: y }; }
+        fallback ||= { x, y };
+      }
     }
-    placed.push({ x: h.sx, y: h.ty, r: h.r });
-    return { sx: h.sx, ty: h.ty };
+    const pick = fallback || { x: h.sx, y: h.ty };
+    placed.push({ x: pick.x, y: pick.y, r: h.r });
+    return { sx: pick.x, ty: pick.y };
   });
 }
 
@@ -128,14 +134,19 @@ export function create(L, places, on = {}) {
   const topOf = new Map(L.list.map((p) => [p.k, heights(p)[1]]));
   const floorOf = new Map(L.list.map((p) => [p.k, heights(p)[0]]));
   const placeOf = new Map(L.list.map((p) => [p.k, p]));
-  const booths = (on.booths || []).map((b) => {
-    const k = b.key.slice(0, b.key.indexOf('|'));
-    const hall = placeOf.get(k)?.kind === 'hall';
-    // 홀 부스는 바닥에 선 상자, 그 밖(회의실 · 호텔 · 야외)은 그 장소 꼭대기 위의 점.
-    return { ...b, k, hall, top: hall ? (floorOf.get(k) ?? 0) + BOOTH_H : topOf.get(k) ?? 0, floor: hall ? floorOf.get(k) ?? 0 : null };
-  });
+  let booths = [];
   const boothsOf = new Map();
-  for (const b of booths) { if (!boothsOf.has(b.k)) boothsOf.set(b.k, []); boothsOf.get(b.k).push(b); }
+  function setBooths(rawList) {
+    booths = (rawList || []).map((b) => {
+      const k = b.key.slice(0, b.key.indexOf('|'));
+      const hall = placeOf.get(k)?.kind === 'hall';
+      // 홀 부스는 바닥에 선 상자, 그 밖(회의실 · 호텔 · 야외)은 그 장소 꼭대기 위의 점.
+      return { ...b, k, hall, top: hall ? (floorOf.get(k) ?? 0) + BOOTH_H : topOf.get(k) ?? 0, floor: hall ? floorOf.get(k) ?? 0 : null };
+    });
+    boothsOf.clear();
+    for (const b of booths) { if (!boothsOf.has(b.k)) boothsOf.set(b.k, []); boothsOf.get(b.k).push(b); }
+  }
+  setBooths(on.booths || []);
   // 오픈스트리트맵: 장소로 이미 세운 건물(가운데가 장소 모양 안)은 빼고, 나머지를 실제 윤곽 · 높이로 세운다.
   const osm = on.osm || null;
   const insideSome = (x, z) => L.list.some((p) => inPoly(x, z, p.world));
@@ -149,9 +160,51 @@ export function create(L, places, on = {}) {
   const osmRoads = (osm?.roads || []).map(([rank, , flat]) => ({ w: ROAD_W[rank] || 4, pts: pairs(flat) }));
   const rails = (osm?.rail || []).map(pairs);
   const stations = (osm?.stations || []).map(([name, x, z]) => ({ name, x, z }));
-  // 출입구: 홀 벽 가까이(15m 안) 있는 것만.
+  // 실내 자료: ① 오픈스트리트맵(시저스 포럼 762169780의 벽 132 · 방 55 · 문 307 · 승강기 · 화장실과 LVCC 통로 · 계단 · 승강기)
+  //            ② 장소 자료 places.indoor(공식 캠퍼스 지도에서 자리와 이름만 읽은 베네시안 엑스포 · 회의실 층별 방 · 벽 · 문과 LVCC 통로 · 에스컬레이터 · 승강기 · 출입구).
+  const osmWalls = (osm?.walls || []).map(([lv, flat]) => ({ lv, pts: pairs(flat) }));
+  const osmRooms = (osm?.rooms || []).map(([lv, ko, kind, flat]) => {
+    const poly = pairs(flat);
+    const c = [poly.reduce((a, p) => a + p[0], 0) / poly.length, poly.reduce((a, p) => a + p[1], 0) / poly.length];
+    return { lv, ko, kind, poly, ccw: signedArea(poly) > 0, center: c };
+  });
+  const osmDoors = (osm?.doors || []).map(([lv, x, z]) => ({ lv, x, z }));
+  const ind = places.indoor || {};
+  const roomsOf = new Map();
+  for (const [pk, ko, [x0, z0, x1, z1]] of ind.rooms || []) {
+    if (!roomsOf.has(pk)) roomsOf.set(pk, []);
+    const poly = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+    roomsOf.get(pk).push({ pk, ko, poly, ccw: signedArea(poly) > 0, center: [(x0 + x1) / 2, (z0 + z1) / 2] });
+  }
+  const wallsOf = new Map();
+  for (const [pk, flat] of ind.walls || []) {
+    if (!wallsOf.has(pk)) wallsOf.set(pk, []);
+    wallsOf.get(pk).push(pairs(flat));
+  }
+  const doorsOf = new Map();
+  for (const [pk, x, z] of ind.doors || []) {
+    if (!doorsOf.has(pk)) doorsOf.set(pk, []);
+    doorsOf.get(pk).push({ x, z });
+  }
+  const corridors = [
+    ...(osm?.corridors || []).map(([lv, flat]) => ({ y: lv > 0 ? 6 : 0.4, pts: pairs(flat), bridge: lv > 0 && flat.length === 4 && Math.abs(flat[0] - 253) < 15 })),
+    ...(ind.corridors || []).map(([pk, flat]) => ({ pk, y: (floorOf.get(pk) ?? 0) + 0.4, pts: pairs(flat) })),
+  ];
+  const stepMarks = [
+    ...(osm?.steps || []).map(([lv, esc, flat]) => { const pts = pairs(flat); const mid = pts[Math.floor(pts.length / 2)] || [0, 0]; return { y: (lv > 0 ? 6 : 0) + 1.5, esc: !!esc, x: mid[0], z: mid[1], pts }; }),
+    ...(ind.steps || []).map(([pk, esc, [x0, z0, x1, z1]]) => ({ pk, y: (floorOf.get(pk) ?? 0) + 1.5, esc: !!esc, x: (x0 + x1) / 2, z: (z0 + z1) / 2, pts: [[x0, z0], [x1, z1]] })),
+  ];
+  const elevMarks = [
+    ...(osm?.elevators || []).map(([lv, x, z]) => ({ y: (lv > 0 ? 6 : 0) + 1.5, x, z })),
+    ...(ind.elevators || []).map(([pk, x, z]) => ({ pk, y: (floorOf.get(pk) ?? 0) + 1.5, x, z })),
+  ];
+  const toiletMarks = (osm?.toilets || []).map(([lv, x, z]) => ({ y: (lv > 0 ? 6 : 0) + 1.2, x, z }));
+  // 출입구: 홀 벽 가까이(15m 안) 있는 오픈스트리트맵 출입구 + 공식 지도의 홀 출입구.
   const nearWall = (x, z, poly) => { for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [ax, az] = poly[j], [bx, bz] = poly[i]; const dx = bx - ax, dz = bz - az; const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - ax - dx * t, z - az - dz * t) < 15) return true; } return false; };
-  const doors = (osm?.entrances || []).filter(([x, z]) => L.list.some((p) => p.kind === 'hall' && nearWall(x, z, p.world))).map(([x, z]) => ({ x, z }));
+  const doors = [
+    ...(osm?.entrances || []).filter(([x, z]) => L.list.some((p) => (p.kind === 'hall' || p.kind === 'room') && nearWall(x, z, p.world))).map(([x, z]) => ({ x, z, y: 1.5 })),
+    ...(ind.entrances || []).map(([pk, x, z]) => ({ pk, x, z, y: (floorOf.get(pk) ?? 0) + 1.5 })),
+  ];
   // 세계의 한 점이 놓일 높이: 장소를 알면 그 꼭대기, 모르면 그 자리에 선 가장 높은 것의 꼭대기(없으면 바닥).
   const topAt = (x, z, k) => (k != null && topOf.has(k) ? topOf.get(k) : L.list.reduce((top, p) => (inPoly(x, z, p.world) ? Math.max(top, topOf.get(p.k)) : top), 0));
   const canvas = document.createElement('canvas');
@@ -232,15 +285,21 @@ export function create(L, places, on = {}) {
     band.height = Math.max(40, h - band.top - (inset?.bottom ?? cam.bottom));
     const shapes = [];
     const cands = [];
-    // 지붕을 벗길 홀: 가까이 보는 홀(가운데가 화면 안) · 고른 홀.
+    // 지붕을 벗길 홀 · 회의실 층: 가까이 보는 곳(가운데가 화면 안) · 고른 곳.
     const open = new Set();
     for (const p of L.list) {
-      if (p.kind !== 'hall' || !boothsOf.has(p.k)) continue;
-      const [sx, sy] = project(p.center[0], 0, p.center[1]);
-      // 1000m 안으로 볼 때 화면 가운데 쪽(가로 15 ~ 85%)에 든 홀, 620m 안이면 화면 안의 홀 모두.
+      const canOpen = (p.kind === 'hall' && (boothsOf.has(p.k) || roomsOf.has(p.k))) || (p.kind === 'room' && roomsOf.has(p.k));
+      if (!canOpen) continue;
+      const [sx, sy] = project(p.center[0], heights(p)[0], p.center[1]);
+      // 1000m 안으로 볼 때 화면 가운데 쪽(가로 15 ~ 85%)에 든 홀, 620m 안이면 화면 안의 홀 · 회의실 모두.
       const middle = sx > w * 0.15 && sx < w * 0.85 && sy > h * 0.15 && sy < h * 0.9;
-      if (p.k === chosen || (cam.span <= 1000 && middle) || (cam.span <= BOOTH_SPAN && sx > -w * 0.2 && sx < w * 1.2 && sy > -h * 0.2 && sy < h * 1.2)) open.add(p.k);
+      const near = sx > -w * 0.2 && sx < w * 1.2 && sy > -h * 0.2 && sy < h * 1.2;
+      if (p.k === chosen || (p.kind === 'hall' && cam.span <= 1000 && middle) || (cam.span <= BOOTH_SPAN && near) || (p.kind === 'room' && cam.span <= 780 && middle)) open.add(p.k);
     }
+    // 베네시안 홀 A-D(2층)를 보면 같은 2층의 볼룸 · 2층 회의실(과 위 3 · 4층 회의실)도 지붕을 벗겨 실내 방 · 벽을 보인다. 홀 G(1층)를 보면 1층 회의실도 벗긴다.
+    if (open.has('VEN_AD')) for (const k of ['VEN_BALL', 'VEN_L2', 'VEN_L3', 'VEN_L4']) open.add(k);
+    if (open.has('VEN_G')) open.add('VEN_L1');
+    if (['VEN_BALL', 'VEN_L1', 'VEN_L2', 'VEN_L3', 'VEN_L4'].some((k) => k === chosen)) for (const k of ['VEN_BALL', 'VEN_L1', 'VEN_L2', 'VEN_L3', 'VEN_L4']) open.add(k);
     const toCam = [sin, cos]; // 세계에서 카메라 쪽(앞) 방향
     // 옆면 하나가 보이나: 바깥쪽 법선이 카메라 쪽을 향하면 보인다.
     const facing = (a, b, ccw) => { const ex = b[0] - a[0], ez = b[1] - a[1]; const nx = ccw ? ez : -ez, nz = ccw ? -ex : ex; return nx * toCam[0] + nz * toCam[1] > 0; };
@@ -250,16 +309,25 @@ export function create(L, places, on = {}) {
       face(quad, shade(base, light));
       return quad;
     };
+    const strokePoly = (pts, color, lw = 1) => {
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+      ctx.closePath();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lw;
+      ctx.stroke();
+    };
     // 그릴 것 모두(장소 · 둘레 건물)를 뒤 → 앞 차례로.
     const solids = [
       ...L.list.map((p) => ({ p, depth: project(p.center[0], 0, p.center[1])[2] })),
       ...buildings.map((b) => ({ b, depth: project(b.center[0], 0, b.center[1])[2] })),
     ].sort((a, b) => a.depth - b.depth);
     const OSM_FILL = rgbOf(T.decor);
+    const ROOM_FILL = rgbOf(T.room);
     const boxDots = [];
     const mineKeys = new Set(scene.pins.map((p) => p.key));
-    const openPoly = [...open].map((k) => placeOf.get(k).world);
-    let drawnFaces = 0;
+    const openHalls = [...open].filter((k) => placeOf.get(k)?.kind === 'hall').map((k) => placeOf.get(k).world);
+    let drawnFaces = 0, drawnWalls = 0, drawnRooms = 0;
     for (const item of solids) {
       if (item.b) {
         // 둘레 건물(장소가 아닌 것): 화면에 작으면 · 돌리는 중이면 지붕만.
@@ -267,6 +335,53 @@ export function create(L, places, on = {}) {
         const top = b.poly.map(([x, z]) => project(x, b.height, z));
         const px = onScreen(top);
         if (px < 0) continue;
+        // 오픈스트리트맵 실내 자료(벽 132 · 방 55 · 문 307)가 든 컨벤션 건물(시저스 포럼 762169780): 베네시안을 가까이 볼 때 지붕을 벗기고 실내 벽 · 방을 낮은 벽으로 세운다.
+        if (b.id === 762169780 && (cam.span <= 1150 || open.has('VEN_G') || open.has('VEN_AD'))) {
+          const n = b.poly.length;
+          for (let i = 0; i < n; i += 1) { const a = b.poly[i], c = b.poly[(i + 1) % n]; if (!facing(a, c, b.ccw)) { wall(a, c, 0, b.height, OSM_FILL); drawnFaces += 1; } }
+          const floor = b.poly.map(([x, z]) => project(x, 0, z));
+          face(floor, shade(OSM_FILL, 1.03), withAlpha(T.ink2, 0.45));
+          for (const rm of osmRooms) {
+            const rTop = rm.poly.map(([x, z]) => project(x, WALL_H, z));
+            if (onScreen(rTop) < 0) continue;
+            const rFloor = rm.poly.map(([x, z]) => project(x, 0, z));
+            face(rFloor, shade(ROOM_FILL, rm.kind === 'toilet' ? 0.94 : 1.01), withAlpha(T.ink2, 0.38));
+            if (!moving && rm.ko) {
+              const rn = rm.poly.length;
+              for (let i = 0; i < rn; i += 1) { const a = rm.poly[i], c = rm.poly[(i + 1) % rn]; if (facing(a, c, rm.ccw)) wall(a, c, 0, WALL_H, ROOM_FILL); }
+              strokePoly(rTop, withAlpha(T.ink2, 0.55), 1);
+            }
+            if (rm.ko && cam.span <= 950) {
+              const [rx, ry] = project(rm.center[0], WALL_H, rm.center[1]);
+              cands.push({ id: `or:${rm.ko}:${rm.center[0] | 0}`, x: rx, y: ry, text: rm.ko, size: LABEL, prio: 24, anchor: 'middle' });
+            }
+            drawnRooms += 1;
+            drawnFaces += 2;
+          }
+          for (const wSeg of osmWalls) {
+            const wTop = wSeg.pts.map(([x, z]) => project(x, WALL_H, z));
+            if (onScreen(wTop) < 0) continue;
+            if (!moving) {
+              for (let i = 1; i < wSeg.pts.length; i += 1) wall(wSeg.pts[i - 1], wSeg.pts[i], 0, WALL_H, ROOM_FILL.map((v) => v * 0.92));
+            }
+            ctx.beginPath();
+            wTop.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+            ctx.strokeStyle = withAlpha(T.ink2, 0.7);
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+            drawnWalls += 1;
+            drawnFaces += 1;
+          }
+          if (!moving && cam.span <= 850) {
+            ctx.fillStyle = T.accent;
+            for (const d of osmDoors) { const [dx, dy] = project(d.x, 1.1, d.z); if (dx > 0 && dy > 0 && dx < w && dy < h) ctx.fillRect(dx - 1.5, dy - 1.5, 3, 3); }
+          }
+          ctx.globalAlpha = 0.22;
+          for (let i = 0; i < n; i += 1) { const a = b.poly[i], c = b.poly[(i + 1) % n]; if (facing(a, c, b.ccw)) wall(a, c, 0, b.height, OSM_FILL); }
+          ctx.globalAlpha = 1;
+          strokePoly(top, withAlpha(T.ink2, 0.5), 1);
+          continue;
+        }
         if (px > 10 && !moving) {
           const n = b.poly.length;
           for (let i = 0; i < n; i += 1) { const a = b.poly[i], c = b.poly[(i + 1) % n]; if (facing(a, c, b.ccw)) { wall(a, c, 0, b.height, OSM_FILL); drawnFaces += 1; } }
@@ -282,16 +397,58 @@ export function create(L, places, on = {}) {
       const ccw = signedArea(p.world) > 0;
       const polys = [];
       const isOpen = open.has(p.k);
-      // 지붕을 벗긴 홀 위의 회의실(위층)은 반쯤 비친다(아래 칸이 보이게).
-      const overOpen = p.kind === 'room' && openPoly.some((poly) => inPoly(p.center[0], p.center[1], poly));
-      if (overOpen) ctx.globalAlpha = 0.45;
+      // 지붕을 벗긴 홀 위의 회의실(위층)은 그 홀을 보고 있을 때만 반쯤 비친다(아래 칸이 보이게). 회의실 자체를 골랐으면 선명하게 보인다.
+      const overOpen = p.kind === 'room' && p.k !== chosen && openHalls.some((poly) => inPoly(p.center[0], p.center[1], poly));
+      const baseAlpha = overOpen ? 0.55 : 1;
+      ctx.globalAlpha = baseAlpha;
       if (isOpen) {
-        // 지붕 없는 홀: 안쪽 벽(먼 쪽) → 바닥 → 부스 칸 상자 → 가까운 벽(옅게).
+        // 지붕 없는 홀 · 회의실 층: 안쪽 벽(먼 쪽) → 바닥 → 실내 방 · 낮은 벽 · 문 → 부스 칸 상자 → 가까운 벽(옅게).
         for (let i = 0; i < n; i += 1) { const a = p.world[i], b = p.world[(i + 1) % n]; if (!facing(a, b, ccw)) polys.push(wall(a, b, y0, y1, base)); }
         const floor = p.world.map(([x, z]) => project(x, y0, z));
         face(floor, p.k === chosen ? T.mint : shade(base, 1.04), T.accent);
         polys.push(floor);
-        const list = (boothsOf.get(p.k) || []).map((bx) => ({ bx, d: project(bx.x, 0, bx.z)[2] })).sort((q, r) => q.d - r.d);
+        // 이 층의 실내 방(낮은 벽 2.6m + 방 바닥 + 방 이름)
+        const pRooms = (roomsOf.get(p.k) || []).map((rm) => ({ rm, d: project(rm.center[0], y0, rm.center[1])[2] })).sort((q, r) => q.d - r.d);
+        for (const { rm } of pRooms) {
+          const rTop = rm.poly.map(([x, z]) => project(x, y0 + WALL_H, z));
+          if (onScreen(rTop) < 0) continue;
+          const rFloor = rm.poly.map(([x, z]) => project(x, y0, z));
+          face(rFloor, shade(ROOM_FILL, 0.98), withAlpha(T.ink2, 0.45));
+          if (!moving) {
+            for (let i = 0; i < 4; i += 1) { const a = rm.poly[i], c = rm.poly[(i + 1) % 4]; if (facing(a, c, rm.ccw)) wall(a, c, y0, y0 + WALL_H, ROOM_FILL.map((v) => v * 0.9)); }
+          }
+          strokePoly(rTop, withAlpha(T.ink2, 0.72), 1.2);
+          if (rm.ko && cam.span <= 950) {
+            const [rx, ry] = project(rm.center[0], y0 + WALL_H, rm.center[1]);
+            const shortRm = rm.ko.replace(/ \d.*$/, '');
+            cands.push({ id: `ir:${p.k}:${rm.ko}`, x: rx, y: ry, text: rm.ko, alts: [shortRm], size: LABEL, prio: p.k === chosen ? 52 : 27, anchor: 'middle' });
+          }
+          drawnRooms += 1;
+          drawnFaces += 3;
+        }
+        // 이 층의 실내 칸막이 벽과 문
+        for (const wPts of wallsOf.get(p.k) || []) {
+          const wTop = wPts.map(([x, z]) => project(x, y0 + WALL_H, z));
+          if (onScreen(wTop) < 0) continue;
+          if (!moving) {
+            for (let i = 1; i < wPts.length; i += 1) wall(wPts[i - 1], wPts[i], y0, y0 + WALL_H, ROOM_FILL.map((v) => v * 0.86));
+          }
+          ctx.beginPath();
+          wTop.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+          ctx.strokeStyle = withAlpha(T.ink, 0.65);
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+          drawnWalls += 1;
+          drawnFaces += 1;
+        }
+        if (!moving) {
+          ctx.fillStyle = T.accent;
+          for (const d of doorsOf.get(p.k) || []) {
+            const [dx, dy] = project(d.x, y0 + 1.1, d.z);
+            if (dx > 0 && dy > 0 && dx < w && dy < h) ctx.fillRect(dx - 2, dy - 2, 4, 4);
+          }
+        }
+        const list = (boothsOf.get(p.k) || []).filter((bx) => bx.hall).map((bx) => ({ bx, d: project(bx.x, 0, bx.z)[2] })).sort((q, r) => q.d - r.d);
         for (const { bx } of list) {
           const corners = [[bx.x - bx.w / 2, bx.z - bx.d / 2], [bx.x + bx.w / 2, bx.z - bx.d / 2], [bx.x + bx.w / 2, bx.z + bx.d / 2], [bx.x - bx.w / 2, bx.z + bx.d / 2]];
           const topF = corners.map(([x, z]) => project(x, bx.floor + BOOTH_H, z));
@@ -306,11 +463,11 @@ export function create(L, places, on = {}) {
           boxDots.push({ key: bx.key, sx, sy, b: bx });
           drawnFaces += 3;
         }
-        ctx.globalAlpha = 0.22;
+        ctx.globalAlpha = baseAlpha * 0.22;
         for (let i = 0; i < n; i += 1) { const a = p.world[i], b = p.world[(i + 1) % n]; if (facing(a, b, ccw)) wall(a, b, y0, y1, base); }
-        ctx.globalAlpha = 1;
+        ctx.globalAlpha = baseAlpha;
         const rim = p.world.map(([x, z]) => project(x, y1, z));
-        ctx.beginPath(); rim.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.strokeStyle = T.accent; ctx.lineWidth = 1; ctx.stroke();
+        ctx.beginPath(); rim.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.strokeStyle = p.k === chosen ? T.ink : T.accent; ctx.lineWidth = p.k === chosen ? 2.2 : 1; ctx.stroke();
         shapes.push({ p, polys: [floor] });
       } else {
         for (let i = 0; i < n; i += 1) { const a = p.world[i], b = p.world[(i + 1) % n]; if (facing(a, b, ccw)) polys.push(wall(a, b, y0, y1, base)); }
@@ -336,7 +493,7 @@ export function create(L, places, on = {}) {
     if (level === 'campus') {
       for (const { c, poly } of campuses) cands.push({ id: `c:${c.k}`, x: poly.reduce((a, q) => a + q[0], 0) / 4, y: Math.min(...poly.map((q) => q[1])) - LABEL, text: c.ko, size: LABEL + 1, prio: 100, anchor: 'middle' });
     }
-    // 모노레일(점선, 뜬 높이) · 정거장 · 출입구(홀 벽의 작은 표시).
+    // 모노레일(점선, 뜬 높이) · 정거장 · 실내 통로 · 계단 · 에스컬레이터 · 승강기 · 화장실 · 출입구(홀 단계부터).
     ctx.setLineDash([6, 4]);
     ctx.strokeStyle = T.transit;
     ctx.lineWidth = 2;
@@ -348,18 +505,84 @@ export function create(L, places, on = {}) {
       ctx.beginPath(); ctx.arc(sx, sy, 5, 0, Math.PI * 2); ctx.fillStyle = T.transit; ctx.fill(); ctx.strokeStyle = T.panel; ctx.lineWidth = 1.5; ctx.stroke();
       if (level !== 'campus') cands.push({ id: `s:${st.name}`, x: sx, y: sy, text: st.name, size: LABEL, prio: 25, anchor: 'start', dx: 8 });
     }
+    let drawnMarks = 0;
     if (cam.span <= 1300) {
-      ctx.fillStyle = T.ink2;
-      for (const d of doors) { const [sx, sy] = project(d.x, 1.5, d.z); if (sx > 0 && sy > 0 && sx < w && sy < h) ctx.fillRect(sx - 2, sy - 2.5, 4, 5); }
+      // 실내 통로(복도 · 패러다이스 다리): 흰 테두리 + 진한 점선
+      for (const c of corridors) {
+        const pts = c.pts.map(([x, z]) => project(x, c.y, z));
+        if (onScreen(pts) < 0) continue;
+        ctx.strokeStyle = withAlpha(T.panel, 0.85);
+        ctx.lineWidth = 3.6;
+        ctx.setLineDash([]);
+        ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+        ctx.strokeStyle = T.ink2;
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([5, 3]);
+        ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
+        if (c.bridge && cam.span <= 1050) {
+          const mid = pts[Math.floor(pts.length / 2)];
+          cands.push({ id: 'ic:bridge', x: mid[0], y: mid[1], text: '패러다이스 다리', size: LABEL, prio: 23, anchor: 'middle', dy: -10 });
+        }
+        drawnMarks += 1;
+      }
+      ctx.setLineDash([]);
+      // 계단 · 에스컬레이터: 작은 계단 무늬 네모
+      for (const st of stepMarks) {
+        const [sx, sy] = project(st.x, st.y, st.z);
+        if (sx < 4 || sy < 4 || sx > w - 4 || sy > h - 4) continue;
+        ctx.fillStyle = T.panel;
+        ctx.strokeStyle = T.ink2;
+        ctx.lineWidth = 1.3;
+        ctx.fillRect(sx - 5, sy - 4, 10, 8);
+        ctx.strokeRect(sx - 5, sy - 4, 10, 8);
+        ctx.beginPath();
+        ctx.moveTo(sx - 3, sy + 2); ctx.lineTo(sx - 1, sy + 2); ctx.lineTo(sx - 1, sy); ctx.lineTo(sx + 1, sy); ctx.lineTo(sx + 1, sy - 2); ctx.lineTo(sx + 3, sy - 2);
+        ctx.stroke();
+        drawnMarks += 1;
+      }
+      // 승강기: 작은 연한 강조 네모
+      for (const elv of elevMarks) {
+        const [sx, sy] = project(elv.x, elv.y, elv.z);
+        if (sx < 4 || sy < 4 || sx > w - 4 || sy > h - 4) continue;
+        ctx.fillStyle = T.mint;
+        ctx.strokeStyle = T.accent;
+        ctx.lineWidth = 1.3;
+        ctx.fillRect(sx - 4, sy - 4, 8, 8);
+        ctx.strokeRect(sx - 4, sy - 4, 8, 8);
+        ctx.beginPath(); ctx.moveTo(sx, sy - 2.5); ctx.lineTo(sx, sy + 2.5); ctx.stroke();
+        drawnMarks += 1;
+      }
+      // 화장실(오픈스트리트맵에 있는 곳): 작은 동그라미
+      for (const tl of toiletMarks) {
+        const [sx, sy] = project(tl.x, tl.y, tl.z);
+        if (sx < 4 || sy < 4 || sx > w - 4 || sy > h - 4) continue;
+        ctx.beginPath(); ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
+        ctx.fillStyle = T.panel2; ctx.fill();
+        ctx.strokeStyle = T.ink2; ctx.lineWidth = 1.2; ctx.stroke();
+        drawnMarks += 1;
+      }
+      // 출입구: 홀 벽의 작은 문 표시
+      for (const d of doors) {
+        const [sx, sy] = project(d.x, d.y ?? 1.5, d.z);
+        if (sx > 2 && sy > 2 && sx < w - 2 && sy < h - 2) {
+          ctx.fillStyle = T.ink2;
+          ctx.fillRect(sx - 2.5, sy - 3, 5, 6);
+          ctx.strokeStyle = T.panel;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(sx - 2.5, sy - 3, 5, 6);
+          drawnMarks += 1;
+        }
+      }
     }
 
-    // 회의실 · 호텔 · 야외의 부스(이름 부스)는 그 장소 꼭대기 위의 점. 가까이 볼 때만.
+    // 회의실 · 호텔 · 야외의 부스(이름 부스)는 그 장소 꼭대기(지붕을 벗긴 방은 바닥 위)의 점. 가까이 볼 때만.
     const dots = [...boxDots];
     if (cam.span <= BOOTH_SPAN) {
       const extra = [];
       for (const b of booths) {
         if (b.hall) continue;
-        const [sx, sy] = project(b.x, b.top, b.z);
+        const y = open.has(b.k) ? (floorOf.get(b.k) ?? 0) + 1.5 : b.top;
+        const [sx, sy] = project(b.x, y, b.z);
         if (sx < -6 || sy < -6 || sx > w + 6 || sy > h + 6) continue;
         extra.push({ key: b.key, sx, sy, b });
         if (extra.length >= 400) break;
@@ -379,6 +602,9 @@ export function create(L, places, on = {}) {
     }
     canvas.dataset.open = [...open].join(',');
     canvas.dataset.faces = String(drawnFaces);
+    canvas.dataset.indoorWalls = String(drawnWalls);
+    canvas.dataset.indoorRooms = String(drawnRooms);
+    canvas.dataset.indoorMarks = String(drawnMarks);
 
     // 선: 그 날 차례 · 길 안내 (2D와 같은 색 · 굵기 · 점선). 점마다 그 자리의 꼭대기 높이에 놓는다.
     const lines = [];
@@ -419,7 +645,7 @@ export function create(L, places, on = {}) {
     }).sort((a, b) => a.isNext - b.isNext || a.depth - b.depth);
     // 가까이 꽂힌 번호 원은 서로 비킨다(다음에 갈 곳이 먼저 자리를 잡고, 그다음 앞에 있는 것). 줄기는 꽂힌 자리에서 원까지 이어진다.
     const order = [...drawn].sort((a, b) => b.isNext - a.isNext || b.depth - a.depth);
-    spreadHeads(order.map((d) => ({ sx: d.sx, ty: d.ty, r: d.isNext ? R + 2 : R }))).forEach((q, i) => { order[i].sx = q.sx; order[i].ty = q.ty; });
+    spreadHeads(order.map((d) => ({ sx: d.sx, ty: d.ty, r: d.isNext ? R + 2 : R })), 4, band.top + R + 4).forEach((q, i) => { order[i].sx = q.sx; order[i].ty = q.ty; });
     for (const d of drawn) {
       const r = d.isNext ? R + 2 : R;
       ctx.globalAlpha = d.pin.alpha ?? 1;
@@ -489,7 +715,7 @@ export function create(L, places, on = {}) {
     }
     // 갈 곳 이름은 늘 후보다(다른 날 · 다녀온 곳은 뒤로). 캠퍼스 단계에서는 번호만 보이고 이름은 가까이 가면 나온다.
     if (level !== 'campus') {
-      for (const d of drawn) if (!d.isNext) cands.push({ id: `n:${d.pin.id}`, x: d.sx, y: d.ty, text: clip(d.pin.name, 12), alts: [clip(d.pin.name, 7), clip(d.pin.name, 5)], size: LABEL, prio: (d.pin.alpha ?? 1) < 1 ? 70 : 95, anchor: 'start', dx: R + 6, flip: true, around: R + LABEL * 0.65 + 8 });
+      for (const d of drawn) if (!d.isNext) cands.push({ id: `n:${d.pin.id}`, x: d.sx, y: d.ty, text: clip(d.pin.name, 12), alts: [clip(d.pin.name, 7), clip(d.pin.name, 5), clip(d.pin.name, 4)], size: LABEL, prio: (d.pin.alpha ?? 1) < 1 ? 70 : 95, anchor: 'start', dx: R + 5, flip: true, around: R + LABEL * 0.63 + 4 });
     }
     // 끌어서 돌리는 동안에는 부스 글자를 놓지 않는다(손을 떼면 놓는다). 길 안내 중에도 놓지 않는다(길 · 가는 곳 · 갈 곳 이름만 남긴다).
     if (!moving && !scene.quiet && dots.length) {
@@ -508,8 +734,9 @@ export function create(L, places, on = {}) {
     }
     const placed = layoutLabels(cands.map((c) => ({ ...c, y: c.y - bandTop })), band, { blocked: shifted });
     for (const c of placed) {
+      const fromRect = c.side === 'left' || c.side === 'above-left' || c.side === 'above-right' || c.side === 'below-left' || c.side === 'below-right';
       const vertical = c.side === 'above' || c.side === 'below';
-      text(c.text, c.side === 'left' ? c.rect[0] + 3 : vertical ? c.x : c.x + (c.dx || 0), (c.rect[1] + c.rect[3]) / 2 + bandTop, c.size, c.side === 'left' ? 'start' : vertical ? 'middle' : c.anchor, 700);
+      text(c.text, fromRect ? c.rect[0] + 3 : vertical ? c.x : c.x + (c.dx || 0), (c.rect[1] + c.rect[3]) / 2 + bandTop, c.size, fromRect ? 'start' : vertical ? 'middle' : c.anchor, 700);
     }
     canvas.dataset.labels = String(placed.length + (nextRect ? 1 : 0));
     canvas.dataset.ms = (performance.now() - t0).toFixed(1);
@@ -570,10 +797,12 @@ export function create(L, places, on = {}) {
     choose: (k) => { if (chosen !== k) { chosen = k; draw(); } },
     // 고른 부스를 짙게 칠한다.
     chooseBooth: (key) => { if (chosenBooth !== key) { chosenBooth = key; draw(); } },
+    // 부스 자리 · 크기가 바뀌었을 때(홀 자료나 정식 배치도가 들어왔을 때) 다시 넣는다.
+    setBooths: (list) => { setBooths(list); draw(); },
     // 칠하기를 바꿨을 때 다시 그린다.
     redraw: () => draw(),
-    // 시험할 때 쓴다: 지금 화면에 찍힌 부스 점 · 갈 곳 번호 · 놓인 글자.
-    boothsOnScreen: () => hits.booths.map(({ key, sx, sy }) => ({ key, sx, sy })),
+    // 시험할 때 쓴다: 지금 화면에 찍힌 부스 점(자리 · 크기 · 정식 여부 포함) · 갈 곳 번호 · 놓인 글자.
+    boothsOnScreen: () => hits.booths.map(({ key, sx, sy, b }) => ({ key, sx, sy, x: b?.x, z: b?.z, w: b?.w, d: b?.d, official: !!b?.official })),
     pinsOnScreen: () => hits.pins.map((p) => ({ ...p })),
     labelsOnScreen: () => ({ next: shown.next, nextRect: shown.nextRect, nextSize: LABEL + 2, band: shown.band, labels: shown.labels.map((l) => ({ ...l })) }),
     linesOnScreen: () => shown.lines.map((l) => ({ ...l })),
