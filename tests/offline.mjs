@@ -401,17 +401,18 @@ await step('세션', '끊겼을 때 세션 목록 맨 위에 "구글맵 · 공�
 
 // ================= 8. 일기 =================
 const png = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 1600; c.height = 1200; const x = c.getContext('2d'); for (let i = 0; i < 40; i++) { x.fillStyle = `hsl(${i * 9} 70% 55%)`; x.fillRect(i * 40, (i * 31) % 1200, 120, 90); } return c.toDataURL('image/png').split(',')[1]; });
-await step('일기', '일기 쓰기: 회사 · 본 것 · 느낀 점 · 누구에게를 적고 "폰에 남기기"', async () => {
+await step('일기', '일기 쓰기: 회사 · 본 것 · 누구의 어떤 문제를 푸나 · 느낀 점 · 누구에게를 적고 "폰에 남기기"', async () => {
   await go('#/diary/new', '일기 쓰기');
   await page.locator('textarea[name=saw]').fill('오프라인 시험: 로봇 시연을 봤다.');
   await page.locator('details.more > summary').click(); // 나머지 칸은 "더 적기" 아래 접혀 있다
   await page.locator('textarea[name=felt]').fill('해 볼 것: 명함 먼저 건네기.');
+  await page.locator('textarea[name=problem]').fill('물류 창고 직원 · 무거운 짐 나르기'); // R64
   await page.locator('input[name=other]').fill('시험 회사');
   await page.locator('input[name=for]').first().check({ force: true });
   await page.getByRole('button', { name: '폰에 남기기' }).click();
   await sleep(700);
   const list = await store('diary.v1');
-  return { status: list?.length === 1 ? '됨' : '안 됨', note: `일기 ${list?.length || 0}개` };
+  return { status: list?.length === 1 && list[0].problem === '물류 창고 직원 · 무거운 짐 나르기' ? '됨' : '안 됨', note: `일기 ${list?.length || 0}개 · 푸는 문제 "${list?.[0]?.problem || ''}"` };
 });
 await step('일기', '일기 사진 한 장: 폰에서 150KB 안으로 줄여 IndexedDB에 둔다', async () => {
   await go('#/diary/new', '일기 사진');
@@ -537,6 +538,11 @@ await step('내보내기', '모은 일기 열기: 받은 일기 파일을 고르
   await sleep(1500);
   const t = await view();
   return !(await failedView()) && /시험 회사|사진 회사|학생|태그/.test(t) && !/못 읽|실패/.test(t);
+});
+await step('내보내기', '누구의 어떤 문제를 푸나(R64): 내보낸 파일에 같이 들어 있고(판 번호 1 그대로) 모은 일기 한 장의 회사 줄 아래 "푸는 문제"로 나온다', async () => {
+  const e = (exported?.entries || []).find((x) => x.problem);
+  const t = await view();
+  return { status: e && exported.v === 1 && t.includes('푸는 문제') && t.includes(e.problem) ? '됨' : '안 됨', note: e ? `problem "${e.problem}" · 판 ${exported.v}` : '내보낸 파일에 problem 칸이 없다' };
 });
 await step('내보내기', '"한장.md 내려받기"와 "복사"', async () => {
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 8000 }), page.getByRole('button', { name: /한장\.md 내려받기/ }).click()]);

@@ -25,6 +25,8 @@ pub struct Entry {
     pub booth: String,
     pub saw: String,
     pub felt: String,
+    /// 누구의 어떤 문제를 푸나(R64). 선택 칸이라 없는 파일(옛 파일)에서는 빈 글이다.
+    pub problem: String,
     /// 누구에게 (태그 기호).
     pub tags: Vec<String>,
     /// 일기에 사진이 든 파일이었나(R49). 사진 자체는 읽어 두지 않는다 — 한 장에는 "사진 있음"만 적는다.
@@ -55,10 +57,11 @@ pub fn read_bundle(json: &Value) -> Result<Vec<Entry>, String> {
             booth: text(e, "booth"),
             saw: text(e, "saw"),
             felt: text(e, "felt"),
+            problem: text(e, "problem"),
             has_photo: e.get("photo").and_then(Value::as_str).is_some_and(|p| p.starts_with("data:image/")),
             tags: e["for"].as_array().into_iter().flatten().filter_map(Value::as_str).filter(|t| TAGS.iter().any(|(k, _)| k == t)).map(str::to_string).collect(),
         })
-        .filter(|e| !e.saw.is_empty() || !e.felt.is_empty() || e.has_photo)
+        .filter(|e| !e.saw.is_empty() || !e.felt.is_empty() || !e.problem.is_empty() || e.has_photo)
         .collect())
 }
 
@@ -79,7 +82,7 @@ fn tail(e: &Entry) -> String {
     if who.is_empty() { String::new() } else { format!(" ({})", who.join(", ")) }
 }
 
-/// 한 태그의 칸: 회사마다 묶어, 본 것과 느낀 점을 모은다. 일기가 많은 회사가 먼저다.
+/// 한 태그의 칸: 회사마다 묶어, 푸는 문제(R64, 적은 일기가 있을 때만) · 본 것 · 느낀 점을 모은다. 일기가 많은 회사가 먼저다.
 fn section(out: &mut String, title: &str, entries: &[&Entry]) {
     // 회사 이름은 큰 글자 · 작은 글자를 가리지 않고 묶는다. 보이는 이름은 처음 나온 것.
     let mut order: Vec<String> = Vec::new();
@@ -102,7 +105,8 @@ fn section(out: &mut String, title: &str, entries: &[&Entry]) {
         let name = if list[0].company.is_empty() { "회사 없음" } else { &list[0].company };
         let booth = list.iter().map(|e| e.booth.split('@').next().unwrap_or("")).find(|b| !b.is_empty()).unwrap_or("");
         out.push_str(&format!("\n### {name}{}{}\n", if booth.is_empty() { String::new() } else { format!(" (부스 {booth})") }, if list.len() > 1 { format!(" · 일기 {}개", list.len()) } else { String::new() }));
-        for (label, pick) in [("본 것", (|e: &Entry| e.saw.clone()) as fn(&Entry) -> String), ("느낀 점", |e: &Entry| e.felt.clone())] {
+        // 회사 줄 바로 아래가 "푸는 문제"다: 누구의 어떤 문제를 푸는 회사인지 먼저 읽고 본 것 · 느낀 점으로 간다.
+        for (label, pick) in [("푸는 문제", (|e: &Entry| e.problem.clone()) as fn(&Entry) -> String), ("본 것", |e: &Entry| e.saw.clone()), ("느낀 점", |e: &Entry| e.felt.clone())] {
             let lines: Vec<String> = list.iter().filter(|e| !pick(e).is_empty()).map(|e| format!("- {}{}\n", pick(e), tail(e))).collect();
             if !lines.is_empty() {
                 out.push_str(&format!("\n{label}\n\n{}", lines.concat()));
@@ -239,6 +243,43 @@ mod tests {
         assert!(!page.split("### Beta Cloud").nth(1).unwrap().contains("사진 있음"), "사진이 없는 회사에는 그 줄이 없다");
         // 사진이 없는 파일은 한 장이 이전과 똑같다.
         assert!(!one_page(&merge(vec![read_bundle(&bundle("가짜 나", json!([{ "id": "z", "date": "2027-01-06", "company": "Zeta", "saw": "본 것", "felt": "", "for": ["stu"] }]))).unwrap()]), "x").contains("사진"));
+    }
+
+    #[test]
+    fn 푸는_문제_칸을_읽고_회사_줄_아래에_적는다() {
+        // "누구의 어떤 문제를 푸나"(R64)는 일기 한 개의 "problem"(선택)이다. 판 번호는 그대로 1.
+        let a = bundle("가짜 가", json!([
+            { "id": "1", "date": "2027-01-06", "company": "Alpha Robotics", "booth": "14731@LVCC_N", "saw": "팔이 상자를 든다", "felt": "값이 궁금하다", "problem": "물류 창고 직원 ·\n 무거운 짐 나르기", "for": ["stu"] },
+            { "id": "2", "date": "2027-01-07", "company": "Solo Works", "saw": "칸 없는 일기", "felt": "", "for": ["stu"] },
+            { "id": "3", "date": "2027-01-07", "company": "Delta Care", "saw": "", "felt": "", "problem": "밤에 일하는 간호사 · 기록 쓰는 시간", "for": ["mid"] },
+            { "id": "4", "date": "2027-01-07", "company": "Odd", "saw": "글이 아닌 칸", "felt": "", "problem": { "x": 1 }, "for": ["mid"] }
+        ]));
+        let b = bundle("가짜 나", json!([{ "id": "1", "date": "2027-01-07", "company": "alpha robotics", "saw": "", "felt": "", "problem": "택배 기사 · 허리 다침", "for": ["stu"] }]));
+        let got = read_bundle(&a).unwrap();
+        assert_eq!(got.iter().map(|e| e.problem.as_str()).collect::<Vec<_>>(), ["물류 창고 직원 · 무거운 짐 나르기", "", "밤에 일하는 간호사 · 기록 쓰는 시간", ""], "줄바꿈은 빈칸 하나로, 칸이 없거나 글이 아니면 빈 글");
+        assert_eq!(got.len(), 4, "푸는 문제만 적은 일기도 한 개로 센다");
+        let page = one_page(&merge(vec![got, read_bundle(&b).unwrap()]), "2027-01-15T00:00:00Z");
+        // 회사 줄 바로 아래가 "푸는 문제"이고, 여러 사람이 적었으면 날짜 차례로 모인다. 그 아래 본 것 · 느낀 점은 그대로다.
+        assert!(page.contains("### Alpha Robotics (부스 14731) · 일기 2개\n\n푸는 문제\n\n- 물류 창고 직원 · 무거운 짐 나르기 (가짜 가, 2027-01-06)\n- 택배 기사 · 허리 다침 (가짜 나, 2027-01-07)\n\n본 것\n\n- 팔이 상자를 든다 (가짜 가, 2027-01-06)\n\n느낀 점\n\n- 값이 궁금하다 (가짜 가, 2027-01-06)\n"));
+        assert!(page.contains("### Delta Care\n\n푸는 문제\n\n- 밤에 일하는 간호사 · 기록 쓰는 시간 (가짜 가, 2027-01-07)\n"));
+        assert!(page.contains("### Solo Works\n\n본 것\n\n- 칸 없는 일기 (가짜 가, 2027-01-07)\n"), "칸 없는 일기의 회사에는 그 줄이 없다");
+        assert!(!page.split("### Odd").nth(1).unwrap().contains("푸는 문제"));
+    }
+
+    #[test]
+    fn 칸_없는_옛_파일은_한_장이_그대로다() {
+        // 같은 일기를 "problem" 없이(옛 파일) · 빈 글로 · null로 적어도 한 장이 글자 하나까지 같고 "푸는 문제"가 없다.
+        let entry = |extra: Value| {
+            let mut e = json!({ "id": "a1", "date": "2027-01-06", "company": "Alpha Robotics", "booth": "14731@LVCC_N", "saw": "로봇 팔 시연", "felt": "배워 볼 만하다", "for": ["stu", "job"] });
+            if let Some(v) = extra.get("problem") { e["problem"] = v.clone(); }
+            one_page(&merge(vec![read_bundle(&bundle("물개", json!([e]))).unwrap()]), "2027-01-15T00:00:00Z")
+        };
+        let old = entry(json!({}));
+        assert!(!old.contains("푸는 문제"));
+        assert!(old.contains("### Alpha Robotics (부스 14731)\n\n본 것\n\n- 로봇 팔 시연 (물개, 2027-01-06)\n\n느낀 점\n\n- 배워 볼 만하다 (물개, 2027-01-06)\n"), "R64 전의 꼴 그대로");
+        assert_eq!(old, entry(json!({ "problem": "" })));
+        assert_eq!(old, entry(json!({ "problem": " \n " })));
+        assert_eq!(old, entry(json!({ "problem": null })));
     }
 
     #[test]
