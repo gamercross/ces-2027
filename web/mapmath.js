@@ -62,6 +62,15 @@ export const clip = (text, max) => { const s = String(text); return [...s].lengt
 // around가 있으면 그다음 위 · 아래에도 놓아 본다(가운데 맞춤, around는 위아래로 띄울 px). 놓인 글자의 side가 'above' · 'below'가 된다.
 // blocked: 글자를 놓으면 안 되는 칸들 [[x0, y0, x1, y1]] (3D 지도의 갈 곳 번호 · 화면 단추).
 // 돌려주는 것: 놓은 글자들 [{ ...cand, rect: [x0, y0, x1, y1] }]
+// 한 점이 CES 장소(호텔은 빼고)의 상자에서 pad 미터 안인가. 공개 지도의 실내 표시 가운데 전시장 것만 고를 때 쓴다.
+export function nearPlaces(list, pad = 25) {
+  const boxes = list.filter((p) => p.kind !== 'hotel').map((p) => {
+    const xs = p.world.map((q) => q[0]), zs = p.world.map((q) => q[1]);
+    return [Math.min(...xs) - pad, Math.min(...zs) - pad, Math.max(...xs) + pad, Math.max(...zs) + pad];
+  });
+  return (x, z) => boxes.some((b) => x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3]);
+}
+
 export function layoutLabels(cands, bounds, { pad = 3, max = 160, cell = 48, blocked = [] } = {}) {
   const order = [...cands].sort((a, b) => b.prio - a.prio);
   const grid = new Map();

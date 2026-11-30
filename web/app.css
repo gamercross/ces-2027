@@ -365,6 +365,10 @@ body.pcard-open { overflow: hidden; }
 /* 지도 아래 출처 한 줄 (오픈스트리트맵). 카드 · 길 안내 띠가 올라오면 그 밑에 가린다. */
 .map-rough { margin: -2px 0 0; padding: 0 var(--s1); font-size: var(--fs-fine); color: var(--ink-2); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mapx[data-level="campus"] .map-rough { display: none; }
+.map-rough[hidden] { display: none; }
+.mapx[data-level="campus"] .indoor { display: none; }
+.indoor-key .swatch { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; white-space: nowrap; }
+.key-icon { flex: none; }
 .map-credit { position: absolute; left: 8px; bottom: 4px; margin: 0; padding: 1px 6px; border-radius: 6px; font-size: var(--fs-fine); color: var(--ink-2); background: color-mix(in srgb, var(--panel) 80%, transparent); pointer-events: none; }
 .map { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
 .map-frame canvas { display: block; width: 100%; height: 100%; touch-action: none; }
