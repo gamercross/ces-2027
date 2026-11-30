@@ -1055,6 +1055,9 @@ if (await exists('data/meta.json')) {
   let same = 0;
   for (const [k, v] of spots) { const w = withOfficial.get(k); if (k !== someKey && w.x === v.x && w.z === v.z && !w.official) same += 1; }
   check(moved.official === true && moved.x === expectAt[0] && moved.z === expectAt[1] && same === spots.size - 1 && withOfficial.size === spots.size, `정식 배치도 자리(data/booth-spots.json): 적힌 부스만 그 자리로 가고 나머지 ${same}개는 짐작 그대로다`);
+  // 크기까지 적힌 정식 자리([x, z, 너비, 깊이]): 2D 네모 · 3D 상자가 같이 쓰는 칸이 그 자리 · 크기가 된다(R68).
+  const sized = boothSpots(places, data, { places: { LVCC_N: { [someCode]: [600, 700, 9, 6] } } }).get(someKey);
+  check(sized.official === true && sized.x === expectAt[0] && sized.z === expectAt[1] && sized.w === 9 && sized.d === 6, '정식 배치도 자리에 크기가 있으면 부스 칸이 그 너비 · 깊이가 된다 (9 × 6m)');
   const officialCount = Object.values(officialFile.places || {}).reduce((a, o) => a + Object.keys(o).length, 0);
   const saysOfficial = places.places.filter((p) => p.boothSpots === 'official').map((p) => p.k);
   check(saysOfficial.every((k) => Object.keys(officialFile.places?.[k] || {}).length > 0), `공식 자리라고 적은 장소 ${saysOfficial.length}곳에는 정식 자리가 들어 있다 (지금 정식 자리 ${officialCount}개)`);

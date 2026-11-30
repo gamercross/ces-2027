@@ -595,8 +595,9 @@ export function create(L, places, on = {}) {
       dots.push(...extra);
     }
     const openNow = [...open].join(',');
-    if (openNow !== canvas.dataset.open) on.onOpen?.([...open]);
+    const openChanged = openNow !== canvas.dataset.open;
     canvas.dataset.open = openNow;
+    if (openChanged) on.onOpen?.([...open]);
     canvas.dataset.faces = String(drawnFaces);
     canvas.dataset.indoorWalls = String(drawnWalls);
     canvas.dataset.indoorRooms = String(drawnRooms);

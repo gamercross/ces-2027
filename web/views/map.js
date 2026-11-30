@@ -788,6 +788,7 @@ export async function render({ rest = [] } = {}) {
       frame.replaceChildren(three.node, credit);
       drawMe();
       three.look(box, seen);
+      paintRough?.();
     } catch {
       frame.replaceChildren(board, credit);
       flat.setAttribute('aria-pressed', 'true');
