@@ -212,6 +212,19 @@ const packText = JSON.stringify(pack);
 check(pack.app === 'ces-2027-diary' && pack.v === 1 && pack.entries.length === 3 && pack.author.nick === '물개' && !packText.includes('octocat') && !packText.includes('seal.bot') && !('sent' in pack.entries[0]), '일기 묶음에는 일기와 별명 · 태그만 들어간다 (깃허브 · 디스코드는 없다)');
 check(diary.collectorUrl({ collectorUrl: '' }) === '' && diary.collectorUrl({}) === '' && diary.collectorUrl({ collectorUrl: 'http://x.example/a' }) === '' && diary.collectorUrl({ collectorUrl: ' https://x.example/a ' }) === 'https://x.example/a', '모으는 곳 주소가 비어 있으면 보내는 길이 꺼진다 (https만 받는다)');
 check(diary.fileName(who, new Date(2027, 0, 7)) === 'ces2027-일기-물개-20270107.json' && diary.asText(wrote, who, (k) => ({ stu: '학생', job: '취준생', ret: '정년', mid: '장년' }[k])).includes('- Alpha Robotics (학생 · 취준생에게)'), '내보내는 파일 이름과 단톡방용 글');
+// 누구의 어떤 문제를 푸나(R64): 적은 일기에만 "problem" 칸이 들어가고 판 번호는 그대로 1이다. 칸 없는 일기의 묶음은 전과 글자까지 같다.
+const wroteProblem = [{ ...wrote[0], problem: '물류 창고 직원 · 무거운 짐 나르기' }, wrote[1], wrote[2]];
+const packProblem = diary.bundle(wroteProblem, who, new Date('2027-01-07T03:00:00Z'));
+check(packProblem.v === 1 && packProblem.entries[0].problem === '물류 창고 직원 · 무거운 짐 나르기' && !('problem' in packProblem.entries[1]) && !packText.includes('problem')
+  && JSON.stringify({ ...packProblem, entries: packProblem.entries.map(({ problem, ...e }) => e) }) === packText
+  && Object.keys(packProblem.entries[0]).join() === 'id,date,company,exhibitorId,booth,saw,felt,problem,for',
+  '일기 묶음: "누구의 어떤 문제를 푸나"를 적은 일기에만 problem 칸이 들어간다 · 판 번호는 1 그대로 · 적지 않은 일기의 묶음은 전과 글자까지 같다 (R64)');
+{
+  const tagKo = (k) => ({ stu: '학생', job: '취준생', ret: '정년', mid: '장년' }[k]);
+  const t = diary.asText(wroteProblem, who, tagKo);
+  check(t.includes('- Alpha Robotics (학생 · 취준생에게)\n  푸는 문제: 물류 창고 직원 · 무거운 짐 나르기\n  본 것: 로봇 팔 시연') && t.split('푸는 문제').length === 2 && !diary.asText(wrote, who, tagKo).includes('푸는 문제'),
+    '단톡방용 글: 적은 일기에만 회사 줄 아래 "푸는 문제" 한 줄이 있다 (R64)');
+}
 {
   const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');
@@ -226,6 +239,14 @@ check(diary.fileName(who, new Date(2027, 0, 7)) === 'ces2027-일기-물개-20270
     await writeFile(join(dir, diary.fileName(who, new Date(2027, 0, 7))), JSON.stringify(pack, null, 2));
     await writeFile(join(dir, 'other.json'), '{"app":"something-else"}');
     const page = execFileSync(bin, ['sort-diary', '--in', dir], { encoding: 'utf8' });
+    // 누구의 어떤 문제를 푸나(R64): 같은 일기에 problem을 적어 내보낸 파일로 바꾸면 회사 줄 아래에 "푸는 문제"가 더해질 뿐 나머지는 그대로다.
+    await writeFile(join(dir, diary.fileName(who, new Date(2027, 0, 7))), JSON.stringify(packProblem, null, 2));
+    const pageProblem = execFileSync(bin, ['sort-diary', '--in', dir, '--made-at', 'x'], { encoding: 'utf8' });
+    const pagePlain = pageProblem.split('\n푸는 문제\n\n- 물류 창고 직원 · 무거운 짐 나르기 (물개, 2027-01-06)\n').join('');
+    await writeFile(join(dir, diary.fileName(who, new Date(2027, 0, 7))), JSON.stringify(pack, null, 2));
+    const pageOld = execFileSync(bin, ['sort-diary', '--in', dir, '--made-at', 'x'], { encoding: 'utf8' });
+    check(pageProblem.includes('### Alpha Robotics (부스 14731)\n\n푸는 문제\n\n- 물류 창고 직원 · 무거운 짐 나르기 (물개, 2027-01-06)\n\n본 것\n\n- 로봇 팔 시연 (물개, 2027-01-06)') && pageProblem.split('\n푸는 문제\n').length === 3 && !pageOld.includes('푸는 문제') && pagePlain === pageOld,
+      '일기 정리 도구: 폰이 내보낸 problem 칸이 학생 · 취준생의 회사 줄 아래 "푸는 문제"로 나온다 · 칸 없는 파일의 한 장은 그 줄만 빠진 같은 글이다 (R64)');
     await rm(dir, { recursive: true, force: true });
     const part = (title) => page.split('\n## ').find((s) => s.startsWith(title)) || '';
     check(page.includes('- 일기 3개 · 쓴 사람 1명 · 회사 3곳 · 2027-01-06 ~ 2027-01-07') && part('학생 (일기 1개 · 회사 1곳)').includes('### Alpha Robotics (부스 14731)') && part('학생 (일기 1개 · 회사 1곳)').includes('- 로봇 팔 시연 (물개, 2027-01-06)') && part('취준생 (일기 1개 · 회사 1곳)').includes('Alpha Robotics') && part('정년 (일기 1개 · 회사 1곳)').includes('Zeta Home') && part('장년 (일기 0개 · 회사 0곳)').includes('아직 없다') && part('누구에게인지 고르지 않은 것 (일기 1개 · 회사 1곳)').includes('Beta Cloud'), '폰이 내보낸 일기 파일을 Rust 자료 도구가 네 태그로 나누고 회사로 묶은 한 장으로 만든다');
@@ -521,11 +542,11 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
     {
       const moreAt = diaryV.indexOf("el('details', { class: 'more', open: filled }");
       const formAt = diaryV.indexOf("el('form', { class: 'panel form'");
-      const inMore = ["field('회사', pick)", "field('날짜', date)", "field('느낀 점', felt)", 'photo-field', '누구에게 (여럿 가능)', 'talkRow'].every((w) => { const i = diaryV.indexOf(w, moreAt); return i > moreAt && i < formAt; });
+      const inMore = ["field('회사', pick)", "field('날짜', date)", "field('누구의 어떤 문제를 푸나 (선택)', problem)", "field('느낀 점', felt)", 'photo-field', '누구에게 (여럿 가능)', 'talkRow'].every((w) => { const i = diaryV.indexOf(w, moreAt); return i > moreAt && i < formAt; });
       const css = await readFile(join(dist, 'app.css'), 'utf8');
       check(moreAt > 0 && formAt > moreAt && inMore && /field\('본 것', saw\),\s+more,/.test(diaryV.slice(formAt)) && diaryV.includes('more.open = true') && diaryV.includes("class: 'note diary-who'")
         && /\.planpage \{ padding-bottom: var\(--toast-h, 0px\); \}/.test(css) && /details\.more > summary \{ min-height: var\(--tap\)/.test(css),
-        '일기 쓰기 첫 화면: "본 것" 칸 + "폰에 남기기"뿐이고 회사 · 날짜 · 느낀 점 · 사진 · 누구에게 · 대화는 "더 적기" 아래 접는다 · 적힌 칸이 있으면 펴 두고 접힌 칸이 틀리면 편다 · 어느 회사 일기인지 제목 아래 한 줄 · 다녀옴 띠가 있는 동안 아래 여백을 띠 높이만큼 늘린다');
+        '일기 쓰기 첫 화면: "본 것" 칸 + "폰에 남기기"뿐이고 회사 · 날짜 · 누구의 어떤 문제를 푸나(R64) · 느낀 점 · 사진 · 누구에게 · 대화는 "더 적기" 아래 접는다 · 적힌 칸이 있으면 펴 두고 접힌 칸이 틀리면 편다 · 어느 회사 일기인지 제목 아래 한 줄 · 다녀옴 띠가 있는 동안 아래 여백을 띠 높이만큼 늘린다');
     }
     const peopleV = await readFile(join(dist, 'views/people.js'), 'utf8');
     const peopleUiV = await readFile(join(dist, 'people-ui.js'), 'utf8');
@@ -1358,6 +1379,22 @@ if (await exists('data/meta.json')) {
   const dcore = await loadDiaryCore(dw);
   check(dcore.add('{"app":"ces-2027-diary","v":1,"author":{"nick":"가짜"},"entries":[{"id":"1","date":"2027-01-06","company":"Alpha","saw":"본 것","felt":"","for":["stu"]}]}').ok && dcore.count() === 1 && dcore.page('2027-01-15T00:00:00Z').includes('## 학생 (일기 1개 · 회사 1곳)'),
     `모은 일기 코어(diary.wasm ${(dw.length / 1024).toFixed(0)} KB)가 일기 파일을 읽고 네 태그 한 장을 만든다`);
+  // 누구의 어떤 문제를 푸나(R64): 폰의 코어가 problem 칸을 회사 줄 아래 "푸는 문제"로 적고, 화면이 그 칸을 읽는다. 칸 없는 옛 파일은 그 줄이 없다.
+  {
+    const { parseOnePage } = await import('../web/diarycore.js');
+    const file = (problem) => JSON.stringify({ app: 'ces-2027-diary', v: 1, author: { nick: '가짜' }, entries: [{ id: '1', date: '2027-01-06', company: 'Alpha', saw: '본 것', felt: '', ...(problem ? { problem } : {}), for: ['stu'] }] });
+    dcore.reset();
+    dcore.add(file('물류 창고 직원 · 무거운 짐 나르기'));
+    const withP = dcore.page('x');
+    dcore.reset();
+    dcore.add(file(''));
+    const without = dcore.page('x');
+    const parts = parseOnePage(withP).tags[0].list[0].parts;
+    check(withP.includes('### Alpha\n\n푸는 문제\n\n- 물류 창고 직원 · 무거운 짐 나르기 (가짜, 2027-01-06)\n\n본 것\n') && parts[0].label === '푸는 문제' && parts[0].lines[0].startsWith('물류 창고 직원') && parts[1].label === '본 것'
+      && !without.includes('푸는 문제') && withP.replace('\n푸는 문제\n\n- 물류 창고 직원 · 무거운 짐 나르기 (가짜, 2027-01-06)\n', '') === without,
+      '모은 일기 코어: problem 칸이 회사 줄 아래 "푸는 문제"로 나오고 화면이 그 칸을 읽는다 · 칸 없는 옛 파일의 한 장에는 그 줄이 없다 (R64)');
+    dcore.reset();
+  }
   check(appJs.includes("collect: () => import('./views/collect.js')") && /collect: 'settings'/.test(appJs) && settingsJs.includes("href: '#/collect'") && settingsJs.includes('모은 일기 열기'),
     '설정의 내보내기 묶음에 "모은 일기 열기"가 있고 누르면 모은 일기 화면(설정 탭 아래)이 열린다');
   const first = (await Promise.all(['app.js', 'store.js', 'data.js', 'offline.js', 'notify.js', 'alerts.js', 'dom.js', 'views/map.js', 'views/card.js'].map(read))).join('\n');

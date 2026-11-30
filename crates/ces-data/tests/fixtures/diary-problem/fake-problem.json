@@ -1,0 +1,12 @@
+{
+  "app": "ces-2027-diary",
+  "v": 1,
+  "exportedAt": "2027-01-09T05:00:00Z",
+  "author": { "nick": "가짜 라", "tag": "job" },
+  "entries": [
+    { "id": "r1", "date": "2027-01-06", "company": "Alpha Robotics (지어낸 회사)", "exhibitorId": "", "booth": "14731@LVCC_N", "saw": "팔이 20kg 상자를 들어 선반에 올린다.", "felt": "창고 일을 해 본 사람에게 물어보고 싶다.", "problem": "물류 창고 직원 · 무거운 짐 나르기", "for": ["stu", "job"] },
+    { "id": "r2", "date": "2027-01-07", "company": "Zeta Home (지어낸 회사)", "exhibitorId": "", "booth": "52011A@VEN_AD", "saw": "불을 켜 둔 채 나가면 알아서 끈다.", "felt": "", "problem": "혼자 사는 어르신 ·\n불 끄는 것을 잊음", "for": ["ret"] },
+    { "id": "r3", "date": "2027-01-08", "company": "Beta Cloud (지어낸 회사)", "exhibitorId": "", "booth": "N253", "saw": "이 일기에는 푸는 문제 칸이 없다.", "felt": "", "for": ["job"] },
+    { "id": "r4", "date": "2027-01-08", "company": "Delta Care (지어낸 회사)", "exhibitorId": "", "booth": "", "saw": "", "felt": "", "problem": "밤에 일하는 간호사 · 기록 쓰는 시간", "for": ["mid"] }
+  ]
+}

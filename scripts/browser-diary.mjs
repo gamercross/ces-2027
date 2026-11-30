@@ -148,7 +148,7 @@ async (page) => {
   await shot('205-diary-short-360.png');
   await page.locator('details.more > summary').click();
   f = await formNow();
-  check(f.open && ['company', 'other', 'date', 'felt', '사진 넣기', 'for', '듣기', '대화 붙여넣기'].every((t) => f.taps.includes(t)) && f.small === 0 && !f.side, `"더 적기"를 누르면 회사 · 날짜 · 느낀 점 · 사진 · 누구에게 · 대화가 펴진다(${f.taps.length}곳)`);
+  check(f.open && ['company', 'other', 'date', 'problem', 'felt', '사진 넣기', 'for', '듣기', '대화 붙여넣기'].every((t) => f.taps.includes(t)) && f.small === 0 && !f.side, `"더 적기"를 누르면 회사 · 날짜 · 누구의 어떤 문제를 푸나 · 느낀 점 · 사진 · 누구에게 · 대화가 펴진다(${f.taps.length}곳)`);
   await page.evaluate(() => window.scrollTo(0, 0));
   // 편 것은 한 화면보다 길다. 그림은 화면을 그 길이만큼 늘려 찍는다(탭이 가운데에 끼지 않게).
   if (SHOTS) { const h = await page.evaluate(() => document.documentElement.scrollHeight); await page.setViewportSize({ width: 360, height: h }); await settle(500); await page.screenshot({ path: `${SHOTS}206-diary-more-open-360.png` }); await page.setViewportSize({ width: 360, height: 740 }); await settle(300); }

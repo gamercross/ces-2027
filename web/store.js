@@ -64,7 +64,7 @@ export function setWhere(where) {
   return ok;
 }
 
-// 회사 일기: [{ id, date, exId, company, booth, saw, felt, for: [태그], sent }] — 폰에만 남는다.
+// 회사 일기: [{ id, date, exId, company, booth, saw, felt, problem?, for: [태그], sent }] — 폰에만 남는다. problem은 "누구의 어떤 문제를 푸나"(R64, 적었을 때만 있다).
 // sent는 보내기(또는 내보내기)를 누른 때다. 보내기를 누른 일기만 폰 밖으로 나간다.
 export const getDiary = () => load('diary.v1', []);
 export const setDiary = (list) => save('diary.v1', list);
