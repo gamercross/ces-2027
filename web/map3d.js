@@ -157,6 +157,8 @@ export function create(L, places, on = {}) {
     const c = [poly.reduce((a, p) => a + p[0], 0) / poly.length, poly.reduce((a, p) => a + p[1], 0) / poly.length];
     return { id, ko, poly, ccw: A > 0, area, center: c, height: osmHeight(h, lv, area), known: Number.isFinite(h) || Number.isFinite(lv) };
   }).filter((b) => !insideSome(b.center[0], b.center[1]));
+  // 회의실 층(장소)을 품은 둘레 건물: 그 층의 지붕을 벗겼을 때는 세우지 않는다(안의 방 칸을 가리지 않게).
+  for (const b of buildings) b.covers = L.list.filter((p) => p.kind === 'room' && inPoly(p.center[0], p.center[1], b.poly)).map((p) => p.k);
   const osmRoads = (osm?.roads || []).map(([rank, , flat]) => ({ w: ROAD_W[rank] || 4, pts: pairs(flat) }));
   const rails = (osm?.rail || []).map(pairs);
   const stations = (osm?.stations || []).map(([name, x, z]) => ({ name, x, z }));
@@ -332,6 +334,7 @@ export function create(L, places, on = {}) {
       if (item.b) {
         // 둘레 건물(장소가 아닌 것): 화면에 작으면 · 돌리는 중이면 지붕만.
         const b = item.b;
+        if (b.covers.length && b.covers.some((k) => open.has(k))) continue;
         const top = b.poly.map(([x, z]) => project(x, b.height, z));
         const px = onScreen(top);
         if (px < 0) continue;
