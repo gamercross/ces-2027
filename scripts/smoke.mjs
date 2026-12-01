@@ -1179,6 +1179,29 @@ if (await exists('data/meta.json')) {
     const order = ['const newer', 'const near = !newer', 'const diary = !newer && !near', 'const follow = !newer && !near && !diary'].map((k) => appT.indexOf(k));
     check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])) && appT.includes("'#/people/follow'") && appT.includes('closeFollowBand') && !/people-store|people-ui/.test(appT),
       '탭 위 띠는 한 번에 하나: 새 판 > 가까운 명함 이벤트 부스 > 보내지 않은 일기 > 링크드인 이틀. 첫 화면 조각은 만난 사람 화면을 미리 읽지 않는다');
+    // R65: 후기 1주일. 마지막 날 다음 날부터 7일 동안만, 닫은 날에는 안 뜬다. 날짜는 CES 마지막 전시일(자료의 show.to)이 기본값이고 설정에서 바꾼 날이 있으면 그 날.
+    const rb = (last, closed, today) => AL.reviewBand(last, closed, today);
+    check(JSON.stringify(AL.reviewWindow('2027-01-09')) === '{"from":"2027-01-10","to":"2027-01-16"}' && AL.REVIEW_DAYS === 7 && JSON.stringify(AL.reviewWindow('2027-01-28')) === '{"from":"2027-01-29","to":"2027-02-04"}' && AL.reviewWindow('2027-02-30') === null && AL.reviewWindow('') === null
+      && rb('2027-01-09', null, '2027-01-09') === '' && rb('2027-01-09', null, '2027-01-10') === '2027-01-16' && rb('2027-01-09', null, '2027-01-16') === '2027-01-16' && rb('2027-01-09', null, '2027-01-17') === '' && rb('2027-01-09', null, '2027-01-05') === ''
+      && rb('2027-01-12', null, '2027-01-10') === '' && rb('2027-01-12', null, '2027-01-13') === '2027-01-19' && rb('2027-01-12', null, '2027-01-20') === '' && rb(null, null, '2027-01-10') === '' && rb('2027-01-09', null, 'x') === '',
+      '후기 1주일: 마지막 날 다음 날부터 일곱째 날까지만 띠를 보인다(1/9면 1/10 ~ 1/16, 1/9 · 1/17에는 없다). 날을 바꾸면 그 다음 날부터 7일이다. 날짜 꼴이 아니면 안 보인다');
+    check(rb('2027-01-09', '2027-01-10', '2027-01-10') === '' && rb('2027-01-09', '2027-01-10', '2027-01-11') === '2027-01-16' && rb('2027-01-09', '2027-01-12', '2027-01-11') === '' && rb('2027-01-09', '엉뚱한 값', '2027-01-11') === '2027-01-16'
+      && JSON.stringify(AL.cleanReview({ last: '2027-01-12', closed: '2027-01-13' })) === '{"last":"2027-01-12","closed":"2027-01-13"}' && JSON.stringify(AL.cleanReview({ last: '2027-02-30', closed: 3 })) === '{"last":null,"closed":null}' && JSON.stringify(AL.cleanReview(null)) === '{"last":null,"closed":null}'
+      && AL.readReviewDay('').value === null && !AL.readReviewDay('  ').bad && AL.readReviewDay('2027-01-12').value === '2027-01-12' && AL.readReviewDay('2027-1-12').bad && AL.readReviewDay('1월 12일').bad && AL.readReviewDay('2027-13-01').bad && AL.shortDay('2027-01-16') === '1/16' && AL.shortDay('x') === '',
+      '후기 띠: 닫은 날에는 안 뜨고 다음 날 다시 뜬다. 설정에 적은 날은 비우면 기본값, 날짜 꼴이 아니면 받지 않는다. 폰에 남은 값이 망가져 있어도 걸러 낸다');
+    {
+      const notifyT = await readFile(join(dist, 'notify.js'), 'utf8');
+      const setT = await readFile(join(dist, 'views/settings.js'), 'utf8');
+      const cssT = await readFile(join(dist, 'app.css'), 'utf8');
+      const order5 = ['const newer', 'const near = !newer', 'const diary = !newer && !near', 'const follow = !newer && !near && !diary', 'const review = !newer && !near && !diary && !follow'].map((k) => appT.indexOf(k));
+      const reviewPart = notifyT.slice(notifyT.indexOf('// 후기 1주일(R65): 마지막 날 다음 날부터 7일 동안.'), notifyT.indexOf('for (const e of alerts.soon)'));
+      const placesJ = await readFile('data/info.json', 'utf8');
+      check(order5.every((n, i) => n > 0 && (i === 0 || n > order5[i - 1])) && appT.includes("review ? '#/collect'") && appT.includes('closeReviewBand') && appT.includes("startsWith('#/collect')") && appT.includes('모은 일기 열기') && appT.includes('후기를 쓸 때')
+        && reviewPart.includes('(await getInfo()).show.to') && reviewPart.includes('getProfile()') && !/notify\(|fetch\(|showNotification/.test(reviewPart) && notifyT.includes("'review.v1'")
+        && setT.includes('reviewRow(shell, showTo)') && setT.indexOf('...exportRow(), reviewRow(shell, showTo)') > 0 && setT.includes("type: 'date'") && /\.notice-bar\.roomy \{ flex-wrap: wrap/.test(cssT)
+        && JSON.parse(placesJ).show.to === '2027-01-09' && !/2027-01-/.test(reviewPart + appT),
+        '탭 위 띠 차례: 새 판 > 명함 이벤트 부스 > 보내지 않은 일기 > 링크드인 이틀 > 후기 1주일. 후기 띠는 모은 일기 화면으로 가고 닫을 수 있다. 기본 날짜는 자료의 CES 마지막 전시일(1/9)에서 읽고 코드에 날짜를 적어 두지 않는다. 알림 · 밖으로 보내는 코드가 없다. 설정의 "모은 일기 열기" 아래에 "후기" 줄(날짜 칸), 값은 이 폰(ces2027.review.v1)에만 있다');
+    }
     // R63: 목표 숫자. 0 ~ 99의 정수만, 비우면 없음. 대화 = 만난 사람 수, 링크드인 = 팔로우함을 켠 사람 수. 닿거나 넘으면 reached
     const gp = (people, goal) => P.goalParts(people, goal).map((x) => `${x.label}${x.now}/${x.goal}${x.reached ? '!' : ''}`).join(' ');
     const three = [{ followed: '2027-01-06' }, { followed: '' }, {}];

@@ -554,6 +554,9 @@ a.pick-row { text-decoration: none; }
 }
 /* 띠는 한 번에 하나라서(app.js의 paintNotice) 아래 띠도 새 판 띠와 같은 자리에 뜬다 */
 .notice-bar { background: var(--mint); }
+/* 후기 띠(R65)는 글과 단추가 한 줄에 다 안 들어가면 단추 둘이 아랫줄로 내려간다(큰 글자 · 360px에서 글이 세 줄로 쪼개지지 않게) */
+.notice-bar.roomy { flex-wrap: wrap; row-gap: 0; }
+.notice-bar.roomy .update-acts { margin-left: auto; }
 /* 띠가 떠 있는 동안에는 화면 맨 아래 글이 띠에 가리지 않게 그만큼 비운다(지도 탭은 화면 전체를 쓰니 빼고) */
 body:not([data-tab="map"]):has(> .update:not([hidden])) #view { padding-bottom: calc(var(--s5) + 76px * var(--scale)); }
 .update-acts { display: flex; align-items: center; gap: var(--s1); flex: none; }

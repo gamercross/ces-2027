@@ -972,6 +972,32 @@ await step('목표 숫자', '설정에서 정한 목표(대화 · 링크드인)�
   return { status: g.text === '대화 2 / 2 · 링크드인 1 / 2' && g.hits === '2' && g.href === '#/people' && hash === '#/people' ? '됨' : '안 됨', note: `${g.text} (닿음: ${g.hits}) → ${hash}` };
 });
 
+await step('후기 1주일', '마지막 전시일 다음 날부터 7일 안이면, 인터넷을 끊어도 탭 위 띠 "후기를 쓸 때 · 1/16까지 · 모은 일기 열기 · 닫기"가 뜨고 "모은 일기 열기"는 모은 일기 화면이며 닫으면 사라진다(R65)', async () => {
+  await ctx.setOffline(false);
+  await page.clock.setFixedTime(new Date('2027-01-12T12:00:00Z')); // 어느 시간대에서도 1/10 ~ 1/16 안이다
+  // 링크드인 이틀 띠가 먼저 뜨지 않게 만난 사람을 모두 팔로우함으로 둔다(차례는 scripts/browser-review.mjs가 본다)
+  await page.evaluate(() => { const l = JSON.parse(localStorage.getItem('ces2027.people.v1') || '[]'); localStorage.setItem('ces2027.people.v1', JSON.stringify(l.map((p) => ({ ...p, followed: '2027-01-09' })))); localStorage.removeItem('ces2027.review.v1'); });
+  await page.goto('about:blank'); await page.goto(`${ORIGIN}/#/home`);
+  await page.locator('#notice:not([hidden])').waitFor({ timeout: 8000 }).catch(() => {});
+  await ctx.setOffline(true);
+  await page.evaluate(() => { location.hash = '#/diary'; });
+  await sleep(800);
+  const text = await page.locator('#notice:not([hidden])').innerText({ timeout: 8000 }).catch(() => '');
+  // 이 새 창에는 서비스 워커가 없어 끊긴 채로는 모은 일기 화면 조각을 못 받는다(실제 폰은 담아 둔다 — 위 "끊은 채 한 바퀴"). 띠는 끊긴 채로 보고, 화면은 다시 이어 본다
+  await ctx.setOffline(false);
+  await page.locator('#notice-go').click().catch(() => {});
+  await page.locator('.collectpage').waitFor({ timeout: 8000 }).catch(() => {});
+  const at = await page.evaluate(() => ({ hash: location.hash, hidden: document.getElementById('notice').hidden }));
+  await ctx.setOffline(true);
+  await page.evaluate(() => { location.hash = '#/diary'; });
+  await sleep(700);
+  await page.locator('#notice-close').click().catch(() => {});
+  await sleep(300);
+  const closed = await page.evaluate(() => ({ hidden: document.getElementById('notice').hidden, saved: JSON.parse(localStorage.getItem('ces2027.review.v1') || 'null')?.closed || '' }));
+  await ctx.setOffline(false);
+  return { status: /후기를 쓸 때 · 1\/16까지/.test(text) && /모은 일기 열기/.test(text) && /닫기/.test(text) && at.hash === '#/collect' && at.hidden && closed.hidden && /^2027-01-1[23]$/.test(closed.saved) ? '됨' : '안 됨', note: `${text.replace(/\n/g, ' · ')} → ${at.hash} · 닫은 날 ${closed.saved}` };
+});
+
 await ctx.close(); await browser.close(); server.close();
 
 const count = (s) => rows.filter((r) => r.status === s).length;

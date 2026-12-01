@@ -137,3 +137,43 @@ export function followBand(ids, closed, today) {
   }
   return ids.length;
 }
+
+// 후기 1주일(R65): 마지막 날 다음 날부터 7일 동안 "후기를 쓸 때"를 챙긴다(선배 메모 "1주일 내에 후기").
+// 마지막 날의 기본값은 CES 마지막 전시일(자료의 show.to)이고, 설정의 "후기"에서 바꾼 날이 있으면 그 날이다. 우리 연수 일정은 어디에도 적어 두지 않는다.
+// 날짜는 폰의 날짜로 센다(다녀온 뒤 한국에서 쓰는 것이라 라스베이거스 시각으로 바꾸지 않는다).
+export const REVIEW_DAYS = 7;
+const isDay = (v) => {
+  const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(typeof v === 'string' ? v : '');
+  if (!m) return false;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return dateOf(d) === v;
+};
+const addDays = (day, n) => { const [y, m, d] = day.split('-').map(Number); return dateOf(new Date(y, m - 1, d + n)); };
+
+// 폰에 남긴 것을 읽는다: { last: 바꾼 마지막 날 | null(기본값을 쓴다), closed: 띠를 닫은 날 | null }. 날짜 꼴이 아니면 버린다.
+export function cleanReview(v) {
+  return { last: isDay(v?.last) ? v.last : null, closed: isDay(v?.closed) ? v.closed : null };
+}
+
+// 후기를 챙기는 7일: { from: 마지막 날 다음 날, to: 그 날부터 일곱째 날 }. 마지막 날이 날짜 꼴이 아니면 null.
+export function reviewWindow(last) {
+  return isDay(last) ? { from: addDays(last, 1), to: addDays(last, REVIEW_DAYS) } : null;
+}
+
+// 설정 창에 적은 날을 읽는다: 비우면 기본값(null), 날짜면 그 날, 아니면 bad.
+export function readReviewDay(text) {
+  const t = String(text ?? '').trim();
+  if (!t) return { value: null, bad: false };
+  return isDay(t) ? { value: t, bad: false } : { value: null, bad: true };
+}
+
+// 오늘 띠를 보일까: 7일 안이고 오늘 닫지 않았으면 그 7일의 끝 날('YYYY-MM-DD')을, 아니면 ''.
+export function reviewBand(last, closed, today) {
+  const w = reviewWindow(last);
+  if (!w || !isDay(today) || today < w.from || today > w.to) return '';
+  if (isDay(closed) && closed >= today) return '';
+  return w.to;
+}
+
+// 화면에 보이는 짧은 날짜: '2027-01-16' → '1/16'.
+export const shortDay = (day) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(day || ''); return m ? `${Number(m[2])}/${Number(m[3])}` : ''; };
