@@ -226,4 +226,28 @@ fn 가짜_일기_셋으로_네_태그_한_장() {
     // 같은 회사를 큰 글자 · 작은 글자가 달라도 한 칸으로 묶고, 두 사람의 글이 같이 있다.
     assert!(page.contains("### Alpha Robotics (지어낸 회사) (부스 14731) · 일기 2개"));
     assert!(page.contains("(가짜 가, 2027-01-06)") && page.contains("(가짜 나, 2027-01-06)"));
+    // 이 셋은 "누구의 어떤 문제를 푸나"(R64) 칸이 없는 옛 파일이다. 예시와 글자까지 같다는 것이 "옛 파일도 그대로 읽힌다"의 증거다.
+    assert!(!page.contains("푸는 문제"));
+}
+
+/// "누구의 어떤 문제를 푸나"(R64) 칸이 든 파일을 옛 파일 셋과 같이 읽는다: 적은 회사 줄 아래에만 "푸는 문제"가 나온다.
+#[test]
+fn 푸는_문제가_든_파일과_옛_파일을_같이_읽는다() {
+    use ces_data::diary::{merge, one_page, read_bundle};
+    let old: Vec<_> = ["fake-a.json", "fake-b.json", "fake-c.json"].iter().map(|f| read_bundle(&read(&format!("crates/ces-data/tests/fixtures/diary/{f}"))).expect("가짜 일기")).collect();
+    assert!(old.iter().flatten().all(|e| e.problem.is_empty()), "옛 파일의 일기에는 푸는 문제가 비어 있다");
+    let new = read_bundle(&read("crates/ces-data/tests/fixtures/diary-problem/fake-problem.json")).expect("푸는 문제가 든 가짜 일기");
+    assert_eq!(new.len(), 4, "푸는 문제만 적은 일기도 한 개로 센다");
+    assert_eq!(new.iter().filter(|e| !e.problem.is_empty()).count(), 3);
+    let mut bundles = old;
+    bundles.push(new);
+    let all = merge(bundles);
+    assert_eq!(all.len(), 10);
+    let page = one_page(&all, "2027-01-15T00:00:00Z");
+    // 회사 줄 바로 아래. 옛 파일의 같은 회사 일기와 한 칸으로 묶인다.
+    let job = page.split("\n## ").find(|s| s.starts_with("취준생")).unwrap();
+    assert!(job.contains("### Alpha Robotics (지어낸 회사) (부스 14731) · 일기 3개\n\n푸는 문제\n\n- 물류 창고 직원 · 무거운 짐 나르기 (가짜 라, 2027-01-06)\n\n본 것\n\n- 로봇 팔이 컵을 집어 옮긴다."));
+    assert!(page.contains("- 혼자 사는 어르신 · 불 끄는 것을 잊음 (가짜 라, 2027-01-07)\n"), "줄바꿈은 빈칸 하나로");
+    assert!(page.contains("### Delta Care (지어낸 회사)\n\n푸는 문제\n\n- 밤에 일하는 간호사 · 기록 쓰는 시간 (가짜 라, 2027-01-08)\n"));
+    assert_eq!(page.matches("\n푸는 문제\n").count(), 4, "학생 · 취준생의 Alpha, 정년의 Zeta, 장년의 Delta 넷뿐이다. 장년의 Zeta(옛 파일의 일기만)와 Beta에는 없다");
 }
