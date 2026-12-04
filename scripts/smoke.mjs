@@ -913,7 +913,7 @@ check(missing.length === 0 && gone.length === 0, `서비스 워커가 담아 둘
   const guideWords = ['홈 화면에 추가', '비행기 모드', '켜기', '폰 안에서만', '폰의 음성 인식 서비스', '명함 QR', '링크드인 QR', '첫 화면', '안드로이드 크롬', '아이폰 사파리', '이름과 연락처는 적지 않는다', '일정은 바뀔 수 있', 'data-copy'];
   check(guideWords.every((w) => guide.includes(w)) && !/<input|<form|type="email"|type="tel"/.test(guide) && guide.includes('href="../app.css"'), `테스터 안내가 /testers/에 있다: 확인할 것 여덟 · 폰 둘 · 복사할 글, 이름과 연락처를 받는 칸이 없다`);
   // 안내에 적은 단추 · 글귀가 앱에 그대로 있는지 (앱의 글이 바뀌면 안내도 고친다).
-  const appText = (await Promise.all(['views/settings.js', 'views/card.js', 'views/map.js', 'views/listen.js', 'views/diary.js', 'views/talk.js', 'talk-ui.js', 'app.js', 'index.html'].map((f) => readFile(join(dist, f), 'utf8')))).join('\n');
+  const appText = (await Promise.all(['views/settings.js', 'views/card.js', 'views/map.js', 'views/listen.js', 'views/diary.js', 'views/talk.js', 'talk-ui.js', 'app.js', 'offline.js', 'index.html'].map((f) => readFile(join(dist, f), 'utf8')))).join('\n');
   const labels = ['명함부터 만든다', '명함 만들기', '명함 고치기 끝', '지도로', 'QR 보기', '명함 고치기', '인터넷 없이', '다 담았다', '켜기', '켜져 있다', '이벤트 있음으로 표시', '가까운 부스 번호', '맞추기', '가까이에 명함 넣는 이벤트 부스', '크게 띄우기', '읽어 주기', '이 폰에서 되는 것', '이 폰에서는 안 됨', '받아쓰기를 어디서 하나', '알겠다 · 이 길로 한다', '그만둔다', '상대에게 알렸다 · 듣기 시작', '알렸다 · 듣기 시작', '손으로 적기', '줄 넣기', '멈추고 일기 초안 만들기', '적은 것으로 초안 만들기', '일기 초안 다듬기', '나누기', '말한 사람 바꾸기', '초안 만들기', '폰에 남기기', '녹음 듣기', '새 판이 있다'];
   const missingLabels = labels.filter((l) => !appText.includes(l) || !guide.includes(l.replace(/&/g, '&amp;')));
   check(missingLabels.length === 0, `테스터 안내에 적은 단추와 글귀 ${labels.length}개가 앱과 안내에 그대로 있다 (없는 것: ${missingLabels.join(' / ') || '없음'})`);
@@ -1316,13 +1316,37 @@ if (await exists('data/meta.json')) {
         && H.diaryLine([]) === '아직 없다' && H.diaryLine([{ date: '2027-01-06' }, { date: '2027-01-06', sent: 'x' }, { date: '2027-01-05', draft: true }], '2027-01-06') === '오늘 2개 · 보내지 않은 1개',
         '홈 한눈에 보기: 갈 곳(오늘 · 아니면 남은 곳이 있는 첫 날, 다음 곳) · 일기(오늘 수 · 보내지 않은 수) 줄을 셈한다');
     }
-    // 홈 화면에 추가 안내(안 4): 아이폰 · 아이패드의 브라우저 탭에서만. 홈 화면 앱 · 안드로이드 · 책상에서는 안 보인다.
+    // 홈 화면에 추가 안내(안 4 · 12/4 안드로이드에도): 폰의 브라우저 탭과 앱 안 창에서만. 홈 화면 앱 · 책상에서는 안 보인다.
     const T = await import('../web/tips.js').catch(() => null);
     const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+    const android = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
+    const kakaoA = 'Mozilla/5.0 (Linux; Android 14; SM-S918N Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36 KAKAOTALK 10.4.5';
     check(!!T && T.homeKind({ userAgent: iphone }, false) === 'safari' && T.homeKind({ userAgent: iphone }, true) === null && T.homeKind({ userAgent: `${iphone} KAKAOTALK 11.0` }, false) === 'inapp'
-      && T.homeKind({ userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/130 Mobile Safari/537.36' }, false) === null && T.homeKind({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', maxTouchPoints: 0 }, false) === null
-      && T.homeKind({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', maxTouchPoints: 5 }, false) === 'safari' && T.TIPS.length === 1 && T.TIPS[0].text('safari', 'before').includes('홈 화면에 추가'),
-      '홈 화면에 추가 안내: 아이폰 · 아이패드의 Safari 탭이면 보이고(앱 안의 창이면 "Safari로 연 뒤"), 홈 화면 앱 · 안드로이드 · 책상에서는 안 보인다');
+      && T.homeKind({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', maxTouchPoints: 0 }, false) === null
+      && T.homeKind({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', maxTouchPoints: 5 }, false) === 'safari' && T.TIPS.length === 1 && T.TIPS[0].text('safari', 'before').includes('홈 화면에 추가')
+      && T.TIPS[0].text('inapp', 'before') === 'Safari로 연 뒤 공유 단추에서 "홈 화면에 추가"를 누른다.' && T.TIPS[0].text('safari', 'after') === '아래 공유 단추에서 "홈 화면에 추가"를 누른다. 인터넷 없이도 열린다.',
+      '홈 화면에 추가 안내(아이폰): 아이폰 · 아이패드의 Safari 탭이면 보이고(앱 안의 창이면 "Safari로 연 뒤"), 홈 화면 앱 · 책상에서는 안 보인다. 글은 전과 같다');
+    check(!!T && T.homeKind({ userAgent: android }, false) === 'android' && T.homeKind({ userAgent: android }, true) === null && T.homeKind({ userAgent: kakaoA }, false) === 'android-inapp'
+      && T.homeKind({ userAgent: `${android} NAVER(inapp; search; 2000; 12.9.5)` }, false) === 'android-inapp' && T.homeKind({ userAgent: `${android} Instagram 350.0` }, false) === 'android-inapp' && T.homeKind({ userAgent: `${android} [FB_IAB/FB4A;FBAV/480.0]` }, false) === 'android-inapp'
+      && T.homeKind({ userAgent: `${android} Line/14.19.1` }, false) === 'android-line' && T.homeKind({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36' }, false) === null
+      && T.TIPS[0].text('android', 'before', android) === '오른쪽 위 점 셋 메뉴에서 "홈 화면에 추가"를 누른다.' && T.TIPS[0].text('android', 'after', `${android} SamsungBrowser/27.0`) === '브라우저 메뉴에서 "홈 화면에 추가"를 누른다.'
+      && T.TIPS[0].text('android-inapp', 'before') === '먼저 메뉴에서 "다른 브라우저로 열기"를 눌러 크롬으로 연다.' && T.TIPS[0].text('android-inapp', 'after') === '메뉴에서 "다른 브라우저로 열기"를 눌러 크롬으로 연다.'
+      && T.TIPS[0].act('android-inapp') === null && T.TIPS[0].act('android') === null && T.TIPS[0].act('safari') === null && T.TIPS[0].act('inapp') === null
+      && T.outsideUrl('https://example.org/ces-2027/?a=1#/home') === 'https://example.org/ces-2027/?a=1&openExternalBrowser=1#/home',
+      '홈 화면에 추가 안내(안드로이드, 12/4): 브라우저 탭이면 메뉴에서 찾는 법, 앱 안의 창(카카오톡 · 네이버 · 인스타그램 · 페이스북)이면 "다른 브라우저로 열기 → 크롬", 홈 화면 앱 · 책상이면 없다. 바깥으로 넘기는 단추는 공식 길이 있는 라인에만 있다');
+    // 담김 낱말(12/4): 설정의 "인터넷 없이" 줄과 홈의 한 줄이 같은 함수를 쓴다. "다 담았다"는 담긴 것을 확인한 뒤에만.
+    const O = await import('../web/offline.js').catch(() => null);
+    const sw = { serviceWorker: {} };
+    const settingsSrc = await readFile(join(dist, 'views/settings.js'), 'utf8');
+    const homeSrc = await readFile(join(dist, 'views/home.js'), 'utf8');
+    check(!!O && O.savedState(sw, { ready: true }).line === '인터넷 없이도 열린다 · 다 담았다' && O.savedState(sw, { ready: true }).word === '다 담았다'
+      && O.savedState(sw, { ready: false, late: false }).line === '인터넷 없이 열리게 담는 중이다' && O.savedState(sw, { ready: false, late: false }).word === '담는 중이다'
+      && O.savedState(sw, { ready: false, late: true }).line === '아직 담지 못했다 · 와이파이에서 다시 연다' && O.savedState(sw, { ready: false, late: true }).kind === 'late'
+      && O.savedState({}, { ready: false }).kind === 'none' && O.savedState({}, { ready: false }).word === '이 브라우저는 안 된다'
+      && ['ready', 'saving', 'late', 'none'].every((k, i) => { const st = O.savedState(i === 3 ? {} : sw, { ready: i === 0, late: i === 2 }); return st.kind === k && st.line.includes(st.word); })
+      && /savedState\(\)\.word/.test(settingsSrc) && !/다 담았다|담는 중이다|아직 담지 못했다/.test(settingsSrc) && /savedState\(\)/.test(homeSrc) && !/다 담았다'|담는 중이다'/.test(homeSrc)
+      && /askInstall/.test(settingsSrc) && /askInstall/.test(await readFile(join(dist, 'tips.js'), 'utf8')),
+      '담김 낱말: 다 담았다 · 담는 중이다 · 아직 담지 못했다 · 이 브라우저는 안 된다를 한 함수(savedState)가 정하고, 설정 줄과 홈의 한 줄이 그 낱말을 그대로 쓴다(낱말을 화면 파일에 따로 적지 않는다). 설치 창도 한 함수(askInstall)를 같이 쓴다');
   }
   const soon = al.soonEvents([{ id: 'a', date: '2027-01-06', from: '09:40', to: '10:00', name: 'A' }, { id: 'b', date: '2027-01-06', from: '09:00', to: '09:20', name: 'B' }, { id: 'c', date: '2027-01-06', from: '11:00', to: '11:20', name: 'C' }, { id: 'd', date: '2027-01-07', from: '09:30', to: '10:00', name: 'D' }], vegas, 30);
   const notifyT = await readFile(join(dist, 'notify.js'), 'utf8');

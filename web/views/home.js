@@ -1,5 +1,6 @@
 // 홈: 앱을 열면 처음 보이는 화면. 아래 탭 다섯의 가운데이고(11/26), 머리의 앱 이름을 눌러도 온다.
-// 놓는 것은 셋뿐이다: ① "홈 화면에 추가" 안내 칸(아이폰 Safari 탭에서만, 닫을 수 있다. web/tips.js)
+// 놓는 것은 넷뿐이다: ⓞ 제목 아래 담김 한 줄(인터넷 없이 열릴 준비가 됐나. 설정의 "인터넷 없이" 줄과 같은 낱말, web/offline.js의 savedState)
+//   ① "홈 화면에 추가" 안내 칸(아이폰 · 안드로이드의 브라우저 탭과 앱 안 창에서만, 닫을 수 있다. web/tips.js)
 //   ② 지금 할 일 하나(명함이 없으면 명함 만들기, 있으면 갈 곳) ③ 자료 파일(data/home.json)에 적힌 안내 칸들.
 // 할 일 아래에 "한눈에 보기"(11/26 이재엽이 고름): 다른 탭을 한 줄씩(갈 곳 · 일기 · 만난 사람 · 내 명함). 명함을 만든 뒤에만 보인다.
 // 첫 화면이라 가볍게 둔다: 전시사 자료는 읽지 않는다(갈 곳은 폰에 담아 둔 수만 센다).
@@ -10,6 +11,7 @@ import { getExhibitors, getHome, getInfo } from '../data.js';
 import { getPeople } from '../people-store.js';
 import { dayList } from '../days.js';
 import { tipBox } from '../tips.js';
+import { offline, savedState } from '../offline.js';
 
 // 자료 파일의 한 칸을 화면에 쓸 꼴로 고른다. 제목이 없거나 꼴이 틀린 칸은 버린다. 글은 세 줄까지.
 export function cleanCards(data) {
@@ -57,6 +59,24 @@ export function diaryLine(diary, today = todayStr()) {
 }
 
 
+// 담김 한 줄: 다 담았으면 조용히, 못 담았으면 눈에 띄게(굵은 상태 글자). 명함을 만들기 전에도 보인다.
+// 이미 담아 둔 폰에서는 알아보기 전(몇십 밀리초)에 줄을 비워 둔다: "담는 중이다"가 잠깐 비치지 않게. 자리는 그대로라 화면이 밀리지 않는다.
+// 사실대로만 말한다: "다 담았다"는 서비스 워커가 다 담은 것을 확인한 뒤에만 나온다.
+export function savedLine() {
+  const line = el('p', { class: 'saved', role: 'status' });
+  let seen = false;
+  function paint() {
+    if (!line.isConnected) { if (seen) window.removeEventListener('ces-offline', paint); } else seen = true;
+    const s = savedState();
+    const waiting = s.kind === 'saving' && !offline.checked && !!navigator.serviceWorker?.controller;
+    line.textContent = waiting ? '' : s.line;
+    line.dataset.saved = waiting ? 'checking' : s.kind;
+  }
+  paint();
+  window.addEventListener('ces-offline', paint);
+  return line;
+}
+
 function glance(info) {
   const rows = [];
   const plan = planLine(getInterests(), info);
@@ -80,8 +100,8 @@ function cardNode(c) {
 export async function render() {
   const [home, info] = await Promise.all([getHome().catch(() => null), getInfo().catch(() => null)]);
   const profile = getProfile();
-  const page = el('div', { class: 'page homepage' }, el('section', { class: 'head' }, el('h1', { text: 'CES 2027 준비 지도' })));
-  // 안내 칸: 아이폰 Safari 탭으로 열렸을 때만 "홈 화면에 추가"가 보인다(닫을 수 있다). 명함 전이면 "먼저 …"로 말한다. 이 안내는 여기에만 있다.
+  const page = el('div', { class: 'page homepage' }, el('section', { class: 'head' }, el('h1', { text: 'CES 2027 준비 지도' }), savedLine()));
+  // 안내 칸: 폰의 브라우저 탭이나 앱 안 창으로 열렸을 때만 "홈 화면에 추가"가 보인다(닫을 수 있다). 명함 전이면 "먼저 …"로 말한다. 이 안내는 여기에만 있다.
   const box = tipBox(profile ? 'after' : 'before');
   if (box) page.append(box);
   // 지금 할 일 하나.

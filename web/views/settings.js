@@ -10,7 +10,7 @@ import { dropAllAudio } from '../audio-store.js';
 import { bundle, fileName, talksFor } from '../diary.js';
 import { officialLinks } from '../share.js';
 import { handFile } from '../handoff.js';
-import { offline, reopen } from '../offline.js';
+import { askInstall, offline, reopen, savedState } from '../offline.js';
 import { alerts, askPermission, checkAlerts, getPaper, getReview, setReviewDay } from '../notify.js';
 import { readReviewDay, reviewWindow, shortDay } from '../alerts.js';
 import { paperPanel } from './card.js';
@@ -109,20 +109,13 @@ function notifyRow() {
 
 function offlineRow() {
   const { s, main } = rowState('인터넷 없이');
-  const button = el('button', { class: 'pick', type: 'button', text: '홈 화면에 추가', hidden: true, onclick: async () => {
-    const ask = offline.install;
-    if (!ask) return;
-    ask.prompt();
-    await ask.userChoice.catch(() => {});
-    offline.install = null;
-    paint();
-  } });
+  const button = el('button', { class: 'pick', type: 'button', text: '홈 화면에 추가', hidden: true, onclick: askInstall });
   // 받아 둔 새 판이 있으면 여기서 늘 볼 수 있다(탭 위의 띠를 닫았어도). 누르면 새 판으로 다시 연다.
   const again = el('button', { class: 'pick', type: 'button', id: 'set-reopen', text: '다시 열기', hidden: true, onclick: (ev) => { ev.currentTarget.disabled = true; reopen(); } });
   function paint() {
     const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-    // 사실대로 말한다: 다 담았으면 "다 담았다", 30초가 넘도록 못 담았거나 담다 끊겼으면 "아직 담지 못했다".
-    const ready = offline.ready ? '다 담았다' : !('serviceWorker' in navigator) ? '이 브라우저는 안 된다' : offline.late ? '아직 담지 못했다 · 와이파이에서 다시 연다' : '담는 중이다';
+    // 담겼나를 말하는 낱말은 홈의 담김 줄과 같은 함수에서 온다(web/offline.js의 savedState).
+    const ready = savedState().word;
     const now = offline.version ? `판 ${offline.version}${standalone ? " · 홈 화면" : ""}` : "";
     s.textContent = offline.update ? `새 판이 있다${now ? ` · 지금 ${now}` : ""}` : `${ready}${now ? ` · ${now}` : ""}`;
     again.hidden = !offline.update;

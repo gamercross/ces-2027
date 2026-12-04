@@ -655,6 +655,14 @@ a.link-text { display: inline-flex; align-items: center; min-height: var(--tap-m
 .tip-box { display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s1) var(--s1) var(--s4); border-radius: var(--radius); background: var(--panel); font-size: var(--fs-small); }
 .tip-box p { flex: 1 1 auto; min-width: 0; word-break: keep-all; overflow-wrap: break-word; }
 .tip-box .pick { flex: none; }
+.tip-acts { flex: none; display: flex; align-items: center; }
+/* 단추가 하나 더 있을 때(홈 화면에 추가 · 바깥 브라우저로 열기): 글이 윗줄을 다 쓰고 단추 둘은 아랫줄 오른쪽에 선다 */
+.tip-box.roomy { flex-wrap: wrap; row-gap: 0; padding-top: var(--s3); }
+.tip-box.roomy p { flex-basis: 100%; padding-right: var(--s3); }
+.tip-box.roomy .tip-acts { margin-left: auto; }
+/* 홈의 담김 한 줄: 조용한 보조 글자. 못 담았으면(late · none) 굵은 상태 글자로 눈에 띄게. 비어 있어도 한 줄 자리를 지킨다 */
+.homepage .saved { min-height: 1.55em; font-size: var(--fs-small); color: var(--ink-2); word-break: keep-all; overflow-wrap: break-word; }
+.homepage .saved[data-saved="late"], .homepage .saved[data-saved="none"] { font-size: var(--fs-body); font-weight: 700; color: var(--warn); }
 
 /* 홈(web/views/home.js): 안내 칸 · 지금 할 일 하나 · 자료 파일의 안내 칸들. 검정 단추는 "지금 할 일" 하나뿐이다. */
 .homepage .home-now h2 { font-size: var(--fs-now); }
