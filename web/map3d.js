@@ -209,9 +209,11 @@ export function create(L, places, on = {}) {
   const topAt = (x, z, k) => (k != null && topOf.has(k) ? topOf.get(k) : L.list.reduce((top, p) => (inPoly(x, z, p.world) ? Math.max(top, topOf.get(p.k)) : top), 0));
   const canvas = document.createElement('canvas');
   canvas.className = 'map';
-  canvas.setAttribute('role', 'img');
-  canvas.tabIndex = 0; // 자판(화살표 · + · −)으로도 움직인다
-  canvas.setAttribute('aria-label', 'CES 2027 캠퍼스 3D 지도. 한 손가락으로 옮기고 두 손가락으로 돌리고 기울인다. 홀 안 부스 자리는 짐작이다.');
+  // 자판으로 움직이는 그림이라 role은 application이다(img는 초점을 받는 것이 아니다). 그림 안의 홀 · 회사는 위의 홀 칩 · 찾기 칸 · 목록으로 고른다.
+  canvas.setAttribute('role', 'application');
+  canvas.setAttribute('aria-roledescription', '3D 지도');
+  canvas.tabIndex = 0;
+  canvas.setAttribute('aria-label', 'CES 2027 캠퍼스 3D 지도. 화살표로 옮기고 더하기 빼기로 크기를 바꾼다. 홀과 회사는 위의 홀 칩과 찾기 칸으로 고른다. 홀 안 부스 자리는 짐작이다.');
   const ctx = canvas.getContext('2d');
   const cam = { yaw: 0, pitch: 0.95, cx: 0, cz: 0, span: 3000, top: 0, bottom: 0, right: 0, left: 0 };
   const size = () => [canvas.clientWidth || 328, canvas.clientHeight || 420];

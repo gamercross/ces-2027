@@ -230,7 +230,10 @@ export async function render({ rest = [] } = {}) {
   const labelLayer = svg('g', { 'pointer-events': 'none', 'font-weight': 700 });
   const me = svg('g', { id: 'me-layer' });
   const world = svg('g', { class: 'world' }, osmLayer, roads, decor, links, shapes, indoorLayer, boothLayer, routeLayer, marks, pinLayer, labelLayer, me);
-  const board = svg('svg', { class: 'map', role: 'img', 'aria-label': 'CES 2027 캠퍼스 지도. 한 손가락으로 옮기고 두 손가락으로 벌리고 돌린다. 홀 안 부스 자리는 짐작이다.' }, world);
+  // role은 group이다(img면 안의 홀 단추가 화면 읽개에 안 보인다). 손짓 대신: 화살표 = 옮기기, + · − = 크기, 0 = 북쪽을 위로, 홀은 Tab으로 골라 Enter.
+  const board = svg('svg', { class: 'map', role: 'group', 'aria-roledescription': '지도', 'aria-label': 'CES 2027 캠퍼스 지도. 화살표로 옮기고 더하기 빼기로 크기를 바꾼다. 홀 안 부스 자리는 짐작이다.' }, world);
+  // 지도가 놓이는 칸(2D의 svg나 3D의 canvas가 들어간다). 크기는 이 칸에서 잰다.
+  const frame = el('div', { class: 'map-frame' }, board);
 
   for (const p of L.list) {
     const shape = svg('polygon', { points: pts(p.world), fill: FILL[p.kind] || T.place, tabindex: 0, role: 'button', 'aria-label': p.ko });
@@ -240,7 +243,9 @@ export async function render({ rest = [] } = {}) {
   }
 
   // ---- 보는 칸과 그리기
-  const boardSize = () => ({ width: board.clientWidth || 360, height: board.clientHeight || 520 });
+  // 지도 칸의 크기는 한 번 재서 둔다(끄는 동안 장면마다 다시 재면 브라우저가 그때마다 화면을 다시 셈한다). 화면 크기가 바뀌면 measure가 비운다.
+  let sizeCache = null;
+  const boardSize = () => { if (sizeCache) return sizeCache; const size = { width: frame.clientWidth || 360, height: frame.clientHeight || 520 }; if (frame.isConnected && frame.clientWidth) sizeCache = size; return size; };
   const unitNow = () => widthOf(view) / boardSize().width;
   let lastUnit = 0;
   let lastRot = 0;
@@ -276,11 +281,15 @@ export async function render({ rest = [] } = {}) {
   function draw() {
     board.setAttribute('viewBox', `${view[0].toFixed(2)} ${view[1].toFixed(2)} ${widthOf(view).toFixed(2)} ${(view[3] - view[1]).toFixed(2)}`);
     const unit = unitNow();
-    if (rot !== worldRot) { worldRot = rot; world.setAttribute('transform', rot ? `rotate(${(rot * 180 / Math.PI).toFixed(3)})` : ''); mapx.dataset.rot = (rot * 180 / Math.PI).toFixed(1); paintCompass?.(); }
+    if (rot !== worldRot) { worldRot = rot; world.setAttribute('transform', rot ? `rotate(${(rot * 180 / Math.PI).toFixed(3)})` : ''); paintCompass?.(); }
     const zoomed = !lastUnit || Math.abs(unit - lastUnit) / lastUnit > 0.004;
     if (zoomed || rot !== lastRot) { sizeMarks(); if (zoomed) drawMe?.(); }
     const level = levelOf(widthOf(view));
-    if (mapx.dataset.level !== level) mapx.dataset.level = level;
+    if (mapx.dataset.level !== level) {
+      mapx.dataset.level = level;
+      // 처음 한 번 위에 뜨는 "부스 자리는 대략" 줄은 캠퍼스 단계에서 숨는다. 그 줄이 드나들면 찾기 칸 아래 끝을 다시 잰다(멈춘 뒤에).
+      if (rough && rough.parentElement === topBar) setTimeout(() => { if (mapx.isConnected && !feel.busy()) { measure(); settle(); } }, 400);
+    }
     paintRough?.();
     needDots();
   }
@@ -558,12 +567,13 @@ export async function render({ rest = [] } = {}) {
   // 판 하나(R74): 바탕(다음 갈 곳 · 길 안내 · 지도 보기 · 내 위치)과 카드(회사 · 홀 · 찾은 결과)를 같은 판이 담는다. 거의 다 올려도 찾기 칸은 남긴다.
   const sheet = createSheet(mapx, {
     top: () => Math.round(finder.node.getBoundingClientRect().bottom - mapx.getBoundingClientRect().top) + 8,
-    onChange: () => { paintNav(); recenter(); },
+    // 판 위 끝을 타는 것(단추 · 출처 줄 · 안내)은 transform으로만 따라온다. 가로 화면에서는 판이 왼쪽에 서니 타지 않는다.
+    onPlace: (px) => { const t = sideNow ? '' : `translate3d(0, ${(-px).toFixed(1)}px, 0)`; for (const n of riders) if (n) n.style.transform = t; },
+    onChange: () => { coverCache = null; paintNav(); recenter(); },
     onClose: () => { finder.clear(); if (chosenBooth) { chosenBooth = null; routeTarget = null; drawBooths(); three?.chooseBooth(null); drawMe(); } },
   });
   // 지도 가까이 출처 한 줄(오픈스트리트맵 ODbL의 조건).
   const credit = el('p', { class: 'map-credit', text: '© OpenStreetMap 기여자' });
-  const frame = el('div', { class: 'map-frame' }, board);
   const foot = el('div', { class: 'map-foot' }, credit);
   const in3d = () => solid.getAttribute('aria-pressed') === 'true';
   let feel = null;
@@ -577,9 +587,13 @@ export async function render({ rest = [] } = {}) {
 
   // 지도가 가려지는 곳: 위 찾기 칸 · 홀 칩(TOP), 아래 판, 가로 화면이면 왼쪽 한 줄. 그 안쪽이 "보이는 자리"이고, 고른 곳 · 길은 그 가운데에 맞춘다.
   let TOP = 118;
+  let sideNow = false;   // 가로 화면(왼쪽 한 줄)인가. measure가 고친다
+  let coverCache = null; // 가려지는 곳은 판 · 화면 크기가 바뀔 때만 다시 잰다(끄는 동안에는 재지 않는다)
+  const riders = [];
   let topBar = null; // 위의 찾기 칸 · 홀 칩 줄(아래 조립에서 채운다)
   const sideLayout = () => { try { return matchMedia('(orientation: landscape) and (max-height: 520px)').matches; } catch { return false; } };
   function cover() {
+    if (coverCache) return coverCache;
     const { width, height } = boardSize();
     const side = sideLayout();
     const left = side ? Math.min(width * 0.6, (topBar?.offsetWidth || 344) + 16) : 0;
@@ -588,7 +602,9 @@ export async function render({ rest = [] } = {}) {
     const rest = sheet.state() === 'full' ? sheet.expectedHeight() : sheet.height();
     const bottom = side ? 12 : Math.min(rest + 8, Math.max(0, height - top - 120));
     const visW = Math.max(60, width - left), visH = Math.max(60, height - top - bottom);
-    return { width, height, left, top, bottom, visW, visH, ax: left + visW / 2, ay: top + visH / 2 };
+    const got = { width, height, left, top, bottom, visW, visH, ax: left + visW / 2, ay: top + visH / 2 };
+    if (frame.isConnected && topBar) coverCache = got;
+    return got;
   }
   // box(세계)가 보이는 자리에 다 들어오게 보는 카메라.
   function fitCam(box, side = 12) {
@@ -872,13 +888,14 @@ export async function render({ rest = [] } = {}) {
       return;
     }
     const from = camOf(view);
-    frame.replaceChildren(el('p', { class: 'note map-wait', text: '3D를 불러오는 중이다.' }));
+    coverCache = null;
+    frame.replaceChildren(el('p', { class: 'note map-wait', role: 'status', text: '3D를 불러오는 중이다.' }));
     try {
       // 3D는 여기서 처음 불러온다. 첫 화면에는 싣지 않는다. 부스 점이 있어야 해서 전시사 자료를 다 받는다.
       await ensureFull().catch(() => {});
       // 둘레 건물 · 길 · 모노레일(오픈스트리트맵). 2D가 이미 받은 것이라 새로 받지 않는다. 못 받았으면 장소만 세운다.
       const osm = await getOsm().catch(() => null);
-      three ??= (await import('../map3d.js')).create(L, places, { osm, bounds: pad(L.box, 120), onMoveEnd: () => paintCompass?.(), onLevel: (lv) => { if (in3d()) mapx.dataset.level = lv; }, onOpen: () => paintRough?.(), onPlace: (p) => pickPlace(p), onCampus: (c) => pickCampus(c), onBooth: (key) => pickBooth(key), onPin: (id) => openCompany(rows.get(id)), booths: boothList, colorOf: (key) => (colorOf ||= makeColorer())(key), isMarked: (key) => !!getMarks()[key], scale: LABEL / MIN_FONT, inset: () => inset3d() });
+      three ??= (await import('../map3d.js')).create(L, places, { osm, bounds: pad(L.box, 120), onMoveEnd: () => paintCompass?.(), onLevel: (lv) => { if (in3d() && mapx.dataset.level !== lv) mapx.dataset.level = lv; }, onOpen: () => paintRough?.(), onPlace: (p) => pickPlace(p), onCampus: (c) => pickCampus(c), onBooth: (key) => pickBooth(key), onPin: (id) => openCompany(rows.get(id)), booths: boothList, colorOf: (key) => (colorOf ||= makeColorer())(key), isMarked: (key) => !!getMarks()[key], scale: LABEL / MIN_FONT, inset: () => inset3d() });
       page.three = three;
       // 2D에서 보던 곳 · 크기 · 방향 그대로 3D로 들어가, 위에서 본 모습에서 부드럽게 기울어진다.
       const seen = inset3d();
@@ -894,13 +911,15 @@ export async function render({ rest = [] } = {}) {
       flat.setAttribute('aria-pressed', 'true');
       solid.setAttribute('aria-pressed', 'false');
       solid.textContent = '3D';
-      frame.prepend(el('p', { class: 'note map-wait', text: '3D를 불러오지 못했다. 2D로 본다.' }));
+      frame.prepend(el('p', { class: 'note map-wait', role: 'status', text: '3D를 불러오지 못했다. 2D로 본다.' }));
     }
   }
   solid.addEventListener('click', () => mode(!in3d()));
   const zoomBy = (f) => { if (in3d()) three?.zoom(f); else feel.zoomBy(1 / f); };
-  const plus = el('button', { class: 'ctl', type: 'button', text: '+', 'aria-label': '크게', onclick: () => zoomBy(in3d() ? 0.8 : 0.5) });
-  const minus = el('button', { class: 'ctl', type: 'button', text: '−', 'aria-label': '작게', onclick: () => zoomBy(in3d() ? 1.25 : 2) });
+  // 단추의 그림은 글자(+ · −)가 아니라 다른 단추와 같은 굵기의 선으로 그린다.
+  const lineIcon = (d) => { const i = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); i.append(svg('path', { d })); return i; };
+  const plus = el('button', { class: 'ctl', type: 'button', 'aria-label': '크게', onclick: () => zoomBy(in3d() ? 0.8 : 0.5) }, lineIcon('M12 5v14M5 12h14'));
+  const minus = el('button', { class: 'ctl', type: 'button', 'aria-label': '작게', onclick: () => zoomBy(in3d() ? 1.25 : 2) }, lineIcon('M5 12h14'));
   // 나침반: 돌렸거나(2D · 3D) 기울기를 바꿨을 때(3D)만 보인다. 누르면 북쪽이 위로 온다. 바늘은 지금 북쪽을 가리킨다.
   const needle = svg('g', {}, svg('path', { d: 'M12 3.5 15.5 12h-7z', fill: 'currentColor', stroke: 'none' }), svg('path', { d: 'M8.5 12 12 20.5 15.5 12z' }));
   const compass = el('button', { class: 'ctl ctl-compass', type: 'button', 'aria-label': '북쪽을 위로', hidden: true, onclick: () => north(300) }, (() => { const s = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); s.append(needle); return s; })());
@@ -911,7 +930,7 @@ export async function render({ rest = [] } = {}) {
     if (compass.hidden !== hide) { compass.hidden = hide; if (in3d()) three?.redraw(); }
     needle.setAttribute('transform', `rotate(${(c.rot * 180 / Math.PI).toFixed(1)} 12 12)`);
   };
-  const locate = el('button', { class: 'ctl', type: 'button', 'aria-label': '내 위치', onclick: () => { navFollow = true; if (nav) navView(); else gpsButton.click(); } }, (() => { const s = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); s.append(svg('circle', { cx: 12, cy: 12, r: 3.5 }), svg('path', { d: 'M12 3v3M12 18v3M3 12h3M18 12h3' })); return s; })());
+  const locate = el('button', { class: 'ctl', type: 'button', 'aria-label': '내 위치', onclick: () => { navFollow = true; if (nav) navView(); else findMe(); } }, (() => { const s = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); s.append(svg('circle', { cx: 12, cy: 12, r: 3.5 }), svg('path', { d: 'M12 3v3M12 18v3M3 12h3M18 12h3' })); return s; })());
 
   // ---- 위: 찾기 칸 · 홀 바로 가기
   const finder = findBox({
@@ -960,7 +979,7 @@ export async function render({ rest = [] } = {}) {
 
   // 내 위치: GPS로는 어느 캠퍼스인지까지, 홀 안은 가까운 부스 번호로 맞춘다. 위치는 폰 밖으로 나가지 않는다.
   const whereText = el('p', { class: 'big' });
-  const whereNote = el('p', { class: 'note', role: 'status' });
+  const whereNote = el('p', { class: 'note', role: 'status', id: 'map-where-note' });
   const nextBox = el('div', { class: 'block' });
   function myPoint(where) {
     if (where?.by === 'booth') return [where.x, where.z];
@@ -1090,12 +1109,14 @@ export async function render({ rest = [] } = {}) {
   const gpsError = (error) => {
     gpsSay(error?.code === 1 ? NO_GPS : '위치를 받지 못했다. 다시 누르거나 부스 번호로 맞춘다.');
   };
-  const gpsButton = el('button', { class: 'btn', type: 'button', text: 'GPS로 찾기', onclick: () => {
+  // 내 위치를 한 번 받는다. 판 속의 "GPS로 찾기"와 오른쪽 아래 "내 위치" 단추가 같이 쓴다(판 속 단추는 판이 접혀 있으면 잠겨 있다).
+  function findMe() {
     if (!('geolocation' in navigator)) return noGps();
     gpsSay('위치를 받는 중이다. 위치를 묻는 창이 뜨면 허락한다.');
     navigator.geolocation.getCurrentPosition((pos) => useFix(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, false),
       gpsError, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
-  } });
+  }
+  const gpsButton = el('button', { class: 'btn', type: 'button', text: 'GPS로 찾기', onclick: findMe });
   // 따라가기: 걸으면 지도가 나를 따라온다. 배터리를 아끼려고 20초에 한 번만 고치고, 화면이 꺼지거나 지도를 떠나면 멈춘다.
   let FOLLOW_EVERY = 20000;
   let watchId = null;
@@ -1146,7 +1167,7 @@ export async function render({ rest = [] } = {}) {
   window.addEventListener('hashchange', () => {
     if (!location.hash.startsWith('#/map')) stopFollow();
   });
-  const boothInput = el('input', { type: 'text', inputmode: 'text', autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false', placeholder: '가까운 부스 번호 (예: 14731)', 'aria-label': '가까운 부스 번호' });
+  const boothInput = el('input', { type: 'text', inputmode: 'text', autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false', placeholder: '가까운 부스 번호 (예: 14731)', 'aria-label': '가까운 부스 번호', 'aria-describedby': 'map-where-note' });
   const boothForm = el('form', { class: 'inline' }, el('label', { class: 'field' }, boothInput), el('button', { class: 'btn ghost', type: 'submit', text: '맞추기' }));
   // 가까운 부스 번호로 내 자리를 맞춘다. 맞춘 자리(hit)와 알릴 말(note)을 돌려준다. 못 찾으면 hit이 없다.
   function fitBooth(text) {
@@ -1279,7 +1300,7 @@ export async function render({ rest = [] } = {}) {
       const pin = nx ? pins.find((p) => p.id === nx.id && !p.seen) : null;
       if (pin) { const b = splitBooth(pin.booth); target = { id: pin.id, name: pin.name, key: `${b.place}|${b.code}`, code: b.code, place: placeBy.get(b.place), spot: { x: pin.x, z: pin.z } }; kind = 'next'; }
     }
-    if (!target) { if (!navbar.hidden || menuTitle.hidden) { navbar.hidden = true; menuTitle.hidden = false; viewTitle.hidden = true; sheet.refit(); recenter(0); } navKey = ''; navMaps = null; boothForm.hidden = false; return; }
+    if (!target) { if (!navbar.hidden || menuTitle.hidden) { navbar.hidden = true; menuTitle.hidden = false; viewTitle.hidden = true; sheet.refit(); coverCache = null; recenter(0); } navKey = ''; navMaps = null; boothForm.hidden = false; return; }
     const est = at ? navEstimate(target, where, at) : null;
     // 전시장 밖(라스베이거스 밖이거나 전시장 사이)이면 지도에 내 자리를 찍지 못한다. 그 까닭을 띠에 말한다.
     const outside = !est && where?.by === 'gps' && where.inside === false;
@@ -1307,7 +1328,7 @@ export async function render({ rest = [] } = {}) {
     navActs.className = far ? 'nav-actions far' : 'nav-actions';
     navActs.replaceChildren(...[
       kind === 'next' ? el('button', { class: 'btn', type: 'button', text: '길 안내', onclick: () => startNav(rows.get(target.id), target.key) }) : null,
-      kind === 'nav' && outside ? el('button', { class: 'btn ghost', type: 'button', text: '다시 잡기', onclick: () => gpsButton.click() }) : null,
+      kind === 'nav' && outside ? el('button', { class: 'btn ghost', type: 'button', text: '다시 잡기', onclick: () => findMe() }) : null,
       farRoute ? out(farRoute, far ? '구글맵으로 가기' : '구글맵', 'btn') : null,
       far ? el('a', { class: 'btn ghost', href: '#/transit', text: '셔틀 보기' }) : null,
       kind === 'nav' && est?.arrived ? el('button', { class: 'btn', type: 'button', text: '다녀왔다', onclick: seen }) : null,
@@ -1317,7 +1338,7 @@ export async function render({ rest = [] } = {}) {
     menuTitle.hidden = true;
     viewTitle.hidden = false;
     // 머리 줄의 높이가 바뀌었으면 판의 한 줄 높이를 다시 잰다.
-    sheet.refit();
+    sheet.refit(); coverCache = null;
     recenter(0);
   }
 
@@ -1374,7 +1395,8 @@ export async function render({ rest = [] } = {}) {
     const seen = in3d()
       ? String(three?.node.dataset.open || '').split(',').filter((k) => boothHalls.has(k))
       : L.list.filter((p) => { if (p.kind !== 'hall' || !boothHalls.has(p.k)) return false; const [X, Z] = R(p.center[0], p.center[1]); return X > view[0] && X < view[2] && Z > view[1] && Z < view[3]; }).map((p) => p.k);
-    rough.hidden = seen.length > 0 && seen.every((k) => realHalls.has(k));
+    const hide = seen.length > 0 && seen.every((k) => realHalls.has(k));
+    if (rough.hidden !== hide) { rough.hidden = hide; if (rough.parentElement === topBar) requestAnimationFrame(() => { if (mapx.isConnected) measure(); }); }
     roughOnce();
   };
   topBar = el('div', { class: 'mapx-top' }, finder.node, chips, daybar, roughSeen ? null : rough);
@@ -1387,7 +1409,7 @@ export async function render({ rest = [] } = {}) {
   const viewTitle = el('h2', { text: '지도 보기', hidden: true });
   // 오른쪽 아래 엄지 자리에는 셋까지: 나침반 · 내 위치 · 2D/3D. 크게 · 작게는 손가락 폰에서는 "지도 보기" 안에, 마우스를 쓰는 화면에서는 이 줄에 둔다(화면마다 한 곳).
   const finePointer = (() => { try { return matchMedia('(hover: hover) and (pointer: fine)').matches; } catch { return false; } })();
-  const zoomRow = el('div', { class: 'zoom-row' }, el('span', { class: 'label', text: '지도 크기' }), plus, minus);
+  const zoomRow = el('div', { class: 'zoom-row', role: 'group', 'aria-label': '지도 크기' }, el('span', { class: 'label', 'aria-hidden': 'true', text: '지도 크기' }), plus, minus);
   const ctls = el('div', { class: 'ctls' }, finePointer ? [plus, minus] : null, compass, locate, solid);
   if (roughSeen && rough) credit.before(rough);
   mapx.append(el('h1', { class: 'sr-only', text: '지도' }), frame,
@@ -1396,12 +1418,19 @@ export async function render({ rest = [] } = {}) {
     hint,
     ctls,
     sheet.node);
+  riders.push(foot, hint, ctls);
   // 지도 칸의 크기는 CSS가 정한다(화면 끝 ~ 탭 줄). 여기서는 가려지는 곳만 다시 잰다: 머리 줄(노치 · 인터넷 없음 줄)의 높이, 찾기 칸 · 홀 칩의 아래 끝.
   const measure = () => {
     const bar = document.querySelector('.bar');
-    mapx.style.setProperty('--bar-h', `${bar ? Math.round(bar.getBoundingClientRect().height) : 0}px`);
+    // 먼저 재고, 그다음에 쓴다.
+    const barH = bar ? Math.round(bar.getBoundingClientRect().height) : 0;
+    sizeCache = null;
+    coverCache = null;
+    sideNow = sideLayout();
+    mapx.style.setProperty('--bar-h', `${barH}px`);
     TOP = topBar.offsetTop + topBar.offsetHeight + 6;
     mapx.dispatchEvent(new Event('resize-sheet'));
+    coverCache = null;
   };
   sheet.setMenu([navbar, menuTitle], [
     el('section', { class: 'sheet-part' },

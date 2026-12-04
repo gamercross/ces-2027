@@ -18,7 +18,7 @@
 | `gesture-feedback` | 끌기 · 벌리기는 손끝을 바로 따라온다 | 잡은 땅이 손끝에, 벌린 가운데 점이 손가락 사이에 붙어 있다 | 어긋남 0 ~ 0.1px (기준 2D 2px · 3D 6px) |
 | `drag-threshold` | 끌기는 조금 움직인 뒤에 시작한다 | 10px(250ms 넘게 누르고 있었으면 4px). 판은 6px | 9px 톡 = 고르기, 14px = 끌기 |
 | `interruptible` · `no-blocking-animation` | 움직이는 중에도 손이 먼저다 | 미끄러지는 중에 대면 바로 멈춘다. 날아가는 중에 끌면 그 자리에서 잡는다 | 댄 뒤 간 거리 0px |
-| `gesture-alternative` · `dragging-alternative` | 손짓만으로 되는 일을 만들지 않는다 | 확대 = 크게 · 작게 단추, 돌리기 = 나침반, 기울이기 = 2D / 3D 단추, 옮기기 = 홀 칩 · 찾기 · 화살표 자판, 판 = 손잡이 단추(누르면 한 단계) · 닫기(×) | 4단계에서 자판으로 본다 |
+| `gesture-alternative` · `dragging-alternative` | 손짓만으로 되는 일을 만들지 않는다 | 확대 = 크게 · 작게 단추, 돌리기 = 나침반, 기울이기 = 2D / 3D 단추, 옮기기 = 홀 칩 · 찾기 · 화살표 자판, 판 = 손잡이 단추(누르면 한 단계) · 닫기(×) | `browser-mapfeel`의 "자판-지도" · "자판-판" |
 | `gesture-conflicts` · `system-gestures` | 시스템 손짓을 막지 않는다 | 지도 칸만 `touch-action: none`. 쪽 전체 확대 금지는 걸지 않는다(viewport는 그대로). 사파리 탭에서 왼쪽 끝에서 시작하는 끌기는 "뒤로"가 가져간다 → 막을 수 없다, 실제 폰에서 확인할 것 | 폰에서 볼 것 |
 | `swipe-clarity` | 숨은 손짓은 알려 준다 | 처음 한 번 "두 손가락으로 돌린다 · 3D는 기울인다". 판에는 손잡이 막대 | 안내는 다시 안 뜬다 |
 | `tap-delay` | 단추에 300ms 늦음이 없다 | 단추는 `touch-action: manipulation`. 지도 위 톡만 두 번째 톡을 300ms 기다린다(두 번 톡 확대와 가르려고) | – |

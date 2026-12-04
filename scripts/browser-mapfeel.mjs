@@ -523,6 +523,58 @@ async (page) => {
     check('짜임-나침반', Math.abs(rot1) > 20 && turned.btns.length === 3 && turned.btns[0].name === '북쪽을 위로' && Math.abs(rot2) < 0.3 && north.btns.length === 2, '돌리면 나침반이 나타나고(단추 셋), 누르면 북쪽이 위로 오고 나침반은 사라진다', { 돌린각: round(rot1), 누른뒤: round(rot2, 2), 단추: `${turned.btns.length} → ${north.btns.length}` });
   });
 
+  // 손짓 대신(두 손가락을 못 쓰는 사람 · 자판 · 화면 읽개): 화살표 · + · − · 0, 손잡이 단추, 닫으면 초점이 손잡이로.
+  await step('자판', async () => {
+    await open({ interests: twenty.slice(0, 3) });
+    await reset();
+    const cv = await api((m) => m.cover());
+    let pr = await probe();
+    const mid = [pr.box[0] + cv.ax, pr.box[1] + cv.ay];
+    const w0 = toWorld(pr, mid);
+    await page.evaluate(() => document.querySelector('svg.map polygon[data-k]').focus());
+    await page.keyboard.press('ArrowRight');
+    await wait(500);
+    pr = await probe();
+    const moved = toScreen(pr, w0)[0] - mid[0];
+    const k0 = pr.k;
+    await page.keyboard.press('+');
+    await wait(600);
+    const grew = (await probe()).k / k0;
+    await page.keyboard.press('-');
+    await wait(600);
+    const f1 = await free();
+    await two(...around([f1.x, f1.y], 70, 0), ...around([f1.x, f1.y], 70, 35), { steps: 16 });
+    await wait(400);
+    const rot1 = (await probe()).rot;
+    await page.evaluate(() => document.querySelector('svg.map polygon[data-k]').focus());
+    await page.keyboard.press('0');
+    await wait(700);
+    const rot2 = (await probe()).rot;
+    check('자판-지도', Math.abs(moved + 90) <= 3 && grew > 1.9 && grew < 2.1 && Math.abs(rot1) > 20 && Math.abs(rot2) < 0.3, '지도에 초점을 두고 화살표로 90px 옮기고, +로 두 배 키우고, 0으로 북쪽을 위로 돌린다', { 옮김px: round(moved), 배: round(grew, 2), 돌린각: round(rot1), '0뒤': round(rot2, 2) });
+    const a11y = () => page.evaluate(() => { const g = document.querySelector('.sheet-grip'), b = document.querySelector('.sheet-body'); return { state: document.querySelector('.sheet').dataset.state, expanded: g.getAttribute('aria-expanded'), controls: g.getAttribute('aria-controls') === b.id, inert: b.inert, focus: document.activeElement?.className || document.activeElement?.tagName, said: document.querySelector('.sheet [role=status].sr-only')?.textContent || '' }; });
+    const shut = await a11y();
+    await page.evaluate(() => document.querySelector('.sheet-grip').focus());
+    await page.keyboard.press('Enter');
+    await wait(500);
+    const opened = await a11y();
+    await page.keyboard.press('Tab');
+    await wait(500);
+    const tabbed = await page.evaluate(() => { const a = document.activeElement, r = a.getBoundingClientRect(), m = document.querySelector('.mapx').getBoundingClientRect(); return { inBody: !!a.closest('.sheet-body, .sheet-head'), seen: r.top >= 0 && r.bottom <= m.bottom + 0.5, state: document.querySelector('.sheet').dataset.state }; });
+    await page.keyboard.press('Escape');
+    await wait(500);
+    const esc = await a11y();
+    await api((m, t, id) => m.openCompany(m.rows.get(id)), twenty[0].id);
+    await wait(900);
+    const card = await a11y();
+    await page.evaluate(() => document.querySelector('.sheet-close').focus());
+    await page.keyboard.press('Enter');
+    await wait(500);
+    const closed = await a11y();
+    const names = await page.evaluate(() => [...document.querySelectorAll('.mapx button, .mapx a, .mapx input')].filter((n) => !(n.getAttribute('aria-label') || n.textContent || '').trim()).length);
+    check('자판-판', shut.inert && shut.expanded === 'false' && shut.controls && opened.state === 'half' && !opened.inert && opened.expanded === 'true' && tabbed.inBody && tabbed.seen && esc.state === 'closed' && /카드가 열렸다/.test(card.said) && closed.state === 'closed' && /sheet-grip/.test(closed.focus) && names === 0,
+      '접힌 판의 속은 초점이 들어가지 않게 잠겨 있고, 손잡이(Enter)로 열면 풀린다. Tab으로 들어간 단추는 화면에 보이고, Esc로 접힌다. 카드가 열리면 이름을 읽어 주고, 닫으면 초점이 손잡이로 간다. 이름 없는 단추는 없다', { 접힘: `잠김 ${shut.inert} · 펼침 ${shut.expanded}`, 열림: `${opened.state} · 잠김 ${opened.inert}`, Tab: tabbed, Esc: esc.state, 카드: card.said, 닫은뒤초점: closed.focus, 이름없는단추: names });
+  });
+
   // 처음 한 번만: 손짓 안내와 "부스 자리는 대략"의 긴 글.
   await step('처음한번', async () => {
     await page.goto(URL);

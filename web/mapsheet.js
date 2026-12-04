@@ -18,14 +18,16 @@ export function restAt(h, v, stops) {
   return stops.reduce((best, s) => (Math.abs(s[1] - h) < Math.abs(best[1] - h) ? s : best))[0];
 }
 
-// opts: { onClose(), onChange(state), top() → 판이 거의 다 올라왔을 때 위에 남길 px }
-export function createSheet(host, { onClose, onChange, top } = {}) {
+// opts: { onClose(), onChange(state), top() → 판이 거의 다 올라왔을 때 위에 남길 px, onPlace(px) → 판 위를 타는 것(단추 · 출처 줄)을 같은 만큼 옮기게 알린다 }
+export function createSheet(host, { onClose, onChange, top, onPlace } = {}) {
   const head = el('div', { class: 'sheet-head' });
-  const body = el('div', { class: 'sheet-body' });
-  const grip = el('button', { class: 'sheet-grip', type: 'button', 'aria-label': '판 높이 바꾸기', 'aria-expanded': 'false' }, el('span', { class: 'sheet-bar' }));
+  const body = el('div', { class: 'sheet-body', id: 'map-sheet-body' });
+  const grip = el('button', { class: 'sheet-grip', type: 'button', 'aria-label': '판 높이 바꾸기', 'aria-expanded': 'false', 'aria-controls': 'map-sheet-body' }, el('span', { class: 'sheet-bar', 'aria-hidden': 'true' }));
+  // 화면 읽개에게: 카드가 올라오면 그 이름을 한 번 읽어 준다(초점은 옮기지 않는다. 지도를 보던 손을 뺏지 않게).
+  const said = el('p', { class: 'sr-only', role: 'status' });
   // 닫기(×)는 카드만 닫는다. 길 안내를 끝내는 것은 판의 "끝내기"다.
   const shut = el('button', { class: 'sheet-close', type: 'button', 'aria-label': '카드 닫기', hidden: true, onclick: () => close() }, cross());
-  const node = el('section', { class: 'sheet', role: 'region', 'aria-label': '지도 아래 판' }, grip, shut, head, body);
+  const node = el('section', { class: 'sheet', role: 'region', 'aria-label': '지도 아래 판' }, grip, shut, head, body, said);
   let state = 'closed';
   let kind = 'menu';
   let menuBody = [];
@@ -49,14 +51,13 @@ export function createSheet(host, { onClose, onChange, top } = {}) {
     return { closed: peek, peek, half, full };
   }
   const heightOf = (s) => sizes()[s];
-  function place(px, { move = false } = {}) {
-    const { full } = sizes();
+  // 판을 px만큼 보이게 놓는다. 끄는 동안에는 처음에 잰 높이(full)를 받아 쓰고 다시 재지 않는다(장면마다 재고 쓰기를 섞지 않는다).
+  let fullSet = 0;
+  function place(px, full = sizes().full) {
     now = px;
-    node.style.height = `${full}px`;
+    if (full !== fullSet) { fullSet = full; node.style.height = `${full}px`; }
     node.style.transform = `translate3d(0, ${Math.max(0, full - px).toFixed(1)}px, 0)`;
-    // 판 위를 타는 것(단추 · 출처 줄)이 같은 값으로 따라온다.
-    host.style.setProperty('--sheet-h', `${px.toFixed(1)}px`);
-    if (!move) host.style.setProperty('--sheet-rest', `${px.toFixed(1)}px`);
+    onPlace?.(px);
   }
   function setState(next, { quiet = false } = {}) {
     const was = state;
@@ -70,6 +71,8 @@ export function createSheet(host, { onClose, onChange, top } = {}) {
     node.classList.toggle('down', heightOf(state) < now);
     place(heightOf(state));
     if (state !== 'full') body.scrollTop = 0;
+    // 한 줄만 보일 때 바탕의 속(지도 보기 · 내 위치)은 화면 밖이다. 자판 초점과 화면 읽개가 안 보이는 단추로 들어가지 않게 잠근다(손잡이를 누르면 열린다).
+    body.inert = kind === 'menu' && state === 'closed';
     if (!quiet) onChange?.(state, was);
   }
   // 바탕(지도 보기)의 머리 줄과 속.
@@ -86,15 +89,21 @@ export function createSheet(host, { onClose, onChange, top } = {}) {
     body.replaceChildren(...[].concat(children).filter(Boolean));
     setState(next === 'closed' ? 'half' : next);
     body.scrollTop = 0;
+    const title = body.querySelector('h2');
+    said.textContent = as === 'find' ? '찾은 결과가 판에 올라왔다.' : title ? `${title.textContent} 카드가 열렸다.` : '';
   }
   // 카드를 닫고 바탕의 한 줄로 돌아간다.
   function close() {
     const had = kind !== 'menu';
+    // 닫히는 카드 안에 초점이 있었으면 손잡이로 옮긴다(초점이 사라지지 않게).
+    const held = had && node.contains(document.activeElement) && document.activeElement !== grip;
     kind = 'menu';
     head.hidden = false;
     shut.hidden = true;
     if (had) body.replaceChildren(...menuBody);
     setState('closed');
+    if (had) said.textContent = '';
+    if (held) grip.focus({ preventScroll: true });
     if (had) onClose?.();
   }
   // 손잡이를 누르면 한 단계: 한 줄 → 반 → 거의 다 → 반.
@@ -104,17 +113,17 @@ export function createSheet(host, { onClose, onChange, top } = {}) {
   let drag = null;
   let dragged = false;
   const stopsNow = () => { const s = sizes(); return kind === 'menu' ? [['closed', s.closed], ['half', s.half], ['full', s.full]] : [['peek', s.peek], ['half', s.half], ['full', s.full]]; };
-  function begin(y, src = 'pointer') { drag = { y0: y, h0: now, moved: false, src, samples: [{ t: performance.now(), y }] }; dragged = false; }
+  function begin(y, src = 'pointer') { drag = { y0: y, h0: now, moved: false, src, size: sizes(), samples: [{ t: performance.now(), y }] }; dragged = false; }
   function move(y) {
     if (!drag) return false;
     const dy = y - drag.y0;
     if (!drag.moved) { if (Math.abs(dy) < SLOP) return false; drag.moved = true; dragged = true; node.classList.add('drag'); }
-    const { peek, full } = sizes();
+    const { peek, full } = drag.size;
     let h = drag.h0 - dy;
     // 끝을 넘으면 덜 따라온다.
     if (h > full) h = full + (h - full) * 0.25;
     if (h < peek) h = peek - (peek - h) * 0.35;
-    place(Math.max(40, h), { move: true });
+    place(Math.max(40, h), full);
     drag.samples.push({ t: performance.now(), y });
     if (drag.samples.length > 12) drag.samples.shift();
     return true;
@@ -183,8 +192,8 @@ export function createSheet(host, { onClose, onChange, top } = {}) {
     if (wheel.sum > 0) setState(state === 'half' ? 'full' : state === 'full' ? 'full' : 'half'); else setState(state === 'full' ? 'half' : 'closed');
   }, { passive: false });
   node.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { if (kind !== 'menu') close(); else if (state !== 'closed') setState('closed'); } });
-  // 판 속 적는 칸에 들어가면 자판에 가리지 않게 거의 다 올린다.
-  body.addEventListener('focusin', (ev) => { if (ev.target.matches?.('input, textarea') && state !== 'full') setState('full'); });
+  // 판 속 적는 칸에 들어가면 자판에 가리지 않게, 자판(Tab)으로 판 속 단추에 들어가면 그 단추가 보이게 거의 다 올린다. 손가락으로 누른 단추는 올리지 않는다.
+  body.addEventListener('focusin', (ev) => { if (state !== 'full' && (ev.target.matches?.('input, textarea') || ev.target.matches?.(':focus-visible'))) setState('full'); });
   // 화면 크기 · 머리 줄의 글이 바뀌면 지금 상태의 높이를 다시 잰다.
   const refit = () => { if (!drag) { node.classList.add('drag'); place(heightOf(state)); requestAnimationFrame(() => node.classList.remove('drag')); } };
   host.addEventListener('resize-sheet', refit);

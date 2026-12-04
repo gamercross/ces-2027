@@ -58,7 +58,7 @@ function qrSvgFile(cells, text) {
   let d = '';
   for (let r = 0; r < n; r += 1) for (let c = 0; c < n; c += 1) if (cells[r][c]) d += `M${c + q} ${r + q}h1v1h-1z`;
   const safe = text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size + 5}" width="${size * 8}" height="${(size + 5) * 8}" role="img" aria-label="${safe}"><rect width="${size}" height="${size + 5}" fill="#fbfaf6"/><path d="${d}" fill="#1d2a44"/><text x="${size / 2}" y="${size + 2.2}" font-size="2" text-anchor="middle" font-family="system-ui, sans-serif" fill="#1d2a44">${safe}</text></svg>\n`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size + 5}" width="${size * 8}" height="${(size + 5) * 8}" role="img" aria-label="${safe}"><rect width="${size}" height="${size + 5}" fill="#ffffff"/><path d="${d}" fill="#111111"/><text x="${size / 2}" y="${size + 2.2}" font-size="2" text-anchor="middle" font-family="system-ui, sans-serif" fill="#111111">${safe}</text></svg>\n`;
 }
 
 async function main() {
