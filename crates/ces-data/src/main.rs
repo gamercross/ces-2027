@@ -1,7 +1,7 @@
 //! `ces-data` 명령줄.
 
 use ces_data::places::Places;
-use ces_data::shrink::{build, Intro, Tables};
+use ces_data::shrink::{build_with, AwardCarry, Intro, Tables};
 use ces_data::source::{Dir, Http, Source};
 use ces_data::{fetch, time};
 use serde_json::Value;
@@ -29,6 +29,7 @@ ces-data: CES 공식 전시사 검색에서 자료를 받아 줄이고 찾기 �
   --settings <파일>    설정 (기본 config/settings.json)
   --categories <파일>  분야 한글 이름 (기본 data/categories.json)
   --aliases <파일>     찾기 별칭 (기본 data/aliases.json)
+  --awards <파일>      이어받을 혁신상 표시 (기본 data/awards-carry.json). 공식 답에 표시가 하나도 없는 날에만 쓴다
   --from <폴더>        공식 사이트 대신 받아 둔 폴더에서 읽는다
   --save-raw <폴더>    받은 답을 그대로 이 폴더에 둔다 (공개 레포에 올리지 않는다)
   --in <폴더나 파일>   sort-diary: 내보낸 일기 파일(.json)이나 그것이 든 폴더. 여러 번 적을 수 있다 (공개 레포에 올리지 않는다)
@@ -41,6 +42,7 @@ struct Args {
     settings: PathBuf,
     categories: PathBuf,
     aliases: PathBuf,
+    awards: PathBuf,
     from: Option<PathBuf>,
     save_raw: Option<PathBuf>,
     inputs: Vec<PathBuf>,
@@ -55,6 +57,7 @@ fn parse_args(rest: &[String]) -> Result<Args, String> {
         settings: "config/settings.json".into(),
         categories: "data/categories.json".into(),
         aliases: "data/aliases.json".into(),
+        awards: "data/awards-carry.json".into(),
         from: None,
         save_raw: None,
         inputs: Vec::new(),
@@ -75,6 +78,7 @@ fn parse_args(rest: &[String]) -> Result<Args, String> {
             "--settings" => a.settings = value()?,
             "--categories" => a.categories = value()?,
             "--aliases" => a.aliases = value()?,
+            "--awards" => a.awards = value()?,
             "--from" => a.from = Some(value()?),
             "--save-raw" => a.save_raw = Some(value()?),
             other => return Err(format!("모르는 고름: {other}")),
@@ -129,7 +133,9 @@ fn run_build(a: &Args) -> Result<(), String> {
         }
     };
 
-    let out = build(&raw, &places, intro, &tables, &fetched_at);
+    // 이어받을 혁신상 표시: 파일이 없으면 이어받지 않는다. 있는데 꼴이 틀리면 멈춘다(말없이 표시 없이 짓지 않는다).
+    let carry = if a.awards.exists() { Some(AwardCarry::from_json(&read_json(&a.awards)?).map_err(|e| format!("{}: {e}", a.awards.display()))?) } else { None };
+    let out = build_with(&raw, &places, intro, &tables, &fetched_at, carry.as_ref());
     std::fs::create_dir_all(&a.out).map_err(|e| format!("{}: {e}", a.out.display()))?;
     write(&a.out.join("exhibitors.json"), &out.exhibitors.to_string())?;
     write(&a.out.join("logos.json"), &out.logos.to_string())?;
@@ -141,8 +147,8 @@ fn run_build(a: &Args) -> Result<(), String> {
     }
     let m = &out.meta;
     println!(
-        "끝: 전시사 {} · 분야 {} · 나라 {} · 한국 {} · 혁신상 표시 {} · 부스 {} (장소 못 정함 {}) · 색인 낱말 {} · 받은 날짜 {} · 회사 소개 {}",
-        m["exhibitors"], m["categories"], m["countries"], m["korea"], m["awards"], m["booths"], m["unplacedBooths"], m["indexWords"], m["v"].as_str().unwrap_or(""), intro.as_str()
+        "끝: 전시사 {} · 분야 {} · 나라 {} · 한국 {} · 혁신상 표시 {}{} · 부스 {} (장소 못 정함 {}) · 색인 낱말 {} · 받은 날짜 {} · 회사 소개 {}",
+        m["exhibitors"], m["categories"], m["countries"], m["korea"], m["awards"], m["awardsFrom"].as_str().map(|d| format!(" ({d} 공식 자료에서 이어받음)")).unwrap_or_default(), m["booths"], m["unplacedBooths"], m["indexWords"], m["v"].as_str().unwrap_or(""), intro.as_str()
     );
     println!("쓴 곳: {}", a.out.display());
     Ok(())

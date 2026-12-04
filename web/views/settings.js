@@ -389,6 +389,8 @@ async function dataRow(shell) {
   const open = (ev) => shell.open([
     el('div', { class: 'pcard-top' }, el('h2', { class: 'pcard-tools-title', text: '자료 출처' }), el('button', { class: 'btn ghost pcard-close', type: 'button', text: '닫기', onclick: () => shell.close() })),
     meta ? el('p', {}, `전시사 ${num(meta.exhibitors)}곳 · 받은 날 ${meta.v} · `, out('https://exhibitors.ces.tech/8_0/', 'CES 공식 전시사 검색')) : el('p', { class: 'note', text: '전시사 자료를 아직 받지 못했다.' }),
+    // 공식 답에 혁신상 표시가 하나도 없는 날에는 앞서 받은 공식 자료의 표시를 이어받는다(자료 도구). 그 날짜를 사실대로 보인다.
+    meta?.awardsFrom ? el('p', { class: 'note', id: 'awards-from', text: `혁신상 표시는 ${meta.awardsFrom} 공식 자료` }) : null,
     info ? el('p', {}, `날짜와 시간 · 오가는 법: ${md(info.show.source.read)} 확인 · `, out(info.show.source.url, '출처')) : null,
     osm ? el('p', {}, `건물 · 길 모양: © OpenStreetMap 기여자 (ODbL) · ${md(osm.edition)} 받음 · `, out(osm.url, '출처')) : null,
     el('p', { class: 'note', text: '부스 자리는 정식 배치도 전이라 홀 안은 짐작이다.' }),

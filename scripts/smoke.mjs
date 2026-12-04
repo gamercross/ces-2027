@@ -346,6 +346,11 @@ check(packProblem.v === 1 && packProblem.entries[0].problem === '물류 창고 �
     && inNorth.length === north.n && nums.every((n, i) => i === 0 || nums[i - 1] <= n) && named.length > 0 && named.every((r) => /samsung/i.test(r[1])) && booth.some((r) => r[7].includes('14731@LVCC_N'))
     && [...allPlaces].every((p) => covered.has(p)) && groups.slice(0, 3).map((g) => g.ko).join(' ') === '웨스트 센트럴 노스' && X.countryKo('South Korea') === '한국' && X.countryKo('Narnia') === 'Narnia',
     `전시사 목록: ${doc.ex.length}곳 이름순(A ~ Z, 숫자 · 기호는 맨 끝 #), 혁신상 ${award.length} · 한국 ${korea.length} · 노스 ${inNorth.length}곳 부스 번호순, 이름 · 부스 번호로 거르기, 위치 묶음 ${groups.length}개가 모든 장소를 덮는다`);
+  // 12/4부터: 공식 답에 혁신상 표시가 하나도 없는 날에는 앞서 받은 공식 자료의 표시를 이어받는다. 그 날짜(meta.awardsFrom)를 설정의 "자료 출처"가 사실대로 보인다.
+  const metaAw = await json('data/meta.json');
+  const settingsAw = await readFile(join(dist, 'views/settings.js'), 'utf8');
+  check(metaAw.awards === award.length && (metaAw.awardsFrom == null || (/^\d{4}-\d{2}-\d{2}$/.test(metaAw.awardsFrom) && metaAw.awardsFrom <= metaAw.v)) && settingsAw.includes('meta?.awardsFrom') && settingsAw.includes('혁신상 표시는 ${meta.awardsFrom} 공식 자료'),
+    `혁신상 표시 ${metaAw.awards}곳${metaAw.awardsFrom ? ` (${metaAw.awardsFrom} 공식 자료에서 이어받음, 전시사 자료는 ${metaAw.v})` : ' (오늘 자료의 표시)'}: 이어받은 날이 있으면 설정의 "자료 출처"에 한 줄로 보인다`);
 }
 
 // 세션 거르기 칩(기조연설 · 생중계 · 내 일정 · 분야 묶음)과 지도 찾기 칸의 세션 줄: 진짜 세션 자료로.

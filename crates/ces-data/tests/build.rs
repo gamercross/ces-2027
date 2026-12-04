@@ -4,7 +4,7 @@
 use ces_core::Index;
 use ces_data::fetch::fetch_all;
 use ces_data::places::{check, Places};
-use ces_data::shrink::{build, Intro, Tables};
+use ces_data::shrink::{build, build_with, AwardCarry, Intro, Tables};
 use ces_data::source::{file_name, Dir};
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -36,6 +36,11 @@ fn page(hits: Vec<Value>, found: f64) -> Value {
 
 /// 지어낸 답을 폴더에 쓴다. 파일 이름은 도구가 물음에서 만드는 이름과 같다.
 fn fake_site(dir: &std::path::Path) {
+    fake_site_with(dir, true)
+}
+
+/// `marks`가 거짓이면 2026-12-04의 공식 답처럼 혁신상 표시 없이(빈 `icons`만) 온다.
+fn fake_site_with(dir: &std::path::Path, marks: bool) {
     let put = |query: &str, body: Value| std::fs::write(dir.join(file_name(query)), body.to_string()).unwrap();
     let zeta = exhibitor("ID03", " Zeta  Home ", &["52011A", "Wynn Encore Latour 2"], &["X", "P"], json!({ "exhdesc_t": "Zeta Home makes quiet kitchen helpers for small homes. Second sentence." }));
     let alpha = exhibitor(
@@ -43,7 +48,11 @@ fn fake_site(dir: &std::path::Path) {
         "Alpha Robotics",
         &["14731"],
         &["A"],
-        json!({ "exhdesc_t": "Alpha builds arms.", "exhicons_l": "\"[{\"columnname\":\"innovation\",\"title\":\"Innovation Awards Honoree\"}]\"", "exhfeatured_t": "1" }),
+        if marks {
+            json!({ "exhdesc_t": "Alpha builds arms.", "exhicons_l": "\"[{\"columnname\":\"innovation\",\"title\":\"Innovation Awards Honoree\"}]\"", "exhfeatured_t": "1" })
+        } else {
+            json!({ "exhdesc_t": "Alpha builds arms.", "icons": [], "tags": [], "exhfeatured_t": "1" })
+        },
     );
     let samsung = exhibitor("ID02", "Samsung Electronics, Inc.", &["CP120", "Mystery Room"], &["L", "QX"], json!({}));
     // 전시사 목록은 두 쪽으로 온다 (found 3, 첫 쪽 2곳).
@@ -78,6 +87,72 @@ fn built(intro: Intro) -> ces_data::shrink::Output {
     let places = Places::load(&repo("data/places.json")).expect("장소 자료");
     let tables = Tables::from_json(&read("data/categories.json"), &read("data/aliases.json"));
     build(&raw, &places, intro, &tables, "2026-11-20T01:02:03Z")
+}
+
+/// 혁신상 표시가 있는 답(`marks`)이나 없는 답으로, 이어받을 표시(`carry`)를 주고 짓는다.
+fn built_with_carry(marks: bool, carry: Option<&AwardCarry>) -> ces_data::shrink::Output {
+    static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("ces-data-carry-{}-{n}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    fake_site_with(&dir, marks);
+    let raw = fetch_all(&mut Dir { dir: dir.clone() }, &mut |_| {}).expect("받는다");
+    std::fs::remove_dir_all(&dir).ok();
+    let places = Places::load(&repo("data/places.json")).expect("장소 자료");
+    let tables = Tables::from_json(&read("data/categories.json"), &read("data/aliases.json"));
+    build_with(&raw, &places, Intro::LinkOnly, &tables, "2026-12-04T01:02:03Z", carry)
+}
+
+/// 줄마다 (id, 혁신상 표시).
+fn awards_of(out: &ces_data::shrink::Output) -> Vec<(String, u64)> {
+    out.exhibitors["ex"].as_array().unwrap().iter().map(|r| (r[0].as_str().unwrap().to_string(), r[5].as_u64().unwrap())).collect()
+}
+
+#[test]
+fn 공식_답에_혁신상이_0개면_이어받은_것을_쓴다() {
+    // 이어받을 표시 셋 가운데 GONE은 지금 답에 없는 전시사다: 표시도 같이 빠진다.
+    let carry = AwardCarry::from_json(&json!({ "day": "2026-11-30", "marks": { "ID01": 1, "ID03": 3, "GONE": 2 } })).unwrap();
+    let out = built_with_carry(false, Some(&carry));
+    assert_eq!(awards_of(&out), vec![("ID01".to_string(), 1), ("ID02".to_string(), 0), ("ID03".to_string(), 3)]);
+    assert_eq!(out.meta["awards"], 2);
+    // 앱이 사실대로 보이게 그 표시를 받은 날을 적는다. 전시사 자료의 받은 날은 오늘 그대로다.
+    assert_eq!(out.meta["awardsFrom"], "2026-11-30");
+    assert_eq!(out.meta["v"], "2026-12-04");
+    assert!(out.warnings.iter().any(|w| w.contains("2026-11-30 공식 자료의 표시를 이어받았다") && w.contains("3곳 가운데 지금도 있는 전시사 2곳")), "{:?}", out.warnings);
+}
+
+#[test]
+fn 공식_답에_혁신상이_있으면_새_것이_이긴다() {
+    // 공식 답에 표시가 하나라도 있으면 이어받지 않는다: ID03은 옛 표시가 있어도 0이다.
+    let carry = AwardCarry::from_json(&json!({ "day": "2026-11-30", "marks": { "ID03": 3, "ID02": 1 } })).unwrap();
+    let out = built_with_carry(true, Some(&carry));
+    assert_eq!(awards_of(&out), vec![("ID01".to_string(), 1), ("ID02".to_string(), 0), ("ID03".to_string(), 0)]);
+    assert_eq!(out.meta["awards"], 1);
+    assert!(out.meta["awardsFrom"].is_null());
+    assert!(!out.warnings.iter().any(|w| w.contains("혁신상")), "{:?}", out.warnings);
+}
+
+#[test]
+fn 이어받을_것이_없으면_0개라고_알린다() {
+    let out = built_with_carry(false, None);
+    assert_eq!(out.meta["awards"], 0);
+    assert!(out.meta["awardsFrom"].is_null());
+    assert!(out.warnings.iter().any(|w| w.contains("혁신상 표시가 하나도 없다")), "{:?}", out.warnings);
+    // 맞는 전시사가 하나도 없는 표시 파일도 이어받지 않는다.
+    let stale = AwardCarry::from_json(&json!({ "day": "2026-11-30", "marks": { "GONE": 2 } })).unwrap();
+    let out = built_with_carry(false, Some(&stale));
+    assert_eq!(out.meta["awards"], 0);
+    assert!(out.meta["awardsFrom"].is_null());
+}
+
+#[test]
+fn 레포의_이어받을_표시_파일이_읽힌다() {
+    let v = read("data/awards-carry.json");
+    let carry = AwardCarry::from_json(&v).expect("data/awards-carry.json");
+    assert!(carry.marks.len() > 100, "표시 {}곳", carry.marks.len());
+    assert_eq!(v["n"].as_u64().unwrap() as usize, carry.marks.len());
+    assert_eq!(v["source"], "https://exhibitors.ces.tech/8_0/");
+    assert_eq!(v["fetchedAt"].as_str().unwrap().get(..10), Some(carry.day.as_str()));
 }
 
 #[test]
