@@ -12,7 +12,8 @@ const HELP: &str = "\
 ces-data: CES 공식 전시사 검색에서 자료를 받아 줄이고 찾기 색인을 만든다
 
 쓰는 법:
-  ces-data build [고름]         받아서 exhibitors.json · logos.json · search-index.txt · meta.json · places.json을 쓴다
+  ces-data build [고름]         받아 둔 답(--from)을 줄여 exhibitors.json · logos.json · search-index.txt · meta.json · places.json을 쓴다
+                                공식 사이트에 새로 묻는 것은 --ask-official을 적었을 때만 한다 (공식 쪽 허락을 받은 뒤에만)
   ces-data check-places [고름]  장소 자료만 살핀다
   ces-data sessions [고름]      CES 공식 일정(ces.tech/schedule)에서 기조연설 · 세션을 받아 sessions.json을 쓴다 (--out · --from · --save-raw)
   ces-data sort-diary --in <폴더나 파일> [--in ...] [--out <파일>]
@@ -30,7 +31,9 @@ ces-data: CES 공식 전시사 검색에서 자료를 받아 줄이고 찾기 �
   --categories <파일>  분야 한글 이름 (기본 data/categories.json)
   --aliases <파일>     찾기 별칭 (기본 data/aliases.json)
   --awards <파일>      이어받을 혁신상 표시 (기본 data/awards-carry.json). 공식 답에 표시가 하나도 없는 날에만 쓴다
-  --from <폴더>        공식 사이트 대신 받아 둔 폴더에서 읽는다
+  --from <폴더>        받아 둔 폴더에서 읽는다
+  --ask-official       build: 공식 사이트에 새로 묻는다. 2026-12-04부터 저절로 묻지 않는다(그 사이트의 robots.txt가
+                       이 도구가 쓰는 길 /8_0/ajax를 막는다). 공식 쪽 허락을 받은 뒤에만 적는다
   --save-raw <폴더>    받은 답을 그대로 이 폴더에 둔다 (공개 레포에 올리지 않는다)
   --in <폴더나 파일>   sort-diary: 내보낸 일기 파일(.json)이나 그것이 든 폴더. 여러 번 적을 수 있다 (공개 레포에 올리지 않는다)
   --made-at <때>       sort-diary: 한 장에 적을 만든 때 (적지 않으면 지금)
@@ -45,6 +48,7 @@ struct Args {
     awards: PathBuf,
     from: Option<PathBuf>,
     save_raw: Option<PathBuf>,
+    ask_official: bool,
     inputs: Vec<PathBuf>,
     out_given: bool,
     made_at: Option<String>,
@@ -60,12 +64,17 @@ fn parse_args(rest: &[String]) -> Result<Args, String> {
         awards: "data/awards-carry.json".into(),
         from: None,
         save_raw: None,
+        ask_official: false,
         inputs: Vec::new(),
         out_given: false,
         made_at: None,
     };
     let mut it = rest.iter();
     while let Some(flag) = it.next() {
+        if flag == "--ask-official" {
+            a.ask_official = true;
+            continue;
+        }
         let mut value = || it.next().map(PathBuf::from).ok_or_else(|| format!("{flag} 뒤에 값이 없다"));
         match flag.as_str() {
             "--out" => {
@@ -121,6 +130,10 @@ fn run_build(a: &Args) -> Result<(), String> {
             (raw, stamp.filter(|s| time::looks_iso(s)).unwrap_or_else(time::now_iso))
         }
         None => {
+            // 2026-12-04부터 저절로 묻지 않는다: 공식 사이트의 robots.txt가 이 도구가 쓰는 길(/8_0/ajax)을 막는다.
+            if !a.ask_official {
+                return Err("공식 사이트에 새로 묻지 않는다 (그 사이트의 robots.txt가 /8_0/ajax를 막는다). 받아 둔 답으로 지으려면 --from <폴더>를 적는다. 공식 쪽 허락을 받은 뒤에만 --ask-official을 적는다".into());
+            }
             println!("공식 사이트에서 받는다: {}", ces_data::source::ORIGIN);
             let mut src = Http::new(a.save_raw.clone())?;
             let raw = fetch::fetch_all(&mut src as &mut dyn Source, &mut log)?;

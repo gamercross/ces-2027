@@ -351,6 +351,18 @@ check(packProblem.v === 1 && packProblem.entries[0].problem === '물류 창고 �
   const settingsAw = await readFile(join(dist, 'views/settings.js'), 'utf8');
   check(metaAw.awards === award.length && (metaAw.awardsFrom == null || (/^\d{4}-\d{2}-\d{2}$/.test(metaAw.awardsFrom) && metaAw.awardsFrom <= metaAw.v)) && settingsAw.includes('meta?.awardsFrom') && settingsAw.includes('혁신상 표시는 ${meta.awardsFrom} 공식 자료'),
     `혁신상 표시 ${metaAw.awards}곳${metaAw.awardsFrom ? ` (${metaAw.awardsFrom} 공식 자료에서 이어받음, 전시사 자료는 ${metaAw.v})` : ' (오늘 자료의 표시)'}: 이어받은 날이 있으면 설정의 "자료 출처"에 한 줄로 보인다`);
+  // 12/4부터: 짓기는 전시사 자료를 저절로 새로 받지 않는다(공식 사이트의 robots.txt가 /8_0/ajax를 막는다). 손으로 켠 fresh에서만 --ask-official.
+  {
+    const flow = await readFile(new URL('../.github/workflows/pages.yml', import.meta.url), 'utf8');
+    const asks = flow.split('\n').filter((l) => /ces-data|\$tool/.test(l) && /build/.test(l) && !/--from/.test(l) && !/cargo build/.test(l));
+    const guarded = flow.indexOf('if [ "$EVENT" = workflow_dispatch ] && [ "$FRESH" = true ]; then') < flow.indexOf('--ask-official') && flow.indexOf('--ask-official') > 0;
+    const toolSrc = await readFile(new URL('../crates/ces-data/src/main.rs', import.meta.url), 'utf8');
+    const CP = await import('./carry-published.mjs');
+    const good = { 'exhibitors.json': JSON.stringify({ fetchedAt: '2026-11-30T23:04:21Z', ex: [['A', 'a']] }), 'meta.json': JSON.stringify({ exhibitors: 1, fetchedAt: '2026-11-30T23:04:21Z' }), 'logos.json': '{}', 'search-index.txt': 'x' };
+    check(asks.length === 1 && asks[0].includes('--ask-official') && guarded && flow.includes('node scripts/carry-published.mjs dist/data') && flow.includes('공식 쪽 허락을 받은 뒤에만') && /if !a\.ask_official/.test(toolSrc)
+      && CP.checkCarried(good) === '' && CP.checkCarried({ ...good, 'meta.json': JSON.stringify({ exhibitors: 2, fetchedAt: '2026-11-30T23:04:21Z' }) }) !== '' && CP.checkCarried({ ...good, 'exhibitors.json': '<html>' }) !== '' && CP.checkCarried({ ...good, 'meta.json': JSON.stringify({ exhibitors: 1, fetchedAt: '2026-12-04T00:00:00Z' }) }) !== '',
+      '전시사 자료를 저절로 새로 받지 않는다: 짓기는 받아 둔 답 → 공개된 앱의 자료 차례로 쓰고, 공식 사이트에 묻는 줄은 손으로 켠 fresh 안의 하나뿐이다. 이어받은 자료는 수와 받은 때가 서로 맞을 때만 쓴다');
+  }
 }
 
 // 세션 거르기 칩(기조연설 · 생중계 · 내 일정 · 분야 묶음)과 지도 찾기 칸의 세션 줄: 진짜 세션 자료로.

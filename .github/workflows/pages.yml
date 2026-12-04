@@ -1,7 +1,10 @@
 # 짓기 → GitHub Pages 배포.
-#   짓기: 시험 → Rust 자료 도구 · 폰용 WASM 코어를 짓는다 → 자료 도구가 CES 공식 전시사 검색에서 받아 줄인다 → 지은 것을 살핀다
+#   짓기: 시험 → Rust 자료 도구 · 폰용 WASM 코어를 짓는다 → 자료 도구가 받아 둔 전시사 답을 줄인다 → 지은 것을 살핀다
 #   배포: main에서만
-# 공식 사이트에는 하루에 한 번만 묻는다. 그날 받은 답은 Actions 캐시에 두고 다시 쓴다.
+# 전시사 자료는 저절로 새로 받지 않는다 (2026-12-04부터). 공식 전시사 사이트의 robots.txt가 자료 도구가 쓰는 길(/8_0/ajax)을 막는다.
+#   차례: ① Actions 캐시에 받아 둔 가장 새 답 ② 그것도 없으면 지금 공개된 우리 앱의 자료를 그대로 이어받는다.
+#   손으로 돌리면서 "fresh"를 켰을 때만 새로 받는다 (공식 쪽 허락을 받은 뒤에만).
+# 세션 일정(www.ces.tech/schedule)은 막지 않은 길이라 지금처럼 하루에 한 번만 묻고, 그날 받은 것은 캐시에 두고 다시 쓴다.
 name: 짓기와 배포
 
 on:
@@ -11,7 +14,11 @@ on:
   workflow_dispatch:
     inputs:
       fresh:
-        description: 오늘 받은 것이 있어도 공식 사이트에서 새로 받는다
+        description: 공식 쪽 허락을 받은 뒤에만 켠다 · 전시사 자료를 공식 사이트에서 새로 받는다
+        type: boolean
+        default: false
+      fresh_sessions:
+        description: 오늘 받은 세션 일정이 있어도 공식 일정에서 새로 받는다
         type: boolean
         default: false
 
@@ -65,6 +72,7 @@ jobs:
         id: day
         run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
 
+      # 받아 둔 답 가운데 가장 새 것을 꺼낸다 (이름 앞이 ces-raw-인 것 가운데 가장 나중에 넣은 것).
       - name: 받아 둔 답 꺼내기
         id: raw
         uses: actions/cache/restore@v6
@@ -72,22 +80,21 @@ jobs:
           path: .cache/ces-raw
           key: ces-raw-${{ steps.day.outputs.day }}-none
           restore-keys: |
-            ces-raw-${{ steps.day.outputs.day }}-
             ces-raw-
 
-      - name: 자료 받기 · 줄이기 · 찾기 색인 (Rust 자료 도구)
+      # 전시사 자료는 저절로 새로 받지 않는다. 새로 받는 것은 손으로 돌리면서 fresh를 켰을 때뿐이다.
+      - name: 자료 줄이기 · 찾기 색인 (Rust 자료 도구, 받아 둔 답으로)
         id: data
         env:
           MATCHED: ${{ steps.raw.outputs.cache-matched-key }}
-          DAY: ${{ steps.day.outputs.day }}
+          EVENT: ${{ github.event_name }}
           FRESH: ${{ inputs.fresh }}
         run: |
           tool=target/release/ces-data
-          today=false
-          case "$MATCHED" in "ces-raw-$DAY-"*) today=true ;; esac
           fresh=false
-          if [ "$today" = false ] || [ "$FRESH" = true ]; then
-            if "$tool" build --out dist/data --save-raw .cache/ces-raw.new; then
+          if [ "$EVENT" = workflow_dispatch ] && [ "$FRESH" = true ]; then
+            echo "손으로 켠 fresh: 공식 사이트에서 새로 받는다 (공식 쪽 허락을 받은 뒤에만 켠다)"
+            if "$tool" build --ask-official --out dist/data --save-raw .cache/ces-raw.new; then
               rm -rf .cache/ces-raw
               mv .cache/ces-raw.new .cache/ces-raw
               fresh=true
@@ -96,9 +103,15 @@ jobs:
               rm -rf .cache/ces-raw.new dist/data
             fi
           fi
+          # ① Actions 캐시에 받아 둔 가장 새 답
           if [ "$fresh" = false ] && [ -f .cache/ces-raw/fetched-at.txt ]; then
-            echo "받아 둔 답으로 짓는다 (받은 때 $(cat .cache/ces-raw/fetched-at.txt))"
-            "$tool" build --out dist/data --from .cache/ces-raw
+            echo "받아 둔 답으로 짓는다 (받은 때 $(cat .cache/ces-raw/fetched-at.txt) · 캐시 $MATCHED)"
+            "$tool" build --out dist/data --from .cache/ces-raw || rm -rf dist/data
+          fi
+          # ② 그것도 없으면 지금 공개된 우리 앱의 자료를 그대로 이어받는다 (받은 날은 그 자료에 적힌 그대로다)
+          if [ ! -f dist/data/meta.json ]; then
+            echo "받아 둔 답이 없다. 지금 공개된 우리 앱의 자료를 이어받는다."
+            node scripts/carry-published.mjs dist/data || { echo "::warning::공개된 앱의 자료도 받지 못했다."; rm -rf dist/data; }
           fi
           if [ ! -f dist/data/meta.json ]; then
             echo "::warning::전시사 자료 없이 짓는다. 첫 화면은 열리고, 자료 칸에는 받지 못했다고 보인다."
@@ -112,7 +125,8 @@ jobs:
           path: .cache/ces-raw
           key: ces-raw-${{ steps.day.outputs.day }}-${{ github.run_id }}-${{ github.run_attempt }}
 
-      # 세션 일정(공식 ces.tech/schedule). 전시사와 같은 규칙: 하루에 한 번만 묻고, 그날 받은 쪽은 캐시에 두고 다시 쓴다.
+      # 세션 일정(공식 www.ces.tech/schedule). 그 사이트의 robots.txt가 막지 않은 길이다(2026-12-04에 맞춰 봄: /schedule · /schedule?date=…).
+      # 하루에 한 번만 묻고, 그날 받은 쪽은 캐시에 두고 다시 쓴다.
       # 못 받으면 경고만 하고 짓는다(세션 일정 화면은 "받지 못했다"를 보인다).
       - name: 받아 둔 일정 꺼내기
         id: sched-raw
@@ -129,7 +143,7 @@ jobs:
         env:
           MATCHED: ${{ steps.sched-raw.outputs.cache-matched-key }}
           DAY: ${{ steps.day.outputs.day }}
-          FRESH: ${{ inputs.fresh }}
+          FRESH: ${{ inputs.fresh_sessions }}
         run: |
           tool=target/release/ces-data
           today=false
