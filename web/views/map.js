@@ -1415,7 +1415,7 @@ export async function render({ rest = [] } = {}) {
   mapx.append(el('h1', { class: 'sr-only', text: '지도' }), frame,
     topBar,
     foot,
-    hint,
+    ...(hint ? [hint] : []),
     ctls,
     sheet.node);
   riders.push(foot, hint, ctls);

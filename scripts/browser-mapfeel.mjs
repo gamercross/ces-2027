@@ -598,6 +598,16 @@ async (page) => {
     await page.locator('svg.map').waitFor();
     await wait(1000);
     const again = await page.evaluate(() => ({ hint: !!document.querySelector('.map-hint'), rough: document.querySelector('.map-rough').textContent, where: document.querySelector('.map-rough').parentElement.className }));
+    // 두 번째로 연 지도 탭: 안내(hint)가 없는 것을 DOM에 비어 있는 값으로 붙이면 "null"이라는 글자가 생긴다.
+    const strayText = () => page.evaluate(() => { const bad = []; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); for (let n = w.nextNode(); n; n = w.nextNode()) { const t = n.nodeValue.trim(); if (t === 'null' || t === 'undefined' || t === 'NaN') bad.push(`${n.parentElement?.className || n.parentElement?.tagName}:${t}`); } return bad; });
+    const strayMap = await strayText();
+    check('두번째열기-null없음', strayMap.length === 0 && !again.hint, '지도 탭을 두 번째로 열면(안내가 없을 때) "null" · "undefined" · "NaN" 글자가 화면에 없다', strayMap);
+    const strayTabs = {};
+    for (const h of ['#/map', '#/plan', '#/home', '#/diary', '#/settings']) {
+      await page.goto('about:blank'); await page.goto(`${URL}${h}`); await wait(1200);
+      const s = await strayText(); if (s.length) strayTabs[h] = s;
+    }
+    check('다섯탭-글자없음', Object.keys(strayTabs).length === 0, '다섯 탭 어디에도 글자 마디가 "null" · "undefined" · "NaN"인 것이 0', strayTabs);
     check('처음한번-안내', hint === '두 손가락으로 돌린다 · 3D는 기울인다' && gone && first.shown && first.where === 'mapx-top' && first.text === '부스 자리는 대략 · 정식 배치도가 열리면 바뀐다' && later.shown && later.where === 'map-foot' && later.text === '부스 자리는 대략' && later.px >= 13 && !again.hint && again.where === 'map-foot',
       '손짓 안내는 처음 한 번만 뜨고(만지면 사라진다), "부스 자리는 대략"의 긴 글도 한 번만 위에 뜬 뒤 지도 아래 왼쪽의 짧은 글로 남는다(짐작 표시는 없어지지 않는다)', { 안내: hint, 만진뒤없음: gone, 처음: `${first.where}: ${first.text}`, '6초뒤': `${later.where}: ${later.text}`, 다시열면: again });
   });
