@@ -222,6 +222,7 @@ function spread(op) {
   let x = op.x;
   return [...op.text].map((ch) => { const at = x; x += wide(ch, op.s, op.w) + op.track * op.s; return [ch, at]; });
 }
+// 칸은 길 하나로 그리고 shape-rendering을 걸지 않는다: 사파리 엔진의 crispEdges는 작은 칸을 살찌워 QR이 안 읽혔다.
 export function cellPath(cells, x = 0, y = 0, u = 1) {
   const f = (v) => Number(v.toFixed(3));
   let d = '';
@@ -240,7 +241,7 @@ export function faceSvg(ops) {
   const svg = node('svg', { viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true', focusable: 'false', class: 'nc-svg' });
   for (const op of ops) {
     if (op.t === 'rect') svg.append(node('rect', { x: op.x, y: op.y, width: op.w, height: op.h, fill: op.c }));
-    else if (op.t === 'qr') svg.append(node('path', { d: cellPath(op.cells, op.x, op.y, op.size / op.cells.length), fill: op.c, 'shape-rendering': 'crispEdges', class: 'nc-qr' }));
+    else if (op.t === 'qr') svg.append(node('path', { d: cellPath(op.cells, op.x, op.y, op.size / op.cells.length), fill: op.c, class: 'nc-qr' }));
     else {
       const t = node('text', { x: op.track ? spread(op).map(([, x]) => x.toFixed(2)).join(' ') : op.x, y: op.y, 'font-size': op.s.toFixed(2), 'font-weight': op.w, fill: op.c, 'text-anchor': op.a, 'font-family': FONT });
       // 사파리는 작은 글자에서 시스템 글꼴의 폭을 넓힌다(잰 것과 달라진다). 잰 폭에 맞춰 그림과 화면이 같게 선다.
@@ -265,9 +266,9 @@ export function faceCanvas(ops, px, bleed = 0) {
     g.fillStyle = op.c;
     if (op.t === 'rect') g.fillRect(off + op.x * k, off + op.y * k, op.w * k, op.h * k);
     else if (op.t === 'qr') {
-      // 칸 하나를 점의 정수 배로 맞춘다: 칸 가장자리가 흐려지지 않는다.
-      const n = op.cells.length, u = Math.floor((op.size * k) / n), x0 = Math.round(off + (op.x + op.size) * k) - u * n, y0 = Math.round(off + op.y * k);
-      op.cells.forEach((row, r) => row.forEach((on, c) => { if (on) g.fillRect(x0 + c * u, y0 + r * u, u, u); }));
+      // 칸의 가장자리를 점에 맞춘다: 흐려지지 않고 전체 크기도 화면과 같다.
+      const u = (op.size * k) / op.cells.length, x0 = off + op.x * k, y0 = off + op.y * k, at = (o, i) => Math.round(o + i * u);
+      op.cells.forEach((row, r) => row.forEach((on, c) => { if (on) g.fillRect(at(x0, c), at(y0, r), at(x0, c + 1) - at(x0, c), at(y0, r + 1) - at(y0, r)); }));
     } else {
       g.save();
       g.translate(off + op.x * k, off + op.y * k);

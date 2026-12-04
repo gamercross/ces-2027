@@ -81,13 +81,16 @@ function down(file) {
 export function showImages(files, words) {
   const urls = files.map((f) => URL.createObjectURL(f));
   const back = document.activeElement;
-  const shut = () => { box.remove(); document.removeEventListener('keydown', key, true); urls.forEach((u) => URL.revokeObjectURL(u)); if (back?.isConnected) back.focus({ preventScroll: true }); };
+  // 뒤의 화면은 눌리지도 읽히지도 않게 한다.
+  const behind = [...document.body.children].filter((n) => !n.inert && n.tagName !== 'SCRIPT');
+  const shut = () => { box.remove(); behind.forEach((n) => { n.inert = false; }); document.removeEventListener('keydown', key, true); urls.forEach((u) => URL.revokeObjectURL(u)); if (back?.isConnected) back.focus({ preventScroll: true }); };
   const key = (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); shut(); } };
   const box = el('div', { class: 'nc-hold', role: 'dialog', 'aria-modal': 'true', 'aria-label': words.hold, tabindex: '-1' },
     el('p', { class: 'nc-hold-say', text: words.hold }),
     urls.map((u, i) => el('img', { src: u, alt: i ? words.back : words.front, width: 1800, height: 1000 })),
     el('button', { class: 'nc-btn', type: 'button', text: words.close, onclick: shut }));
   document.addEventListener('keydown', key, true);
+  behind.forEach((n) => { n.inert = true; });
   document.body.append(box);
   box.focus({ preventScroll: true });
 }

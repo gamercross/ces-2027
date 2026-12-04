@@ -154,12 +154,14 @@ function form(profile, done, go) {
     idle = setTimeout(() => { if (live.isConnected) paintQr(); }, 250);
   }
 
+  // 처음 만들 때는 말 · 강조색을 단추 아래에 둔다: 작은 폰에서도 만들기 단추까지 한 화면에 든다.
+  const tools = el('div', { class: 'nc-tools' }, langSegs(lang, (k) => { lang = k; drawRows(); refresh(); paintQr(); }), accents);
   const node = el('form', { class: first ? 'form big nc-form nc-first' : 'form big nc-form', novalidate: true },
     el('div', { class: 'nc-head' },
       first ? el('p', { class: 'welcome', text: '환영한다. CES 2027 준비 지도다.' }) : null,
       el('h1', { text: profile ? '명함 고치기' : '명함부터 만든다' })),
     live,
-    el('div', { class: 'nc-tools' }, langSegs(lang, (k) => { lang = k; drawRows(); refresh(); paintQr(); }), accents),
+    first ? null : tools,
     el('div', { class: 'panel nc-fields' },
       field('별명', nick),
       el('div', { class: 'field' }, el('span', { class: 'label', text: '나' }), tags),
@@ -171,6 +173,7 @@ function form(profile, done, go) {
           ? el('button', { class: 'btn ghost', type: 'button', text: '그만두기', onclick: () => { keepDraft(null); done(profile); } })
           : el('button', { class: 'btn ghost', type: 'button', text: '나중에', onclick: () => { sessionStorage.setItem('ces2027.introLater', '1'); go('#/'); } })),
       el('p', { class: 'note', text: '이 폰에만 남는다. QR로 보여 줄 때만 상대가 읽는다.' })),
+    first ? tools : null,
     el('div', { class: 'panel nc-fields', 'data-face': 'front' },
       el('h2', { class: 'optional', text: '더 적기 (선택)' }),
       field('한 줄', line),

@@ -25,22 +25,36 @@ export function spoken(card, side, lang) {
 }
 
 // 뒤집히는 명함. 앞 오른쪽 모서리가 이쪽으로 돌아 나와 뒤 왼쪽 모서리가 된다: 강조 줄이 모서리를 돈다.
+// 두 면을 겹쳐 놓고 뒷면을 가리는 길(backface-visibility)은 사파리 엔진에서 뒤집힌 글이 비쳐서 쓰지 않는다. 모서리만 보일 때 면을 바꿔 낀다.
 export function createFlip(first) {
   let now = { side: 'front', ...first };
-  const front = el('span', { class: 'nc-face' }), back = el('span', { class: 'nc-face nc-back' });
+  const front = el('span', { class: 'nc-face' }), back = el('span', { class: 'nc-face nc-back', hidden: true });
   const turn = el('span', { class: 'nc-turn' }, front, back);
   const node = el('span', { class: 'nc', 'aria-hidden': 'true' }, turn);
   function draw(parts) {
     const { card, lang, qr } = now;
     if (parts.front) front.replaceChildren(faceSvg(face(card, 'front', lang)));
     if (parts.back) back.replaceChildren(faceSvg(face(card, 'back', lang, qr)));
-    turn.classList.toggle('is-back', now.side === 'back');
+  }
+  const swap = () => { front.hidden = now.side === 'back'; back.hidden = !front.hidden; };
+  let motion = null;
+  async function spin(way) {
+    motion?.cancel();
+    if (!turn.animate || !turn.isConnected || matchMedia('(prefers-reduced-motion: reduce)').matches) { swap(); return; }
+    const step = (from, to, duration, easing) => { motion = turn.animate([{ transform: `rotateY(${from}deg)` }, { transform: `rotateY(${to}deg)` }], { duration, easing, fill: 'forwards' }); return motion.finished; };
+    try {
+      await step(0, -90 * way, 150, 'cubic-bezier(0.5, 0, 0.9, 0.6)');
+      swap();
+      await step(90 * way, 0, 240, 'cubic-bezier(0.1, 0.5, 0.2, 1)');
+      motion.cancel();
+    } catch { swap(); /* 도는 동안 또 눌렀다 */ }
   }
   draw({ front: true, back: true });
+  swap();
   return {
     node,
     set(next) { now = { ...now, ...next }; const all = 'card' in next || 'lang' in next; draw({ front: all, back: all || 'qr' in next }); },
-    turn(side = now.side === 'back' ? 'front' : 'back') { now.side = side; turn.classList.toggle('is-back', side === 'back'); return side; },
+    turn(side = now.side === 'back' ? 'front' : 'back') { if (side !== now.side) { now.side = side; spin(side === 'back' ? 1 : -1); } return side; },
     get side() { return now.side; },
   };
 }
@@ -50,7 +64,7 @@ export function qrPicture(qr, label) {
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
   const make = (tag, attrs) => { const x = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) x.setAttribute(k, v); svg.append(x); };
-  for (const [k, v] of Object.entries({ viewBox: `0 0 ${n} ${n}`, role: 'img', 'aria-label': label, 'shape-rendering': 'crispEdges' })) svg.setAttribute(k, v);
+  for (const [k, v] of Object.entries({ viewBox: `0 0 ${n} ${n}`, role: 'img', 'aria-label': label })) svg.setAttribute(k, v);
   make('rect', { width: n, height: n, fill: T.qrBg });
   make('path', { d: cellPath(qr.cells, 4, 4, 1), fill: T.qrInk });
   return svg;

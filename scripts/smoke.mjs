@@ -37,6 +37,19 @@ check(QR.every(([text, want]) => print(text) === want), '명함 QR이 맞춰 본
 let tooLong = false;
 try { qrCells('a'.repeat(214)); } catch { tooLong = true; }
 check(tooLong, 'QR에 담기에 긴 글(214바이트)은 거절한다');
+{
+  // 명함 통째(R75)의 큰 QR: 오류 정정 L · 판 1 ~ 15의 낱말 수가 표준의 셈과 맞고, 첫 세 판 너비가 그대로다.
+  const src = await readFile(new URL('../web/qr.js', import.meta.url), 'utf8');
+  const table = JSON.parse(`[${src.match(/const BLOCKS_L = \[([\s\S]*?)\n\];/)[1].replace(/,\s*$/, '')}]`);
+  const raw = (v) => { let r = (16 * v + 128) * v + 64; if (v >= 2) { const n = Math.floor(v / 7) + 2; r -= (25 * n - 10) * n - 55; if (v >= 7) r -= 36; } return Math.floor(r / 8); };
+  const off = table.map((row, v) => (row && row.slice(1).reduce((n, [k, size]) => n + k * (size + row[0]), 0) !== raw(v) ? v : 0)).filter(Boolean);
+  const { versionFor } = await import('../web/qr.js');
+  const head = 'https://gamercross.github.io/ces-2027/#card=';
+  const widths = [60, 400, 900, 1138].map((n) => qrCells(head + '7'.repeat(n), undefined, 'L').length);
+  let over = false;
+  try { qrCells(head + '7'.repeat(1139), undefined, 'L'); } catch { over = true; }
+  check(off.length === 0 && table.length === 16 && widths.join() === '33,53,69,77' && over && versionFor(head.length, 1138) === 15 && versionFor(head.length, 1139) === 0, `명함 통째의 QR: 판 15까지의 낱말 수가 표준과 같고, 숫자 1138자까지 담고 넘치면 거절한다 (칸 ${widths.join(' · ')})`);
+}
 
 const info = await json('data/info.json');
 check(info.show.days.length === 4 && info.campuses.length === 3 && info.badge.spots.length > 0 && info.moving.length > 0 && /^\d{4}-\d\d-\d\d$/.test(info.read), `알아둘 것: 날짜 4 · 캠퍼스 3 · 오가는 법 ${info.moving.length} · 배지 ${info.badge.spots.length}곳 · 읽은 날짜 ${info.read}`);
@@ -494,7 +507,7 @@ const sw = await readFile(join(dist, 'sw.js'), 'utf8');
 const version = await json('version.json').catch(() => null);
 const swFiles = JSON.parse(`[${(sw.match(/const FILES = \[(.*)\];/) || [])[1] || ''}]`);
 check(!!version && sw.includes(JSON.stringify(version.v)) && !sw.includes('__VERSION__'), `판 이름이 찍혔다 (${version?.v})`);
-const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'tokens.js', 'frame.js', 'core.js', 'core.wasm', 'qr.js', 'route.js', 'map3d.js', 'views/card.js', 'views/plan.js', 'plancard.js', 'people-ui.js', 'views/rec.js', 'views/map.js', 'mapfind.js', 'views/list.js', 'exlist.js', 'halfday.js', 'hallgroups.js', 'bands.js', 'views/settings.js', 'views/diary.js', 'views/days.js', 'views/listen.js', 'views/talk.js', 'talk.js', 'speech.js', 'talk-ui.js', 'audio-store.js', 'share.js', 'colors.js', 'days.js', 'recommend.js', 'guide.js', 'alerts.js', 'notify.js', 'diary.js', 'locate.js', 'maps.js', 'data/places.json', 'data/booth-spots.json', 'data/info.json', 'version.json', 'manifest.webmanifest', 'icon/icon-192.png'];
+const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'tokens.js', 'frame.js', 'core.js', 'core.wasm', 'qr.js', 'route.js', 'map3d.js', 'views/card.js', 'views/got.js', 'cardcode.js', 'cardface.js', 'cardfile.js', 'cardstage.js', 'cardkeep.js', 'card.css', 'views/plan.js', 'plancard.js', 'people-ui.js', 'views/rec.js', 'views/map.js', 'mapfind.js', 'views/list.js', 'exlist.js', 'halfday.js', 'hallgroups.js', 'bands.js', 'views/settings.js', 'views/diary.js', 'views/days.js', 'views/listen.js', 'views/talk.js', 'talk.js', 'speech.js', 'talk-ui.js', 'audio-store.js', 'share.js', 'colors.js', 'days.js', 'recommend.js', 'guide.js', 'alerts.js', 'notify.js', 'diary.js', 'locate.js', 'maps.js', 'data/places.json', 'data/booth-spots.json', 'data/info.json', 'version.json', 'manifest.webmanifest', 'icon/icon-192.png'];
 // 디자인 토큰: tokens.css가 값의 원본이고, 지도 코드가 쓰는 tokens.js의 기본값이 한 글자도 다르지 않아야 한다.
 // 화면 파일(app.css · views · 지도 코드)이 색을 직접 적지 않는 것도 본다 (design.md).
 {
@@ -518,7 +531,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   {
     const views = [...app.matchAll(/^  (\w+): \(\) => import\('\.\/views\/(\w+)\.js'\),$/gm)].map((m) => m[1]);
     const tabOf = Object.fromEntries([...(app.match(/const TAB_OF = \{([^}]*)\}/)?.[1] || '').matchAll(/(\w+): '(\w+)'/g)].map((m) => [m[1], m[2]]));
-    const want = { map: 'map', list: 'map', transit: 'map', plan: 'plan', rec: 'plan', days: 'plan', sessions: 'plan', diary: 'diary', listen: 'diary', talk: 'diary', people: 'diary', settings: 'settings', card: 'settings', collect: 'settings' };
+    const want = { map: 'map', list: 'map', transit: 'map', plan: 'plan', rec: 'plan', days: 'plan', sessions: 'plan', diary: 'diary', listen: 'diary', talk: 'diary', people: 'diary', got: 'diary', settings: 'settings', card: 'settings', collect: 'settings' };
     // 홈(11/25 정함 → 11/26 안): 앱을 열면 홈이 먼저이고 아래 탭은 다섯, 홈이 가운데다. 설정 home이 off면 예전처럼 열면 지도(홈 탭을 뺀다).
     const homeOn = (await json('data/settings.json').catch(() => ({}))).home === 'on' && tabOf.home === 'home' && views.includes('home') && /const homeMode = getSettings\(\)\.then\(\(s\) => \(s\?\.home === 'off' \? 'off' : 'on'\)\);/.test(app) && /data-tab="plan"[\s\S]*?data-tab="home"[\s\S]*?data-tab="diary"/.test(html) && /a\[data-tab="home"\]'\)\?\.remove\(\)/.test(app) && html.includes('<a class="brand" href="#/home" aria-label="홈으로">');
     const gone = ['views/find.js', 'views/topics.js', 'views/askall.js', 'views/apply.js', 'views/onsite.js', 'views/info.js', 'askall.js', 'onsite.js', 'separate.js', 'topics.js', 'data/separate.json', 'data/onsite.json', 'data/topics.json', 'data/faq.json'];
@@ -612,16 +625,16 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
         && /const cache = await caches\.open\(await inUse\(\)\);/.test(sw) && /await ask\('use-latest'\); await freshen\(\);/.test(offJs0),
         '서비스 워커: 처음 켜지면 그 판을 쓰는 판으로 적고, 새 판이 켜져도 쓰던 판을 그대로 주며(새 판은 받아만 두고 빈 껍데기는 지운다), "다시 열기"를 누를 때만 쓰는 판을 바꾸고 옛 판을 지운다');
     }
-    // 3단계(11/22): 처음 들어오면 명함. 환영 한 줄 → 한 화면(별명 · 나만 필수) → 명함 + QR 둘 → "지도로". 설정에서 QR 보기 · 고치기.
+    // 3단계(11/22): 처음 들어오면 명함. 환영 한 줄 → 한 화면(별명 · 나만 필수) → 만든 명함 → "지도로". 홈 · 설정에서 보여 주기 · 고치기 (R75, 12/5에 진행표 명함으로).
     const cardV = await readFile(join(dist, 'views/card.js'), 'utf8');
     const settingsV = await readFile(join(dist, 'views/settings.js'), 'utf8');
     const cssV = await readFile(join(dist, 'app.css'), 'utf8');
     const required = (cardV.match(/return fail\('[^']*'/g) || []).filter((m) => /별명을 적는다|나를 하나 고른다/.test(m)).length;
-    check(/class: 'welcome'/.test(cardV) && cardV.includes('환영한다') && required === 2 && cardV.includes("text: '더 적기 (선택)'") && ["field('한 줄', line)", "linkField('링크드인'", "linkField('깃허브'", "linkField('디스코드'"].every((w) => cardV.includes(w)) && !/\(선택\)', (line|github|discord|linkedin)/.test(cardV) && cardV.includes("href: '#/map', text: '지도로'") && /rest\[0\] === 'edit'/.test(cardV) && settingsV.includes("href: '#/card', text: 'QR 보기'") && settingsV.includes("href: '#/card/edit'") && /const intro = name === 'card' && !getProfile\(\)/.test(app) && /\.form\.big \.choices \{ grid-template-columns: 1fr 1fr/.test(cssV) && /\.form\.big \.field input \{ font-size: calc\(18px \* var\(--scale\)\)/.test(cssV),
-      '처음 들어오면 명함: 환영 한 줄과 한 화면(별명 · 나만 꼭 필요하고 한 줄 · 링크드인 · 깃허브 · 디스코드는 "더 적기 (선택)" 아래), 만든 뒤 명함과 QR 그리고 "지도로", 설정 탭의 "QR 보기" · "명함 고치기", 큰 글씨(18px, 글자 크기 단계를 따른다)와 2 × 2 고르기');
+    check(/class: 'welcome'/.test(cardV) && cardV.includes('환영한다') && required === 2 && cardV.includes("text: '더 적기 (선택)'") && ["field('한 줄', line)", "linkField('링크드인'", "linkField('깃허브'", "linkField('디스코드'"].every((w) => cardV.includes(w)) && !/\(선택\)', (line|github|discord|linkedin)/.test(cardV) && cardV.includes("href: '#/map', text: '지도로'") && /rest\[0\] === 'edit'/.test(cardV) && settingsV.includes("href: '#/card/show', text: '보여 주기'") && (await readFile(join(dist, 'views/home.js'), 'utf8')).includes("text: '보여 주기' }), '#/card/show'") && settingsV.includes("href: '#/card/edit'") && /const intro = name === 'card' && !getProfile\(\)/.test(app) && /\.form\.big \.choices \{ grid-template-columns: 1fr 1fr/.test(cssV) && /\.form\.big \.field input \{ font-size: calc\(18px \* var\(--scale\)\)/.test(cssV),
+      '처음 들어오면 명함: 환영 한 줄과 한 화면(별명 · 나만 꼭 필요하고 한 줄 · 링크드인 · 깃허브 · 디스코드는 "더 적기 (선택)" 아래), 만든 뒤 "보여 주기"와 "지도로", 홈과 설정의 "보여 주기" · "명함 고치기", 큰 글씨(18px, 글자 크기 단계를 따른다)와 2 × 2 고르기');
     // 링크드인 칸(11/24, R56 안): 주소 전체 · 아이디 둘 다 받고, 적으면 QR이 맨 앞에 서고, 옛 꼴의 명함 · QR · 일기 파일은 그대로 읽힌다.
     {
-      const C = await import('../web/views/card.js');
+      const C = await import('../web/cardcode.js');
       const P = await import('../web/people.js');
       const li = 'https://www.linkedin.com/in/jaeyeup-lee';
       const same = ['jaeyeup-lee', '@jaeyeup-lee', 'linkedin.com/in/jaeyeup-lee', 'https://www.linkedin.com/in/jaeyeup-lee/', 'https://kr.linkedin.com/in/jaeyeup-lee?utm_source=share&utm_medium=ios_app', 'https://www.linkedin.com/in/jaeyeup-lee/details/experience/', 'https://www.linkedin.com/mwlite/in/jaeyeup-lee'];
@@ -636,12 +649,39 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
         `링크드인 칸: 회사 쪽 · 줄인 주소 · 이름 · 남의 사이트 같은 틀린 글 ${wrong.length}가지는 받지 않고 그 칸 아래에 한 줄로 알린다. 받은 주소는 가장 긴 것도 인터넷 없이 QR이 된다`);
       const oldCard = { nick: '물개', tag: 'stu', line: '', github: 'octocat', discord: 'seal.bot' }; // 옛 꼴: 링크드인 칸이 없다
       const newCard = { ...oldCard, linkedin: 'linkedin.com/in/jaeyeup-lee' };
-      const kinds = (p) => C.cardLinks(p).map((l) => l.kind).join(' ');
-      const oldLinks = C.cardLinks(oldCard);
-      check(kinds(newCard) === 'linkedin github discord' && C.cardLinks(newCard)[0].text === li && C.cardLinks(newCard)[0].shown === 'linkedin.com/in/jaeyeup-lee' && kinds({ ...oldCard, github: '', linkedin: 'jaeyeup-lee' }) === 'linkedin discord' && /\.qr\.lead \{[^}]*grid-column: 1 \/ -1/.test(cssV) && /links\.length % 2 === 1/.test(cardV) && !cardV.includes('주소를 적으면 QR이 생긴다`'),
-        '내 명함의 QR 차례는 링크드인 → 깃허브 → 디스코드이고 적은 것만 보인다(빈 자리 표시 없음). 홀수 개면 맨 앞 것이 크게 한 줄을 차지한다');
-      check(kinds(oldCard) === 'github discord' && oldLinks[0].text === QR[0][0] && oldLinks[1].text === QR[1][0] && kinds({ nick: '물개', tag: 'stu' }) === '' && kinds(null) === '' && kinds({ ...oldCard, linkedin: 'https://lnkd.in/abc' }) === 'github discord',
-        '옛 꼴의 명함(링크드인 칸이 없다)은 그대로 읽힌다: 깃허브 · 디스코드 QR에 담기는 글이 전과 같고, 주소가 하나도 없는 명함 · 폰에 남은 틀린 값에도 깨지지 않는다');
+      // 진행표 명함(R75): 적은 것만 연락처가 되고, 주소에 담아 되읽으면 같은 명함이며, 남이 꾸민 것은 걸러진다.
+      const Q = await import('../web/qr.js');
+      const K = await import('../web/cardkeep.js').catch(() => null);
+      const kinds = (p) => C.contacts(C.cleanCard(p)).map((l) => l.kind).join(' ');
+      check(kinds(newCard) === 'linkedin github discord' && C.contacts(C.cleanCard(newCard))[0].href === li && kinds(oldCard) === 'github discord' && kinds({ nick: '물개', tag: 'stu' }) === '' && kinds(null) === '' && kinds({ ...oldCard, linkedin: 'https://lnkd.in/abc' }) === 'github discord',
+        '명함의 연락처는 적은 것만이다. 옛 꼴의 명함(링크드인 · 걸어온 길 칸이 없다) · 주소가 하나도 없는 명함 · 폰에 남은 틀린 값에도 깨지지 않는다');
+      const fullCard = { ...newCard, nameEn: 'Seal Kim', line: '바다와 로봇, 그리고 😀 🦭', lineEn: 'Sea · robots – “and” more', path: Array.from({ length: 6 }, (_, k) => ({ y: String(2020 + k), w: '얼음 배구 대회', r: '총괄', we: 'Ice volleyball', re: 'Lead' })), site: 'octocat.github.io/about', mail: 'seal@example.com', phone: '+82 10-0000-0000', accent: 'coral', lang: 'en' };
+      const enc = C.encodeCard(fullCard, Q.versionFor), back = C.decodeCard(enc.code), clean = C.cleanCard(fullCard);
+      const noLang = (c) => JSON.stringify({ ...c, path: c.path.map((r) => C.rowText(r, 'en')) });
+      const thin = C.encodeCard({ ...fullCard, path: fullCard.path.map(() => ({ y: '2020–22', w: '한국해양로봇연구동아리연합회대표단모임', r: '총괄기획과운영과발표와정리' })), line: '가'.repeat(60), lineEn: 'a'.repeat(70) }, Q.versionFor);
+      check(/^\d+$/.test(enc.code) && noLang(back) === noLang(clean) && qrCells(C.cardUrl(enc.code), undefined, 'L').length <= 77 && thin.rows > 0 && thin.rows < 6 && C.decodeCard(thin.code).path.length === thin.rows && C.decodeCard(thin.code).mail === 'seal@example.com',
+        `명함 통째 주소: 한글 · 영문 · 그림 글자까지 담아 되읽으면 같은 명함이다(숫자 ${enc.code.length}자). 글이 많으면 걸어온 길의 뒤 줄부터 빼고(${thin.rows}줄) 이름과 연락처는 남는다`);
+      const twist = (at) => enc.code.slice(0, at) + ((Number(enc.code[at]) + 1) % 10) + enc.code.slice(at + 1);
+      const noise = Array.from({ length: 400 }, (_, k) => String((k * 7919 + 13) ** 3).padStart(17, '3').repeat(3 + (k % 9)));
+      check([0, 30, 99, 200, enc.code.length - 1].every((k) => C.decodeCard(twist(k)) === null) && [enc.code.slice(0, -1), enc.code.slice(17), '', '123', '<img src=x>', '1'.repeat(100000), null, 7].every((t) => C.decodeCard(t) === null) && noise.every((t) => { const c = C.decodeCard(t); return c === null || c.nick.length <= 40; }),
+        '명함 주소가 한 자리라도 바뀌었거나 잘렸거나 아주 길거나 숫자가 아니면 읽지 않는다(제멋대로 지은 숫자 400가지에도 멈추지 않는다)');
+      const evil = C.cleanCard({ nick: 'a‮b\u0000c​', path: [{ w: 'x'.repeat(999) }, 5, null], site: 'javascript:alert(1)', mail: 'a@b.co?bcc=x@y.zz', phone: '1;2', discord: 'https://discord.gg.evil.example/a', github: 'https://github.com/a/b', linkedin: 'https://linkedin.com.evil.example/in/abc', accent: 'url(x)', lang: 'zz', tag: 'admin' });
+      check(evil.nick === 'a b c' && evil.path.length === 1 && evil.path[0].w.length === C.MAX.w && ['site', 'mail', 'phone', 'discord', 'github', 'linkedin', 'tag'].every((k) => evil[k] === '') && evil.accent === 'sun' && evil.lang === 'ko' && ['https://user:pw@a.example', 'http://a.example', 'https://a.example:8080', '127.0.0.1', 'localhost', 'data:text/html,x'].every((t) => C.siteUrl(t) === null) && C.siteUrl('octocat.github.io/') === 'https://octocat.github.io',
+        '남이 꾸민 명함: 안 보이는 글자를 빼고, 길이를 자르고, 정해 둔 꼴이 아닌 주소 · 메일 · 전화는 버린다');
+      const v = C.vcard(C.cleanCard({ ...fullCard, line: '쉼표, 세미콜론; 역사선\\ 끝', lang: 'ko' }), enc.code), flat = v.replace(/\r\n /g, '');
+      check(v.split('\r\n').every((l) => Buffer.byteLength(l) <= 75) && flat.includes('NOTE:쉼표\\, 세미콜론\; 역사선\\\\ 끝\\n') && flat.includes('TEL;TYPE=CELL:+821000000000') && flat.includes(`URL;TYPE=Card:${C.OFFICIAL}#card=${enc.code}`) && !/\n(?![A-Z ]|$)/.test(v.replace(/\r/g, '')),
+        '연락처 파일(vCard): 한글 · 쉼표 · 쌍반점 · 역사선 · 줄바꿈이 깨지지 않고 줄마다 75바이트 안이다');
+      const man = C.personOf(back, enc.code), made = P.makePerson(man), merged = P.upsert([P.makePerson({ id: 'p1', nick: '내가 적은 이름', links: [P.parseScan(li, 'auto').link] })], { ...man, nick: '내가 적은 이름' });
+      check(K && made.links.map((l) => l.kind).join(' ') === 'linkedin github discord web card' && P.cardHref(made.links.at(-1)) === `#card=${enc.code}` && merged.list.length === 1 && merged.person.nick === '내가 적은 이름' && P.cardHref({ kind: 'card', url: 'javascript:alert(1)#card=1x' }) === '' && C.codeIn(`받은 주소 ${C.cardUrl(enc.code)} `) === enc.code,
+        '만난 사람: 통째로 받은 명함은 이름 · 연락처 · 명함이 함께 남고, 전에 링크드인만 받은 같은 사람과 한 사람으로 합쳐진다');
+      check(C.cardBase({ hostname: 'gamercross.github.io', origin: 'https://gamercross.github.io', pathname: '/ces-2027/' }) === C.OFFICIAL && C.cardBase({ hostname: '127.0.0.1', origin: 'x', pathname: '/' }) === C.OFFICIAL && C.cardBase({ hostname: '192.168.0.7', origin: 'http://192.168.0.7:47580', pathname: '/index.html' }) === 'http://192.168.0.7:47580/' && C.cardBase({ hostname: '10.evil.example', origin: 'x', pathname: '/' }) === C.OFFICIAL,
+        'QR의 주소는 늘 공개 주소이고, 같은 와이파이에서 시험할 때만 그 주소다');
+      const appJs = await readFile(join(dist, 'app.js'), 'utf8'), cardCssText = await readFile(join(dist, 'card.css'), 'utf8');
+      const cardFiles = await Promise.all(['cardcode.js', 'cardface.js', 'cardfile.js', 'cardstage.js', 'cardkeep.js', 'views/card.js', 'views/got.js'].map((n) => readFile(join(dist, n), 'utf8')));
+      check(cardFiles.every((t) => !/innerHTML|insertAdjacentHTML|outerHTML|document\.write|fetch\(|XMLHttpRequest|sendBeacon|(?<!["'])\beval\(/.test(t)) && !/#[0-9a-fA-F]{6}\b|gradient\(|box-shadow/.test(cardCssText) && cardFiles.every((t) => !/#[0-9a-fA-F]{6}\b/.test(t)),
+        '명함 코드: 글은 글자로만 넣고(innerHTML 없음) 어디로도 보내지 않으며, 색은 tokens.css에서만 온다');
+      check(!/modulepreload" href="(card|views\/card|views\/got|qr)/.test(await readFile(join(dist, 'index.html'), 'utf8')) && !/from '\.\/(card|qr)/.test(appJs) && !/card\.css/.test(await readFile(join(dist, 'index.html'), 'utf8')) && !/from '\.\.?\/card/.test(await readFile(join(dist, 'views/home.js'), 'utf8')) && /name === 'got' && !getProfile\(\)\) return;\s*\n\s*startOffline/.test(appJs),
+        '명함 화면의 코드와 모양은 명함을 열 때만 받는다(첫 화면은 그대로). 앱 없이 명함만 보러 온 폰에는 앱을 담지 않는다');
       const got = P.parseScan(li, 'auto'), pasted = P.parseScan('linkedin.com/in/jaeyeup-lee'), gotKo = P.parseScan(ko, 'auto');
       check(got.ok && got.link.kind === 'linkedin' && got.link.url === li && pasted.ok && pasted.link.key === got.link.key && gotKo.ok && gotKo.link.kind === 'linkedin' && P.kindKo(got.link.kind) === '링크드인'
         && P.parseScan(QR[0][0], 'auto').link?.kind === 'github' && P.parseScan(QR[1][0], 'auto').link?.kind === 'discord' && P.safeHref(li) === li,
@@ -892,13 +932,13 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       && mapV2.includes('mapScale()') && !/\bMIN_FONT\b.*size:/.test(mapV2.replace(/import .*\n/, '')),
       `글자 크기: 네 단계(배율 ${body.join(' · ')}, 제목은 ${head.join(' · ')}까지만, 지도 글자는 ${Math.max(...mapS)}배까지)를 첫 그림 전에 걸고 설정 맨 위에서 고른다`);
   }
-  // 무채색 테마(11/22): 회색 단계 + 강조색 하나. 탭마다 다른 강조색 · 파스텔 면이 없다. 회색이 아닌 값은 강조색 계열 · 상태색 · 고를 때만 쓰는 분야 칠하기뿐이다.
+  // 무채색 테마(11/22): 회색 단계 + 강조색 하나. 탭마다 다른 강조색 · 파스텔 면이 없다. 회색이 아닌 값은 강조색 계열 · 상태색 · 고를 때만 쓰는 분야 칠하기, 그리고 명함 한 장의 색(nc-, R75. card.css와 명함 그림만 쓴다)뿐이다.
   const lightCss = tokCss.split(':root[data-theme="dark"]')[0];
   const tokVal = (css, n) => (css.match(new RegExp(`--${n}:\\s*(#[0-9a-fA-F]{6});`)) || [])[1];
   const isGray = (hex) => { const n = parseInt(hex.slice(1), 16); return (n >> 16) === ((n >> 8) & 255) && ((n >> 8) & 255) === (n & 255); };
   const chroma = [...lightCss.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6});/g)].filter((m) => !isGray(m[2])).map((m) => m[1]);
   const okChroma = new Set(['accent', 'accent-soft', 'mint', 'warn', 'map-korea', 'map-best', 'map-honoree', 'day-1', 'day-2', 'day-3', 'day-4', 'day-5']);
-  const strayChroma = chroma.filter((n) => !okChroma.has(n) && !n.startsWith('group-'));
+  const strayChroma = chroma.filter((n) => !okChroma.has(n) && !n.startsWith('group-') && !n.startsWith('nc-'));
   const accentHue = (hex) => { const n = parseInt(hex.slice(1), 16); const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255]; return b > g && g >= r; };
   check(!/--tab-/.test(tokCss) && !/body\[data-tab=/.test(tokCss) && !/--tab:/.test(appCss) && strayChroma.length === 0 && ['accent', 'accent-soft', 'mint', 'map-korea', 'map-best', 'map-honoree', 'day-1', 'day-2', 'day-3', 'day-4', 'day-5'].every((n) => accentHue(tokVal(lightCss, n))) && tokCss.includes('--btn:') && tokCss.includes('--on-btn:') && app.includes('document.body.dataset.tab'),
     `무채색 테마: 탭마다 다른 강조색이 없고, 회색이 아닌 색은 강조색 하나의 계열 · 상태색 · 분야 칠하기(고를 때만)뿐이다 (그 밖의 색 ${strayChroma.join(' ') || '없음'}), 단추는 검정 칠한 단추 + 글자 단추`);
@@ -927,11 +967,11 @@ check(missing.length === 0 && gone.length === 0, `서비스 워커가 담아 둘
   const frontWords = ['날마다 쓸 시간', '내 일정', '추천', '길 안내', '종이 명함', '이벤트 부스', '명함 알림', '듣기', '녹음 알림', '대화 칸'];
   check(wantNos.every((no) => reqNos.includes(no)) && !reqNos.includes('R25') && !reqNos.includes('R39') && frontWords.every((w) => frontText.includes(w)) && Object.keys(BD.objectMap.objects).length >= 20 && BD.usecases.length >= 7 && BD.usecases.every((u) => !u.prop), `보드에 깊게 4 ~ 7이 보인다: 앞면 두 장에 낱말 ${frontWords.length}개, 뒷면에 요구 ${reqNos.length}개(R18 ~ R31(R25 · R29 ~ R31 제외) · R40 · R41, 지운 요구는 없다) · 객체 ${Object.keys(BD.objectMap.objects).length}개 · 순서도 ${BD.usecases.length}개`);
   const guide = await readFile(join(dist, 'testers/index.html'), 'utf8').catch(() => '');
-  const guideWords = ['홈 화면에 추가', '비행기 모드', '켜기', '폰 안에서만', '폰의 음성 인식 서비스', '명함 QR', '링크드인 QR', '첫 화면', '안드로이드 크롬', '아이폰 사파리', '이름과 연락처는 적지 않는다', '일정은 바뀔 수 있', 'data-copy'];
+  const guideWords = ['홈 화면에 추가', '비행기 모드', '켜기', '폰 안에서만', '폰의 음성 인식 서비스', '명함 QR', '기본 카메라', '첫 화면', '안드로이드 크롬', '아이폰 사파리', '이름과 연락처는 적지 않는다', '일정은 바뀔 수 있', 'data-copy'];
   check(guideWords.every((w) => guide.includes(w)) && !/<input|<form|type="email"|type="tel"/.test(guide) && guide.includes('href="../app.css"'), `테스터 안내가 /testers/에 있다: 확인할 것 여덟 · 폰 둘 · 복사할 글, 이름과 연락처를 받는 칸이 없다`);
   // 안내에 적은 단추 · 글귀가 앱에 그대로 있는지 (앱의 글이 바뀌면 안내도 고친다).
-  const appText = (await Promise.all(['views/settings.js', 'views/card.js', 'views/map.js', 'views/listen.js', 'views/diary.js', 'views/talk.js', 'talk-ui.js', 'app.js', 'offline.js', 'index.html'].map((f) => readFile(join(dist, f), 'utf8')))).join('\n');
-  const labels = ['명함부터 만든다', '명함 만들기', '명함 고치기 끝', '지도로', 'QR 보기', '명함 고치기', '인터넷 없이', '다 담았다', '켜기', '켜져 있다', '이벤트 있음으로 표시', '가까운 부스 번호', '맞추기', '가까이에 명함 넣는 이벤트 부스', '크게 띄우기', '읽어 주기', '이 폰에서 되는 것', '이 폰에서는 안 됨', '받아쓰기를 어디서 하나', '알겠다 · 이 길로 한다', '그만둔다', '상대에게 알렸다 · 듣기 시작', '알렸다 · 듣기 시작', '손으로 적기', '줄 넣기', '멈추고 일기 초안 만들기', '적은 것으로 초안 만들기', '일기 초안 다듬기', '나누기', '말한 사람 바꾸기', '초안 만들기', '폰에 남기기', '녹음 듣기', '새 판이 있다'];
+  const appText = (await Promise.all(['views/settings.js', 'views/card.js', 'cardstage.js', 'views/map.js', 'views/listen.js', 'views/diary.js', 'views/talk.js', 'talk-ui.js', 'app.js', 'offline.js', 'index.html'].map((f) => readFile(join(dist, f), 'utf8')))).join('\n');
+  const labels = ['명함부터 만든다', '명함 만들기', '명함 고치기 끝', '지도로', '보여 주기', 'QR만 크게', '내려받기', '명함 고치기', '인터넷 없이', '다 담았다', '켜기', '켜져 있다', '이벤트 있음으로 표시', '가까운 부스 번호', '맞추기', '가까이에 명함 넣는 이벤트 부스', '크게 띄우기', '읽어 주기', '이 폰에서 되는 것', '이 폰에서는 안 됨', '받아쓰기를 어디서 하나', '알겠다 · 이 길로 한다', '그만둔다', '상대에게 알렸다 · 듣기 시작', '알렸다 · 듣기 시작', '손으로 적기', '줄 넣기', '멈추고 일기 초안 만들기', '적은 것으로 초안 만들기', '일기 초안 다듬기', '나누기', '말한 사람 바꾸기', '초안 만들기', '폰에 남기기', '녹음 듣기', '새 판이 있다'];
   const missingLabels = labels.filter((l) => !appText.includes(l) || !guide.includes(l.replace(/&/g, '&amp;')));
   check(missingLabels.length === 0, `테스터 안내에 적은 단추와 글귀 ${labels.length}개가 앱과 안내에 그대로 있다 (없는 것: ${missingLabels.join(' / ') || '없음'})`);
   const daysJs = await readFile(join(dist, 'views/days.js'), 'utf8');
