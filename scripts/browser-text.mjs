@@ -33,7 +33,8 @@ async (page) => {
     const small = [...view.querySelectorAll('button, a.btn, a.pick, a.seg, a.stop-open, .stop-open')].filter((n) => { if (!visible(n) || n.closest('.mapx, .pcard-back[hidden]')) return false; const r = n.getBoundingClientRect(); return r.height < 43.5 || r.width < 43.5; }).map((n) => `${n.tagName}.${n.className}:${Math.round(n.getBoundingClientRect().width)}x${Math.round(n.getBoundingClientRect().height)}`);
     // 맨 아래까지 내려 마지막 내용이 탭에 가리는지
     window.scrollTo(0, document.documentElement.scrollHeight);
-    const last = [...view.querySelectorAll('.page > *, .page > * > *')].filter(visible).map((n) => n.getBoundingClientRect().bottom).sort((a, b) => b - a)[0] || 0;
+    // R74(2026-12-05): 지도 칸은 화면에 붙박여 있고 그 안의 판은 칸 밖으로 나간 만큼 잘려 안 보인다(탭 뒤로 들어가지 않는다). 지도 칸 안의 것은 칸의 아래 끝까지만 센다.
+    const last = [...view.querySelectorAll('.page > *, .page > * > *')].filter(visible).map((n) => { const b = n.getBoundingClientRect().bottom; const box = n.closest('.mapx'); return box ? Math.min(b, box.getBoundingClientRect().bottom) : b; }).sort((a, b) => b - a)[0] || 0;
     return { label, side, clipped: [...new Set(clipped)], small: [...new Set(small)], hidden: Math.round(last - tabs.top), docW: document.documentElement.scrollWidth };
   }, [what, W]);
 
