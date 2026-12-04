@@ -270,6 +270,8 @@ export function vcard(card, code = '', base = OFFICIAL) {
   const path = card.path.map((r) => rowText(r, lang)).map((r) => [r.y, r.w, r.r].filter(Boolean).join(' ')).join('\n');
   const note = [card.line, card.lineEn, path].filter(Boolean).join('\n');
   const lines = ['BEGIN:VCARD', 'VERSION:3.0', `N:;${vesc(card.nick)};;;`, `FN:${vesc(card.nick)}${card.nameEn ? ` (${vesc(card.nameEn)})` : ''}`,
+    // 애플 연락처는 FN의 괄호를 안 보여 준다. 다른 이름은 별명 칸에도 넣는다.
+    card.nameEn && `NICKNAME:${vesc(card.nameEn)}`,
     card.phone && `TEL;TYPE=CELL:${card.phone.replace(/[^\d+]/g, '')}`, card.mail && `EMAIL;TYPE=INTERNET:${card.mail}`,
     card.linkedin && `URL;TYPE=LinkedIn:${card.linkedin}`, card.github && `URL;TYPE=GitHub:${card.github}`, card.site && `URL:${card.site}`,
     card.discord && (/^https:/.test(card.discord) ? `URL;TYPE=Discord:${card.discord}` : `X-DISCORD:${vesc(card.discord)}`),

@@ -121,6 +121,11 @@ async function run(name, browser) {
   await p.locator('.nc-row input.nc-w').first().fill('조개 영상 편집');
   await p.waitForTimeout(500);
   ok((await p.locator('.nc-live .nc-face:not([hidden])').textContent()).includes('조개 영상 편집'), '걸어온 길을 적으면 명함이 뒷면으로 돌아 그 줄이 보인다');
+  await p.locator('input[name=phone]').tap();
+  await p.waitForTimeout(150);
+  const stuck = await p.evaluate(() => { const r = document.querySelector('.nc-live .nc').getBoundingClientRect(); const at = (y) => !!document.elementFromPoint(r.left + 20, y)?.closest('.nc-live'); const f = document.activeElement.getBoundingClientRect(); return { y: scrollY, top: Math.round(r.top), seen: r.top >= 0 && at(r.top + 4) && at(r.bottom - 4), field: f.top >= r.bottom }; });
+  ok(stuck.y > 300 && stuck.seen && stuck.field, '아래 칸을 적을 때도 명함이 위에 통째로 보이고 적는 칸을 가리지 않는다', `굴린 만큼 ${stuck.y} · 명함 위 ${stuck.top}`);
+  await p.evaluate(() => window.scrollTo(0, 0));
   await p.locator('.nc-lang button', { hasText: 'English' }).tap();
   await p.locator('.nc-row input.nc-w').first().fill('Clam video');
   const enBack = await p.locator('.nc-live .nc-back').textContent();

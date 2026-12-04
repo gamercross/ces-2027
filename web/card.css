@@ -34,11 +34,19 @@
 .pcard .setrow-state, .nc-page .note, .nc-form :is(.note, .hint, .welcome, .field-error), .show-say, .nc-foot { word-break: keep-all; }
 
 /* ---- 만들기 ---- 위의 명함은 아래로 굴려도 따라온다 */
+/* 명함 만들기 · 고치기: 큰 글씨, 4개 고르기는 2 × 2, 엄지가 닿는 아래에 단추 */
+.form.big .label { font-size: var(--fs-body); }
+.form.big .field input { font-size: calc(18px * var(--scale)); min-height: 56px; }
+.form.big .choices { grid-template-columns: 1fr 1fr; gap: 10px; }
+.form.big .choice span { min-height: 56px; font-size: calc(18px * var(--scale)); }
+.welcome { font-size: var(--fs-h2); font-weight: 700; color: var(--ink); }
 .nc-form { gap: var(--s4); }
 .nc-form > * + * { margin-top: 0; }
 .nc-head { padding: var(--s2) var(--s1) 0; }
 .nc-live { position: sticky; top: 0; z-index: 4; display: flex; justify-content: center; }
-.nc-form .nc-live { padding: var(--s3) var(--s4); }
+/* 만드는 동안은 머리가 같이 올라간다: 붙어 있는 머리가 명함을 가리지 않게 */
+body:has(.nc-form) .bar { position: static; }
+.nc-form .nc-live { padding: max(var(--s3), env(safe-area-inset-top)) var(--s4) var(--s3); }
 .nc-live .nc { width: min(100%, 50vh); width: min(100%, 50dvh); }
 .nc-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); }
 .nc-tools { gap: var(--s1) 6px; }

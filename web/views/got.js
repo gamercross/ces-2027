@@ -9,8 +9,8 @@ import { qrOf } from '../cardface.js';
 import { cardCss, createFlip, spoken } from '../cardstage.js';
 
 const WORDS = {
-  ko: { of: (n) => `${n} 님의 명함`, save: '연락처에 저장', image: '그림으로 저장', linkedin: '링크드인 열기', flip: '뒤집기', other: 'English', tap: '누르면 뒤집힌다', contacts: '연락처', bad: '명함을 읽지 못했다', badWhy: '주소가 잘렸거나 바뀌었다. QR을 다시 찍는다.', saved: '받은 파일을 열면 연락처에 들어간다.', savedImage: '받았다. 폰의 "다운로드"에 있다.', shared: '건넸다.', fail: '만들지 못했다. 다시 눌러 본다.', made: '명함 내용은 이 주소 안에만 있다. 서버로 가지 않는다.', app: '글로벌 어학연수 · CES 2027 준비 지도 (비공식)', me: '나도 명함 만들기', home: '앱 열기' },
-  en: { of: (n) => `${n}'s card`, save: 'Save contact', image: 'Save images', linkedin: 'Open LinkedIn', flip: 'Flip', other: '한국어', tap: 'Tap to flip', contacts: 'Contact', bad: 'This card could not be read', badWhy: 'The link is cut off or changed. Scan the QR again.', saved: 'Open the downloaded file to add the contact.', savedImage: 'Saved to your downloads.', shared: 'Done.', fail: 'Something went wrong. Try again.', made: 'The card lives only in this link. Nothing is sent to a server.', app: 'CES 2027 prep map (unofficial)', me: 'Make your own card', home: 'Open the app' },
+  ko: { of: (n) => `${n} 님의 명함`, save: '연락처에 저장', image: '그림으로 저장', linkedin: '링크드인 열기', flip: '뒤집기', other: 'English', tap: '누르면 뒤집힌다', contacts: '연락처', bad: '명함을 읽지 못했다', badWhy: '주소가 잘렸거나 바뀌었다. QR을 다시 찍는다.', saved: '받은 파일을 열면 연락처에 들어간다.', savedImage: '받았다. 폰의 "다운로드"에 있다.', shared: '건넸다.', inapp: '파일이 안 보이면 크롬이나 사파리로 열어 다시 누른다.', fail: '만들지 못했다. 다시 눌러 본다.', made: '명함 내용은 이 주소 안에만 있다. 서버로 가지 않는다.', app: '글로벌 어학연수 · CES 2027 준비 지도 (비공식)', me: '나도 명함 만들기', home: '앱 열기' },
+  en: { of: (n) => `${n}'s card`, save: 'Save contact', image: 'Save images', linkedin: 'Open LinkedIn', flip: 'Flip', other: '한국어', tap: 'Tap to flip', contacts: 'Contact', bad: 'This card could not be read', badWhy: 'The link is cut off or changed. Scan the QR again.', saved: 'Open the downloaded file to add the contact.', savedImage: 'Saved to your downloads.', shared: 'Done.', inapp: 'If no file appears, open this page in Chrome or Safari and try again.', fail: 'Something went wrong. Try again.', made: 'The card lives only in this link. Nothing is sent to a server.', app: 'CES 2027 prep map (unofficial)', me: 'Make your own card', home: 'Open the app' },
 };
 
 export async function render({ rest = [] }) {
@@ -45,7 +45,7 @@ export async function render({ rest = [] }) {
     try { status.textContent = await run(ready || await files); } catch { status.textContent = w.fail; }
     b.disabled = false;
   };
-  const said = (how, saved) => ({ shared: w.shared, saved })[how] || '';
+  const said = (how, saved) => ({ shared: w.shared, saved, inapp: w.inapp })[how] || '';
   const li = contacts(card, ui).find((c) => c.kind === 'linkedin');
   const acts = el('section', { class: 'panel nc-acts' },
     el('button', { class: 'btn', type: 'button', text: w.save, onclick: act(async ({ F, vcf }) => said(await F.give([vcf]), w.saved)) }),

@@ -213,7 +213,7 @@ function openFiles(shell, profile, from) {
   const card = cleanCard(profile);
   const { lang } = card;
   const status = el('p', { class: 'note', role: 'status' });
-  const say = { shared: '건넸다.', cancel: '그만뒀다.', saved: '받았다. 폰의 "다운로드"에 있다.', hold: '', copied: '링크를 복사했다. 붙여 넣어 보낸다.' };
+  const say = { shared: '건넸다.', cancel: '그만뒀다.', saved: '받았다. 폰의 "다운로드"에 있다.', hold: '', inapp: '파일이 안 보이면 크롬이나 사파리로 열어 다시 받는다.', copied: '링크를 복사했다. 붙여 넣어 보낸다.' };
   const row = (title, sub, label) => {
     const button = el('button', { class: 'pick', type: 'button', text: label, 'aria-label': `${title} ${label}`, disabled: true });
     return { button, node: el('li', { class: 'setrow' }, el('div', { class: 'setrow-main' }, el('b', { text: title }), el('span', { class: 'setrow-state', text: sub })), button) };

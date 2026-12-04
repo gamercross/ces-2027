@@ -628,7 +628,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
     // 3단계(11/22): 처음 들어오면 명함. 환영 한 줄 → 한 화면(별명 · 나만 필수) → 만든 명함 → "지도로". 홈 · 설정에서 보여 주기 · 고치기 (R75, 12/5에 진행표 명함으로).
     const cardV = await readFile(join(dist, 'views/card.js'), 'utf8');
     const settingsV = await readFile(join(dist, 'views/settings.js'), 'utf8');
-    const cssV = await readFile(join(dist, 'app.css'), 'utf8');
+    const cssV = await readFile(join(dist, 'card.css'), 'utf8'); // 명함 만들기의 모양(R75에 app.css에서 옮겼다)
     const required = (cardV.match(/return fail\('[^']*'/g) || []).filter((m) => /별명을 적는다|나를 하나 고른다/.test(m)).length;
     check(/class: 'welcome'/.test(cardV) && cardV.includes('환영한다') && required === 2 && cardV.includes("text: '더 적기 (선택)'") && ["field('한 줄', line)", "linkField('링크드인'", "linkField('깃허브'", "linkField('디스코드'"].every((w) => cardV.includes(w)) && !/\(선택\)', (line|github|discord|linkedin)/.test(cardV) && cardV.includes("href: '#/map', text: '지도로'") && /rest\[0\] === 'edit'/.test(cardV) && settingsV.includes("href: '#/card/show', text: '보여 주기'") && (await readFile(join(dist, 'views/home.js'), 'utf8')).includes("text: '보여 주기' }), '#/card/show'") && settingsV.includes("href: '#/card/edit'") && /const intro = name === 'card' && !getProfile\(\)/.test(app) && /\.form\.big \.choices \{ grid-template-columns: 1fr 1fr/.test(cssV) && /\.form\.big \.field input \{ font-size: calc\(18px \* var\(--scale\)\)/.test(cssV),
       '처음 들어오면 명함: 환영 한 줄과 한 화면(별명 · 나만 꼭 필요하고 한 줄 · 링크드인 · 깃허브 · 디스코드는 "더 적기 (선택)" 아래), 만든 뒤 "보여 주기"와 "지도로", 홈과 설정의 "보여 주기" · "명함 고치기", 큰 글씨(18px, 글자 크기 단계를 따른다)와 2 × 2 고르기');
@@ -645,7 +645,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       const longest = [C.linkedinUrl('a'.repeat(100)), C.linkedinUrl('가'.repeat(20))];
       let qrOk = true;
       try { for (const t of [li, ko, ...longest]) qrCells(t); } catch { qrOk = false; }
-      check(wrong.every((t) => C.linkedinUrl(t) === null) && longest.every((t) => t && t.length <= C.LINKEDIN_MAX) && qrOk && cardV.includes("class: 'field-error'") && /\.field-error \{/.test(cssV) && /addEventListener\('change', ok\)/.test(cardV),
+      check(wrong.every((t) => C.linkedinUrl(t) === null) && longest.every((t) => t && t.length <= C.LINKEDIN_MAX) && qrOk && cardV.includes("class: 'field-error'") && /\.field-error \{/.test(await readFile(join(dist, 'app.css'), 'utf8')) && /addEventListener\('change', ok\)/.test(cardV),
         `링크드인 칸: 회사 쪽 · 줄인 주소 · 이름 · 남의 사이트 같은 틀린 글 ${wrong.length}가지는 받지 않고 그 칸 아래에 한 줄로 알린다. 받은 주소는 가장 긴 것도 인터넷 없이 QR이 된다`);
       const oldCard = { nick: '물개', tag: 'stu', line: '', github: 'octocat', discord: 'seal.bot' }; // 옛 꼴: 링크드인 칸이 없다
       const newCard = { ...oldCard, linkedin: 'linkedin.com/in/jaeyeup-lee' };
@@ -680,7 +680,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       const cardFiles = await Promise.all(['cardcode.js', 'cardface.js', 'cardfile.js', 'cardstage.js', 'cardkeep.js', 'views/card.js', 'views/got.js'].map((n) => readFile(join(dist, n), 'utf8')));
       check(cardFiles.every((t) => !/innerHTML|insertAdjacentHTML|outerHTML|document\.write|fetch\(|XMLHttpRequest|sendBeacon|(?<!["'])\beval\(/.test(t)) && !/#[0-9a-fA-F]{6}\b|gradient\(|box-shadow/.test(cardCssText) && cardFiles.every((t) => !/#[0-9a-fA-F]{6}\b/.test(t)),
         '명함 코드: 글은 글자로만 넣고(innerHTML 없음) 어디로도 보내지 않으며, 색은 tokens.css에서만 온다');
-      check(!/modulepreload" href="(card|views\/card|views\/got|qr)/.test(await readFile(join(dist, 'index.html'), 'utf8')) && !/from '\.\/(card|qr)/.test(appJs) && !/card\.css/.test(await readFile(join(dist, 'index.html'), 'utf8')) && !/from '\.\.?\/card/.test(await readFile(join(dist, 'views/home.js'), 'utf8')) && /name === 'got' && !getProfile\(\)\) return;\s*\n\s*startOffline/.test(appJs),
+      check(!/modulepreload" href="(card|views\/card|views\/got|qr)/.test(await readFile(join(dist, 'index.html'), 'utf8')) && !/from '\.\/(card|qr)/.test(appJs) && !/card\.css/.test(await readFile(join(dist, 'index.html'), 'utf8')) && !/from '\.\.?\/card/.test(await readFile(join(dist, 'views/home.js'), 'utf8')) && /name === 'got' && !getProfile\(\)\) return;[^\n]*\n\s*startOffline/.test(appJs),
         '명함 화면의 코드와 모양은 명함을 열 때만 받는다(첫 화면은 그대로). 앱 없이 명함만 보러 온 폰에는 앱을 담지 않는다');
       const got = P.parseScan(li, 'auto'), pasted = P.parseScan('linkedin.com/in/jaeyeup-lee'), gotKo = P.parseScan(ko, 'auto');
       check(got.ok && got.link.kind === 'linkedin' && got.link.url === li && pasted.ok && pasted.link.key === got.link.key && gotKo.ok && gotKo.link.kind === 'linkedin' && P.kindKo(got.link.kind) === '링크드인'

@@ -67,7 +67,7 @@ function fromUrl(text) {
   return { ok: true, link: { kind, url, label: `${host}${path}`, key: `web:${host}${path}${u.search}`.toLowerCase() } };
 }
 
-// 통째로 받은 명함(R75)의 앱 안 주소. 숫자만 있는 것만 연다. 내용은 여는 화면(views/got.js)이 다시 살핀다.
+// 통째로 받은 명함(R75)의 앱 안 주소
 export const cardHref = (l) => (l?.kind === 'card' && String(l.url).slice(0, 2200).match(/#card=\d+$/)?.[0]) || '';
 
 // 저장해 둔 주소를 열 때 다시 한 번 살핀다 (폰에 남은 값이 바뀌어도 https만 연다).

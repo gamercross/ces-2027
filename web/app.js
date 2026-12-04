@@ -57,7 +57,7 @@ const view = document.getElementById('view');
 let turn = 0;
 
 function route() {
-  // 남의 명함(#card=…, R75). 내용은 주소의 # 뒤에만 있어 서버로 가지 않는다. 주소를 그대로 두어 다시 열거나 담아 둘 수 있다.
+  // 남의 명함(#card=…, R75). 주소를 그대로 둔다.
   if (location.hash.startsWith('#card=')) return { name: 'got', rest: [location.hash.slice(6)] };
   const [name = '', ...rest] = location.hash.replace(/^#\/?/, '').split('/');
   if (name === '') return { name: '', rest };
@@ -83,7 +83,6 @@ backButton.addEventListener('click', () => { if (depth > 0) history.back(); else
 function frameFor(name, rest) {
   // 처음 들어와 명함을 만드는 동안(명함이 없을 때의 명함 화면)은 뒤로도 지금 탭 표시도 없다.
   const intro = name === 'card' && !getProfile();
-  // 앱이 없는 사람이 남의 명함을 열었다: 머리와 탭 없이 명함만 보인다.
   const guest = name === 'got' && !getProfile();
   document.body.classList.toggle('guest', guest);
   const root = (ROOTS.has(name) && !rest.length) || intro || guest;
@@ -126,8 +125,7 @@ async function show() {
     const node = lost ? missing(lost) : await mod.render({ rest, go });
     if (mine !== turn) return;
     view.replaceChildren(node);
-    // 명함만 보러 온 사람의 폰에는 앱을 담지 않는다.
-    if (name === 'got' && !getProfile()) return;
+    if (name === 'got' && !getProfile()) return; // 명함만 보러 온 폰에는 앱을 담지 않는다
     startOffline();
     if (getProfile()) keepData();
     // 화면을 바꿀 때마다 알릴 것을 다시 본다 (표시한 부스가 없으면 아무것도 읽지 않는다).

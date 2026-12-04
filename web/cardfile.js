@@ -99,7 +99,7 @@ export const HOLD = {
   en: { hold: 'Press and hold an image to save it', front: 'Front of the card', back: 'Back of the card', close: 'Close' },
 };
 
-// 돌려주는 것: 'shared' · 'cancel' · 'saved' · 'hold'(길게 눌러 저장)
+// 돌려주는 것: 'shared' · 'cancel' · 'saved' · 'inapp'(앱 안의 창이라 확실하지 않다) · 'hold'(길게 눌러 저장)
 export async function give(files, { image = false, words = HOLD.ko } = {}) {
   // 아이폰은 내려받으면 "파일"에 들어가 사진 · 연락처에서 안 보인다. 나누기 판이 먼저다.
   if (iphone() && canShare(files)) {
@@ -107,7 +107,8 @@ export async function give(files, { image = false, words = HOLD.ko } = {}) {
   }
   if (image && (iphone() || inApp())) { showImages(files, words); return 'hold'; }
   for (const f of files) { down(f); if (files.length > 1) await new Promise((r) => { setTimeout(r, 350); }); }
-  return 'saved';
+  // 카카오톡 같은 앱 안의 창은 파일을 못 받는 때가 있다. 받았다고 말하지 않는다.
+  return inApp() ? 'inapp' : 'saved';
 }
 
 // 명함 링크를 보낸다. 돌려주는 것: 'shared' · 'cancel' · 'copied' · 'show'(직접 복사하게 보인다)
