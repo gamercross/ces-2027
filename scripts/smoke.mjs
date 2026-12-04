@@ -631,7 +631,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
     const cssV = await readFile(join(dist, 'card.css'), 'utf8'); // 명함 만들기의 모양(R75에 app.css에서 옮겼다)
     const required = (cardV.match(/return fail\('[^']*'/g) || []).filter((m) => /별명을 적는다|나를 하나 고른다/.test(m)).length;
     check(/class: 'welcome'/.test(cardV) && cardV.includes('환영한다') && required === 2 && cardV.includes("text: '더 적기 (선택)'") && ["field('한 줄', line)", "linkField('링크드인'", "linkField('깃허브'", "linkField('디스코드'"].every((w) => cardV.includes(w)) && !/\(선택\)', (line|github|discord|linkedin)/.test(cardV) && cardV.includes("href: '#/map', text: '지도로'") && /rest\[0\] === 'edit'/.test(cardV) && settingsV.includes("href: '#/card/show', text: '보여 주기'") && (await readFile(join(dist, 'views/home.js'), 'utf8')).includes("text: '보여 주기' }), '#/card/show'") && settingsV.includes("href: '#/card/edit'") && /const intro = name === 'card' && !getProfile\(\)/.test(app) && /\.form\.big \.choices \{ grid-template-columns: 1fr 1fr/.test(cssV) && /\.form\.big \.field input \{ font-size: calc\(18px \* var\(--scale\)\)/.test(cssV),
-      '처음 들어오면 명함: 환영 한 줄과 한 화면(별명 · 나만 꼭 필요하고 한 줄 · 링크드인 · 깃허브 · 디스코드는 "더 적기 (선택)" 아래), 만든 뒤 "보여 주기"와 "지도로", 홈과 설정의 "보여 주기" · "명함 고치기", 큰 글씨(18px, 글자 크기 단계를 따른다)와 2 × 2 고르기');
+      '처음 들어오면 명함: 환영 한 줄과 한 화면(이름 · 나만 꼭 필요하고 한 줄 · 링크드인 · 깃허브 · 디스코드는 "더 적기 (선택)" 아래), 만든 뒤 "보여 주기"와 "지도로", 홈과 설정의 "보여 주기" · "명함 고치기", 큰 글씨(18px, 글자 크기 단계를 따른다)와 2 × 2 고르기');
     // 링크드인 칸(11/24, R56 안): 주소 전체 · 아이디 둘 다 받고, 적으면 QR이 맨 앞에 서고, 옛 꼴의 명함 · QR · 일기 파일은 그대로 읽힌다.
     {
       const C = await import('../web/cardcode.js');
@@ -656,11 +656,21 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       check(kinds(newCard) === 'linkedin github discord' && C.contacts(C.cleanCard(newCard))[0].href === li && kinds(oldCard) === 'github discord' && kinds({ nick: '물개', tag: 'stu' }) === '' && kinds(null) === '' && kinds({ ...oldCard, linkedin: 'https://lnkd.in/abc' }) === 'github discord',
         '명함의 연락처는 적은 것만이다. 옛 꼴의 명함(링크드인 · 걸어온 길 칸이 없다) · 주소가 하나도 없는 명함 · 폰에 남은 틀린 값에도 깨지지 않는다');
       const fullCard = { ...newCard, nameEn: 'Seal Kim', line: '바다와 로봇, 그리고 😀 🦭', lineEn: 'Sea · robots – “and” more', path: Array.from({ length: 6 }, (_, k) => ({ y: String(2020 + k), w: '얼음 배구 대회', r: '총괄', we: 'Ice volleyball', re: 'Lead' })), site: 'octocat.github.io/about', mail: 'seal@example.com', phone: '+82 10-0000-0000', accent: 'coral', lang: 'en' };
-      const enc = C.encodeCard(fullCard, Q.versionFor), back = C.decodeCard(enc.code), clean = C.cleanCard(fullCard);
+      const enc = C.encodeCard(fullCard, Q.versionFor), back = C.decodeCard(enc.code), clean = C.edition(C.cleanCard(fullCard)); // 영어판: 전화가 빠진다
       const noLang = (c) => JSON.stringify({ ...c, path: c.path.map((r) => C.rowText(r, 'en')) });
       const thin = C.encodeCard({ ...fullCard, path: fullCard.path.map(() => ({ y: '2020–22', w: '한국해양로봇연구동아리연합회대표단모임', r: '총괄기획과운영과발표와정리' })), line: '가'.repeat(60), lineEn: 'a'.repeat(70) }, Q.versionFor);
       check(/^\d+$/.test(enc.code) && noLang(back) === noLang(clean) && qrCells(C.cardUrl(enc.code), undefined, 'L').length <= 77 && thin.rows > 0 && thin.rows < 6 && C.decodeCard(thin.code).path.length === thin.rows && C.decodeCard(thin.code).mail === 'seal@example.com',
         `명함 통째 주소: 한글 · 영문 · 그림 글자까지 담아 되읽으면 같은 명함이다(숫자 ${enc.code.length}자). 글이 많으면 걸어온 길의 뒤 줄부터 빼고(${thin.rows}줄) 이름과 연락처는 남는다`);
+      // 작은 QR(53칸 안): 걸어온 길은 다 담거나 다 빼고, 그래도 크면 다른 말의 한 줄부터. 이름과 연락처는 늘 있다.
+      const small = (p, n) => { const e = C.encodeSmall(p, Q.versionFor, n); return { ...e, cells: qrCells(C.cardUrl(e.code), undefined, 'L').length, card: C.decodeCard(e.code) }; };
+      const s53 = small({ ...fullCard, lang: 'ko' }, 53), s69 = small({ ...fullCard, lang: 'ko' }, 69), s49 = small({ ...fullCard, phone: '', lang: 'ko' }, 45), s33 = small(fullCard, 21);
+      check(s53.cells <= 53 && s53.rows === 0 && s53.card.line && s53.card.mail && s69.rows === 6 && s69.cells <= 69 && s49.card.lineEn === '' && [s53, s69, s49, s33].every((x) => x.card.nick === '물개' && x.card.linkedin === li && x.card.mail === 'seal@example.com'),
+        `명함 뒷면의 작은 QR: 정한 칸 안에서 가장 많이 담고(${s53.cells}칸), 걸어온 길은 다 담거나 다 뺀다. 이름과 연락처는 늘 있다`);
+      // 영어판의 전화와 다른 폰으로 옮기기
+      const back2 = (p) => C.decodeCard(C.encodeCard(p, Q.versionFor).code), all = C.cleanCard({ ...fullCard, phoneEn: true, path: fullCard.path.map((x) => ({ ...x, r: '가'.repeat(18), w: '나'.repeat(24), we: 'W'.repeat(24), re: 'R'.repeat(18) })) });
+      check(back2(fullCard).phone === '' && back2({ ...fullCard, lang: 'ko' }).phone === fullCard.phone && back2({ ...fullCard, phoneEn: true }).phone === fullCard.phone && !/TEL/.test(C.vcard(C.cleanCard(fullCard))) && /TEL/.test(C.vcard(all)) && C.contacts(C.cleanCard({ ...fullCard, lang: 'ko' }), 'en', 'ko').some((x) => x.kind === 'phone')
+        && JSON.stringify(C.decodeCard(C.codeIn(`내 명함 ${C.moveUrl(all)}\n`))) === JSON.stringify(all) && C.decodeCard(C.codeIn(C.moveUrl(fullCard))).phone === fullCard.phone,
+        `영어판의 QR · 링크 · 연락처 파일에는 전화가 없다("영어판에도 넣기"를 켜면 있다). 옮기는 링크에는 전화와 두 말이 다 들어 있다(칸을 채운 것 ${C.moveUrl(all).length}자)`);
       const twist = (at) => enc.code.slice(0, at) + ((Number(enc.code[at]) + 1) % 10) + enc.code.slice(at + 1);
       const noise = Array.from({ length: 400 }, (_, k) => String((k * 7919 + 13) ** 3).padStart(17, '3').repeat(3 + (k % 9)));
       check([0, 30, 99, 200, enc.code.length - 1].every((k) => C.decodeCard(twist(k)) === null) && [enc.code.slice(0, -1), enc.code.slice(17), '', '123', '<img src=x>', '1'.repeat(100000), null, 7].every((t) => C.decodeCard(t) === null) && noise.every((t) => { const c = C.decodeCard(t); return c === null || c.nick.length <= 40; }),
