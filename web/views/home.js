@@ -85,7 +85,7 @@ function glance(info) {
   rows.push(['일기', el('span', { text: diaryLine(getDiary()) }), '#/diary']);
   const met = getPeople().length;
   rows.push(['만난 사람', el('span', { text: met ? `${met}명` : '아직 없다' }), '#/people']);
-  rows.push(['내 명함', el('span', { text: 'QR 보기' }), '#/card']);
+  rows.push(['내 명함', el('span', { text: '보여 주기' }), '#/card/show']);
   // 다음 곳의 이름: 전시사 자료는 첫 화면을 그린 뒤에 읽는다(첫 화면 2초).
   if (plan.nextId) getExhibitors().then((d) => { const row = d?.ex?.find((r) => r[0] === plan.nextId); if (row) planText.textContent = `${plan.text} · 다음 ${row[1]}`; }).catch(() => {});
   return el('section', { class: 'panel glance' }, el('h2', { text: '한눈에 보기' }),

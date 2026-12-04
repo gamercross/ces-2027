@@ -1,5 +1,6 @@
 // QR 코드를 폰에서 만든다 (인터넷 없이, 바깥 라이브러리 없이).
-// 바이트 방식(UTF-8) · 오류 정정 M · 판 1 ~ 10 (213바이트까지). 명함의 주소 한 줄에는 넉넉하다.
+// 바이트 방식(UTF-8) · 오류 정정 M · 판 1 ~ 10 (213바이트까지). 주소 한 줄에는 넉넉하다.
+// 명함 통째(R75)는 길어서 오류 정정 L · 판 15까지 쓰고, 뒤에 붙은 긴 숫자 글은 숫자 방식으로 촘촘히 담는다(level: 'L').
 
 // QR의 바탕과 칸 색은 디자인 토큰(순백 대신 카드색, 검정 대신 남색 글자색). 대비는 13:1 안팎이라 읽힌다.
 import { T } from './tokens.js';
@@ -10,7 +11,14 @@ const BLOCKS = [
   [10, [1, 16]], [16, [1, 28]], [26, [1, 44]], [18, [2, 32]], [24, [2, 43]],
   [16, [4, 27]], [18, [4, 31]], [22, [2, 38], [2, 39]], [22, [3, 36], [2, 37]], [26, [4, 43], [1, 44]],
 ];
-const ALIGN = [null, [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]];
+// 오류 정정 L, 판 1 ~ 15
+const BLOCKS_L = [
+  null,
+  [7, [1, 19]], [10, [1, 34]], [15, [1, 55]], [20, [1, 80]], [26, [1, 108]],
+  [18, [2, 68]], [20, [2, 78]], [24, [2, 97]], [30, [2, 116]], [18, [2, 68], [2, 69]],
+  [20, [4, 81]], [24, [2, 92], [2, 93]], [26, [4, 107]], [30, [3, 115], [1, 116]], [22, [5, 87], [1, 88]],
+];
+const ALIGN = [null, [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50], [6, 30, 54], [6, 32, 58], [6, 34, 62], [6, 26, 46, 66], [6, 26, 48, 70]];
 export const MAX_BYTES = 213;
 
 // GF(256) 표 (다항식 0x11d)
@@ -44,8 +52,8 @@ function ecWords(data, count) {
   return rem;
 }
 
-function dataCapacity(version) {
-  const [, ...groups] = BLOCKS[version];
+function dataCapacity(version, table = BLOCKS) {
+  const [, ...groups] = table[version];
   return groups.reduce((sum, [n, size]) => sum + n * size, 0);
 }
 
@@ -57,21 +65,37 @@ function pickVersion(byteLength) {
   throw new Error(`QR에 담기에 너무 길다 (${byteLength}바이트, ${MAX_BYTES}바이트까지)`);
 }
 
+// 긴 글(level: 'L'): 앞은 바이트, 끝의 숫자는 숫자 방식. 드는 비트 수와 그것이 드는 가장 작은 판(없으면 0).
+const split = (text) => { const digits = text.match(/\d*$/)[0]; return [text.slice(0, text.length - digits.length), digits]; };
+const digitBits = (n) => Math.floor(n / 3) * 10 + [0, 4, 7][n % 3];
+export function versionFor(headBytes, digits) {
+  for (let v = 1; v < BLOCKS_L.length; v++) {
+    const bits = 4 + (v < 10 ? 8 : 16) + headBytes * 8 + 4 + (v < 10 ? 10 : 12) + digitBits(digits);
+    if (Math.ceil(bits / 8) <= dataCapacity(v, BLOCKS_L)) return v;
+  }
+  return 0;
+}
+
 // 자료 낱말 + 오류 정정 낱말을 섞어 놓은 차례로 돌려준다.
-function codewords(bytes, version) {
+function codewords(bytes, version, digits = '', table = BLOCKS) {
   const bits = [];
   const push = (value, length) => { for (let i = length - 1; i >= 0; i--) bits.push((value >> i) & 1); };
   push(0b0100, 4);
   push(bytes.length, version < 10 ? 8 : 16);
   for (const b of bytes) push(b, 8);
-  const capacity = dataCapacity(version) * 8;
+  if (digits) {
+    push(0b0001, 4);
+    push(digits.length, version < 10 ? 10 : 12);
+    for (let i = 0; i < digits.length; i += 3) { const part = digits.slice(i, i + 3); push(Number(part), [0, 4, 7, 10][part.length]); }
+  }
+  const capacity = dataCapacity(version, table) * 8;
   push(0, Math.min(4, capacity - bits.length));
   while (bits.length % 8) bits.push(0);
   const data = [];
   for (let i = 0; i < bits.length; i += 8) data.push(parseInt(bits.slice(i, i + 8).join(''), 2));
   for (let pad = 0xec; data.length < capacity / 8; pad ^= 0xec ^ 0x11) data.push(pad);
 
-  const [ecCount, ...groups] = BLOCKS[version];
+  const [ecCount, ...groups] = table[version];
   const blocks = [];
   let at = 0;
   for (const [n, size] of groups) {
@@ -106,7 +130,7 @@ function bch(value, generator, bits) {
   return (value << bits) | rem;
 }
 
-function build(words, version, mask) {
+function build(words, version, mask, level = 'M') {
   const n = version * 4 + 17;
   const cell = Array.from({ length: n }, () => new Uint8Array(n));
   const fixed = Array.from({ length: n }, () => new Uint8Array(n));
@@ -135,8 +159,8 @@ function build(words, version, mask) {
   }
   set(n - 8, 8, true);
 
-  // 꼴 정보 (오류 정정 M = 00, 가림 번호 3비트)
-  const format = bch(mask, 0x537, 10) ^ 0x5412;
+  // 꼴 정보 (오류 정정 M = 00 · L = 01, 가림 번호 3비트)
+  const format = bch((level === 'L' ? 8 : 0) | mask, 0x537, 10) ^ 0x5412;
   for (let i = 0; i < 15; i++) {
     const on = (format >> i) & 1;
     if (i < 6) set(i, 8, on); else if (i < 8) set(i + 1, 8, on); else set(n - 15 + i, 8, on);
@@ -204,15 +228,17 @@ function penalty(cell) {
   return score;
 }
 
-// 글을 QR 칸(1 = 어두움)으로 바꾼다. mask를 주면 그 가림을 쓴다(시험용).
-export function qrCells(text, mask) {
-  const bytes = new TextEncoder().encode(text);
-  const version = pickVersion(bytes.length);
-  const words = codewords(bytes, version);
-  if (mask !== undefined) return build(words, version, mask);
+// 글을 QR 칸(1 = 어두움)으로 바꾼다. mask를 주면 그 가림을 쓴다(시험용). level 'L'은 명함 통째처럼 숫자로 끝나는 긴 글에 쓴다.
+export function qrCells(text, mask, level = 'M') {
+  const [head, digits] = level === 'L' ? split(text) : [text, ''];
+  const bytes = new TextEncoder().encode(head);
+  const version = level === 'L' ? versionFor(bytes.length, digits.length) : pickVersion(bytes.length);
+  if (!version) throw new Error(`QR에 담기에 너무 길다 (${text.length}자)`);
+  const words = level === 'L' ? codewords(bytes, version, digits, BLOCKS_L) : codewords(bytes, version);
+  if (mask !== undefined) return build(words, version, mask, level);
   let best = null;
   for (let m = 0; m < 8; m++) {
-    const cell = build(words, version, m);
+    const cell = build(words, version, m, level);
     const score = penalty(cell);
     if (!best || score < best.score) best = { cell, score };
   }

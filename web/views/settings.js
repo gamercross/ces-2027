@@ -84,8 +84,9 @@ function cardRow() {
   const profile = getProfile();
   if (!profile) return [row('명함', '아직 없다', el('a', { class: 'pick', href: '#/card', text: '명함 만들기' }))];
   return [
-    row('명함', `${profile.nick} · ${tagKo(profile.tag)}`, el('a', { class: 'pick', href: '#/card', text: 'QR 보기' })),
-    row('명함 내용', '별명 · 한 줄 · 깃허브 · 디스코드', el('a', { class: 'pick', href: '#/card/edit', text: '명함 고치기' })),
+    row('명함', `${profile.nick} · ${tagKo(profile.tag)}`, el('a', { class: 'pick', href: '#/card/show', text: '보여 주기' })),
+    row('명함 내용', '이름 · 한 줄 · 걸어온 길 · 연락처', el('a', { class: 'pick', href: '#/card/edit', text: '명함 고치기' })),
+    row('명함 파일', '그림 · 인쇄용 PDF · 연락처 파일', el('a', { class: 'pick', href: '#/card', text: '내려받기' })),
   ];
 }
 

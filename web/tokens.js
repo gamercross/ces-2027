@@ -7,6 +7,8 @@ export const DEFAULTS = {
   ink: ['--ink', '#111111'], ink2: ['--ink-2', '#5c5c5c'], accent: ['--accent', '#5a6f96'],
   mint: ['--mint', '#e8ecf3'], warn: ['--warn', '#a3342a'],
   qrBg: ['--qr-bg', '#ffffff'], qrInk: ['--qr-ink', '#111111'],
+  ncNight: ['--nc-night', '#0e1118'], ncInk: ['--nc-ink', '#eceef3'], ncMuted: ['--nc-muted', '#a6adbb'], ncPaper: ['--nc-paper', '#f7f6f1'], ncRule: ['--nc-rule', '#c9ccd4'], ncGrey: ['--nc-grey', '#5a6274'],
+  ncSun: ['--nc-sun', '#f0dc48'], ncMint: ['--nc-mint', '#93deb0'], ncSky: ['--nc-sky', '#9ccbff'], ncCoral: ['--nc-coral', '#ffb096'],
   hall: ['--map-hall', '#d8d8d8'], room: ['--map-room', '#e3e3e3'], out: ['--map-out', '#e9e9e9'], hotel: ['--map-hotel', '#dedede'],
   place: ['--map-place', '#e6e6e6'], road: ['--map-road', '#cfcfcf'], decor: ['--map-decor', '#ececec'], link: ['--map-link', '#a0a0a0'],
   plain: ['--map-plain', '#8f8f8f'], none: ['--map-none', '#c9c9c9'],
