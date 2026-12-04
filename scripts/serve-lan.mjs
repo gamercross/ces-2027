@@ -88,7 +88,7 @@ async function main() {
     console.log(`\n${qrText(cells)}`);
     const out = qrFile || join(dir, '..', '.cache', 'serve-lan-qr.svg');
     await mkdir(join(out, '..'), { recursive: true }).catch(() => {});
-    await writeFile(out, qrSvgFile(cells, url)).then(() => console.log(`QR 그림: ${resolve(out)}`), () => console.log('QR 그림을 파일로 쓰지 못했다(터미널의 것을 쓴다).'));
+    await writeFile(out, qrSvgFile(cells, url)).then(() => console.log(`QR 그림: ${resolve(out)}  (터미널 바탕이 어두우면 위의 QR은 색이 뒤집혀 안 읽힐 수 있다. 이 그림을 연다)`), () => console.log('QR 그림을 파일로 쓰지 못했다(터미널의 것을 쓴다).'));
     console.log('http라서 "홈 화면에 담김"(인터넷 없이 열기)은 안 된다. 손짓과 화면만 본다.');
   });
   const bye = () => { server.close(); process.exit(0); };
