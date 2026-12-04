@@ -229,7 +229,10 @@ fn run_osm(a: &Args) -> Result<(), String> {
     let text = osm::to_text(&v);
     write(&out, &text)?;
     let c = &v["counts"];
-    println!("끝: 건물 {} (우리 말 이름 {} · 높이를 아는 곳 {}) · 길 {} · 모노레일 {} · 정거장 {} · 출입구 {} · {} KB · 받은 때 {}", c["buildings"], c["named"], c["withHeight"], c["roads"], c["rail"], c["stations"], c["entrances"], text.len() / 1024, at);
+    println!(
+        "끝: 건물 {} (우리 말 이름 {} · 높이를 아는 곳 {}) · 실내(통로 {} · 계단 {} · 승강기 {}) · 길 {} · 모노레일 {} · 정거장 {} · 출입구 {} · {} KB · 받은 때 {}",
+        c["buildings"], c["named"], c["withHeight"], c["corridors"], c["steps"], c["elevators"], c["roads"], c["rail"], c["stations"], c["entrances"], text.len() / 1024, at
+    );
     println!("쓴 곳: {}", out.display());
     Ok(())
 }

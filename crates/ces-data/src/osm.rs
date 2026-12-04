@@ -30,12 +30,14 @@ pub const AREAS: [Area; 2] = [
     Area { k: "ven", ko: "베네시안 엑스포 둘레", s: 36.1165, w: -115.1730, n: 36.1290, e: -115.1555 },
 ];
 
-/// 받는 것: 건물 윤곽 · 큰 실내 영역(사우스 홀) · 길 · 모노레일 · 정거장 · 출입구.
+/// 받는 것: 건물 윤곽 · 큰 실내 영역(사우스 홀) · 실내 통로 · 계단 · 승강기 · 길 · 모노레일 · 정거장 · 출입구.
+/// 실내 벽 · 방 · 문 · 화장실은 받지 않는다: 두 상자에서 그 자료가 있는 곳은 CES 장소가 아닌 시저스 포럼뿐이다(2026-11-30에 받아 봄).
 pub fn query(a: &Area) -> String {
     let b = format!("{},{},{},{}", a.s, a.w, a.n, a.e);
     format!(
         "[out:json][timeout:90];(way[\"building\"]({b});relation[\"building\"]({b});way[\"indoor\"=\"area\"][\"name\"]({b});\
-way[\"highway\"~\"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|pedestrian)$\"]({b});\
+way[\"highway\"~\"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|pedestrian|corridor|steps|elevator)$\"]({b});\
+node[\"highway\"=\"elevator\"]({b});\
 way[\"railway\"=\"monorail\"]({b});node[\"railway\"~\"^(station|subway_entrance)$\"]({b});way[\"railway\"=\"station\"]({b});node[\"public_transport\"=\"station\"]({b});\
 node[\"entrance\"]({b}););out geom;"
     )
@@ -151,6 +153,29 @@ const KO: [(&str, &str); 35] = [
     ("LVCC West Station", "루프 웨스트 홀역"),
 ];
 
+/// 층 글("0", "1", "0;1", "-1;0")에서 대표 층 정수를 읽는다.
+fn level_of(tags: &Value) -> i64 {
+    for k in ["level", "layer"] {
+        if let Some(s) = tags[k].as_str() {
+            if let Some(part) = s.split([';', ',']).next() {
+                if let Ok(n) = part.trim().parse::<i64>() {
+                    return n;
+                }
+            }
+        }
+    }
+    0
+}
+
+/// CES 장소가 아닌 컨벤션 건물(시저스 포럼)의 OSM 번호. 겉모양만 남기고 안의 승강기는 뺀다.
+const NOT_CES: i64 = 762169780;
+
+/// 전시장 캠퍼스 둘레(LVCC · 베네시안 엑스포) 안인가. 멀리 떨어진 쇼핑몰(패션 쇼 몰 · 서커스 서커스)은 뺀다.
+fn in_campus(p: (f64, f64)) -> bool {
+    (0.0..=1220.0).contains(&p.0) && (-680.0..=300.0).contains(&p.1)
+        || (-970.0..=-340.0).contains(&p.0) && (700.0..=1340.0).contains(&p.1)
+}
+
 fn ko_name(tags: &Value, kind: &str) -> Option<&'static str> {
     let name = tags["name"].as_str()?;
     // 정거장 이름("Westgate")이 호텔 건물 이름과 겹치지 않게 정거장만 역 이름을 쓴다.
@@ -166,6 +191,12 @@ fn pts_of(geom: &Value, g: &GeoRef) -> Vec<(f64, f64)> {
 pub fn area(ring: &[(f64, f64)]) -> f64 {
     let n = ring.len();
     (0..n).map(|i| { let (a, b) = (ring[i], ring[(i + 1) % n]); a.0 * b.1 - b.0 * a.1 }).sum::<f64>().abs() / 2.0
+}
+
+/// 점이 다각형 안인가.
+fn inside(p: (f64, f64), ring: &[(f64, f64)]) -> bool {
+    let n = ring.len();
+    (0..n).filter(|&i| { let (a, b) = (ring[i], ring[(i + 1) % n]); (a.1 > p.1) != (b.1 > p.1) && p.0 < (b.0 - a.0) * (p.1 - a.1) / (b.1 - a.1) + a.0 }).count() % 2 == 1
 }
 
 fn seg_dist(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
@@ -289,10 +320,29 @@ pub fn shrink(answers: &[String], g: &GeoRef, fetched_at: &str) -> Result<Value,
     let mut rail = Vec::new();
     let mut stations: Vec<(&str, (f64, f64))> = Vec::new();
     let mut doors = Vec::new();
+    let mut corridors = Vec::new();
+    let mut steps = Vec::new();
+    let mut elevators: Vec<(i64, (f64, f64))> = Vec::new();
     for e in &elements {
         let t = &e["tags"];
         let id = e["id"].as_i64().unwrap_or(0);
         let kind = e["type"].as_str().unwrap_or("");
+        let lv = level_of(t);
+        let center_of = |pts: &[(f64, f64)]| (pts.iter().map(|q| q.0).sum::<f64>() / pts.len() as f64, pts.iter().map(|q| q.1).sum::<f64>() / pts.len() as f64);
+        // 실내 승강기: 점이나 방(way)으로 있다.
+        if t["highway"] == "elevator" {
+            let at = if kind == "node" {
+                Some(g.xz(e["lat"].as_f64().unwrap_or(0.0), e["lon"].as_f64().unwrap_or(0.0)))
+            } else {
+                let p = pts_of(&e["geometry"], g);
+                (!p.is_empty()).then(|| center_of(&p))
+            };
+            if let Some(p) = at.filter(|p| in_campus(*p)) {
+                if !elevators.iter().any(|(l, q)| *l == lv && dist(*q, p) < 2.0) {
+                    elevators.push((lv, p));
+                }
+            }
+        }
         // 정거장: 건물이기도 해서(모노레일역) 건물과 따로 본다. 루프(지하) 역은 들어가는 곳 점으로 있다.
         let is_station = t["railway"] == "station" || t["public_transport"] == "station" || t["railway"] == "subway_entrance";
         if let Some(name) = ko_name(t, "station").filter(|_| is_station) {
@@ -302,7 +352,7 @@ pub fn shrink(answers: &[String], g: &GeoRef, fetched_at: &str) -> Result<Value,
                 _ => e["members"].as_array().into_iter().flatten().flat_map(|m| pts_of(&m["geometry"], g)).collect(),
             };
             if !p.is_empty() {
-                let at = (p.iter().map(|q| q.0).sum::<f64>() / p.len() as f64, p.iter().map(|q| q.1).sum::<f64>() / p.len() as f64);
+                let at = center_of(&p);
                 if !stations.iter().any(|(n, q)| *n == name && dist(*q, at) < 150.0) {
                     stations.push((name, at));
                 }
@@ -316,19 +366,33 @@ pub fn shrink(answers: &[String], g: &GeoRef, fetched_at: &str) -> Result<Value,
                 vec![pts_of(&e["geometry"], g)]
             };
             let h = meters_of(&t["height"]);
-            let lv = t["building:levels"].as_str().and_then(|s| s.trim().parse::<i64>().ok());
+            let blv = t["building:levels"].as_str().and_then(|s| s.trim().parse::<i64>().ok());
             for ring in rings {
                 if ring.len() < 4 || area(&ring) < MIN_BUILDING_M2 {
                     continue;
                 }
-                buildings.push((id, ko_name(t, "building"), h, lv, simplify_ring(&ring, 1.5)));
+                buildings.push((id, ko_name(t, "building"), h, blv, simplify_ring(&ring, 1.5)));
             }
         } else if t["indoor"] == "area" && kind == "way" {
             let ring = pts_of(&e["geometry"], g);
             if ring.len() > 3 && area(&ring) >= 5_000.0 {
                 areas.push(json!([id, t["name"].as_str().unwrap_or(""), flat(&simplify_ring(&ring, 1.5))]));
             }
-        } else if let Some(hw) = t["highway"].as_str().filter(|_| kind == "way") {
+        } else if t["highway"] == "corridor" && kind == "way" {
+            let pts = simplify(&pts_of(&e["geometry"], g), 0.8);
+            if pts.len() > 1 && pts.iter().any(|p| in_campus(*p)) {
+                corridors.push(json!([lv, flat(&pts)]));
+            }
+        } else if t["highway"] == "steps" && kind == "way" {
+            let pts = simplify(&pts_of(&e["geometry"], g), 0.5);
+            if pts.len() > 1 && pts.iter().any(|p| in_campus(*p)) {
+                let esc = i64::from(t["conveying"].as_str().is_some_and(|c| c != "no"));
+                steps.push(json!([lv, esc, flat(&pts)]));
+            }
+        } else if let Some(hw) = t["highway"].as_str().filter(|_| kind == "way" && t["indoor"] != "yes") {
+            if matches!(hw, "corridor" | "steps" | "elevator") {
+                continue;
+            }
             let rank = match hw {
                 "motorway" | "trunk" | "primary" => 1,
                 "secondary" => 2,
@@ -355,11 +419,12 @@ pub fn shrink(answers: &[String], g: &GeoRef, fetched_at: &str) -> Result<Value,
     let mut entrances: Vec<(f64, f64)> = doors.into_iter().filter(|p| near_big(*p)).collect();
     entrances.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
     entrances.dedup_by(|a, b| dist(*a, *b) < 3.0);
+    elevators.retain(|(_, p)| !buildings.iter().any(|b| b.0 == NOT_CES && inside(*p, &b.4)));
     let named = buildings.iter().filter(|b| b.1.is_some()).count();
     let with_h = buildings.iter().filter(|b| b.2.is_some() || b.3.is_some()).count();
     Ok(json!({
         "v": 1,
-        "about": "LVCC · 베네시안 엑스포 둘레의 건물 윤곽 · 높이 · 길 · 모노레일 · 정거장 · 출입구. 오픈스트리트맵에서 받아 ces-data osm이 줄였다. 좌표는 미터(x 동쪽 · z 남쪽, data/places.json의 geoRef). 다시 받는 법은 data/출처.md.",
+        "about": "LVCC · 베네시안 엑스포 둘레의 건물 윤곽 · 높이 · 실내(통로 · 계단 · 승강기) · 길 · 모노레일 · 정거장 · 출입구. 오픈스트리트맵에서 받아 ces-data osm이 줄였다. 좌표는 미터(x 동쪽 · z 남쪽, data/places.json의 geoRef). 다시 받는 법은 data/출처.md.",
         "license": "ODbL 1.0 (Open Database License). 이 파일도 ODbL로 둔다.",
         "credit": "© OpenStreetMap 기여자",
         "copyright": "https://www.openstreetmap.org/copyright",
@@ -367,10 +432,34 @@ pub fn shrink(answers: &[String], g: &GeoRef, fetched_at: &str) -> Result<Value,
         "osmBase": base,
         "geoRef": { "lat": g.lat, "lng": g.lng, "mx": g.mx, "mz": g.mz },
         "areas_box": AREAS.iter().map(|a| json!({ "k": a.k, "ko": a.ko, "s": a.s, "w": a.w, "n": a.n, "e": a.e })).collect::<Vec<_>>(),
-        "counts": { "buildings": buildings.len(), "named": named, "withHeight": with_h, "roads": roads.len(), "rail": rail.len(), "stations": stations.len(), "entrances": entrances.len() },
-        "keys": { "buildings": "[OSM id, 우리 말 이름, 높이 m, 층 수, [x, z, x, z, ...]]", "roads": "[등급 1 큰길 ~ 4 작은 길 · 5 걷는 길, 우리 말 이름, [x, z, ...]]", "rail": "모노레일 선 [x, z, ...]", "stations": "[이름, x, z]", "entrances": "출입구 [x, z]", "areas": "큰 실내 영역 [OSM id, 이름, [x, z, ...]]" },
+        "counts": {
+            "buildings": buildings.len(),
+            "named": named,
+            "withHeight": with_h,
+            "roads": roads.len(),
+            "rail": rail.len(),
+            "stations": stations.len(),
+            "entrances": entrances.len(),
+            "corridors": corridors.len(),
+            "steps": steps.len(),
+            "elevators": elevators.len()
+        },
+        "keys": {
+            "buildings": "[OSM id, 우리 말 이름, 높이 m, 층 수, [x, z, x, z, ...]]",
+            "roads": "[등급 1 큰길 ~ 4 작은 길 · 5 걷는 길, 우리 말 이름, [x, z, ...]]",
+            "rail": "모노레일 선 [x, z, ...]",
+            "stations": "[이름, x, z]",
+            "entrances": "출입구 [x, z]",
+            "areas": "큰 실내 영역 [OSM id, 이름, [x, z, ...]]",
+            "corridors": "실내 통로 [층, [x, z, ...]]",
+            "steps": "계단 · 에스컬레이터 [층, 에스컬레이터면 1, [x, z, ...]]",
+            "elevators": "승강기 [층, x, z]"
+        },
         "buildings": buildings.iter().map(|b| json!([b.0, b.1, b.2.map(|h| (h * 10.0).round() / 10.0), b.3, flat(&b.4)])).collect::<Vec<_>>(),
         "areas": areas,
+        "corridors": corridors,
+        "steps": steps,
+        "elevators": elevators.iter().map(|(lv, p)| json!([lv, p.0.round() as i64, p.1.round() as i64])).collect::<Vec<_>>(),
         "roads": roads,
         "rail": rail,
         "stations": stations.iter().map(|(n, p)| json!([n, p.0.round() as i64, p.1.round() as i64])).collect::<Vec<_>>(),
@@ -429,16 +518,25 @@ mod tests {
             { "type": "way", "id": 5, "tags": { "railway": "monorail" }, "geometry": [{ "lat": 36.124, "lon": -115.17 }, { "lat": 36.124, "lon": -115.16 }] },
             { "type": "node", "id": 6, "lat": 36.124, "lon": -115.165, "tags": { "railway": "station", "name": "Westgate" } },
             { "type": "node", "id": 7, "lat": 36.12, "lon": -115.164, "tags": { "entrance": "main" } },
-            { "type": "node", "id": 8, "lat": 36.10, "lon": -115.10, "tags": { "entrance": "yes" } }
+            { "type": "node", "id": 8, "lat": 36.10, "lon": -115.10, "tags": { "entrance": "yes" } },
+            { "type": "way", "id": 762169780, "tags": { "building": "yes", "name": "Caesars Forum" }, "geometry": sq(36.119, -115.168, 0.002) },
+            { "type": "way", "id": 9, "tags": { "indoor": "wall", "level": "0" }, "geometry": [{ "lat": 36.118, "lon": -115.167 }, { "lat": 36.118, "lon": -115.1665 }] },
+            { "type": "way", "id": 10, "tags": { "indoor": "room", "level": "0", "name": "Forum Ballroom" }, "geometry": sq(36.118, -115.167, 0.0003) },
+            { "type": "node", "id": 11, "lat": 36.118, "lon": -115.167, "tags": { "highway": "elevator", "level": "0" } },
+            { "type": "node", "id": 13, "lat": 36.1325, "lon": -115.155, "tags": { "highway": "elevator", "level": "0" } },
+            { "type": "way", "id": 12, "tags": { "highway": "corridor", "indoor": "yes", "level": "1" }, "geometry": [{ "lat": 36.133, "lon": -115.157 }, { "lat": 36.133, "lon": -115.154 }] }
         ]});
         let text = answer.to_string();
         let v = shrink(&[text.clone(), text], &G, "2026-11-26T01:02:03Z").unwrap();
-        assert_eq!(v["counts"]["buildings"], 1);
+        assert_eq!(v["counts"]["buildings"], 2, "시저스 포럼은 겉모양만 남는다");
         assert_eq!(v["buildings"][0][1], "베네시안 엑스포");
         assert_eq!(v["buildings"][0][2], 30.0);
         assert_eq!(v["roads"][0][1], "샌즈 길");
         assert_eq!(v["stations"][0][0], "모노레일 웨스트게이트역");
         assert_eq!(v["entrances"].as_array().unwrap().len(), 1, "큰 건물 가까이 있는 출입구만 남는다");
+        assert!(v.get("walls").is_none() && v.get("rooms").is_none(), "실내 벽 · 방은 넣지 않는다");
+        assert_eq!(v["counts"]["elevators"], 1, "시저스 포럼 안의 승강기는 뺀다");
+        assert_eq!(v["counts"]["corridors"], 1);
         assert_eq!(v["osmBase"], "2026-11-26T00:00:00Z");
         assert_eq!(v["credit"], "© OpenStreetMap 기여자");
         let back: Value = serde_json::from_str(&to_text(&v)).unwrap();

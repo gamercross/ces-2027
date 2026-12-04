@@ -62,6 +62,15 @@ export const clip = (text, max) => { const s = String(text); return [...s].lengt
 // around가 있으면 그다음 위 · 아래에도 놓아 본다(가운데 맞춤, around는 위아래로 띄울 px). 놓인 글자의 side가 'above' · 'below'가 된다.
 // blocked: 글자를 놓으면 안 되는 칸들 [[x0, y0, x1, y1]] (3D 지도의 갈 곳 번호 · 화면 단추).
 // 돌려주는 것: 놓은 글자들 [{ ...cand, rect: [x0, y0, x1, y1] }]
+// 한 점이 CES 장소(호텔은 빼고)의 상자에서 pad 미터 안인가. 공개 지도의 실내 표시 가운데 전시장 것만 고를 때 쓴다.
+export function nearPlaces(list, pad = 25) {
+  const boxes = list.filter((p) => p.kind !== 'hotel').map((p) => {
+    const xs = p.world.map((q) => q[0]), zs = p.world.map((q) => q[1]);
+    return [Math.min(...xs) - pad, Math.min(...zs) - pad, Math.max(...xs) + pad, Math.max(...zs) + pad];
+  });
+  return (x, z) => boxes.some((b) => x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3]);
+}
+
 export function layoutLabels(cands, bounds, { pad = 3, max = 160, cell = 48, blocked = [] } = {}) {
   const order = [...cands].sort((a, b) => b.prio - a.prio);
   const grid = new Map();
@@ -83,12 +92,22 @@ export function layoutLabels(cands, bounds, { pad = 3, max = 160, cell = 48, blo
     const texts = [c.text, ...(c.alts || [])];
     const tries = texts.map((text) => [text, null]);
     if (c.flip && c.anchor === 'start') for (const text of texts) tries.push([text, 'left']);
-    if (c.around) for (const text of texts) tries.push([text, 'above'], [text, 'below']);
+    if (c.around) {
+      for (const text of texts) {
+        tries.push([text, 'above'], [text, 'below'], [text, 'above-left'], [text, 'above-right'], [text, 'below-left'], [text, 'below-right']);
+      }
+    }
     for (const [text, side] of tries) {
       const w = textWidth(text, c.size);
       const h = c.size * 1.25;
-      const y = c.y + (c.dy || 0) + (side === 'above' ? -c.around : side === 'below' ? c.around : 0);
-      const x0 = side === 'left' ? c.x - (c.dx || 0) - w : side === 'above' || side === 'below' ? c.x - w / 2 : c.anchor === 'start' ? c.x + (c.dx || 0) : c.x + (c.dx || 0) - w / 2;
+      const isAbove = side === 'above' || side === 'above-left' || side === 'above-right';
+      const isBelow = side === 'below' || side === 'below-left' || side === 'below-right';
+      const y = c.y + (c.dy || 0) + (isAbove ? -c.around : isBelow ? c.around : 0);
+      const x0 = side === 'left' ? c.x - (c.dx || 0) - w
+        : side === 'above-left' || side === 'below-left' ? c.x + (c.dx || 0) * 0.45 - w
+        : side === 'above-right' || side === 'below-right' ? c.x - (c.dx || 0) * 0.45
+        : isAbove || isBelow ? c.x - w / 2
+        : c.anchor === 'start' ? c.x + (c.dx || 0) : c.x + (c.dx || 0) - w / 2;
       const rect = [x0 - pad, y - h / 2 - pad, x0 + w + pad, y + h / 2 + pad];
       if (!fits(rect)) continue;
       out.push(side ? { ...c, text, rect, side } : { ...c, text, rect });

@@ -28,7 +28,7 @@ import { findBox } from '../mapfind.js';
 import { createSheet } from '../mapsheet.js';
 import { attachGestures } from '../mapgesture.js';
 import { estimate, fmtDistance } from '../nav.js';
-import { BOOTH_BOXES, BOOTH_DOTS, MIN_FONT, clip, layoutLabels, levelOf, viewFor, widthOf } from '../mapmath.js';
+import { BOOTH_BOXES, BOOTH_DOTS, MIN_FONT, clip, layoutLabels, levelOf, nearPlaces, viewFor, widthOf } from '../mapmath.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const FILL = { hall: T.hall, room: T.room, out: T.out, hotel: T.hotel };
@@ -81,6 +81,10 @@ export async function render({ rest = [] } = {}) {
   const loaded = new Set();        // 받은 홀
   let fullDone = false;
   let official = { places: {} };
+  let three = null;                // 3D 지도(누를 때 불러온다)
+  let boothHalls = new Set();      // 부스가 있는 장소
+  let realHalls = new Set();       // 그 가운데 자리가 모두 정식인 장소
+  let paintRough = null;           // "부스 자리는 대략" 줄을 보이거나 숨긴다(아래 조립에서 채운다)
   let info = null;
   let table = null;
   let indoorPaths = { halls: {}, read: '' };
@@ -117,8 +121,15 @@ export async function render({ rest = [] } = {}) {
       const rs = boothEx.get(key) || [];
       const best = rs.reduce((a, r) => ((r[5] || 0) > (a?.[5] || 0) ? r : a), rs[0]);
       const bar = key.indexOf('|');
-      return { key, x: s.x, z: s.z, w: s.w, d: s.d, code: key.slice(bar + 1), name: best?.[1] || '', award: best?.[5] || 0, n: rs.length };
+      return { key, x: s.x, z: s.z, w: s.w, d: s.d, official: !!s.official, code: key.slice(bar + 1), name: best?.[1] || '', award: best?.[5] || 0, n: rs.length };
     });
+    // 부스 자리가 모두 정식 배치도에서 온 장소: 그 홀을 볼 때는 "부스 자리는 대략" 줄을 숨긴다.
+    const tally = new Map();
+    for (const [key, s] of spots) { const k = key.slice(0, key.indexOf('|')); const t = tally.get(k) || [0, 0]; t[0] += 1; if (s.official) t[1] += 1; tally.set(k, t); }
+    boothHalls = new Set(tally.keys());
+    realHalls = new Set([...tally].filter(([, [n, o]]) => n === o).map(([k]) => k));
+    three?.setBooths(boothList);
+    paintRough?.();
     colorOf = null;
     afterData();
   }
@@ -166,6 +177,37 @@ export async function render({ rest = [] } = {}) {
       svg('g', { fill: 'none', stroke: T.transit, 'stroke-width': 2, 'stroke-dasharray': '6 4', 'vector-effect': 'non-scaling-stroke' }, ...m.rail.map((r) => svg('polyline', { points: flatPts(r) }))));
     mapx.dataset.osm = String(m.buildings.length);
   }).catch(() => {});
+  // 실내 표시(R68): 회의실 방 칸 · 실내 통로 · 에스컬레이터 · 승강기 · 출입구. 홀 단계부터 보인다(캠퍼스 단계에서는 CSS가 숨긴다).
+  // 방 칸과 에스컬레이터 · 승강기 · 출입구는 공식 캠퍼스 지도에서 읽은 대략의 자리(places.indoor), 통로와 일부 계단 · 승강기는 오픈스트리트맵이다.
+  const indoorLayer = svg('g', { class: 'indoor', 'pointer-events': 'none' });
+  const indoorMarks = [];
+  const ind = places.indoor || {};
+  const indoorRooms = (ind.rooms || []).map(([k, ko, [x0, z0, x1, z1]]) => ({ k, ko, box: [x0, z0, x1, z1], center: [(x0 + x1) / 2, (z0 + z1) / 2] }));
+  // 표시 그림(화면 px 크기, 가운데가 0,0): 에스컬레이터 · 계단 = 계단 무늬 네모, 승강기 = 세로줄 네모, 출입구 = 작은 짙은 네모.
+  const glyph = (kind) => (kind === 'steps'
+    ? svg('g', {}, svg('rect', { x: -5, y: -4, width: 10, height: 8, fill: T.panel, stroke: T.ink2, 'stroke-width': 1.3 }), svg('polyline', { points: '-3,2 -1,2 -1,0 1,0 1,-2 3,-2', fill: 'none', stroke: T.ink2, 'stroke-width': 1.3 }))
+    : kind === 'lift'
+      ? svg('g', {}, svg('rect', { x: -4, y: -4, width: 8, height: 8, fill: T.mint, stroke: T.accent, 'stroke-width': 1.3 }), svg('line', { x1: 0, y1: -2.5, x2: 0, y2: 2.5, stroke: T.accent, 'stroke-width': 1.3 }))
+      : svg('g', {}, svg('rect', { x: -2.5, y: -3, width: 5, height: 6, fill: T.ink2, stroke: T.panel, 'stroke-width': 1 })));
+  function buildIndoor(m) {
+    const near = nearPlaces(L.list);
+    const mark = (kind, x, z) => { const g = glyph(kind); g.dataset.at = `${x} ${z}`; indoorMarks.push(g); return g; };
+    const mid = (f) => { const i = Math.floor(f.length / 4) * 2; return [f[i], f[i + 1]]; };
+    const osmLines = (m?.corridors || []).map(([, f]) => f).filter((f) => { for (let i = 0; i + 1 < f.length; i += 2) if (near(f[i], f[i + 1])) return true; return false; });
+    indoorMarks.length = 0;
+    indoorLayer.replaceChildren(
+      svg('g', { fill: 'none', stroke: T.ink2, 'stroke-width': 1, 'stroke-opacity': 0.7, 'vector-effect': 'non-scaling-stroke' }, ...indoorRooms.map((r) => svg('rect', { x: r.box[0], y: r.box[1], width: r.box[2] - r.box[0], height: r.box[3] - r.box[1], 'vector-effect': 'non-scaling-stroke' }))),
+      svg('g', { fill: 'none', stroke: T.ink2, 'stroke-width': 1.8, 'stroke-dasharray': '5 3', 'vector-effect': 'non-scaling-stroke' }, ...[...osmLines, ...(ind.corridors || []).map(([, f]) => f)].map((f) => svg('polyline', { points: flatPts(f), 'vector-effect': 'non-scaling-stroke' }))),
+      ...(m?.steps || []).map(([, , f]) => mid(f)).filter(([x, z]) => near(x, z)).map(([x, z]) => mark('steps', x, z)),
+      ...(ind.steps || []).map(([, , [x0, z0, x1, z1]]) => mark('steps', (x0 + x1) / 2, (z0 + z1) / 2)),
+      ...(m?.elevators || []).filter(([, x, z]) => near(x, z)).map(([, x, z]) => mark('lift', x, z)),
+      ...(ind.elevators || []).map(([, x, z]) => mark('lift', x, z)),
+      ...(ind.entrances || []).map(([, x, z]) => mark('door', x, z)));
+    mapx.dataset.indoor = String(indoorRooms.length + indoorMarks.length);
+    lastUnit = 0;
+    if (mapx.isConnected) sizeMarks();
+  }
+  getOsm().then((m) => buildIndoor(m), () => buildIndoor(null));
   const shapes = svg('g', { stroke: T.accent, 'stroke-width': 1.5, 'vector-effect': 'non-scaling-stroke' });
   const boothLayer = svg('g', {});
   const routeLayer = svg('g', { fill: 'none', 'pointer-events': 'none' });
@@ -173,7 +215,7 @@ export async function render({ rest = [] } = {}) {
   const pinLayer = svg('g', {});
   const labelLayer = svg('g', { 'pointer-events': 'none', 'font-weight': 700 });
   const me = svg('g', { id: 'me-layer' });
-  const board = svg('svg', { class: 'map', role: 'img', 'aria-label': 'CES 2027 캠퍼스 지도. 홀 안 부스 자리는 짐작이다.' }, osmLayer, roads, decor, links, shapes, boothLayer, routeLayer, marks, pinLayer, labelLayer, me);
+  const board = svg('svg', { class: 'map', role: 'img', 'aria-label': 'CES 2027 캠퍼스 지도. 홀 안 부스 자리는 짐작이다.' }, osmLayer, roads, decor, links, shapes, indoorLayer, boothLayer, routeLayer, marks, pinLayer, labelLayer, me);
 
   for (const p of L.list) {
     const shape = svg('polygon', { points: pts(p.world), fill: FILL[p.kind] || T.place, tabindex: 0, role: 'button', 'aria-label': p.ko });
@@ -197,6 +239,7 @@ export async function render({ rest = [] } = {}) {
     const unit = unitNow();
     lastUnit = unit;
     for (const g of marks.children) g.querySelector('circle').setAttribute('r', (unit * (g.dataset.city ? 8 : 5)).toFixed(2));
+    for (const g of indoorMarks) g.setAttribute('transform', `translate(${g.dataset.at}) scale(${unit.toFixed(4)})`);
     for (const g of pinLayer.children) {
       const r = unit * 11 * (LABEL / MIN_FONT);
       g.querySelector('circle').setAttribute('r', r.toFixed(2));
@@ -214,6 +257,7 @@ export async function render({ rest = [] } = {}) {
     const unit = unitNow();
     if (!lastUnit || Math.abs(unit - lastUnit) / lastUnit > 0.004) { sizeMarks(); drawMe?.(); }
     mapx.dataset.level = levelOf(widthOf(view));
+    paintRough?.();
     if (!moving.on) { moving.on = true; labelLayer.style.opacity = '0'; }
     needDots();
   }
@@ -272,6 +316,12 @@ export async function render({ rest = [] } = {}) {
       if (level === 'campus' && !big) continue;
       if (level !== 'campus' && !big && w > 900) continue;
       cs.push({ id: `p:${p.k}`, x: sx(p.center[0]), y: sy(p.center[1]), text: shortName(p.ko), size: LABEL, prio: big ? (level === 'hall' ? 60 : level === 'campus' ? 50 : 30) : 20, anchor: 'middle' });
+    }
+    if (w <= 620) {
+      for (const r of indoorRooms) {
+        if (!near(r.center[0], r.center[1], 0)) continue;
+        cs.push({ id: `ir:${r.k}:${r.ko}`, x: sx(r.center[0]), y: sy(r.center[1]), text: r.ko, alts: [r.ko.replace(/ [\dA-Z(].*$/, '')], size: LABEL, prio: 18, anchor: 'middle' });
+      }
     }
     for (const r of roadLabels) {
       if (level === 'booth' || !near(r.x, r.z, 20)) continue;
@@ -474,7 +524,6 @@ export async function render({ rest = [] } = {}) {
   // 지도 가까이 출처 한 줄(오픈스트리트맵 ODbL의 조건).
   const credit = el('p', { class: 'map-credit', text: '© OpenStreetMap 기여자' });
   const frame = el('div', { class: 'map-frame' }, board, credit);
-  let three = null;
   const in3d = () => solid.getAttribute('aria-pressed') === 'true';
   let gesture = null;
 
@@ -729,7 +778,7 @@ export async function render({ rest = [] } = {}) {
       await ensureFull().catch(() => {});
       // 둘레 건물 · 길 · 모노레일(오픈스트리트맵). 2D가 이미 받은 것이라 새로 받지 않는다. 못 받았으면 장소만 세운다.
       const osm = await getOsm().catch(() => null);
-      three ??= (await import('../map3d.js')).create(L, places, { osm, onLevel: (lv) => { if (in3d()) mapx.dataset.level = lv; }, onPlace: (p) => pickPlace(p), onCampus: (c) => pickCampus(c), onBooth: (key) => pickBooth(key), onPin: (id) => openCompany(rows.get(id)), booths: boothList, colorOf: (key) => (colorOf ||= makeColorer())(key), isMarked: (key) => !!getMarks()[key], scale: LABEL / MIN_FONT, inset: () => inset3d() });
+      three ??= (await import('../map3d.js')).create(L, places, { osm, onLevel: (lv) => { if (in3d()) mapx.dataset.level = lv; }, onOpen: () => paintRough?.(), onPlace: (p) => pickPlace(p), onCampus: (c) => pickCampus(c), onBooth: (key) => pickBooth(key), onPin: (id) => openCompany(rows.get(id)), booths: boothList, colorOf: (key) => (colorOf ||= makeColorer())(key), isMarked: (key) => !!getMarks()[key], scale: LABEL / MIN_FONT, inset: () => inset3d() });
       page.three = three;
       // 2D에서 보던 곳(찾기 칸 아래 ~ 띠 위)을 3D에서도 그대로 본다.
       const { width, height } = boardSize();
@@ -739,6 +788,7 @@ export async function render({ rest = [] } = {}) {
       frame.replaceChildren(three.node, credit);
       drawMe();
       three.look(box, seen);
+      paintRough?.();
     } catch {
       frame.replaceChildren(board, credit);
       flat.setAttribute('aria-pressed', 'true');
@@ -1187,9 +1237,18 @@ export async function render({ rest = [] } = {}) {
     daybar.hidden = false;
   }
   // ---- 조립
+  const keyIcon = (kind) => { const g = glyph(kind); return svg('svg', { class: 'key-icon', viewBox: '-7 -6 14 12', width: 14, height: 12, 'aria-hidden': 'true' }, g); };
   const osmDay = () => { const d = (places.sources || []).find((x) => /openstreetmap/.test(x.url))?.edition || ''; const [, m, dd] = d.split('-'); return m ? `${Number(m)}/${Number(dd)}` : '날짜 모름'; };
   // 홀 · 부스 단계에서만 보이는 한 줄: 부스 칸은 대략이다(정식 배치도가 열린 장소만 있으면 안 보인다).
   const rough = places.places.some((p) => p.boothSpots === 'guess') ? el('p', { class: 'map-rough', text: '부스 자리는 대략 · 정식 배치도가 열리면 바뀐다' }) : null;
+  // 지금 보는 홀(2D는 가운데가 보는 칸 안에 든 홀, 3D는 지붕을 벗긴 홀)이 모두 정식 자리면 숨긴다.
+  paintRough = () => {
+    if (!rough) return;
+    const seen = in3d()
+      ? String(three?.node.dataset.open || '').split(',').filter((k) => boothHalls.has(k))
+      : L.list.filter((p) => p.kind === 'hall' && boothHalls.has(p.k) && p.center[0] > view[0] && p.center[0] < view[2] && p.center[1] > view[1] && p.center[1] < view[3]).map((p) => p.k);
+    rough.hidden = seen.length > 0 && seen.every((k) => realHalls.has(k));
+  };
   const topBar = el('div', { class: 'mapx-top' }, finder.node, chips, daybar, rough);
   const ctls = el('div', { class: 'ctls' }, plus, minus, locate, solid);
   mapx.append(el('h1', { class: 'sr-only', text: '지도' }), frame,
@@ -1213,7 +1272,10 @@ export async function render({ rest = [] } = {}) {
       legendBox,
       el('div', { class: 'actions' }, el('a', { class: 'btn ghost', href: '#/transit', text: '셔틀 · 오가는 법' })),
       el('p', { class: 'note', text: `부스 자리는 짐작이다 (${places.edition}판, 정식 배치도 전). 붉은 테두리는 명함 넣는 부스.` }),
-      el('p', { class: 'note', text: `건물 · 길 모양: © OpenStreetMap 기여자 (ODbL, ${osmDay()} 받음). 홀 이름 · 번호는 CES 공식 지도를 우리 말로.` })),
+      el('p', { class: 'note', text: `건물 · 길 모양: © OpenStreetMap 기여자 (ODbL, ${osmDay()} 받음). 홀 이름 · 번호는 CES 공식 지도를 우리 말로.` }),
+      ind.rooms?.length ? el('p', { class: 'note indoor-key' },
+        el('span', { class: 'swatch' }, keyIcon('steps'), '에스컬레이터'), el('span', { class: 'swatch' }, keyIcon('lift'), '승강기'), el('span', { class: 'swatch' }, keyIcon('door'), '출입구'),
+        el('span', { text: ` · 회의실 방과 이 표시의 자리는 대략이다 (CES 공식 지도 ${ind.edition}판에서 읽음).` })) : null),
     mePanel);
 
   board.addEventListener('pointerdown', () => { navFollow = false; }, true);

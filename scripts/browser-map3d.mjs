@@ -14,7 +14,8 @@ async (page) => {
   const api = (fn, arg) => page.evaluate(([src, a]) => { const m = document.querySelector('#view > .page').mapApi; return new Function('m', 'a', `return (${src})(m, a)`)(m, a); }, [fn.toString(), arg]);
   const settle = (ms = 500) => page.waitForTimeout(ms);
   const errors = [];
-  page.on('pageerror', (e) => errors.push(String(e)));
+  // 빈 쪽(about:blank)에서 나는 오류는 앱 것이 아니라서 세지 않는다.
+  page.on('pageerror', (e) => { if (page.url().startsWith(URL)) errors.push(String(e)); });
   const canvasBox = () => page.locator('canvas.map').boundingBox();
   const tapAt = async (x, y) => { const b = await canvasBox(); await page.mouse.click(b.x + x, b.y + y); await settle(700); };
   const sheet = () => page.evaluate(() => { const s = document.querySelector('.sheet'); return { state: s.dataset.state, title: s.querySelector('h2')?.innerText || '', where: s.querySelector('.card-where')?.innerText || '' }; });
@@ -238,7 +239,9 @@ async (page) => {
   await open3d();
   await page.evaluate(() => navigator.serviceWorker.ready);
   // 서비스 워커가 이 화면을 맡고, 첫 화면과 3D 조각이 폰에 담길 때까지 기다린다(담기기 전에 끊으면 다시 열리지 않는다).
-  await page.waitForFunction(async () => !!navigator.serviceWorker.controller && !!(await caches.match('./')) && !!(await caches.match('map3d.js')), null, { timeout: 30000 });
+  const held = async () => { await page.waitForFunction(async () => !!navigator.serviceWorker.controller && !!(await caches.match('./')) && !!(await caches.match('map3d.js')), null, { timeout: 30000 }); return page.evaluate(async () => { let n = 0; for (const k of await caches.keys()) if (k !== 'ces2027use') n += (await (await caches.open(k)).keys()).length; return n; }); };
+  // 시험이 서비스 워커를 지우고 바로 다시 깔 때 가끔 빈 담음으로 남는다(시험이 만든 꼴이다). 그때는 한 번 더 연다.
+  if ((await held()) < 50) { await open3d(); await page.evaluate(() => navigator.serviceWorker.ready); await held(); }
   await page.context().setOffline(true);
   try {
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -260,6 +263,60 @@ async (page) => {
   const boxes = await three((t) => t.boothsOnScreen().filter((b) => b.key.startsWith('LVCC_W|')).length);
   check(ext.open.split(',').includes('LVCC_W') && boxes >= 100 && ext.faces > 500 && ext.credit === '© OpenStreetMap 기여자' && ext.creditShown && ext.rough && ext.level !== 'campus',
     `3D 웨스트 홀: 지붕을 벗기고 부스 칸 상자 ${boxes}개 · 그린 면 ${ext.faces}개(둘레 건물 포함, 한 번 그리는 데 ${ext.ms}ms) · 아래 "${ext.credit}" · 위 "부스 자리는 대략" 한 줄`);
+
+  // ---- 9. 실내 표시(R68): 베네시안 회의실 층의 방 칸 · LVCC의 통로 · 에스컬레이터 · 승강기 · 출입구 표시. 옆 건물(시저스 포럼, CES 장소 아님)은 겉모양만
+  await page.locator('.chip-go', { hasText: /^베네시안 A-D$/ }).click();
+  await settle(1200);
+  const ven = await page.evaluate(() => { const c = document.querySelector('canvas.map'); const t = document.querySelector('#view > .page').three; return { open: c.dataset.open.split(','), rooms: Number(c.dataset.indoorRooms), walls: Number(c.dataset.indoorWalls), labels: t.labelsOnScreen().labels.map((l) => l.text) }; });
+  check(['VEN_AD', 'VEN_BALL', 'VEN_L2', 'VEN_L3', 'VEN_L4'].every((k) => ven.open.includes(k)) && ven.rooms >= 18 && ven.walls === 0 && !ven.labels.some((l) => /시저스/.test(l)),
+    `3D 베네시안 A-D: 같은 층 볼룸 · 회의실 층까지 지붕을 벗기고 방 칸 ${ven.rooms}개 · 옆 건물(시저스 포럼)의 실내 벽은 없다 · 놓인 이름: ${ven.labels.join(' / ')}`);
+  await page.locator('.chip-go', { hasText: /^센트럴$/ }).click();
+  await settle(1200);
+  const lv = await page.evaluate(() => Number(document.querySelector('canvas.map').dataset.indoorMarks));
+  check(lv >= 10, `3D 센트럴 홀: 실내 통로 · 에스컬레이터 · 승강기 · 출입구 표시 ${lv}개`);
+  await page.getByRole('button', { name: /2D 지도/ }).click();
+  await page.locator('svg.map').waitFor();
+  await settle(800);
+  await page.locator('.chip-go', { hasText: /^센트럴$/ }).click();
+  await settle(1500);
+  const flat2d = await page.evaluate(() => { const g = document.querySelector('svg.map g.indoor'); return { shown: !!g && getComputedStyle(g).display !== 'none', rooms: g?.querySelectorAll('rect[vector-effect]').length || 0, marks: g?.querySelectorAll('g[data-at]').length || 0, lines: g?.querySelectorAll('polyline[vector-effect]').length || 0, key: document.querySelector('.indoor-key')?.innerText || '' }; });
+  check(flat2d.shown && flat2d.rooms >= 20 && flat2d.marks >= 20 && flat2d.lines >= 5 && /대략/.test(flat2d.key) && /공식 지도/.test(flat2d.key),
+    `2D에도 같은 표시: 방 칸 ${flat2d.rooms} · 표시 ${flat2d.marks} · 통로 ${flat2d.lines}줄, 지도 보기에 "${flat2d.key.replace(/\s+/g, ' ').slice(0, 60)}…"`);
+
+  // ---- 10. 처음 담기(R68): 3D를 한 번도 누르지 않고 인터넷을 끊어도 3D가 열린다 (3D 조각 · 지도 손질본 · 장소 · 부스 자리 · 홀 자료가 처음 담을 때 함께 담긴다)
+  // 아무것도 없는 새 브라우저(새 폰과 같다)에서 설정만 열어 두고 기다린 뒤 끊는다.
+  const fresh = await page.context().browser().newContext({ viewport: { width: 390, height: 780 } });
+  const p2 = await fresh.newPage();
+  p2.on('pageerror', (e) => { if (p2.url().startsWith(URL)) errors.push(String(e)); });
+  try {
+    await p2.goto(URL);
+    await p2.evaluate(() => { localStorage.setItem('ces2027.profile.v1', JSON.stringify({ nick: '시험', tag: 'stu', line: '', github: '', discord: '' })); });
+    await p2.goto(`${URL}#/settings`);
+    await p2.evaluate(() => navigator.serviceWorker.ready);
+    const NEED = ['./', 'map3d.js', 'mapmath.js', 'boothgrid.js', 'data/osm-map.json', 'data/places.json', 'data/booth-spots.json', 'data/exhibitors.json', 'data/halls/LVCC_W.json'];
+    let said = false;
+    for (let i = 0; i < 40 && !said; i += 1) {
+      await p2.waitForTimeout(1000);
+      said = await p2.evaluate(() => /다 담았다/.test(document.querySelector('#view')?.innerText || ''));
+      if (!said && i % 5 === 4) await p2.reload({ waitUntil: 'domcontentloaded' });
+    }
+    const missing = await p2.evaluate(async (need) => { const out = []; for (const f of need) if (!(await caches.match(f))) out.push(f); return out; }, NEED);
+    check(said && missing.length === 0, `새 브라우저: 설정의 "인터넷 없이"가 "다 담았다"고 할 때 3D · 지도 자료 ${NEED.length}개가 모두 폰에 담겨 있다 (빠진 것 ${missing.length}개${missing.length ? `: ${missing.join(', ')}` : ''})`);
+    await fresh.setOffline(true);
+    await p2.evaluate(() => { location.hash = '#/map'; });
+    await p2.reload({ waitUntil: 'domcontentloaded' });
+    await p2.locator('svg.map').waitFor();
+    await p2.waitForTimeout(1000);
+    await p2.getByRole('button', { name: /3D 지도/ }).click();
+    await p2.locator('canvas.map').waitFor();
+    await p2.waitForTimeout(800);
+    await p2.locator('.chip-go', { hasText: /^웨스트$/ }).click();
+    await p2.waitForTimeout(1500);
+    const off = await p2.evaluate(() => { const c = document.querySelector('canvas.map'); const t = document.querySelector('#view > .page').three; return { faces: Number(c.dataset.faces), marks: Number(c.dataset.indoorMarks), boxes: t.boothsOnScreen().filter((b) => b.key.startsWith('LVCC_W|')).length, credit: document.querySelector('.map-credit')?.textContent }; });
+    check(off.faces > 500 && off.boxes >= 100 && off.marks > 0 && off.credit === '© OpenStreetMap 기여자',
+      `인터넷 없이 3D를 처음 열었다(한 번도 누른 적 없음): 둘레 건물 · 길 · 웨스트 홀 부스 칸 상자 ${off.boxes}개 · 실내 표시 ${off.marks}개 · 그린 면 ${off.faces}개`);
+    if (SHOTS) await p2.screenshot({ path: `${SHOTS}r68-offline-first-3d.png` });
+  } finally { await fresh.close(); }
 
   check(errors.length === 0, `화면 오류 없음 (${errors.length}건${errors.length ? `: ${errors[0]}` : ''})`);
   return JSON.stringify(checks, null, 2);
