@@ -10,8 +10,9 @@ import { dropAllAudio } from '../audio-store.js';
 import { bundle, fileName, talksFor } from '../diary.js';
 import { officialLinks } from '../share.js';
 import { handFile } from '../handoff.js';
-import { offline, reopen } from '../offline.js';
-import { alerts, askPermission, checkAlerts, getPaper } from '../notify.js';
+import { askInstall, offline, reopen, savedState } from '../offline.js';
+import { alerts, askPermission, checkAlerts, getPaper, getReview, setReviewDay } from '../notify.js';
+import { readReviewDay, reviewWindow, shortDay } from '../alerts.js';
 import { paperPanel } from './card.js';
 import { fileRows } from './settings-files.js';
 import { createCardShell } from '../plancard.js';
@@ -108,20 +109,13 @@ function notifyRow() {
 
 function offlineRow() {
   const { s, main } = rowState('인터넷 없이');
-  const button = el('button', { class: 'pick', type: 'button', text: '홈 화면에 추가', hidden: true, onclick: async () => {
-    const ask = offline.install;
-    if (!ask) return;
-    ask.prompt();
-    await ask.userChoice.catch(() => {});
-    offline.install = null;
-    paint();
-  } });
+  const button = el('button', { class: 'pick', type: 'button', text: '홈 화면에 추가', hidden: true, onclick: askInstall });
   // 받아 둔 새 판이 있으면 여기서 늘 볼 수 있다(탭 위의 띠를 닫았어도). 누르면 새 판으로 다시 연다.
   const again = el('button', { class: 'pick', type: 'button', id: 'set-reopen', text: '다시 열기', hidden: true, onclick: (ev) => { ev.currentTarget.disabled = true; reopen(); } });
   function paint() {
     const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-    // 사실대로 말한다: 다 담았으면 "다 담았다", 30초가 넘도록 못 담았거나 담다 끊겼으면 "아직 담지 못했다".
-    const ready = offline.ready ? '다 담았다' : !('serviceWorker' in navigator) ? '이 브라우저는 안 된다' : offline.late ? '아직 담지 못했다 · 와이파이에서 다시 연다' : '담는 중이다';
+    // 담겼나를 말하는 낱말은 홈의 담김 줄과 같은 함수에서 온다(web/offline.js의 savedState).
+    const ready = savedState().word;
     const now = offline.version ? `판 ${offline.version}${standalone ? " · 홈 화면" : ""}` : "";
     s.textContent = offline.update ? `새 판이 있다${now ? ` · 지금 ${now}` : ""}` : `${ready}${now ? ` · ${now}` : ""}`;
     again.hidden = !offline.update;
@@ -336,6 +330,41 @@ function goalRow(shell) {
   return el('li', { class: 'setrow' }, main, el('button', { class: 'pick', type: 'button', text: '정하기', onclick: open }));
 }
 
+// 후기(R65): 마지막 날 다음 날부터 7일 동안 탭 위에 "후기를 쓸 때" 띠가 뜬다. 마지막 날은 CES 마지막 전시일(자료의 show.to)이고 여기서 하루를 바꿀 수 있다(비우면 기본값).
+// 바꾼 날은 이 폰에만 남고(ces2027.review.v1) "이 폰의 내 자료 지우기"에 같이 지워진다. 우리 연수 일정은 앱 · 레포 어디에도 넣지 않는다.
+function reviewRow(shell, showTo) {
+  const { s, main } = rowState('후기');
+  const span = (last) => { const w = reviewWindow(last || showTo); return w ? `${shortDay(w.from)} ~ ${shortDay(w.to)}에 알린다` : ''; };
+  const paint = () => { s.textContent = span(getReview().last); };
+  paint();
+  const open = (ev) => {
+    const day = el('input', { name: 'review-last', type: 'date', value: getReview().last || '' });
+    const bad = el('p', { class: 'field-error', role: 'status', hidden: true, text: '날짜를 고른다.' });
+    const when = el('p', { class: 'note', role: 'status' });
+    const show = () => { const r = readReviewDay(day.value); when.textContent = r.bad ? '' : span(r.value); };
+    day.addEventListener('input', () => { bad.hidden = true; show(); });
+    show();
+    const save = () => {
+      const r = readReviewDay(day.value);
+      bad.hidden = !r.bad;
+      if (r.bad) { day.focus(); return; }
+      setReviewDay(r.value);
+      paint();
+      shell.close();
+    };
+    shell.open([
+      el('div', { class: 'pcard-top' }, el('h2', { class: 'pcard-tools-title', text: '후기' }), el('button', { class: 'btn ghost pcard-close', type: 'button', text: '닫기', onclick: () => shell.close() })),
+      el('p', { class: 'note', text: '마지막 날 다음 날부터 7일 동안 "후기를 쓸 때"를 알린다.' }),
+      el('label', { class: 'field' }, el('span', { class: 'label', text: '마지막 날' }), day, el('span', { class: 'hint', text: `비우면 CES 마지막 날 ${shortDay(showTo)}` }), bad),
+      when,
+      el('div', { class: 'actions' },
+        el('button', { class: 'btn', type: 'button', text: '저장', onclick: save }),
+        el('button', { class: 'btn ghost', type: 'button', text: '비우기', onclick: () => { day.value = ''; bad.hidden = true; show(); } })),
+    ], ev.currentTarget);
+  };
+  return el('li', { class: 'setrow' }, main, el('button', { class: 'pick', type: 'button', text: '바꾸기', 'aria-label': '후기 알리는 날 바꾸기', onclick: open }));
+}
+
 // 권한: 막혀 있는 것만 한 줄(왜 안 되고 어디서 켜는가). 물어볼 수 없는 브라우저에서는 줄이 안 보인다.
 function permissionRows() {
   const box = el('li', { class: 'setrow-more', hidden: true });
@@ -360,6 +389,8 @@ async function dataRow(shell) {
   const open = (ev) => shell.open([
     el('div', { class: 'pcard-top' }, el('h2', { class: 'pcard-tools-title', text: '자료 출처' }), el('button', { class: 'btn ghost pcard-close', type: 'button', text: '닫기', onclick: () => shell.close() })),
     meta ? el('p', {}, `전시사 ${num(meta.exhibitors)}곳 · 받은 날 ${meta.v} · `, out('https://exhibitors.ces.tech/8_0/', 'CES 공식 전시사 검색')) : el('p', { class: 'note', text: '전시사 자료를 아직 받지 못했다.' }),
+    // 공식 답에 혁신상 표시가 하나도 없는 날에는 앞서 받은 공식 자료의 표시를 이어받는다(자료 도구). 그 날짜를 사실대로 보인다.
+    meta?.awardsFrom ? el('p', { class: 'note', id: 'awards-from', text: `혁신상 표시는 ${meta.awardsFrom} 공식 자료` }) : null,
     info ? el('p', {}, `날짜와 시간 · 오가는 법: ${md(info.show.source.read)} 확인 · `, out(info.show.source.url, '출처')) : null,
     osm ? el('p', {}, `건물 · 길 모양: © OpenStreetMap 기여자 (ODbL) · ${md(osm.edition)} 받음 · `, out(osm.url, '출처')) : null,
     el('p', { class: 'note', text: '부스 자리는 정식 배치도 전이라 홀 안은 짐작이다.' }),
@@ -373,9 +404,11 @@ export async function render() {
   document.body.classList.remove('pcard-open');
   const shell = createCardShell();
   window.addEventListener('hashchange', () => shell.close(), { once: true });
-  const showFrom = (await getInfo().catch(() => null))?.show.from || '2027-01-06';
+  const show = (await getInfo().catch(() => null))?.show;
+  const showFrom = show?.from || '2027-01-06';
+  const showTo = show?.to || '2027-01-09';
   const list = el('ul', { class: 'setlist' },
-    ...cardRow(), paperRow(shell, showFrom), goalRow(shell), ...notifyRow(), offlineRow(), ...storageRow(), ...exportRow(), ...fileRows(), ...linksRow(), mineRow(shell), permissionRows(), await dataRow(shell));
+    ...cardRow(), paperRow(shell, showFrom), goalRow(shell), ...notifyRow(), offlineRow(), ...storageRow(), ...exportRow(), reviewRow(shell, showTo), ...fileRows(), ...linksRow(), mineRow(shell), permissionRows(), await dataRow(shell));
   return el('div', { class: 'page listpage settingspage' },
     el('section', { class: 'head' }, el('h1', { text: '설정' })),
     sizeBox(),

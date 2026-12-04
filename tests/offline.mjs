@@ -138,11 +138,13 @@ await step('처음 열기', '설정 칸 "인터넷 없이"가 "다 담았다"로
   await page.waitForFunction(() => /다 담았다/.test(document.querySelector('#view')?.innerText || ''), null, { timeout: 8000 });
   return true;
 });
-await step('처음 열기', '다 담았다는 알림이 첫 화면 · 명함 화면에 보인다', async () => {
-  await page.goto('about:blank'); await page.goto(`${ORIGIN}/#/card`); await sleep(500);
-  const t = await view();
-  return { status: /인터넷 없이|담아 둔|담았/.test(t) ? '됨' : '안 됨', note: '설정 탭을 열어야만 보인다' };
-}, '안 됨');
+// 12/4부터 홈 제목 아래에 담김 한 줄이 있다(전에는 설정 탭에만 있어 이 줄의 예상이 "안 됨"이었다). 명함 화면에는 두지 않는다.
+await step('처음 열기', '다 담았다는 알림이 첫 화면(홈)에 보인다', async () => {
+  await page.goto('about:blank'); await page.goto(`${ORIGIN}/#/home`);
+  await page.waitForFunction(() => document.querySelector('.homepage .saved')?.dataset.saved === 'ready', null, { timeout: 8000 });
+  const said = await page.evaluate(() => document.querySelector('.homepage .saved').textContent);
+  return { status: said === '인터넷 없이도 열린다 · 다 담았다' ? '됨' : '안 됨', note: `홈 제목 아래 "${said}"` };
+});
 await step('처음 열기', '바깥 주소를 스스로 부르지 않는다(글꼴 · 라이브러리 · 분석)', () => ({ status: external.size === 0 ? '됨' : '안 됨', note: [...external].join(' ') }));
 await step('처음 열기', '새로 고침하면 서비스 워커가 화면을 맡는다(controller)', async () => { await page.reload(); await sleep(500); return page.evaluate(() => !!navigator.serviceWorker.controller); });
 
@@ -854,7 +856,7 @@ await step('홈', '아이폰 Safari 탭으로 처음 열면 홈(아래 탭 다�
     && onCard === '' && onMap === '' && /인터넷 없이도 열린다/.test(after) && closed === '';
   return { status: ok ? '됨' : '안 됨', note: `${first.tip} · 명함 화면 "${onCard}" · 지도 "${onMap}" · 닫은 뒤 "${closed}"` };
 });
-await step('홈', '홈 화면 앱으로 열었거나 아이폰이 아니면 "홈 화면에 추가" 칸이 없다. 머리의 앱 이름과 아래 줄 가운데 홈은 44px 넘게 눌리고 홈으로 간다. 한눈에 보기 줄을 누르면 그 탭이다', async () => {
+await step('홈', '홈 화면 앱으로 열었거나 컴퓨터면 "홈 화면에 추가" 칸이 없다. 머리의 앱 이름과 아래 줄 가운데 홈은 44px 넘게 눌리고 홈으로 간다. 한눈에 보기 줄을 누르면 그 탭이다', async () => {
   await freshCtx({ app: true });
   await page.goto(`${ORIGIN}/`);
   await page.locator('.homepage .home-now').waitFor({ timeout: 8000 });
@@ -885,6 +887,61 @@ await step('홈', '홈 화면 앱으로 열었거나 아이폰이 아니면 "홈
   const ok = inApp === '' && other === '' && brand.h >= 44 && brand.w >= 44 && brand.label === '홈으로' && brand.href === '#/home' && back.hash === '#/home' && back.now === '지도 열기'
     && tab.h >= 44 && tab.w >= 44 && rows === '갈 곳 일기 만난 사람 내 명함' && went === '#/people';
   return { status: ok ? '됨' : '안 됨', note: `앱 이름 ${brand.w}x${brand.h} "${brand.label}" → ${back.hash} · 명함이 있고 담은 곳이 없으면 "${back.now}" · 아래 홈 칸 ${tab.w}x${tab.h} · 한눈에 보기 "${rows}" → ${went}` };
+});
+// 12/4: 안드로이드에서도 말한다(단톡방 링크는 대개 카카오톡 안에서 열린다). 홈 제목 아래에 담김 한 줄.
+const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
+const ANDROID_KAKAO = 'Mozilla/5.0 (Linux; Android 14; SM-S918N Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36 KAKAOTALK 10.4.5';
+await step('홈', '안드로이드 카카오톡 안에서 열면 "다른 브라우저로 열기 → 크롬", 안드로이드 크롬 탭이면 메뉴에서 찾는 법이 홈에 한 칸으로 보인다. 닫으면 다시 열어도 안 뜬다', async () => {
+  await freshCtx({ userAgent: ANDROID_KAKAO });
+  await page.goto(`${ORIGIN}/`);
+  await page.locator('.homepage .home-now').waitFor({ timeout: 8000 });
+  const kakao = await tips();
+  await freshCtx({ userAgent: ANDROID });
+  await page.goto(`${ORIGIN}/`);
+  await page.locator('.homepage .home-now').waitFor({ timeout: 8000 });
+  const chrome = await tips();
+  const boxes = await page.locator('.tip-box').count();
+  await page.getByRole('button', { name: '안내 닫기' }).click();
+  await page.goto('about:blank'); await page.goto(`${ORIGIN}/`);
+  await page.locator('.homepage .home-now').waitFor({ timeout: 8000 });
+  await sleep(400);
+  const closed = await tips();
+  const ok = kakao === '먼저 메뉴에서 "다른 브라우저로 열기"를 눌러 크롬으로 연다.' && chrome === '오른쪽 위 점 셋 메뉴에서 "홈 화면에 추가"를 누른다.' && boxes === 1 && closed === '';
+  return { status: ok ? '됨' : '안 됨', note: `카카오톡 안 "${kakao}" · 크롬 탭 "${chrome}" · 닫은 뒤 "${closed}"` };
+});
+await step('홈', '홈 제목 아래 담김 한 줄: 다 담은 폰은 인터넷을 끊고 다시 열어도 "인터넷 없이도 열린다 · 다 담았다", 담지 못한 폰은 눈에 띄게 "아직 담지 못했다 · 와이파이에서 다시 연다"이고 설정의 "인터넷 없이" 줄과 낱말이 같다', async () => {
+  const saved = () => page.evaluate(() => { const n = document.querySelector('.homepage .saved'); return { text: n?.textContent || '', kind: n?.dataset.saved || '' }; });
+  const inSettings = async () => {
+    await page.evaluate(() => { location.hash = '#/settings'; });
+    await page.getByText('인터넷 없이', { exact: true }).first().waitFor({ timeout: 8000 });
+    return page.evaluate(() => [...document.querySelectorAll('.setrow')].find((li) => li.textContent.includes('인터넷 없이'))?.textContent.replace('인터넷 없이', '').trim() || '');
+  };
+  // 담지 못한 폰: 서비스 워커 파일이 끊긴다.
+  await ctx.close();
+  ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, userAgent: ANDROID });
+  await ctx.route('**/sw.js', (route) => route.abort());
+  page = await ctx.newPage();
+  await page.goto(`${ORIGIN}/`);
+  await page.waitForFunction(() => document.querySelector('.homepage .saved')?.dataset.saved === 'late', null, { timeout: 10000 });
+  const late = await saved();
+  const lateSet = await inSettings();
+  // 다 담은 폰: 한 번 열어 담은 뒤 인터넷을 끊고 다시 연다.
+  await ctx.close();
+  ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, userAgent: ANDROID });
+  page = await ctx.newPage();
+  await page.goto(`${ORIGIN}/`);
+  await page.waitForFunction(() => document.querySelector('.homepage .saved')?.dataset.saved === 'ready', null, { timeout: 30000 });
+  const kept = await page.evaluate(async () => { const name = (await caches.keys()).find((n) => /^ces2027-\d/.test(n)); return name ? (await (await caches.open(name)).keys()).length : 0; });
+  net.up = false; await ctx.setOffline(true);
+  let cut = { text: '', kind: '' }, cutSet = '';
+  try {
+    await page.goto(`${ORIGIN}/`);
+    await page.waitForFunction(() => document.querySelector('.homepage .saved')?.dataset.saved === 'ready', null, { timeout: 10000 });
+    cut = await saved();
+    cutSet = await inSettings();
+  } finally { net.up = true; await ctx.setOffline(false); }
+  const ok = late.text === '아직 담지 못했다 · 와이파이에서 다시 연다' && lateSet.startsWith(late.text) && cut.text === '인터넷 없이도 열린다 · 다 담았다' && cutSet.startsWith('다 담았다') && kept > 100;
+  return { status: ok ? '됨' : '안 됨', note: `담지 못한 폰: 홈 "${late.text}" · 설정 "${lateSet}" / 다 담은 폰(파일 ${kept}개, 끊고 다시 엶): 홈 "${cut.text}" · 설정 "${cutSet}"` };
 });
 await step('홈', '안내 칸은 자료 파일(data/home.json)에 적은 대로 보이고, 비어 있으면 그 자리는 없다. 설정 home을 off로 두면 예전처럼 열면 명함부터이고 탭은 넷 · 앱 이름은 지도로 간다', async () => {
   await freshCtx({ userAgent: null, cards: [{ title: '자리 표시', text: ['시험용 칸이다.'], action: { label: '지도', href: '#/map' } }] });
@@ -970,6 +1027,32 @@ await step('목표 숫자', '설정에서 정한 목표(대화 · 링크드인)�
   const hash = await page.evaluate(() => location.hash);
   await ctx.setOffline(false);
   return { status: g.text === '대화 2 / 2 · 링크드인 1 / 2' && g.hits === '2' && g.href === '#/people' && hash === '#/people' ? '됨' : '안 됨', note: `${g.text} (닿음: ${g.hits}) → ${hash}` };
+});
+
+await step('후기 1주일', '마지막 전시일 다음 날부터 7일 안이면, 인터넷을 끊어도 탭 위 띠 "후기를 쓸 때 · 1/16까지 · 모은 일기 열기 · 닫기"가 뜨고 "모은 일기 열기"는 모은 일기 화면이며 닫으면 사라진다(R65)', async () => {
+  await ctx.setOffline(false);
+  await page.clock.setFixedTime(new Date('2027-01-12T12:00:00Z')); // 어느 시간대에서도 1/10 ~ 1/16 안이다
+  // 링크드인 이틀 띠가 먼저 뜨지 않게 만난 사람을 모두 팔로우함으로 둔다(차례는 scripts/browser-review.mjs가 본다)
+  await page.evaluate(() => { const l = JSON.parse(localStorage.getItem('ces2027.people.v1') || '[]'); localStorage.setItem('ces2027.people.v1', JSON.stringify(l.map((p) => ({ ...p, followed: '2027-01-09' })))); localStorage.removeItem('ces2027.review.v1'); });
+  await page.goto('about:blank'); await page.goto(`${ORIGIN}/#/home`);
+  await page.locator('#notice:not([hidden])').waitFor({ timeout: 8000 }).catch(() => {});
+  await ctx.setOffline(true);
+  await page.evaluate(() => { location.hash = '#/diary'; });
+  await sleep(800);
+  const text = await page.locator('#notice:not([hidden])').innerText({ timeout: 8000 }).catch(() => '');
+  // 이 새 창에는 서비스 워커가 없어 끊긴 채로는 모은 일기 화면 조각을 못 받는다(실제 폰은 담아 둔다 — 위 "끊은 채 한 바퀴"). 띠는 끊긴 채로 보고, 화면은 다시 이어 본다
+  await ctx.setOffline(false);
+  await page.locator('#notice-go').click().catch(() => {});
+  await page.locator('.collectpage').waitFor({ timeout: 8000 }).catch(() => {});
+  const at = await page.evaluate(() => ({ hash: location.hash, hidden: document.getElementById('notice').hidden }));
+  await ctx.setOffline(true);
+  await page.evaluate(() => { location.hash = '#/diary'; });
+  await sleep(700);
+  await page.locator('#notice-close').click().catch(() => {});
+  await sleep(300);
+  const closed = await page.evaluate(() => ({ hidden: document.getElementById('notice').hidden, saved: JSON.parse(localStorage.getItem('ces2027.review.v1') || 'null')?.closed || '' }));
+  await ctx.setOffline(false);
+  return { status: /후기를 쓸 때 · 1\/16까지/.test(text) && /모은 일기 열기/.test(text) && /닫기/.test(text) && at.hash === '#/collect' && at.hidden && closed.hidden && /^2027-01-1[23]$/.test(closed.saved) ? '됨' : '안 됨', note: `${text.replace(/\n/g, ' · ')} → ${at.hash} · 닫은 날 ${closed.saved}` };
 });
 
 await ctx.close(); await browser.close(); server.close();

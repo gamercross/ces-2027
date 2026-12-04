@@ -346,6 +346,23 @@ check(packProblem.v === 1 && packProblem.entries[0].problem === '물류 창고 �
     && inNorth.length === north.n && nums.every((n, i) => i === 0 || nums[i - 1] <= n) && named.length > 0 && named.every((r) => /samsung/i.test(r[1])) && booth.some((r) => r[7].includes('14731@LVCC_N'))
     && [...allPlaces].every((p) => covered.has(p)) && groups.slice(0, 3).map((g) => g.ko).join(' ') === '웨스트 센트럴 노스' && X.countryKo('South Korea') === '한국' && X.countryKo('Narnia') === 'Narnia',
     `전시사 목록: ${doc.ex.length}곳 이름순(A ~ Z, 숫자 · 기호는 맨 끝 #), 혁신상 ${award.length} · 한국 ${korea.length} · 노스 ${inNorth.length}곳 부스 번호순, 이름 · 부스 번호로 거르기, 위치 묶음 ${groups.length}개가 모든 장소를 덮는다`);
+  // 12/4부터: 공식 답에 혁신상 표시가 하나도 없는 날에는 앞서 받은 공식 자료의 표시를 이어받는다. 그 날짜(meta.awardsFrom)를 설정의 "자료 출처"가 사실대로 보인다.
+  const metaAw = await json('data/meta.json');
+  const settingsAw = await readFile(join(dist, 'views/settings.js'), 'utf8');
+  check(metaAw.awards === award.length && (metaAw.awardsFrom == null || (/^\d{4}-\d{2}-\d{2}$/.test(metaAw.awardsFrom) && metaAw.awardsFrom <= metaAw.v)) && settingsAw.includes('meta?.awardsFrom') && settingsAw.includes('혁신상 표시는 ${meta.awardsFrom} 공식 자료'),
+    `혁신상 표시 ${metaAw.awards}곳${metaAw.awardsFrom ? ` (${metaAw.awardsFrom} 공식 자료에서 이어받음, 전시사 자료는 ${metaAw.v})` : ' (오늘 자료의 표시)'}: 이어받은 날이 있으면 설정의 "자료 출처"에 한 줄로 보인다`);
+  // 12/4부터: 짓기는 전시사 자료를 저절로 새로 받지 않는다(공식 사이트의 robots.txt가 /8_0/ajax를 막는다). 손으로 켠 fresh에서만 --ask-official.
+  {
+    const flow = await readFile(new URL('../.github/workflows/pages.yml', import.meta.url), 'utf8');
+    const asks = flow.split('\n').filter((l) => /ces-data|\$tool/.test(l) && /build/.test(l) && !/--from/.test(l) && !/cargo build/.test(l));
+    const guarded = flow.indexOf('if [ "$EVENT" = workflow_dispatch ] && [ "$FRESH" = true ]; then') < flow.indexOf('--ask-official') && flow.indexOf('--ask-official') > 0;
+    const toolSrc = await readFile(new URL('../crates/ces-data/src/main.rs', import.meta.url), 'utf8');
+    const CP = await import('./carry-published.mjs');
+    const good = { 'exhibitors.json': JSON.stringify({ fetchedAt: '2026-11-30T23:04:21Z', ex: [['A', 'a']] }), 'meta.json': JSON.stringify({ exhibitors: 1, fetchedAt: '2026-11-30T23:04:21Z' }), 'logos.json': '{}', 'search-index.txt': 'x' };
+    check(asks.length === 1 && asks[0].includes('--ask-official') && guarded && flow.includes('node scripts/carry-published.mjs dist/data') && flow.includes('공식 쪽 허락을 받은 뒤에만') && /if !a\.ask_official/.test(toolSrc)
+      && CP.checkCarried(good) === '' && CP.checkCarried({ ...good, 'meta.json': JSON.stringify({ exhibitors: 2, fetchedAt: '2026-11-30T23:04:21Z' }) }) !== '' && CP.checkCarried({ ...good, 'exhibitors.json': '<html>' }) !== '' && CP.checkCarried({ ...good, 'meta.json': JSON.stringify({ exhibitors: 1, fetchedAt: '2026-12-04T00:00:00Z' }) }) !== '',
+      '전시사 자료를 저절로 새로 받지 않는다: 짓기는 받아 둔 답 → 공개된 앱의 자료 차례로 쓰고, 공식 사이트에 묻는 줄은 손으로 켠 fresh 안의 하나뿐이다. 이어받은 자료는 수와 받은 때가 서로 맞을 때만 쓴다');
+  }
 }
 
 // 세션 거르기 칩(기조연설 · 생중계 · 내 일정 · 분야 묶음)과 지도 찾기 칸의 세션 줄: 진짜 세션 자료로.
@@ -913,7 +930,7 @@ check(missing.length === 0 && gone.length === 0, `서비스 워커가 담아 둘
   const guideWords = ['홈 화면에 추가', '비행기 모드', '켜기', '폰 안에서만', '폰의 음성 인식 서비스', '명함 QR', '링크드인 QR', '첫 화면', '안드로이드 크롬', '아이폰 사파리', '이름과 연락처는 적지 않는다', '일정은 바뀔 수 있', 'data-copy'];
   check(guideWords.every((w) => guide.includes(w)) && !/<input|<form|type="email"|type="tel"/.test(guide) && guide.includes('href="../app.css"'), `테스터 안내가 /testers/에 있다: 확인할 것 여덟 · 폰 둘 · 복사할 글, 이름과 연락처를 받는 칸이 없다`);
   // 안내에 적은 단추 · 글귀가 앱에 그대로 있는지 (앱의 글이 바뀌면 안내도 고친다).
-  const appText = (await Promise.all(['views/settings.js', 'views/card.js', 'views/map.js', 'views/listen.js', 'views/diary.js', 'views/talk.js', 'talk-ui.js', 'app.js', 'index.html'].map((f) => readFile(join(dist, f), 'utf8')))).join('\n');
+  const appText = (await Promise.all(['views/settings.js', 'views/card.js', 'views/map.js', 'views/listen.js', 'views/diary.js', 'views/talk.js', 'talk-ui.js', 'app.js', 'offline.js', 'index.html'].map((f) => readFile(join(dist, f), 'utf8')))).join('\n');
   const labels = ['명함부터 만든다', '명함 만들기', '명함 고치기 끝', '지도로', 'QR 보기', '명함 고치기', '인터넷 없이', '다 담았다', '켜기', '켜져 있다', '이벤트 있음으로 표시', '가까운 부스 번호', '맞추기', '가까이에 명함 넣는 이벤트 부스', '크게 띄우기', '읽어 주기', '이 폰에서 되는 것', '이 폰에서는 안 됨', '받아쓰기를 어디서 하나', '알겠다 · 이 길로 한다', '그만둔다', '상대에게 알렸다 · 듣기 시작', '알렸다 · 듣기 시작', '손으로 적기', '줄 넣기', '멈추고 일기 초안 만들기', '적은 것으로 초안 만들기', '일기 초안 다듬기', '나누기', '말한 사람 바꾸기', '초안 만들기', '폰에 남기기', '녹음 듣기', '새 판이 있다'];
   const missingLabels = labels.filter((l) => !appText.includes(l) || !guide.includes(l.replace(/&/g, '&amp;')));
   check(missingLabels.length === 0, `테스터 안내에 적은 단추와 글귀 ${labels.length}개가 앱과 안내에 그대로 있다 (없는 것: ${missingLabels.join(' / ') || '없음'})`);
@@ -1182,6 +1199,29 @@ if (await exists('data/meta.json')) {
     const order = ['const newer', 'const near = !newer', 'const diary = !newer && !near', 'const follow = !newer && !near && !diary'].map((k) => appT.indexOf(k));
     check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])) && appT.includes("'#/people/follow'") && appT.includes('closeFollowBand') && !/people-store|people-ui/.test(appT),
       '탭 위 띠는 한 번에 하나: 새 판 > 가까운 명함 이벤트 부스 > 보내지 않은 일기 > 링크드인 이틀. 첫 화면 조각은 만난 사람 화면을 미리 읽지 않는다');
+    // R65: 후기 1주일. 마지막 날 다음 날부터 7일 동안만, 닫은 날에는 안 뜬다. 날짜는 CES 마지막 전시일(자료의 show.to)이 기본값이고 설정에서 바꾼 날이 있으면 그 날.
+    const rb = (last, closed, today) => AL.reviewBand(last, closed, today);
+    check(JSON.stringify(AL.reviewWindow('2027-01-09')) === '{"from":"2027-01-10","to":"2027-01-16"}' && AL.REVIEW_DAYS === 7 && JSON.stringify(AL.reviewWindow('2027-01-28')) === '{"from":"2027-01-29","to":"2027-02-04"}' && AL.reviewWindow('2027-02-30') === null && AL.reviewWindow('') === null
+      && rb('2027-01-09', null, '2027-01-09') === '' && rb('2027-01-09', null, '2027-01-10') === '2027-01-16' && rb('2027-01-09', null, '2027-01-16') === '2027-01-16' && rb('2027-01-09', null, '2027-01-17') === '' && rb('2027-01-09', null, '2027-01-05') === ''
+      && rb('2027-01-12', null, '2027-01-10') === '' && rb('2027-01-12', null, '2027-01-13') === '2027-01-19' && rb('2027-01-12', null, '2027-01-20') === '' && rb(null, null, '2027-01-10') === '' && rb('2027-01-09', null, 'x') === '',
+      '후기 1주일: 마지막 날 다음 날부터 일곱째 날까지만 띠를 보인다(1/9면 1/10 ~ 1/16, 1/9 · 1/17에는 없다). 날을 바꾸면 그 다음 날부터 7일이다. 날짜 꼴이 아니면 안 보인다');
+    check(rb('2027-01-09', '2027-01-10', '2027-01-10') === '' && rb('2027-01-09', '2027-01-10', '2027-01-11') === '2027-01-16' && rb('2027-01-09', '2027-01-12', '2027-01-11') === '' && rb('2027-01-09', '엉뚱한 값', '2027-01-11') === '2027-01-16'
+      && JSON.stringify(AL.cleanReview({ last: '2027-01-12', closed: '2027-01-13' })) === '{"last":"2027-01-12","closed":"2027-01-13"}' && JSON.stringify(AL.cleanReview({ last: '2027-02-30', closed: 3 })) === '{"last":null,"closed":null}' && JSON.stringify(AL.cleanReview(null)) === '{"last":null,"closed":null}'
+      && AL.readReviewDay('').value === null && !AL.readReviewDay('  ').bad && AL.readReviewDay('2027-01-12').value === '2027-01-12' && AL.readReviewDay('2027-1-12').bad && AL.readReviewDay('1월 12일').bad && AL.readReviewDay('2027-13-01').bad && AL.shortDay('2027-01-16') === '1/16' && AL.shortDay('x') === '',
+      '후기 띠: 닫은 날에는 안 뜨고 다음 날 다시 뜬다. 설정에 적은 날은 비우면 기본값, 날짜 꼴이 아니면 받지 않는다. 폰에 남은 값이 망가져 있어도 걸러 낸다');
+    {
+      const notifyT = await readFile(join(dist, 'notify.js'), 'utf8');
+      const setT = await readFile(join(dist, 'views/settings.js'), 'utf8');
+      const cssT = await readFile(join(dist, 'app.css'), 'utf8');
+      const order5 = ['const newer', 'const near = !newer', 'const diary = !newer && !near', 'const follow = !newer && !near && !diary', 'const review = !newer && !near && !diary && !follow'].map((k) => appT.indexOf(k));
+      const reviewPart = notifyT.slice(notifyT.indexOf('// 후기 1주일(R65): 마지막 날 다음 날부터 7일 동안.'), notifyT.indexOf('for (const e of alerts.soon)'));
+      const placesJ = await readFile('data/info.json', 'utf8');
+      check(order5.every((n, i) => n > 0 && (i === 0 || n > order5[i - 1])) && appT.includes("review ? '#/collect'") && appT.includes('closeReviewBand') && appT.includes("startsWith('#/collect')") && appT.includes('모은 일기 열기') && appT.includes('후기를 쓸 때')
+        && reviewPart.includes('(await getInfo()).show.to') && reviewPart.includes('getProfile()') && !/notify\(|fetch\(|showNotification/.test(reviewPart) && notifyT.includes("'review.v1'")
+        && setT.includes('reviewRow(shell, showTo)') && setT.indexOf('...exportRow(), reviewRow(shell, showTo)') > 0 && setT.includes("type: 'date'") && /\.notice-bar\.roomy \{ flex-wrap: wrap/.test(cssT)
+        && JSON.parse(placesJ).show.to === '2027-01-09' && !/2027-01-/.test(reviewPart + appT),
+        '탭 위 띠 차례: 새 판 > 명함 이벤트 부스 > 보내지 않은 일기 > 링크드인 이틀 > 후기 1주일. 후기 띠는 모은 일기 화면으로 가고 닫을 수 있다. 기본 날짜는 자료의 CES 마지막 전시일(1/9)에서 읽고 코드에 날짜를 적어 두지 않는다. 알림 · 밖으로 보내는 코드가 없다. 설정의 "모은 일기 열기" 아래에 "후기" 줄(날짜 칸), 값은 이 폰(ces2027.review.v1)에만 있다');
+    }
     // R63: 목표 숫자. 0 ~ 99의 정수만, 비우면 없음. 대화 = 만난 사람 수, 링크드인 = 팔로우함을 켠 사람 수. 닿거나 넘으면 reached
     const gp = (people, goal) => P.goalParts(people, goal).map((x) => `${x.label}${x.now}/${x.goal}${x.reached ? '!' : ''}`).join(' ');
     const three = [{ followed: '2027-01-06' }, { followed: '' }, {}];
@@ -1296,13 +1336,37 @@ if (await exists('data/meta.json')) {
         && H.diaryLine([]) === '아직 없다' && H.diaryLine([{ date: '2027-01-06' }, { date: '2027-01-06', sent: 'x' }, { date: '2027-01-05', draft: true }], '2027-01-06') === '오늘 2개 · 보내지 않은 1개',
         '홈 한눈에 보기: 갈 곳(오늘 · 아니면 남은 곳이 있는 첫 날, 다음 곳) · 일기(오늘 수 · 보내지 않은 수) 줄을 셈한다');
     }
-    // 홈 화면에 추가 안내(안 4): 아이폰 · 아이패드의 브라우저 탭에서만. 홈 화면 앱 · 안드로이드 · 책상에서는 안 보인다.
+    // 홈 화면에 추가 안내(안 4 · 12/4 안드로이드에도): 폰의 브라우저 탭과 앱 안 창에서만. 홈 화면 앱 · 책상에서는 안 보인다.
     const T = await import('../web/tips.js').catch(() => null);
     const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+    const android = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
+    const kakaoA = 'Mozilla/5.0 (Linux; Android 14; SM-S918N Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36 KAKAOTALK 10.4.5';
     check(!!T && T.homeKind({ userAgent: iphone }, false) === 'safari' && T.homeKind({ userAgent: iphone }, true) === null && T.homeKind({ userAgent: `${iphone} KAKAOTALK 11.0` }, false) === 'inapp'
-      && T.homeKind({ userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9) Chrome/130 Mobile Safari/537.36' }, false) === null && T.homeKind({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', maxTouchPoints: 0 }, false) === null
-      && T.homeKind({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', maxTouchPoints: 5 }, false) === 'safari' && T.TIPS.length === 1 && T.TIPS[0].text('safari', 'before').includes('홈 화면에 추가'),
-      '홈 화면에 추가 안내: 아이폰 · 아이패드의 Safari 탭이면 보이고(앱 안의 창이면 "Safari로 연 뒤"), 홈 화면 앱 · 안드로이드 · 책상에서는 안 보인다');
+      && T.homeKind({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', maxTouchPoints: 0 }, false) === null
+      && T.homeKind({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', maxTouchPoints: 5 }, false) === 'safari' && T.TIPS.length === 1 && T.TIPS[0].text('safari', 'before').includes('홈 화면에 추가')
+      && T.TIPS[0].text('inapp', 'before') === 'Safari로 연 뒤 공유 단추에서 "홈 화면에 추가"를 누른다.' && T.TIPS[0].text('safari', 'after') === '아래 공유 단추에서 "홈 화면에 추가"를 누른다. 인터넷 없이도 열린다.',
+      '홈 화면에 추가 안내(아이폰): 아이폰 · 아이패드의 Safari 탭이면 보이고(앱 안의 창이면 "Safari로 연 뒤"), 홈 화면 앱 · 책상에서는 안 보인다. 글은 전과 같다');
+    check(!!T && T.homeKind({ userAgent: android }, false) === 'android' && T.homeKind({ userAgent: android }, true) === null && T.homeKind({ userAgent: kakaoA }, false) === 'android-inapp'
+      && T.homeKind({ userAgent: `${android} NAVER(inapp; search; 2000; 12.9.5)` }, false) === 'android-inapp' && T.homeKind({ userAgent: `${android} Instagram 350.0` }, false) === 'android-inapp' && T.homeKind({ userAgent: `${android} [FB_IAB/FB4A;FBAV/480.0]` }, false) === 'android-inapp'
+      && T.homeKind({ userAgent: `${android} Line/14.19.1` }, false) === 'android-line' && T.homeKind({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36' }, false) === null
+      && T.TIPS[0].text('android', 'before', android) === '오른쪽 위 점 셋 메뉴에서 "홈 화면에 추가"를 누른다.' && T.TIPS[0].text('android', 'after', `${android} SamsungBrowser/27.0`) === '브라우저 메뉴에서 "홈 화면에 추가"를 누른다.'
+      && T.TIPS[0].text('android-inapp', 'before') === '먼저 메뉴에서 "다른 브라우저로 열기"를 눌러 크롬으로 연다.' && T.TIPS[0].text('android-inapp', 'after') === '메뉴에서 "다른 브라우저로 열기"를 눌러 크롬으로 연다.'
+      && T.TIPS[0].act('android-inapp') === null && T.TIPS[0].act('android') === null && T.TIPS[0].act('safari') === null && T.TIPS[0].act('inapp') === null
+      && T.outsideUrl('https://example.org/ces-2027/?a=1#/home') === 'https://example.org/ces-2027/?a=1&openExternalBrowser=1#/home',
+      '홈 화면에 추가 안내(안드로이드, 12/4): 브라우저 탭이면 메뉴에서 찾는 법, 앱 안의 창(카카오톡 · 네이버 · 인스타그램 · 페이스북)이면 "다른 브라우저로 열기 → 크롬", 홈 화면 앱 · 책상이면 없다. 바깥으로 넘기는 단추는 공식 길이 있는 라인에만 있다');
+    // 담김 낱말(12/4): 설정의 "인터넷 없이" 줄과 홈의 한 줄이 같은 함수를 쓴다. "다 담았다"는 담긴 것을 확인한 뒤에만.
+    const O = await import('../web/offline.js').catch(() => null);
+    const sw = { serviceWorker: {} };
+    const settingsSrc = await readFile(join(dist, 'views/settings.js'), 'utf8');
+    const homeSrc = await readFile(join(dist, 'views/home.js'), 'utf8');
+    check(!!O && O.savedState(sw, { ready: true }).line === '인터넷 없이도 열린다 · 다 담았다' && O.savedState(sw, { ready: true }).word === '다 담았다'
+      && O.savedState(sw, { ready: false, late: false }).line === '인터넷 없이 열리게 담는 중이다' && O.savedState(sw, { ready: false, late: false }).word === '담는 중이다'
+      && O.savedState(sw, { ready: false, late: true }).line === '아직 담지 못했다 · 와이파이에서 다시 연다' && O.savedState(sw, { ready: false, late: true }).kind === 'late'
+      && O.savedState({}, { ready: false }).kind === 'none' && O.savedState({}, { ready: false }).word === '이 브라우저는 안 된다'
+      && ['ready', 'saving', 'late', 'none'].every((k, i) => { const st = O.savedState(i === 3 ? {} : sw, { ready: i === 0, late: i === 2 }); return st.kind === k && st.line.includes(st.word); })
+      && /savedState\(\)\.word/.test(settingsSrc) && !/다 담았다|담는 중이다|아직 담지 못했다/.test(settingsSrc) && /savedState\(\)/.test(homeSrc) && !/다 담았다'|담는 중이다'/.test(homeSrc)
+      && /askInstall/.test(settingsSrc) && /askInstall/.test(await readFile(join(dist, 'tips.js'), 'utf8')),
+      '담김 낱말: 다 담았다 · 담는 중이다 · 아직 담지 못했다 · 이 브라우저는 안 된다를 한 함수(savedState)가 정하고, 설정 줄과 홈의 한 줄이 그 낱말을 그대로 쓴다(낱말을 화면 파일에 따로 적지 않는다). 설치 창도 한 함수(askInstall)를 같이 쓴다');
   }
   const soon = al.soonEvents([{ id: 'a', date: '2027-01-06', from: '09:40', to: '10:00', name: 'A' }, { id: 'b', date: '2027-01-06', from: '09:00', to: '09:20', name: 'B' }, { id: 'c', date: '2027-01-06', from: '11:00', to: '11:20', name: 'C' }, { id: 'd', date: '2027-01-07', from: '09:30', to: '10:00', name: 'D' }], vegas, 30);
   const notifyT = await readFile(join(dist, 'notify.js'), 'utf8');

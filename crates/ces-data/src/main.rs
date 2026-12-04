@@ -1,7 +1,7 @@
 //! `ces-data` 명령줄.
 
 use ces_data::places::Places;
-use ces_data::shrink::{build, Intro, Tables};
+use ces_data::shrink::{build_with, AwardCarry, Intro, Tables};
 use ces_data::source::{Dir, Http, Source};
 use ces_data::{fetch, time};
 use serde_json::Value;
@@ -12,7 +12,8 @@ const HELP: &str = "\
 ces-data: CES 공식 전시사 검색에서 자료를 받아 줄이고 찾기 색인을 만든다
 
 쓰는 법:
-  ces-data build [고름]         받아서 exhibitors.json · logos.json · search-index.txt · meta.json · places.json을 쓴다
+  ces-data build [고름]         받아 둔 답(--from)을 줄여 exhibitors.json · logos.json · search-index.txt · meta.json · places.json을 쓴다
+                                공식 사이트에 새로 묻는 것은 --ask-official을 적었을 때만 한다 (공식 쪽 허락을 받은 뒤에만)
   ces-data check-places [고름]  장소 자료만 살핀다
   ces-data sessions [고름]      CES 공식 일정(ces.tech/schedule)에서 기조연설 · 세션을 받아 sessions.json을 쓴다 (--out · --from · --save-raw)
   ces-data sort-diary --in <폴더나 파일> [--in ...] [--out <파일>]
@@ -29,7 +30,10 @@ ces-data: CES 공식 전시사 검색에서 자료를 받아 줄이고 찾기 �
   --settings <파일>    설정 (기본 config/settings.json)
   --categories <파일>  분야 한글 이름 (기본 data/categories.json)
   --aliases <파일>     찾기 별칭 (기본 data/aliases.json)
-  --from <폴더>        공식 사이트 대신 받아 둔 폴더에서 읽는다
+  --awards <파일>      이어받을 혁신상 표시 (기본 data/awards-carry.json). 공식 답에 표시가 하나도 없는 날에만 쓴다
+  --from <폴더>        받아 둔 폴더에서 읽는다
+  --ask-official       build: 공식 사이트에 새로 묻는다. 2026-12-04부터 저절로 묻지 않는다(그 사이트의 robots.txt가
+                       이 도구가 쓰는 길 /8_0/ajax를 막는다). 공식 쪽 허락을 받은 뒤에만 적는다
   --save-raw <폴더>    받은 답을 그대로 이 폴더에 둔다 (공개 레포에 올리지 않는다)
   --in <폴더나 파일>   sort-diary: 내보낸 일기 파일(.json)이나 그것이 든 폴더. 여러 번 적을 수 있다 (공개 레포에 올리지 않는다)
   --made-at <때>       sort-diary: 한 장에 적을 만든 때 (적지 않으면 지금)
@@ -41,8 +45,10 @@ struct Args {
     settings: PathBuf,
     categories: PathBuf,
     aliases: PathBuf,
+    awards: PathBuf,
     from: Option<PathBuf>,
     save_raw: Option<PathBuf>,
+    ask_official: bool,
     inputs: Vec<PathBuf>,
     out_given: bool,
     made_at: Option<String>,
@@ -55,14 +61,20 @@ fn parse_args(rest: &[String]) -> Result<Args, String> {
         settings: "config/settings.json".into(),
         categories: "data/categories.json".into(),
         aliases: "data/aliases.json".into(),
+        awards: "data/awards-carry.json".into(),
         from: None,
         save_raw: None,
+        ask_official: false,
         inputs: Vec::new(),
         out_given: false,
         made_at: None,
     };
     let mut it = rest.iter();
     while let Some(flag) = it.next() {
+        if flag == "--ask-official" {
+            a.ask_official = true;
+            continue;
+        }
         let mut value = || it.next().map(PathBuf::from).ok_or_else(|| format!("{flag} 뒤에 값이 없다"));
         match flag.as_str() {
             "--out" => {
@@ -75,6 +87,7 @@ fn parse_args(rest: &[String]) -> Result<Args, String> {
             "--settings" => a.settings = value()?,
             "--categories" => a.categories = value()?,
             "--aliases" => a.aliases = value()?,
+            "--awards" => a.awards = value()?,
             "--from" => a.from = Some(value()?),
             "--save-raw" => a.save_raw = Some(value()?),
             other => return Err(format!("모르는 고름: {other}")),
@@ -117,6 +130,10 @@ fn run_build(a: &Args) -> Result<(), String> {
             (raw, stamp.filter(|s| time::looks_iso(s)).unwrap_or_else(time::now_iso))
         }
         None => {
+            // 2026-12-04부터 저절로 묻지 않는다: 공식 사이트의 robots.txt가 이 도구가 쓰는 길(/8_0/ajax)을 막는다.
+            if !a.ask_official {
+                return Err("공식 사이트에 새로 묻지 않는다 (그 사이트의 robots.txt가 /8_0/ajax를 막는다). 받아 둔 답으로 지으려면 --from <폴더>를 적는다. 공식 쪽 허락을 받은 뒤에만 --ask-official을 적는다".into());
+            }
             println!("공식 사이트에서 받는다: {}", ces_data::source::ORIGIN);
             let mut src = Http::new(a.save_raw.clone())?;
             let raw = fetch::fetch_all(&mut src as &mut dyn Source, &mut log)?;
@@ -129,7 +146,9 @@ fn run_build(a: &Args) -> Result<(), String> {
         }
     };
 
-    let out = build(&raw, &places, intro, &tables, &fetched_at);
+    // 이어받을 혁신상 표시: 파일이 없으면 이어받지 않는다. 있는데 꼴이 틀리면 멈춘다(말없이 표시 없이 짓지 않는다).
+    let carry = if a.awards.exists() { Some(AwardCarry::from_json(&read_json(&a.awards)?).map_err(|e| format!("{}: {e}", a.awards.display()))?) } else { None };
+    let out = build_with(&raw, &places, intro, &tables, &fetched_at, carry.as_ref());
     std::fs::create_dir_all(&a.out).map_err(|e| format!("{}: {e}", a.out.display()))?;
     write(&a.out.join("exhibitors.json"), &out.exhibitors.to_string())?;
     write(&a.out.join("logos.json"), &out.logos.to_string())?;
@@ -141,8 +160,8 @@ fn run_build(a: &Args) -> Result<(), String> {
     }
     let m = &out.meta;
     println!(
-        "끝: 전시사 {} · 분야 {} · 나라 {} · 한국 {} · 혁신상 표시 {} · 부스 {} (장소 못 정함 {}) · 색인 낱말 {} · 받은 날짜 {} · 회사 소개 {}",
-        m["exhibitors"], m["categories"], m["countries"], m["korea"], m["awards"], m["booths"], m["unplacedBooths"], m["indexWords"], m["v"].as_str().unwrap_or(""), intro.as_str()
+        "끝: 전시사 {} · 분야 {} · 나라 {} · 한국 {} · 혁신상 표시 {}{} · 부스 {} (장소 못 정함 {}) · 색인 낱말 {} · 받은 날짜 {} · 회사 소개 {}",
+        m["exhibitors"], m["categories"], m["countries"], m["korea"], m["awards"], m["awardsFrom"].as_str().map(|d| format!(" ({d} 공식 자료에서 이어받음)")).unwrap_or_default(), m["booths"], m["unplacedBooths"], m["indexWords"], m["v"].as_str().unwrap_or(""), intro.as_str()
     );
     println!("쓴 곳: {}", a.out.display());
     Ok(())

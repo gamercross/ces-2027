@@ -4,11 +4,19 @@
 
 import { load, save, getDiary, getEvents, getInterests, getProfile, getWhere } from './store.js';
 import { dayKeyOf } from './days.js';
-import { cardsNeeded, dateOf, followBand, followOverdue, fresh, nearMarks, notifyState, shouldAskPaper, soonEvents, unsentTonight, vegasNow } from './alerts.js';
+import { cardsNeeded, cleanReview, dateOf, followBand, followOverdue, fresh, nearMarks, notifyState, reviewBand, shouldAskPaper, soonEvents, unsentTonight, vegasNow } from './alerts.js';
 
 export const getPaper = () => load('paper.v1', null);
 export const setPaper = (paper) => save('paper.v1', paper);
 export const getMarks = () => load('eventBooths.v1', {});
+// 후기 1주일(R65): { last: 설정에서 바꾼 마지막 날 | null, closed: 띠를 닫은 날 | null }. 이 폰에만 있고 "이 폰의 내 자료 지우기"에 같이 지워진다.
+export const getReview = () => cleanReview(load('review.v1', null));
+export function setReviewDay(last) {
+  const ok = save('review.v1', { ...getReview(), last });
+  // 날이 바뀌면 띠를 다시 센다.
+  checkAlerts();
+  return ok;
+}
 export function setMarks(marks) {
   const ok = save('eventBooths.v1', marks);
   // 표시가 바뀌면 오늘 필요한 명함 수와 가까운 부스를 다시 센다.
@@ -17,7 +25,8 @@ export function setMarks(marks) {
 }
 
 // 지금 화면에 띠로 보일 것. { paper, needs, near, state, fallback, error }
-export const alerts = { paper: null, needs: [], near: [], soon: [], unsent: 0, follow: 0, followIds: [], state: 'unsupported', fallback: false, error: '' };
+// review는 후기 띠를 보일 때 그 7일의 끝 날('YYYY-MM-DD'), 아니면 ''.
+export const alerts = { paper: null, needs: [], near: [], soon: [], unsent: 0, follow: 0, followIds: [], review: '', state: 'unsupported', fallback: false, error: '' };
 // 일정(세션 포함)이 시작하기 몇 분 전부터 알리나.
 export const SOON_MIN = 30;
 const changed = () => window.dispatchEvent(new Event('ces-alerts'));
@@ -74,6 +83,14 @@ async function checkAlertsNow() {
   // 링크드인 이틀(R62): 만난 지 이틀이 지났는데 "팔로우함"이 없는 사람. 폰에 남은 만난 사람만 본다(서버 · 알림 없이). 닫은 날에는 띠를 안 보인다.
   alerts.followIds = followOverdue(load('people.v1', []), Date.now());
   alerts.follow = followBand(alerts.followIds, load('followBand.v1', null), today);
+  // 후기 1주일(R65): 마지막 날 다음 날부터 7일 동안. 마지막 날은 설정에서 바꾼 날, 없으면 CES 마지막 전시일(자료의 show.to). 명함을 만든 사람에게만 챙긴다.
+  alerts.review = '';
+  if (getProfile()) {
+    const review = getReview();
+    let last = review.last;
+    if (!last) { try { const { getInfo } = await import('./data.js'); last = (await getInfo()).show.to; } catch { /* 자료를 못 읽으면 챙기지 않는다 */ } }
+    alerts.review = reviewBand(last, review.closed, today);
+  }
   for (const e of alerts.soon) {
     if (!fresh(sent, `soon:${e.id}`, today)) continue;
     const where = e.place ? ` · ${e.place}` : '';
@@ -147,6 +164,13 @@ export function startAlerts() {
   setInterval(() => { if (!document.hidden && getEvents().length) checkAlerts(); }, 60000);
   checkAlerts();
   return true;
+}
+
+// 후기 띠의 "닫기": 오늘을 남긴다. 오늘은 다시 안 뜨고 내일 다시 뜬다(7일이 지나면 더 안 뜬다).
+export function closeReviewBand() {
+  save('review.v1', { ...getReview(), closed: dateOf(new Date()) });
+  alerts.review = '';
+  changed();
 }
 
 // 링크드인 이틀 띠의 "닫기": 오늘과 지금 센 사람들을 남긴다. 오늘은 다시 안 뜨고, 새로 이틀을 넘긴 사람이 생기면 다음 날 다시 뜬다.

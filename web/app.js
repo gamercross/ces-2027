@@ -3,7 +3,8 @@
 import { getProfile } from './store.js';
 import { getInfo, getMeta, getPlaces, getSettings } from './data.js';
 import { closeBand, healOnce, keepData, offline, reopen, startOffline } from './offline.js';
-import { alerts, checkAlerts, closeFollowBand, startAlerts } from './notify.js';
+import { alerts, checkAlerts, closeFollowBand, closeReviewBand, startAlerts } from './notify.js';
+import { shortDay } from './alerts.js';
 import { failed, frame, loading, missing } from './frame.js';
 
 const VIEWS = {
@@ -178,30 +179,37 @@ navigator.serviceWorker?.addEventListener('message', (ev) => { if (typeof ev.dat
 //   ① 가까이에 명함 이벤트 부스가 있는데 알림을 못 쓰거나 띄우지 못할 때 → "명함 열기" (지금 그 자리를 지나면 늦는다)
 //   ② 전시 날 저녁에 보내지 않은 일기가 있을 때 → "일기 열기" (그날 밤에만 뜬다. 일기 탭에서는 안 보인다: 거기에 보내기가 있다)
 //   ③ 링크드인 이틀(R62): 만난 지 이틀이 지났는데 "팔로우함"이 없는 사람 → "보기" + "닫기" (며칠 안에만 하면 되고, 닫을 수 있다. 만난 사람 화면에서는 안 보인다)
+//   ④ 후기 1주일(R65): 마지막 날 다음 날부터 7일 동안 → "모은 일기 열기" + "닫기" (시한이 가장 길어 맨 뒤다. 닫으면 그날은 안 뜬다. 모은 일기 화면에서는 안 보인다)
+// 차례의 까닭은 하나다: 놓치면 되돌릴 수 없는 것 · 시한이 짧은 것이 먼저(지금 그 자리 → 그날 밤 → 이틀 → 7일).
 let noticeTo = '#/card';
+let noticeKind = '';
 function paintNotice() {
   const bar = document.getElementById('notice');
   const newer = !document.getElementById('update').hidden;
   const near = !newer && alerts.near.length > 0 && (alerts.state !== 'granted' || alerts.fallback);
   const diary = !newer && !near && alerts.unsent > 0 && document.body.dataset.tab !== 'diary';
   const follow = !newer && !near && !diary && alerts.follow > 0 && !location.hash.startsWith('#/people');
-  bar.hidden = !near && !diary && !follow;
+  const review = !newer && !near && !diary && !follow && !!alerts.review && !location.hash.startsWith('#/collect');
+  bar.hidden = !near && !diary && !follow && !review;
+  bar.classList.toggle('roomy', review);
   const text = document.getElementById('notice-text');
   if (near) text.textContent = `${alerts.error ? `${alerts.error} ` : ''}가까이에 명함 넣는 이벤트 부스 ${alerts.near.length}곳 (사람이 표시한 것)`;
   if (diary) text.textContent = `보내지 않은 일기 ${alerts.unsent}개`;
   if (follow) text.textContent = `링크드인 팔로우 안 한 사람 ${alerts.follow}명`;
+  if (review) text.textContent = `후기를 쓸 때 · ${shortDay(alerts.review)}까지`;
   const goBtn = document.getElementById('notice-go');
-  goBtn.textContent = follow ? '보기' : diary ? '일기 열기' : '명함 열기';
-  // 링크드인 띠의 단추는 톤 단추다(검정 단추는 그 화면의 할 일 하나에 둔다). 다른 띠는 지금처럼.
-  goBtn.className = follow ? 'pick' : 'btn';
-  document.getElementById('notice-close').hidden = !follow;
-  noticeTo = follow ? '#/people/follow' : diary ? '#/diary' : '#/card';
+  goBtn.textContent = review ? '모은 일기 열기' : follow ? '보기' : diary ? '일기 열기' : '명함 열기';
+  // 링크드인 · 후기 띠의 단추는 톤 단추다(검정 단추는 그 화면의 할 일 하나에 둔다). 다른 띠는 지금처럼.
+  goBtn.className = follow || review ? 'pick' : 'btn';
+  document.getElementById('notice-close').hidden = !follow && !review;
+  noticeTo = review ? '#/collect' : follow ? '#/people/follow' : diary ? '#/diary' : '#/card';
+  noticeKind = review ? 'review' : follow ? 'follow' : diary ? 'diary' : near ? 'near' : '';
 }
 window.addEventListener('ces-alerts', paintNotice);
 window.addEventListener('ces-offline', paintNotice);
 window.addEventListener('hashchange', paintNotice);
 document.getElementById('notice-go').addEventListener('click', () => go(noticeTo));
-document.getElementById('notice-close').addEventListener('click', () => closeFollowBand());
+document.getElementById('notice-close').addEventListener('click', () => { if (noticeKind === 'review') closeReviewBand(); else closeFollowBand(); });
 
 window.addEventListener('hashchange', show);
 show();
