@@ -4,7 +4,7 @@
 
 import { el, out } from '../dom.js';
 import { getProfile } from '../store.js';
-import { cleanCard, contacts, decodeCard, personOf } from '../cardcode.js';
+import { cleanCard, contacts, decodeCard, edition, personOf } from '../cardcode.js';
 import { qrOf } from '../cardface.js';
 import { cardCss, createFlip, spoken } from '../cardstage.js';
 
@@ -19,19 +19,20 @@ export async function render({ rest = [] }) {
   const ui = /^ko/i.test(navigator.language || '') || getProfile() ? 'ko' : 'en';
   const w = WORDS[ui];
   const code = rest.join('/');
-  const card = decodeCard(code);
+  const card = decodeCard(code); // 보여 준 판에 든 것만 쓴다(영어판이면 전화가 없다)
   if (!card) {
     return el('div', { class: 'page', lang: ui },
       el('section', { class: 'panel empty' }, el('h1', { text: w.bad }), el('p', { text: w.badWhy }), el('div', { class: 'actions' }, el('a', { class: 'btn', href: '#/home', text: w.home }))));
   }
   let lang = card.lang;
-  // 받은 명함을 다시 남에게 줄 때도 같은 QR이다.
+  // 받은 명함을 다시 남에게 줄 수 있게 뒷면에 QR을 그린다.
   const qr = qrOf(card, 'card');
+  const qrIn = (l) => (l === card.lang ? qr : qrOf({ ...card, lang: l }, 'card'));
   const flip = createFlip({ card, lang, qr });
   const open = el('button', { class: 'nc-open', type: 'button', onclick: () => turn() }, flip.node);
   const say = () => open.setAttribute('aria-label', `${spoken(card, flip.side, lang)}. ${w.tap}`);
   const turn = () => { flip.turn(); say(); nextTap.hidden = flip.side !== 'back' || !person; };
-  const langBtn = el('button', { class: 'nc-btn', type: 'button', text: lang === 'ko' ? 'English' : '한국어', onclick: () => { lang = lang === 'en' ? 'ko' : 'en'; langBtn.textContent = lang === 'ko' ? 'English' : '한국어'; flip.set({ lang }); say(); } });
+  const langBtn = el('button', { class: 'nc-btn', type: 'button', text: lang === 'ko' ? 'English' : '한국어', onclick: () => { lang = lang === 'en' ? 'ko' : 'en'; langBtn.textContent = lang === 'ko' ? 'English' : '한국어'; flip.set({ lang, qr: qrIn(lang) }); say(); } });
   const status = el('p', { class: 'note', role: 'status' });
 
   // 파일은 열자마자 미리 만든다: 누른 손길 안에서 바로 건네야 하는 폰이 있다.
@@ -46,11 +47,12 @@ export async function render({ rest = [] }) {
     b.disabled = false;
   };
   const said = (how, saved) => ({ shared: w.shared, saved, inapp: w.inapp })[how] || '';
-  const li = contacts(card, ui).find((c) => c.kind === 'linkedin');
+  const list = contacts(card, ui, card.lang);
+  const li = list.find((c) => c.kind === 'linkedin');
   const acts = el('section', { class: 'panel nc-acts' },
     el('button', { class: 'btn', type: 'button', text: w.save, onclick: act(async ({ F, vcf }) => said(await F.give([vcf]), w.saved)) }),
     el('div', { class: 'nc-pair' },
-      el('button', { class: 'btn ghost', type: 'button', text: w.image, onclick: act(async ({ F, png }) => said(await F.give(lang === card.lang ? png : await F.pngFiles(card, lang, qr), { image: true, words: F.HOLD[ui] }), w.savedImage)) }),
+      el('button', { class: 'btn ghost', type: 'button', text: w.image, onclick: act(async ({ F, png }) => said(await F.give(lang === card.lang ? png : await F.pngFiles(card, lang, qrIn(lang)), { image: true, words: F.HOLD[ui] }), w.savedImage)) }),
       li ? out(li.href, w.linkedin, 'btn ghost') : null),
     status);
 
@@ -62,7 +64,9 @@ export async function render({ rest = [] }) {
   if (me) keepBox = await keep();
   async function keep() {
     const keyOf = (c) => personOf(c, '1').links.at(-1).key;
-    if (keyOf(cleanCard(me)) === keyOf(card)) return el('section', { class: 'panel' }, el('p', { class: 'note', text: '내 명함이다. 상대에게는 이렇게 보인다.' }));
+    const mine = cleanCard(me);
+    // 영어판에는 전화가 없다. 두 판 가운데 하나와 같으면 내 명함이다.
+    if ([mine, edition(mine, 'en')].some((c) => keyOf(c) === keyOf(card))) return el('section', { class: 'panel' }, el('p', { class: 'note', text: '내 명함이다. 상대에게는 이렇게 보인다.' }));
     const K = await import('../cardkeep.js');
     const skip = `ces2027.cardSkip.${code.slice(-24)}`;
     const box = el('section', { class: 'panel nc-kept' });
@@ -87,13 +91,13 @@ export async function render({ rest = [] }) {
   }
 
   say();
-  const list = contacts(card, ui).filter((c) => c.kind !== 'linkedin');
+  const others = list.filter((c) => c.kind !== 'linkedin');
   return el('div', { class: 'page nc-page nc-got', lang: ui },
     el('section', { class: 'head' }, el('h1', { text: w.of(ui === 'en' ? card.nameEn || card.nick : card.nick) })),
     el('section', { class: 'nc-stage' }, el('div', { class: 'nc-hold-next' }, open, nextTap), el('div', { class: 'nc-under' }, langBtn, el('button', { class: 'nc-btn', type: 'button', text: w.flip, onclick: turn }))),
     acts,
     keepBox,
-    list.length ? el('section', { class: 'panel' }, el('h2', { text: w.contacts }), el('ul', { class: 'contacts' }, list.map((c) => el('li', { class: 'contact' }, el('b', { text: c.label }),
+    others.length ? el('section', { class: 'panel' }, el('h2', { text: w.contacts }), el('ul', { class: 'contacts' }, others.map((c) => el('li', { class: 'contact' }, el('b', { text: c.label }),
       !c.href ? el('span', { class: 'link-text', text: ` ${c.shown}` }) : /^https:/.test(c.href) ? out(c.href, ` ${c.shown}`, 'link-text') : el('a', { class: 'link-text', href: c.href, text: ` ${c.shown}` }))))) : null,
     el('section', { class: 'foot nc-foot' }, el('p', { text: w.made }), el('p', {}, `${w.app} · `, el('a', { href: me ? '#/home' : '#/card', text: me ? w.home : w.me }))));
 }

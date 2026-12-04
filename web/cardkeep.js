@@ -2,12 +2,14 @@
 
 import { getPeople, setPeople } from './people-store.js';
 import { NOTE_MAX, removePerson, upsert } from './people.js';
-import { personOf } from './cardcode.js';
+import { encodeCard, personOf } from './cardcode.js';
+import { versionFor } from './qr.js';
 import { dateOf } from './alerts.js';
 
 export function keepCard(card, code) {
   const list = getPeople();
-  const got = personOf(card, code);
+  // "다른 폰으로 옮기기" 링크처럼 아주 긴 것은 QR에 드는 만큼만 남긴다.
+  const got = personOf(card, code.length > 2000 ? encodeCard(card, versionFor).code : code);
   const keys = new Set(got.links.map((l) => l.key));
   const had = list.find((p) => p.links.some((l) => keys.has(l.key)));
   // 전에 내가 적어 둔 이름은 바꾸지 않는다.

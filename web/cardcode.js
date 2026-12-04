@@ -87,15 +87,21 @@ export function cleanCard(p) {
     nick: tidy(o.nick, MAX.nick), tag: TAG_KEYS.includes(o.tag) ? o.tag : '',
     nameEn: tidy(o.nameEn, MAX.nameEn), line: tidy(o.line, MAX.line), lineEn: tidy(o.lineEn, MAX.lineEn), path,
     linkedin: linkedinUrl(str(o.linkedin)) || '', github: githubUrl(str(o.github)) || '', discord: discordText(str(o.discord)) || '',
-    site: siteUrl(str(o.site)) || '', mail: mailText(str(o.mail)) || '', phone: phoneText(str(o.phone)) || '',
+    site: siteUrl(str(o.site)) || '', mail: mailText(str(o.mail)) || '', phone: phoneText(str(o.phone)) || '', phoneEn: o.phoneEn === true,
     accent: ACCENTS.some((a) => a.k === o.accent) ? o.accent : 'sun', lang: o.lang === 'en' ? 'en' : 'ko',
   };
 }
 
+// 영어판에는 전화를 넣지 않는다(처음 보는 사람에게 번호가 가지 않게). "영어판에도 넣기"를 켠 명함만 넣는다.
+// 화면 · QR · 링크 · 연락처 파일 · 그림이 모두 이 하나를 거친다.
+export const edition = (card, lang = card.lang) => (lang === 'en' && !card.phoneEn && card.phone ? { ...card, phone: '' } : card);
+
 // 화면과 파일에 쓰는 연락처. 보이는 글은 늘 주소에서 만든다(글과 주소가 다를 수 없다).
+// lang은 이름표의 말, of는 어느 판의 명함인가(받은 명함은 보는 사람의 말과 보여 준 사람의 판이 다를 수 있다).
 const last = (url) => { const id = url.split('/').pop(); try { return decodeURIComponent(id); } catch { return id; } };
 const LABELS = { linkedin: ['링크드인', 'LinkedIn'], github: ['깃허브', 'GitHub'], discord: ['디스코드', 'Discord'], site: ['사이트', 'Site'], mail: ['메일', 'Email'], phone: ['전화', 'Phone'] };
-export function contacts(card, lang = card.lang) {
+export function contacts(whole, lang = whole.lang, of = lang) {
+  const card = edition(whole, of);
   const at = lang === 'en' ? 1 : 0;
   const one = (kind, shown, href) => ({ kind, label: LABELS[kind][at], shown, href });
   return [
@@ -154,13 +160,13 @@ function fromDigits(s) {
   return out;
 }
 
-const CODE_MAX = 2000; // 이보다 긴 글은 읽지도 않는다
+const CODE_MAX = 16000; // 이보다 긴 글은 읽지도 않는다. 칸을 다 채운 "다른 폰으로 옮기기" 링크가 이 안이다
 const SITES = [['linkedin', 'https://www.linkedin.com/in/'], ['github', 'https://github.com/'], ['discord', ''], ['site', 'https://'], ['mail', ''], ['phone', '']];
 const short = (card, [k, head]) => { const v = card[k].slice(head && card[k] ? head.length : 0); if (k !== 'linkedin') return v; try { return decodeURIComponent(v); } catch { return v; } };
 
 // 명함 → 숫자 글. both면 걸어온 길을 두 말로, 아니면 지금 고른 말로만 담는다.
 function pack(card, rows, both) {
-  const out = [1, TAG_KEYS.indexOf(card.tag) | (card.lang === 'en' ? 8 : 0) | (ACCENTS.findIndex((a) => a.k === card.accent) << 4) | (both ? 64 : 0)];
+  const out = [1, TAG_KEYS.indexOf(card.tag) | (card.lang === 'en' ? 8 : 0) | (ACCENTS.findIndex((a) => a.k === card.accent) << 4) | (both ? 64 : 0) | (card.phoneEn ? 128 : 0)];
   for (const k of ['nick', 'nameEn', 'line', 'lineEn']) putText(out, card[k]);
   for (const s of SITES) putText(out, short(card, s));
   out.push(rows.length);
@@ -179,7 +185,7 @@ export const rowText = (r, lang) => (lang === 'en' ? { y: r.y, w: r.we || r.w, r
 // 돌려주는 것: { code, rows: 담은 줄 수, both }
 const EASY = 13, MOST = 15;
 export function encodeCard(profile, versionFor = () => 1, base = OFFICIAL) {
-  const card = cleanCard(profile);
+  const card = edition(cleanCard(profile));
   const head = base.length + 6; // "#card="
   const ok = (code, max) => { const v = versionFor(head, code.length); return v > 0 && v <= max; };
   const all = card.path.length;
@@ -188,6 +194,30 @@ export function encodeCard(profile, versionFor = () => 1, base = OFFICIAL) {
     const code = pack(card, card.path.slice(0, n), false);
     if (ok(code, MOST) || n === 0) return { code, rows: n, both: false };
   }
+}
+
+// 명함 뒷면의 작은 QR: cells칸 안에 드는 것 가운데 가장 많이 담은 것. 걸어온 길은 다 담거나 다 뺀다(몇 줄만 담지 않는다).
+// 그래도 크면 다른 말의 한 줄 → 한 줄 차례로 뺀다. 이름과 연락처는 늘 들어간다(아주 길면 칸이 그만큼 는다).
+export function encodeSmall(profile, versionFor, cells, base = OFFICIAL) {
+  const card = edition(cleanCard(profile));
+  const all = card.path.length;
+  const [mine, other] = card.lang === 'en' ? ['lineEn', 'line'] : ['line', 'lineEn'];
+  const tries = [
+    all && (() => ({ code: pack(card, card.path, true), rows: all, both: true })),
+    all && (() => ({ code: pack(card, card.path, false), rows: all, both: false })),
+    () => ({ code: pack(card, [], false), rows: 0, both: false }),
+    () => ({ code: pack({ ...card, [other]: '' }, [], false), rows: 0, both: false }),
+    () => ({ code: pack({ ...card, [other]: '', [mine]: '' }, [], false), rows: 0, both: false }),
+  ].filter(Boolean);
+  let got = null;
+  for (const t of tries) { got = t(); const v = versionFor(base.length + 6, got.code.length); if (v > 0 && v <= EASY && v * 4 + 17 <= cells) break; }
+  return got;
+}
+
+// 다른 폰으로 옮기는 링크: 두 말 · 전화 · "영어판에도 넣기" · 강조색까지 다 담는다. QR로 만들지 않으므로 길이를 재지 않는다.
+export function moveUrl(profile, base = OFFICIAL) {
+  const card = cleanCard(profile);
+  return cardUrl(pack(card, card.path, true), base);
 }
 
 // 숫자 글 → 명함. 한 글자라도 다르거나 잘렸거나 너무 길면 null.
@@ -214,7 +244,7 @@ export function decodeCard(code) {
   try {
     const flag = body[1];
     const both = !!(flag & 64);
-    const raw = { tag: TAG_KEYS[flag & 7] || '', lang: flag & 8 ? 'en' : 'ko', accent: ACCENTS[(flag >> 4) & 3].k };
+    const raw = { tag: TAG_KEYS[flag & 7] || '', lang: flag & 8 ? 'en' : 'ko', phoneEn: !!(flag & 128), accent: ACCENTS[(flag >> 4) & 3].k };
     for (const k of ['nick', 'nameEn', 'line', 'lineEn']) raw[k] = text();
     for (const [k, head] of SITES) { const v = text(); raw[k] = v ? head + (k === 'linkedin' ? encodeURIComponent(v) : v) : ''; }
     const n = body[at++];
@@ -231,7 +261,7 @@ export function decodeCard(code) {
 }
 
 // 글 속의 명함 주소(#card=숫자)에서 숫자 글만. 어느 사이트의 주소인지는 보지 않는다: 내용은 # 뒤에만 있고 그 사이트로 가지 않는다.
-export const codeIn = (text) => String(text ?? '').slice(0, 4000).match(/#card=(\d{20,})\s*$/)?.[1] || '';
+export const codeIn = (text) => String(text ?? '').slice(0, CODE_MAX + 4000).match(/#card=(\d{20,})\s*$/)?.[1] || '';
 export const cardUrl = (code, base = OFFICIAL) => `${base}#card=${code}`;
 
 // 같은 와이파이에서 시험하는 주소(192.168 · 10 · 172.16~31)면 QR도 그 주소로 만든다(공개된 앱이 아직 명함 주소를 모를 때 폰 둘로 시험하려고). 그 밖에는 늘 공개 주소.
@@ -247,8 +277,8 @@ export function personOf(card, code) {
     kind: k === 'site' ? 'web' : k, url: /^https:/.test(card[k]) ? card[k] : '', key: key[k](card[k]),
     label: k === 'linkedin' ? `linkedin.com/in/${last(card[k])}` : card[k].replace(/^https:\/\//, ''),
   }));
-  // 명함 통째: 인터넷 없이 다시 열어 볼 수 있게 숫자 글을 함께 남긴다. 주소를 하나도 안 적은 사람은 이름으로 같은 사람인지 본다.
-  links.push({ kind: 'card', url: cardUrl(code), label: '명함', key: `card:${[card.nick, card.mail || card.phone || card.nameEn].join('|').toLowerCase()}` });
+  // 명함 통째: 인터넷 없이 다시 열어 볼 수 있게 숫자 글을 함께 남긴다. 주소를 하나도 안 적은 사람은 이름으로 같은 사람인지 본다(전화는 영어판에 없을 수 있어 맨 뒤에 본다).
+  links.push({ kind: 'card', url: cardUrl(code), label: '명함', key: `card:${[card.nick, card.mail || card.nameEn || card.phone].join('|').toLowerCase()}` });
   return { nick: card.nick, links };
 }
 
@@ -265,7 +295,8 @@ function fold(line) {
   }
   return out;
 }
-export function vcard(card, code = '', base = OFFICIAL) {
+export function vcard(whole, code = '', base = OFFICIAL) {
+  const card = edition(whole);
   const lang = card.lang;
   const path = card.path.map((r) => rowText(r, lang)).map((r) => [r.y, r.w, r.r].filter(Boolean).join(' ')).join('\n');
   const note = [card.line, card.lineEn, path].filter(Boolean).join('\n');

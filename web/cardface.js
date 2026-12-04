@@ -3,13 +3,15 @@
 // 앞 오른쪽 끝의 강조 줄과 뒤 왼쪽의 강조 줄은 높이(NOW_Y)가 같다: 뒤집으면 줄이 모서리를 돌아 이어진다.
 
 import { T } from './tokens.js';
-import { cardBase, cardUrl, contacts, encodeCard, rowText } from './cardcode.js';
+import { cardBase, cardUrl, contacts, encodeCard, encodeSmall, rowText } from './cardcode.js';
 import { qrCells, versionFor } from './qr.js';
 
 export const W = 900, H = 500;
 export const MIN_PT = 5.5;
 const MIN = 19.41; // 5.5pt = 1.941mm
 const Y0 = 54, RH = 49, NOW_Y = Y0 + 6 * RH; // 강조 줄의 위
+const QY = 67; // QR의 위
+const CELL = 3.25; // 작은 QR의 한 칸은 적어도 0.325mm: 화면 가득(390 폭 폰)에서 2.3px가 넘어 카메라가 한 뼘 밖에서 읽는다
 const L = 60, R = 846, XN = 154; // 왼쪽 글 · 오른쪽 글 · 줄표에서 "무엇"이 서는 자리
 export const FONT = '-apple-system, system-ui, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif';
 const WORDS = {
@@ -61,7 +63,8 @@ function wrap(text, w, size, weight, max) {
 
 // ---- 짜기: 그릴 것의 목록 ----
 const hangul = (s) => /^[가-힣]+$/.test(s);
-function text(x, y, s, t, { w = 400, c, a = 'start', turn = false } = {}) { return { t: 'text', x, y, s, text: t, w, c, a, turn }; }
+// sx: 글자의 폭만 줄인 비율(긴 주소를 자르지 않고 다 보이려고)
+function text(x, y, s, t, { w = 400, c, a = 'start', turn = false, sx = 1 } = {}) { return { t: 'text', x, y, s, text: t, w, c, a, turn, sx }; }
 const rect = (x, y, w, h, c) => ({ t: 'rect', x, y, w, h, c });
 
 // 큰 이름: 한 줄로 줄이다가 70(7mm)에서도 넘치면 두 줄로. 밑줄의 y를 맞추고 위로 쌓는다.
@@ -116,18 +119,103 @@ function front(card, lang) {
   return ops;
 }
 
+// ---- 뒷면 오른쪽: QR과 연락처 ----
+const bare = (url) => url.replace(/^https:\/\//, '');
+// 주소를 폭 w에: 한 줄 → 폭을 조금(0.8까지) 좁혀 한 줄 → 점 · 빗금에서 두 줄(도메인이 다 안 보이면 세 줄). 그래도 넘치는 것만 끝을 …로.
+function addressLines(s, w) {
+  const size = fit(s, w, 21, 600);
+  if (fits(s, w, size, 600)) return [{ t: s, s: size, sx: 1 }];
+  const most = w / 0.8;
+  const line = (t) => ({ t, s: MIN, sx: Math.min(1, w / wide(t, MIN, 600)) });
+  const host = s.split(/[/?]/)[0].length;
+  const out = [];
+  for (let from = 0; ;) {
+    const rest = s.slice(from);
+    if (fits(rest, most, MIN, 600)) return [...out, line(rest)];
+    let n = rest.length;
+    while (n > 1 && !fits(rest.slice(0, n), most, MIN, 600)) n -= 1;
+    if (out.length === 2 || (out.length === 1 && from + n > host)) return [...out, line(cut(rest, most, MIN, 600))];
+    const at = Math.max(...['.', '/', '-', '?'].map((ch) => rest.lastIndexOf(ch, n - 1)));
+    const k = at > n * 0.4 ? at : n;
+    out.push(line(rest.slice(0, k)));
+    from += k;
+  }
+}
+const oneRow = (c, w) => wide(c.label, 21.5, 400) + 14 + wide(c.shown, MIN, 600) <= w;
+function contactRow(c, base, col, phone = 31) {
+  const xs = R - col, ink = { w: 600, c: T.ncNight };
+  if (c.kind === 'phone') return [text(xs, base, fit(c.shown, col, phone, 700), c.shown, { w: 700, c: T.ncNight })];
+  if (c.kind === 'mail') {
+    const s = fit(c.shown, col, 23.5, 600);
+    if (fits(c.shown, col, s, 600)) return [text(xs, base, s, c.shown, ink)];
+    const [a, b] = c.shown.split('@');
+    return [text(xs, base - 13, MIN, cut(a, col, MIN, 600), ink), text(xs, base + 8, MIN, cut(`@${b}`, col, MIN, 600), ink)];
+  }
+  const label = 21.5, room = col - wide(c.label, label, 400) - 14;
+  if (oneRow(c, col)) return [text(xs, base, label, c.label, { c: T.ncGrey }), text(R, base, fit(c.shown, room, 21.5, 600), c.shown, { ...ink, a: 'end' })];
+  if (c.kind === 'site') {
+    const two = addressLines(c.shown, col);
+    if (two.length > 1) return two.map((l, i) => text(xs, base - 13 + i * 21, l.s, l.t, { ...ink, sx: l.sx }));
+    return [text(xs, base - 13, MIN, c.label, { c: T.ncGrey }), text(xs, base + 8, MIN, two[0].t, { ...ink, sx: two[0].sx })];
+  }
+  return [text(xs, base - 13, MIN, c.label, { c: T.ncGrey }), text(xs, base + 8, MIN, cut(c.shown, col, MIN, 600), ink)];
+}
+
+// 한국어판: 줄 높이가 줄표와 같은 연락처 네 줄까지. 넘치면 사이트는 QR 옆에 세우고, 메일은 앞면에 있으므로 뺀다(QR에는 다 들어 있다).
+function sideKo(card) {
+  let list = contacts(card, 'ko');
+  let site = '';
+  if (list.length > 4 || (list.length === 4 && card.site && card.phone)) { site = bare(card.site); list = list.filter((c) => c.kind !== 'site'); }
+  if (list.length > 4) list = list.filter((c) => c.kind !== 'mail');
+  const col = card.path.length > 3 && !card.phone && !card.mail && list.every((c) => fits(c.shown, 262, MIN, 600)) ? 262 : 310;
+  const from = Y0 + (8 - list.length) * RH;
+  const size = Math.min(col, from - QY - (list.length ? 8 : 0));
+  const ops = list.flatMap((c, i) => contactRow(c, from + i * RH + 33.2, col));
+  if (site) {
+    // QR 길이에 맞추고, 길면 위아래 여백까지 쓴다.
+    const top = 36, foot = QY + size + 8;
+    const s = fit(site, size, 21, 600);
+    const lines = fits(site, size / 0.9, s, 600) ? [{ t: site, s, sx: Math.min(1, size / wide(site, s, 600)) }] : addressLines(site, foot - top);
+    lines.forEach((l, i) => {
+      const long = wide(l.t, l.s, 600) * l.sx;
+      ops.push(text(R - size - 12 - (lines.length - 1 - i) * 24, Math.min(foot, Math.max(QY + size, top + long)), l.s, l.t, { w: 600, c: T.ncNight, turn: true, sx: l.sx }));
+    });
+  }
+  return { size, ops, xr: R - col - 46 };
+}
+
+// 영어판: 큰 QR(20mm) → 그 아래 사이트 주소 → 링크드인 · 깃허브. 메일은 앞면에 있으므로 뺀다(앞면에 못 들어간 긴 메일만 여기 적는다).
+function sideEn(card) {
+  const site = bare(card.site);
+  const all = contacts(card, 'en').filter((c) => c.kind !== 'site');
+  let list = all.filter((c) => c.kind !== 'mail');
+  if (card.mail && list.length < 3 && !front(card, 'en').some((o) => o.text === card.mail)) list = all;
+  const n = list.length;
+  // 적은 것이 거의 없으면 QR이 더 커진다.
+  const most = n + (site ? 1 : 0) > 1 ? 200 : Math.min(310, Y0 + (8 - n) * RH - QY - (site ? 50 : n ? 12 : 0));
+  // 다 보이는 가장 좁은 폭: 나머지는 줄표가 쓴다.
+  const widthsUp = [most, 225, 250, 275, 310].filter((w) => w >= most);
+  const siteOk = (w) => !site || fits(site, w / 0.95, MIN, 600);
+  const plain = (c) => c.kind === 'phone' || c.kind === 'mail';
+  const col = widthsUp.find((w) => siteOk(w) && list.every((c) => (plain(c) ? fits(c.shown, w, MIN, 700) : oneRow(c, w))))
+    || widthsUp.find((w) => siteOk(w) && list.every((c) => fits(c.shown, w, MIN, 700))) || 310;
+  const pitch = n > 3 ? 38 : RH;
+  const rows = list.map((c, i) => contactRow(c, atRow(7) - (n - 1 - i) * pitch, col, n > 3 ? 24 : 31));
+  const top = n ? Math.min(...rows[0].map((o) => o.y - o.s * 0.75)) : Y0 + 8 * RH; // 연락처 첫 줄의 위
+  const lines = site ? addressLines(site, col) : [];
+  const size = Math.min(most, top - QY - (site ? 9 + lines.length * 22 : 12));
+  const foot = QY + size;
+  const first = Math.min(foot + 43, foot + (top - foot + 15 - (lines.length - 1) * 22) / 2);
+  return { size, xr: Math.min(570, R - col - 46), ops: [...rows.flat(), ...lines.map((l, i) => text(R, first + i * 22, l.s, l.t, { w: 600, c: T.ncNight, a: 'end', sx: l.sx }))] };
+}
+const aside = (card, lang) => (lang === 'en' ? sideEn(card) : sideKo(card));
+const atRow = (i) => Y0 + i * RH + 33.2;
+
 function back(card, lang, qr) {
   const word = WORDS[lang];
   const ops = [rect(-50, -50, W + 100, H + 100, T.ncPaper)];
   const rows = card.path.map((r) => rowText(r, lang));
-  // 연락처는 뒤에 네 줄까지. 넘치면 사이트는 QR 옆에 세우고, 메일은 앞면에 있으므로 뺀다(QR에는 다 들어 있다).
-  let list = contacts(card, lang);
-  let site = '';
-  if (list.length > 4 || (list.length === 4 && card.site && card.phone)) { site = card.site.replace(/^https:\/\//, ''); list = list.filter((c) => c.kind !== 'site'); }
-  if (list.length > 4) list = list.filter((c) => c.kind !== 'mail');
-  const col = rows.length > 3 && !card.phone && !card.mail ? 262 : 310;
-  const xs = R - col, xr = xs - 46; // 오른쪽 칸의 왼쪽 · 줄표의 끝
-  const atRow = (i) => Y0 + i * RH + 33.2;
+  const side = aside(card, lang), { xr } = side; // 오른쪽 칸 · 줄표의 끝
 
   // 왼쪽: 줄표. 줄이 적으면 줄이 높아지고, 그래도 남으면 이름이 들어온다.
   const high = NOW_Y - Y0;
@@ -175,38 +263,25 @@ function back(card, lang, qr) {
   ops.push(rect(-50, NOW_Y, xr + 10 + 50, RH, accentOf(card)), text(L, atRow(6), 25, word.now, { w: 700, c: T.ncNight }), text(XN, atRow(6), 25, word.talking, { w: 700, c: T.ncNight }));
   ops.push(text(L, atRow(7), 25, word.next, { w: 500, c: T.ncGrey }), rect(XN, Y0 + 8 * RH - 8, xr - XN, 1.8, T.ncNight));
 
-  // 오른쪽: 위는 QR, 아래는 연락처. 줄 높이는 줄표와 같다.
-  const from = Y0 + (8 - list.length) * RH;
-  const size2 = Math.min(col, from - 67 - (list.length ? 12 : 0));
-  if (qr?.cells) ops.push({ t: 'qr', x: R - size2, y: 67, size: size2, cells: qr.cells, c: T.ncNight });
-  if (site && col - size2 > 30) { const s = fit(site, size2, 21, 600); ops.push(text(R - size2 - 12, 67 + size2, s, cut(site, size2, s, 600), { w: 600, c: T.ncNight, turn: true })); }
-  list.forEach((c, i) => {
-    const base = from + i * RH + 33.2;
-    if (c.kind === 'phone') { ops.push(text(xs, base, fit(c.shown, col, 31, 700), c.shown, { w: 700, c: T.ncNight })); return; }
-    if (c.kind === 'mail') {
-      const s = fit(c.shown, col, 23.5, 600);
-      if (fits(c.shown, col, s, 600)) { ops.push(text(xs, base, s, c.shown, { w: 600, c: T.ncNight })); return; }
-      const [a, b] = c.shown.split('@');
-      ops.push(text(xs, base - 13, MIN, cut(a, col, MIN, 600), { w: 600, c: T.ncNight }), text(xs, base + 8, MIN, cut(`@${b}`, col, MIN, 600), { w: 600, c: T.ncNight }));
-      return;
-    }
-    const label = 21.5, room = col - wide(c.label, label, 400) - 14;
-    const s = fit(c.shown, room, 21.5, 600);
-    if (fits(c.shown, room, s, 600)) ops.push(text(xs, base, label, c.label, { c: T.ncGrey }), text(R, base, s, c.shown, { w: 600, c: T.ncNight, a: 'end' }));
-    else ops.push(text(xs, base - 13, MIN, c.label, { c: T.ncGrey }), text(xs, base + 8, MIN, cut(c.shown, col, MIN, 600), { w: 600, c: T.ncNight }));
-  });
+  // 오른쪽: QR과 연락처. 명함에는 작은 QR(칸이 성긴 것)을 그린다.
+  const cells = qr?.small?.cells || qr?.cells;
+  if (cells) ops.push({ t: 'qr', x: R - side.size, y: QY, size: side.size, cells, c: T.ncNight });
+  ops.push(...side.ops);
   return ops;
 }
 
-// 명함 뒤와 "QR만 크게"에 쓰는 QR. mode 'linkedin'이면 링크드인 주소만, 아니면 명함 통째(#card=…).
-// 돌려주는 것: { url, cells, rows: 담은 줄 수, all: 적은 줄 수, kind }
-let lastQr = null;
+// QR 둘. 큰 것은 "QR만 크게"와 링크(걸어온 길까지), small은 명함 뒷면(한 칸이 CELL보다 작아지지 않게 담을 것을 줄인다). 앞뒤 크기는 card.lang의 판으로 잰다.
+// mode 'linkedin'이면 둘 다 링크드인 주소만, 아니면 명함 통째(#card=…).
+// 돌려주는 것: { url, cells, rows: 담은 줄 수, small: { url, cells, rows }, all: 적은 줄 수, kind }
+const made = new Map();
+function cellsOf(url, level) {
+  if (!made.has(url)) { if (made.size > 11) made.clear(); made.set(url, qrCells(url, undefined, level)); }
+  return made.get(url);
+}
 export function qrOf(card, mode, base = cardBase()) {
-  const only = mode === 'linkedin' && card.linkedin;
-  const enc = only ? null : encodeCard(card, versionFor, base);
-  const url = only ? card.linkedin : cardUrl(enc.code, base);
-  if (lastQr?.url !== url) lastQr = { url, cells: only ? qrCells(url) : qrCells(url, undefined, 'L') };
-  return { ...lastQr, kind: only ? 'linkedin' : 'card', rows: enc ? enc.rows : 0, all: only ? 0 : card.path.length };
+  if (mode === 'linkedin' && card.linkedin) { const one = { url: card.linkedin, cells: cellsOf(card.linkedin), rows: 0 }; return { ...one, small: one, all: 0, kind: 'linkedin' }; }
+  const of = (enc) => { const url = cardUrl(enc.code, base); return { url, cells: cellsOf(url, 'L'), rows: enc.rows }; };
+  return { ...of(encodeCard(card, versionFor, base)), small: of(encodeSmall(card, versionFor, Math.floor(aside(card, card.lang).size / CELL), base)), all: card.path.length, kind: 'card' };
 }
 
 // side: 'front' | 'back' · lang: 'ko' | 'en' · qr: { cells } (qr.js의 칸. 아직 없으면 자리만)
@@ -245,7 +320,7 @@ export function faceSvg(ops) {
     else {
       const t = node('text', { x: op.track ? spread(op).map(([, x]) => x.toFixed(2)).join(' ') : op.x, y: op.y, 'font-size': op.s.toFixed(2), 'font-weight': op.w, fill: op.c, 'text-anchor': op.a, 'font-family': FONT });
       // 사파리는 작은 글자에서 시스템 글꼴의 폭을 넓힌다(잰 것과 달라진다). 잰 폭에 맞춰 그림과 화면이 같게 선다.
-      if (!op.track && op.text) { t.setAttribute('textLength', wide(op.text, op.s, op.w).toFixed(2)); t.setAttribute('lengthAdjust', 'spacingAndGlyphs'); }
+      if (!op.track && op.text) { t.setAttribute('textLength', (wide(op.text, op.s, op.w) * op.sx).toFixed(2)); t.setAttribute('lengthAdjust', 'spacingAndGlyphs'); }
       if (op.turn) t.setAttribute('transform', `rotate(-90 ${op.x} ${op.y})`);
       t.textContent = op.text;
       svg.append(t);
@@ -273,6 +348,7 @@ export function faceCanvas(ops, px, bleed = 0) {
       g.save();
       g.translate(off + op.x * k, off + op.y * k);
       if (op.turn) g.rotate(-Math.PI / 2);
+      if (op.sx !== 1) g.scale(op.sx, 1);
       g.font = `${op.w} ${op.s * k}px ${FONT}`;
       g.textAlign = op.a === 'end' ? 'right' : 'left';
       if (op.track) for (const [ch, x] of spread(op)) g.fillText(ch, (x - op.x) * k, 0);

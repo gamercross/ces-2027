@@ -112,7 +112,17 @@ export function createShow({ card, lang, mode, done, onLang }) {
     if (big) { const q = qr(); qrBox.replaceChildren(qrPicture(q, w[q.kind === 'card' ? 'whole' : 'linkedin']), el('p', { class: 'show-name', text: lang === 'en' ? card.nameEn || card.nick : card.nick }), el('p', { class: 'show-say', text: w[q.kind === 'card' ? 'whole' : 'linkedin'] })); }
     label();
   }
-  tap.addEventListener('click', () => { flip.turn(); label(); });
+  // 뒷면의 QR을 누르면 "QR만 크게", 다른 곳을 누르면 뒤집힌다. 키보드와 화면 읽기는 아래 단추로 한다(좌표가 없는 누름은 늘 뒤집기).
+  const onQr = (ev) => {
+    if (flip.side !== 'back' || !ev.detail) return false;
+    const r = tap.querySelector('.nc-back .nc-qr')?.getBoundingClientRect();
+    return !!r && r.width > 0 && ev.clientX >= r.left - 8 && ev.clientX <= r.right + 8 && ev.clientY >= r.top - 8 && ev.clientY <= r.bottom + 8;
+  };
+  tap.addEventListener('click', (ev) => {
+    if (onQr(ev)) { big = true; paint(); qrBtn.focus({ preventScroll: true }); return; }
+    flip.turn();
+    label();
+  });
   paint();
 
   // 화면 가득인 동안 뒤의 머리 · 탭은 눌리지도 읽히지도 않는다.
