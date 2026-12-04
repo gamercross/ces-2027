@@ -640,7 +640,7 @@ await step('명함', '끊은 채 화면 가득 보여 주고 뒤집는다 · "QR
 await step('명함', '끊은 채 그림 · 인쇄용 PDF · 연락처 파일이 이 폰 안에서 만들어진다(R75)', async () => {
   await go('#/card', '명함 내려받기');
   await page.getByRole('button', { name: '내려받기' }).click();
-  await page.waitForFunction(() => { const b = [...document.querySelectorAll('.pcard .pick')]; return b.length === 4 && b.every((x) => !x.disabled); }, null, { timeout: 20000 });
+  await page.waitForFunction(() => { const b = [...document.querySelectorAll('.pcard .pick')]; return b.length === 5 && b.every((x) => !x.disabled); }, null, { timeout: 20000 });
   return true;
 });
 await step('명함', '끊은 채 받은 명함 주소(#card=…)를 열면 같은 명함이 보이고 만난 사람에 남는다(R75)', async () => {
