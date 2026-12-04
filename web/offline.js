@@ -2,12 +2,13 @@
 
 // late: 담기를 시작한 지 30초가 넘었거나 담다가 실패했는데 아직 못 담았다. 설정의 "인터넷 없이" 줄이 "아직 담지 못했다"고 말한다.
 // update: 받아 둔 새 판이 있다(설정에 늘 보인다). band: 탭 위의 띠로도 보일까(그 판의 띠를 닫았으면 아니다). latest: 받아 둔 새 판의 이름.
-export const offline = { ready: false, version: null, install: null, update: false, band: false, latest: null, late: false };
+// checked: 담겼는지 한 번은 알아봤다(그 전에는 홈의 담김 줄이 비어 있다: 이미 담은 폰에서 "담는 중이다"가 잠깐 비치지 않게).
+export const offline = { ready: false, version: null, install: null, update: false, band: false, latest: null, late: false, checked: false };
 const changed = () => window.dispatchEvent(new Event('ces-offline'));
 const LATE_MS = 30000;
 function late() { if (!offline.ready && !offline.late) { offline.late = true; changed(); } }
 
-if ('serviceWorker' in navigator) {
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   // 새 판: 서비스 워커는 새 판을 받아만 두고, 화면에는 쓰던 판을 그대로 준다(web/sw.js의 "쓰는 판").
   // 받아 둔 판이 쓰는 판과 다르면 "새 판이 있다 · 다시 열기"를 보인다. 누르기 전에는 앱을 껐다 켜도 쓰던 판 그대로다.
   // 서비스 워커가 바뀔 때(새 판을 다 받았을 때)와 앱을 열 때 본다.
@@ -28,11 +29,23 @@ if ('serviceWorker' in navigator) {
       }
     } catch { /* 판 이름이 없으면 그대로 둔다 */ }
     if (offline.ready) offline.late = false;
+    offline.checked = true;
     changed();
     look();
   });
   // 인터넷이 돌아오면 못 담은 것을 다시 담아 본다 (앱을 껐다 켜지 않아도).
   window.addEventListener('online', () => { if (started && !offline.ready) register(); });
+}
+
+// 담겼나를 말하는 낱말. 설정의 "인터넷 없이" 줄과 홈의 담김 한 줄이 이 함수 하나를 쓴다(두 곳이 다른 말을 하지 않게).
+// 사실대로 말한다: 다 담았으면 "다 담았다", 30초가 넘도록 못 담았거나 담다 끊겼으면 "아직 담지 못했다".
+//   kind: 'ready' 다 담았다 · 'saving' 담는 중 · 'late' 못 담았다 · 'none' 담지 못하는 브라우저(서비스 워커가 없다).
+//   word: 두 곳이 같이 쓰는 낱말. line: 홈에 보이는 한 줄(낱말 앞에 "무엇이"를 붙였다).
+export function savedState(nav = navigator, state = offline) {
+  if (state.ready) return { kind: 'ready', word: '다 담았다', line: '인터넷 없이도 열린다 · 다 담았다' };
+  if (!('serviceWorker' in nav)) return { kind: 'none', word: '이 브라우저는 안 된다', line: '인터넷 없이는 안 열린다 · 이 브라우저는 안 된다' };
+  if (state.late) return { kind: 'late', word: '아직 담지 못했다 · 와이파이에서 다시 연다', line: '아직 담지 못했다 · 와이파이에서 다시 연다' };
+  return { kind: 'saving', word: '담는 중이다', line: '인터넷 없이 열리게 담는 중이다' };
 }
 
 // 서비스 워커에게 묻는다(web/sw.js의 message). 답이 없으면 null.
@@ -90,13 +103,25 @@ export async function keepData() {
   try { if (!(await navigator.storage.persisted())) await navigator.storage.persist(); } catch { /* 못 부탁해도 앱은 그대로 쓴다 */ }
 }
 
-// 홈 화면에 추가: 브라우저가 물어볼 수 있게 되면 단추를 보인다.
-window.addEventListener('beforeinstallprompt', (ev) => {
-  ev.preventDefault();
-  offline.install = ev;
+// 홈 화면에 추가: 브라우저가 물어볼 수 있게 되면 단추를 보인다(설정의 "인터넷 없이" 줄 · 안드로이드 브라우저 탭에서는 홈의 안내 칸).
+// 창이 없는 곳(지을 때 도는 시험)에서도 이 파일을 읽을 수 있게 창이 있을 때만 듣는다.
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (ev) => {
+    ev.preventDefault();
+    offline.install = ev;
+    changed();
+  });
+  window.addEventListener('appinstalled', () => { offline.install = null; changed(); });
+}
+// 브라우저의 설치 창을 띄운다. 설정의 "인터넷 없이" 줄과 홈의 안내 칸(web/tips.js)이 같이 쓴다. 띄울 수 없으면 아무 일도 없다.
+export async function askInstall() {
+  const ask = offline.install;
+  if (!ask) return;
+  ask.prompt();
+  await ask.userChoice.catch(() => {});
+  offline.install = null;
   changed();
-});
-window.addEventListener('appinstalled', () => { offline.install = null; changed(); });
+}
 
 // ---- 새 판으로 다시 열기 ----
 // Safari(WebKit)는 화면을 다시 열 때 미리 받는 조각(app.js · store.js …)을 서비스 워커에 묻지 않고 메모리에 든 옛 것으로 쓴다.

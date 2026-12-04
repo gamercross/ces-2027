@@ -101,21 +101,60 @@ pub fn first_sentence(desc: &str, max: usize) -> String {
     out
 }
 
-/// 혁신상 표시를 읽는다: 1 = 혁신상, 2 = 최고 혁신상 (둘 다면 3).
-fn award_of(fields: &Value) -> u8 {
-    let Some(raw) = fields.get("exhicons_l").and_then(Value::as_str) else { return 0 };
-    let t = raw.trim();
-    let t = t.strip_prefix('"').and_then(|s| s.strip_suffix('"')).unwrap_or(t);
-    let Ok(Value::Array(icons)) = serde_json::from_str::<Value>(t) else { return 0 };
+/// 표시 목록에서 혁신상을 읽는다. 표시 하나는 `columnname`이 든 객체이거나 이름만 적은 글이다.
+fn award_in(icons: &[Value]) -> u8 {
     let mut award = 0;
-    for icon in &icons {
-        match icon.get("columnname").and_then(Value::as_str) {
+    for icon in icons {
+        match icon.get("columnname").and_then(Value::as_str).or_else(|| icon.as_str()) {
             Some("innovation") => award |= 1,
             Some("boi") => award |= 2,
             _ => {}
         }
     }
     award
+}
+
+/// 혁신상 표시를 읽는다: 1 = 혁신상, 2 = 최고 혁신상 (둘 다면 3).
+///
+/// 공식 답의 꼴이 둘이다. 둘 다 읽는다.
+/// - 옛 꼴 (2026-12-01까지 본 것): `exhicons_l`에 표시 목록이 글(JSON)로 들어 있다.
+/// - 새 꼴 (2026-12-04부터 본 것): `exhicons_l`이 없고 `icons`가 목록으로 온다.
+///   그날은 전시사 3,968곳 모두 빈 목록이었다. 찬 목록은 아직 못 봤고, 표시 하나의 꼴은 옛 것과 같다고 보고 읽는다.
+fn award_of(fields: &Value) -> u8 {
+    let mut award = 0;
+    if let Some(raw) = fields.get("exhicons_l").and_then(Value::as_str) {
+        let t = raw.trim();
+        let t = t.strip_prefix('"').and_then(|s| s.strip_suffix('"')).unwrap_or(t);
+        if let Ok(Value::Array(icons)) = serde_json::from_str::<Value>(t) {
+            award |= award_in(&icons);
+        }
+    }
+    if let Some(Value::Array(icons)) = fields.get("icons") {
+        award |= award_in(icons);
+    }
+    award
+}
+
+/// 이어받을 혁신상 표시 (`data/awards-carry.json`). 표시가 있던 날의 공식 자료에서 전시사 id마다 적어 둔 것이다.
+pub struct AwardCarry {
+    /// 그 표시를 받은 날 (`2026-11-30` 꼴).
+    pub day: String,
+    /// 전시사 id → 표시 (1 · 2 · 3).
+    pub marks: HashMap<String, u8>,
+}
+
+impl AwardCarry {
+    pub fn from_json(v: &Value) -> Result<AwardCarry, String> {
+        let day = v.get("day").and_then(Value::as_str).filter(|d| d.len() == 10).ok_or("이어받을 혁신상 표시에 받은 날(day)이 없다")?.to_string();
+        let marks = v
+            .get("marks")
+            .and_then(Value::as_object)
+            .ok_or("이어받을 혁신상 표시에 marks가 없다")?
+            .iter()
+            .filter_map(|(id, n)| n.as_u64().filter(|n| (1..=3).contains(n)).map(|n| (id.clone(), n as u8)))
+            .collect();
+        Ok(AwardCarry { day, marks })
+    }
 }
 
 fn truthy(v: Option<&Value>) -> bool {
@@ -194,6 +233,15 @@ pub fn logos_json<'a>(rows: impl Iterator<Item = (&'a str, &'a str)>, version: &
 
 /// 줄이고 색인을 만든다. `fetched_at`은 받은 시각(ISO)이다.
 pub fn build(raw: &Raw, places: &Places, intro: Intro, tables: &Tables, fetched_at: &str) -> Output {
+    build_with(raw, places, intro, tables, fetched_at, None)
+}
+
+/// `build`와 같고, 공식 답에 혁신상 표시가 하나도 없으면 `carry`의 표시를 전시사 id로 이어받는다.
+///
+/// - 공식 답에 표시가 하나라도 있으면 그것만 쓴다(새 것이 이긴다).
+/// - 지금 답에 없는 전시사의 표시는 버린다(전시사가 빠졌으면 표시도 같이 빠진다).
+/// - 이어받았으면 `meta.json`의 `awardsFrom`에 그 표시를 받은 날을 적는다. 앱이 그 날짜를 사실대로 보인다.
+pub fn build_with(raw: &Raw, places: &Places, intro: Intro, tables: &Tables, fetched_at: &str, carry: Option<&AwardCarry>) -> Output {
     let mut warnings = Vec::new();
 
     let mut ex_cats: HashMap<&str, Vec<usize>> = HashMap::new();
@@ -252,6 +300,29 @@ pub fn build(raw: &Raw, places: &Places, intro: Intro, tables: &Tables, fetched_
         });
     }
     rows.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then_with(|| a.name.cmp(&b.name)).then_with(|| a.id.cmp(&b.id)));
+
+    // 혁신상 표시: 공식 답에 하나도 없을 때만 적어 둔 것을 이어받는다.
+    let mut awards_from: Option<&str> = None;
+    if rows.iter().all(|r| r.award == 0) {
+        match carry {
+            Some(c) => {
+                let mut kept = 0;
+                for r in &mut rows {
+                    if let Some(&mark) = c.marks.get(&r.id) {
+                        r.award = mark;
+                        kept += 1;
+                    }
+                }
+                if kept > 0 {
+                    awards_from = Some(c.day.as_str());
+                    warnings.push(format!("공식 답에 혁신상 표시가 하나도 없다. {} 공식 자료의 표시를 이어받았다: 그날 {}곳 가운데 지금도 있는 전시사 {}곳", c.day, c.marks.len(), kept));
+                } else {
+                    warnings.push(format!("공식 답에 혁신상 표시가 하나도 없고, {} 자료의 표시 {}곳도 지금 전시사와 맞는 것이 없다", c.day, c.marks.len()));
+                }
+            }
+            None => warnings.push("공식 답에 혁신상 표시가 하나도 없다 (이어받을 표시 파일도 없다)".into()),
+        }
+    }
 
     let cats_ko: Vec<&str> = raw.cats.iter().map(|c| tables.cat_ko.get(c).map_or("", String::as_str)).collect();
     let no_ko: Vec<&str> = raw.cats.iter().zip(&cats_ko).filter(|(_, ko)| ko.is_empty()).map(|(c, _)| c.as_str()).collect();
@@ -336,6 +407,7 @@ pub fn build(raw: &Raw, places: &Places, intro: Intro, tables: &Tables, fetched_
         "countries": countries.len(),
         "korea": korea.map_or(0, |k| rows.iter().filter(|r| r.country == k as i64).count()),
         "awards": rows.iter().filter(|r| r.award > 0).count(),
+        "awardsFrom": awards_from,
         "booths": all_booths.len(),
         "unplacedBooths": unplaced.len(),
         "indexWords": words,
@@ -389,6 +461,28 @@ mod tests {
         assert_eq!(award_of(&both), 3);
         assert_eq!(award_of(&json!({ "exhicons_l": "" })), 0);
         assert_eq!(award_of(&json!({})), 0);
+    }
+
+    #[test]
+    fn 혁신상_표시_새_꼴도_읽는다() {
+        // 2026-12-04부터: exhicons_l이 없고 icons가 목록으로 온다. 그날은 모두 빈 목록이었다.
+        assert_eq!(award_of(&json!({ "icons": [], "tags": [] })), 0);
+        assert_eq!(award_of(&json!({ "icons": [{ "columnname": "innovation", "title": "Innovation Awards Honoree" }] })), 1);
+        assert_eq!(award_of(&json!({ "icons": [{ "columnname": "boi" }, { "columnname": "innovation" }] })), 3);
+        assert_eq!(award_of(&json!({ "icons": ["boi"] })), 2);
+        assert_eq!(award_of(&json!({ "icons": [{ "columnname": "sustainability" }] })), 0);
+        // 옛 꼴과 새 꼴이 같이 와도 읽는다.
+        assert_eq!(award_of(&json!({ "exhicons_l": "[{\"columnname\":\"innovation\"}]", "icons": [{ "columnname": "boi" }] })), 3);
+    }
+
+    #[test]
+    fn 이어받을_표시_파일을_읽는다() {
+        let c = AwardCarry::from_json(&json!({ "day": "2026-11-30", "marks": { "A": 1, "B": 3, "C": 0, "D": 9, "E": "x" } })).unwrap();
+        assert_eq!(c.day, "2026-11-30");
+        assert_eq!(c.marks.len(), 2);
+        assert_eq!(c.marks["B"], 3);
+        assert!(AwardCarry::from_json(&json!({ "marks": {} })).is_err());
+        assert!(AwardCarry::from_json(&json!({ "day": "2026-11-30" })).is_err());
     }
 
     #[test]
