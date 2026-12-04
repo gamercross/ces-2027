@@ -253,7 +253,7 @@ export function personOf(card, code) {
 }
 
 // ---- 연락처 파일 (vCard 3.0: 아이폰 · 안드로이드가 다 읽는다) ----
-const vesc = (s) => String(s).replace(/\\/g, '\\\\').replace(/\r\n|\r|\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\;');
+const vesc = (s) => String(s).replace(/\\/g, '\\\\').replace(/\r\n|\r|\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
 // 한 줄은 75바이트까지. 글자 가운데서 자르지 않는다.
 function fold(line) {
   const enc = new TextEncoder();
