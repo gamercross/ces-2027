@@ -1,5 +1,6 @@
 // 지도: 2D가 기본이다. 3D는 위 단추를 누를 때 불러온다.
-// 손가락으로 크게 · 작게(두 손가락 벌리기 · 두 번 톡), 한 손가락 끌기. 확대 단계 셋: 캠퍼스 셋 → 홀 → 부스.
+// 손짓은 2D · 3D가 같다(web/mapfeel.js, R74): 한 손가락 끌기 = 옮기기(떼면 미끄러짐), 두 손가락 = 벌리기 · 돌리기(3D는 기울이기도), 두 번 톡 = 확대, 두 손가락 톡 = 축소. 확대 단계 셋: 캠퍼스 셋 → 홀 → 부스.
+// 2D를 돌리면 그림 묶음(world)을 통째로 돌리고, 글자 · 번호 · 작은 표시는 그만큼 되돌려 늘 바로 선다. 보는 칸(view)은 돌린 뒤의 좌표로 적는다.
 // 좌표는 실제 미터다(data/places.json의 geoRef). 홀 · 길 · 건물은 오픈스트리트맵 윤곽(ODbL, data/osm-map.json)이고, 지도 아래에 "© OpenStreetMap 기여자"를 보인다.
 // 확대할수록 더 보인다: 캠퍼스에는 홀 이름, 홀에는 큰 회사 · 관심 회사 이름, 부스에는 부스 번호와 회사 이름(겹치면 숨기고, 글자는 13px 아래로 줄지 않는다).
 // 위에 찾기 칸과 홀 바로 가기, 회사를 누르면 아래에서 올라오는 큰 카드. 관심 회사는 갈 곳 번호로 찍히고 차례대로 선이 이어진다.
@@ -26,9 +27,9 @@ import { routeThroughAisle } from '../indoor-path.js';
 import { T, mapScale, withAlpha } from '../tokens.js';
 import { findBox } from '../mapfind.js';
 import { createSheet } from '../mapsheet.js';
-import { attachGestures } from '../mapgesture.js';
+import { attachFeel, groundAt } from '../mapfeel.js';
 import { estimate, fmtDistance } from '../nav.js';
-import { BOOTH_BOXES, BOOTH_DOTS, MIN_FONT, clip, layoutLabels, levelOf, nearPlaces, viewFor, widthOf } from '../mapmath.js';
+import { BOOTH_BOXES, BOOTH_DOTS, MAX_W, MIN_FONT, MIN_W, clip, layoutLabels, levelOf, nearPlaces, viewFor, widthOf } from '../mapmath.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const FILL = { hall: T.hall, room: T.room, out: T.out, hotel: T.hotel };
@@ -71,6 +72,18 @@ export async function render({ rest = [] } = {}) {
   const all = pad(L.box, 120);
   const LABEL = MIN_FONT * mapScale(); // 글자 크기 단계가 크면 지도 글자도 130%까지 키운다
   let view = [...all];
+  // 돌린 각(라디안, 0 = 북쪽이 위). R: 세계 → 돌린 칸(view가 적힌 좌표), Ri: 그 반대. 돌리지 않았으면 둘 다 그대로다.
+  let rot = 0, rc = 1, rs = 0;
+  const setRot = (a) => { rot = Math.abs(a) < 1e-6 ? 0 : a; rc = Math.cos(rot); rs = Math.sin(rot); };
+  const R = (x, z) => (rot ? [x * rc - z * rs, x * rs + z * rc] : [x, z]);
+  const Ri = (X, Z) => (rot ? [X * rc + Z * rs, -X * rs + Z * rc] : [X, Z]);
+  const boxOf = (pts4) => [Math.min(...pts4.map((p) => p[0])), Math.min(...pts4.map((p) => p[1])), Math.max(...pts4.map((p) => p[0])), Math.max(...pts4.map((p) => p[1]))];
+  const corners = (b) => [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]];
+  // 세계의 상자를 돌린 칸의 상자로(그 상자가 다 들어오게 볼 때) · 지금 보이는 곳을 세계의 상자로(무엇이 화면에 있는지 고를 때).
+  const rbox = (b) => (rot ? boxOf(corners(b).map(([x, z]) => R(x, z))) : b);
+  const seenBox = () => (rot ? boxOf(corners(view).map(([X, Z]) => Ri(X, Z))) : view);
+  // 손으로 옮길 수 있는 끝: 장소와 전시장 밖 점을 다 덮는 상자(보이는 자리의 가운데가 이 안에 머문다).
+  const bounds = pad(bbox([...corners(L.box), ...L.city.map((c) => c.center)]), 120);
 
   // ---- 늦게 받는 자료: 처음에는 장소(places)만으로 그린다. 홀로 가까이 가면 그 홀의 전시사 줄을 받는다.
   let meta = null;                 // 분야 · 나라 · 링크 (홀 자료에도 같이 있다)
@@ -85,6 +98,7 @@ export async function render({ rest = [] } = {}) {
   let boothHalls = new Set();      // 부스가 있는 장소
   let realHalls = new Set();       // 그 가운데 자리가 모두 정식인 장소
   let paintRough = null;           // "부스 자리는 대략" 줄을 보이거나 숨긴다(아래 조립에서 채운다)
+  let paintCompass = null;         // 나침반 단추(돌렸거나 기울였을 때만 보인다)
   let info = null;
   let table = null;
   let indoorPaths = { halls: {}, read: '' };
@@ -215,7 +229,8 @@ export async function render({ rest = [] } = {}) {
   const pinLayer = svg('g', {});
   const labelLayer = svg('g', { 'pointer-events': 'none', 'font-weight': 700 });
   const me = svg('g', { id: 'me-layer' });
-  const board = svg('svg', { class: 'map', role: 'img', 'aria-label': 'CES 2027 캠퍼스 지도. 홀 안 부스 자리는 짐작이다.' }, osmLayer, roads, decor, links, shapes, indoorLayer, boothLayer, routeLayer, marks, pinLayer, labelLayer, me);
+  const world = svg('g', { class: 'world' }, osmLayer, roads, decor, links, shapes, indoorLayer, boothLayer, routeLayer, marks, pinLayer, labelLayer, me);
+  const board = svg('svg', { class: 'map', role: 'img', 'aria-label': 'CES 2027 캠퍼스 지도. 한 손가락으로 옮기고 두 손가락으로 벌리고 돌린다. 홀 안 부스 자리는 짐작이다.' }, world);
 
   for (const p of L.list) {
     const shape = svg('polygon', { points: pts(p.world), fill: FILL[p.kind] || T.place, tabindex: 0, role: 'button', 'aria-label': p.ko });
@@ -228,18 +243,21 @@ export async function render({ rest = [] } = {}) {
   const boardSize = () => ({ width: board.clientWidth || 360, height: board.clientHeight || 520 });
   const unitNow = () => widthOf(view) / boardSize().width;
   let lastUnit = 0;
+  let lastRot = 0;
+  let worldRot = NaN;
   let drawn = null;       // 부스 점을 그려 둔 칸
   let chosenBooth = null;
   let routeTarget = null;
   let colorOf = null;
   let chip = null;
-  const moving = { on: false };
 
   function sizeMarks() {
     const unit = unitNow();
     lastUnit = unit;
+    lastRot = rot;
+    const back = rot ? ` rotate(${(-rot * 180 / Math.PI).toFixed(2)})` : '';
     for (const g of marks.children) g.querySelector('circle').setAttribute('r', (unit * (g.dataset.city ? 8 : 5)).toFixed(2));
-    for (const g of indoorMarks) g.setAttribute('transform', `translate(${g.dataset.at}) scale(${unit.toFixed(4)})`);
+    for (const g of indoorMarks) g.setAttribute('transform', `translate(${g.dataset.at})${back} scale(${unit.toFixed(4)})`);
     for (const g of pinLayer.children) {
       const r = unit * 11 * (LABEL / MIN_FONT);
       g.querySelector('circle').setAttribute('r', r.toFixed(2));
@@ -248,23 +266,29 @@ export async function render({ rest = [] } = {}) {
       // 부스 칸이 번호 원보다 크게 보이면 번호를 칸의 오른쪽 위 모서리로 옮겨 강조색 칸이 보이게 한다.
       const bw = Number(g.dataset.bw) || 0, bd = Number(g.dataset.bd) || 0;
       g.setAttribute('transform', bw > r * 1.2 ? `translate(${(bw / 2).toFixed(2)} ${(-bd / 2).toFixed(2)})` : '');
+      if (rot || t.hasAttribute('transform')) t.setAttribute('transform', rot ? `rotate(${(-rot * 180 / Math.PI).toFixed(2)} ${t.getAttribute('x')} ${t.getAttribute('y')})` : '');
     }
+    // 글자: 놓은 점에 붙은 채, 크기는 화면에서 그대로(확대하는 동안 커지지 않게) · 돌려도 바로 서게.
+    for (const t of labelLayer.children) t.setAttribute('transform', `translate(${t.dataset.at})${back} scale(${(unit / Number(t.dataset.unit)).toFixed(4)})`);
     for (const node of routeLayer.children) node.setAttribute('stroke-width', node.dataset.today ? 4 : 2.5);
   }
   // 한 프레임에 한 번: 보는 칸만 바꾼다. 점 · 글자는 손을 뗄 때(settle) 다시 놓는다.
   function draw() {
     board.setAttribute('viewBox', `${view[0].toFixed(2)} ${view[1].toFixed(2)} ${widthOf(view).toFixed(2)} ${(view[3] - view[1]).toFixed(2)}`);
     const unit = unitNow();
-    if (!lastUnit || Math.abs(unit - lastUnit) / lastUnit > 0.004) { sizeMarks(); drawMe?.(); }
-    mapx.dataset.level = levelOf(widthOf(view));
+    if (rot !== worldRot) { worldRot = rot; world.setAttribute('transform', rot ? `rotate(${(rot * 180 / Math.PI).toFixed(3)})` : ''); mapx.dataset.rot = (rot * 180 / Math.PI).toFixed(1); paintCompass?.(); }
+    const zoomed = !lastUnit || Math.abs(unit - lastUnit) / lastUnit > 0.004;
+    if (zoomed || rot !== lastRot) { sizeMarks(); if (zoomed) drawMe?.(); }
+    const level = levelOf(widthOf(view));
+    if (mapx.dataset.level !== level) mapx.dataset.level = level;
     paintRough?.();
-    if (!moving.on) { moving.on = true; labelLayer.style.opacity = '0'; }
     needDots();
   }
   function needDots() {
     const w = widthOf(view);
     if (w >= BOOTH_BOXES) { if (drawn) { boothLayer.replaceChildren(); drawn = null; } return; }
-    if (!drawn || view[0] < drawn[0] || view[1] < drawn[1] || view[2] > drawn[2] || view[3] > drawn[3] || w / drawn.w > 1.4 || w / drawn.w < 0.55) drawBooths();
+    const v = seenBox();
+    if (!drawn || v[0] < drawn[0] || v[1] < drawn[1] || v[2] > drawn[2] || v[3] > drawn[3] || w / drawn.w > 1.4 || w / drawn.w < 0.55) drawBooths();
   }
   const setView = (v) => { view = v; };
 
@@ -273,8 +297,9 @@ export async function render({ rest = [] } = {}) {
   function drawBooths() {
     const w = widthOf(view);
     if (w >= BOOTH_BOXES) { boothLayer.replaceChildren(); drawn = null; return; }
-    const mx = (view[2] - view[0]) * 0.5, mz = (view[3] - view[1]) * 0.5;
-    const box = [view[0] - mx, view[1] - mz, view[2] + mx, view[3] + mz];
+    const v = seenBox();
+    const mx = (v[2] - v[0]) * 0.5, mz = (v[3] - v[1]) * 0.5;
+    const box = [v[0] - mx, v[1] - mz, v[2] + mx, v[3] + mz];
     box.w = w;
     drawn = box;
     const marksNow = getMarks();
@@ -302,44 +327,46 @@ export async function render({ rest = [] } = {}) {
   function candidates(level, W, H) {
     const w = widthOf(view);
     const unit = w / W;
-    const sx = (x) => (x - view[0]) / unit, sy = (z) => (z - view[1]) / unit;
-    const near = (x, z, m = 60) => x > view[0] - m * unit && x < view[2] + m * unit && z > view[1] - m * unit && z < view[3] + m * unit;
+    // 세계의 점 → 화면의 자리(px). 돌렸으면 돌린 뒤의 자리다.
+    const at = (x, z) => { const [X, Z] = R(x, z); return [(X - view[0]) / unit, (Z - view[1]) / unit]; };
+    const sx = (x, z) => at(x, z)[0], sy = (x, z) => at(x, z)[1];
+    const near = (x, z, m = 60) => { const [px, py] = at(x, z); return px > -m && px < W + m && py > -m && py < H + m; };
     const cs = [];
     const marksOn = getMarks();
     const mine = new Map(pins.map((p) => [p.id, p]));
     if (level === 'campus') {
-      for (const c of L.campuses) { const x = (c.box[0] + c.box[2]) / 2; cs.push({ id: `c:${c.k}`, x: sx(x), y: sy(c.box[1] - 55), text: c.ko, size: LABEL + 1, prio: 100, anchor: 'middle' }); }
+      for (const c of L.campuses) { const x = (c.box[0] + c.box[2]) / 2; cs.push({ id: `c:${c.k}`, x: sx(x, c.box[1] - 55), y: sy(x, c.box[1] - 55), text: c.ko, size: LABEL + 1, prio: 100, anchor: 'middle' }); }
     }
     for (const p of L.list) {
       if (!near(p.center[0], p.center[1], 40)) continue;
       const big = p.kind === 'hall' || p.kind === 'hotel';
       if (level === 'campus' && !big) continue;
       if (level !== 'campus' && !big && w > 900) continue;
-      cs.push({ id: `p:${p.k}`, x: sx(p.center[0]), y: sy(p.center[1]), text: shortName(p.ko), size: LABEL, prio: big ? (level === 'hall' ? 60 : level === 'campus' ? 50 : 30) : 20, anchor: 'middle' });
+      cs.push({ id: `p:${p.k}`, x: sx(p.center[0], p.center[1]), y: sy(p.center[0], p.center[1]), text: shortName(p.ko), size: LABEL, prio: big ? (level === 'hall' ? 60 : level === 'campus' ? 50 : 30) : 20, anchor: 'middle' });
     }
     if (w <= 620) {
       for (const r of indoorRooms) {
         if (!near(r.center[0], r.center[1], 0)) continue;
-        cs.push({ id: `ir:${r.k}:${r.ko}`, x: sx(r.center[0]), y: sy(r.center[1]), text: r.ko, alts: [r.ko.replace(/ [\dA-Z(].*$/, '')], size: LABEL, prio: 18, anchor: 'middle' });
+        cs.push({ id: `ir:${r.k}:${r.ko}`, x: sx(r.center[0], r.center[1]), y: sy(r.center[0], r.center[1]), text: r.ko, alts: [r.ko.replace(/ [\dA-Z(].*$/, '')], size: LABEL, prio: 18, anchor: 'middle' });
       }
     }
     for (const r of roadLabels) {
       if (level === 'booth' || !near(r.x, r.z, 20)) continue;
-      cs.push({ id: `r:${r.name}:${r.x | 0}`, x: sx(r.x), y: sy(r.z), text: r.name, size: LABEL, prio: 12, anchor: 'middle', road: true });
+      cs.push({ id: `r:${r.name}:${r.x | 0}`, x: sx(r.x, r.z), y: sy(r.x, r.z), text: r.name, size: LABEL, prio: 12, anchor: 'middle', road: true });
     }
     for (const c of L.city) {
       if (!near(c.center[0], c.center[1], 40)) continue;
-      cs.push({ id: `y:${c.k}`, x: sx(c.center[0]), y: sy(c.center[1]), text: c.ko, size: LABEL, prio: 70, anchor: 'start', dx: 12 });
+      cs.push({ id: `y:${c.k}`, x: sx(c.center[0], c.center[1]), y: sy(c.center[0], c.center[1]), text: c.ko, size: LABEL, prio: 70, anchor: 'start', dx: 12 });
     }
     for (const m of places.landmarks) {
       if (level === 'campus') break;
-      const at = landmarkAt(m);
-      if (!at || !near(at[0], at[1], 40)) continue;
-      cs.push({ id: `m:${m.ko}`, x: sx(at[0]), y: sy(at[1]), text: m.ko, size: LABEL, prio: 65, anchor: 'start', dx: 9 });
+      const spot = landmarkAt(m);
+      if (!spot || !near(spot[0], spot[1], 40)) continue;
+      cs.push({ id: `m:${m.ko}`, x: sx(spot[0], spot[1]), y: sy(spot[0], spot[1]), text: m.ko, size: LABEL, prio: 65, anchor: 'start', dx: 9 });
     }
     if (level !== 'campus') {
       // 관심 · 동선 회사는 늘 이름이 보인다.
-      for (const p of pins) if (near(p.x, p.z, 60)) cs.push({ id: `n:${p.id}`, x: sx(p.x), y: sy(p.z), text: clip(p.name, 12), size: LABEL, prio: 95, anchor: 'start', dx: 15, pin: true });
+      for (const p of pins) if (near(p.x, p.z, 60)) cs.push({ id: `n:${p.id}`, x: sx(p.x, p.z), y: sy(p.x, p.z), text: clip(p.name, 12), size: LABEL, prio: 95, anchor: 'start', dx: 15, pin: true });
     }
     if (level === 'hall') {
       // 홀 단계: 혁신상 · 명함 이벤트 · 한국 회사 가운데 큰 회사 이름 (겹치면 숨는다).
@@ -348,7 +375,7 @@ export async function render({ rest = [] } = {}) {
         const marked = !!marksOn[b.key];
         const prio = marked ? 80 : b.award & 2 ? 55 : b.award ? 45 : 0;
         if (!prio) continue;
-        cs.push({ id: `b:${b.key}`, x: sx(b.x), y: sy(b.z), text: clip(b.name, 12), size: LABEL, prio, anchor: 'start', dx: 8, dot: true });
+        cs.push({ id: `b:${b.key}`, x: sx(b.x, b.z), y: sy(b.x, b.z), text: clip(b.name, 12), size: LABEL, prio, anchor: 'start', dx: 8, dot: true });
       }
     }
     if (level === 'booth') {
@@ -359,7 +386,7 @@ export async function render({ rest = [] } = {}) {
         const marked = !!marksOn[b.key];
         const prio = interest ? 90 : marked ? 80 : b.key === chosenBooth ? 85 : b.award & 2 ? 50 : b.award ? 40 : 10;
         const label = interest ? interest[1] : b.name;
-        cs.push({ id: `b:${b.key}`, x: sx(b.x), y: sy(b.z), text: `${b.code} ${clip(label, 9)}${b.n > 1 ? ` +${b.n - 1}` : ''}`, alts: [`${b.code} ${clip(label, 5)}`, b.code], size: LABEL, prio, anchor: 'start', dx: 9 });
+        cs.push({ id: `b:${b.key}`, x: sx(b.x, b.z), y: sy(b.x, b.z), text: `${b.code} ${clip(label, 9)}${b.n > 1 ? ` +${b.n - 1}` : ''}`, alts: [`${b.code} ${clip(label, 5)}`, b.code], size: LABEL, prio, anchor: 'start', dx: 9 });
       }
     }
     return cs;
@@ -385,16 +412,19 @@ export async function render({ rest = [] } = {}) {
     const unit = widthOf(view) / W;
     const placed = layoutLabels(candidates(level, W, H), { width: W, height: H }, { pad: 5 });
     const nodes = [];
+    const back = rot ? ` rotate(${(-rot * 180 / Math.PI).toFixed(2)})` : '';
     for (const c of placed) {
-      const x = view[0] + (c.x + (c.dx || 0)) * unit, z = view[1] + (c.y + (c.dy || 0)) * unit;
-      const t = svg('text', { x: x.toFixed(2), y: z.toFixed(2), 'font-size': (c.size * unit).toFixed(2), 'text-anchor': c.anchor === 'start' ? 'start' : 'middle', 'dominant-baseline': 'central', fill: T.ink, stroke: T.panel, 'stroke-width': (unit * 3.2).toFixed(2), 'stroke-linejoin': 'round', 'paint-order': 'stroke' });
+      // 글자는 그 점(세계 좌표)에 붙이고, 점에서 글자까지의 틈(dx · dy)과 글자 크기는 놓을 때의 축척으로 적는다. 움직이는 동안 sizeMarks가 축척 · 방향만 고친다.
+      const [ax, az] = Ri(view[0] + c.x * unit, view[1] + c.y * unit);
+      const where = `${ax.toFixed(2)} ${az.toFixed(2)}`;
+      const t = svg('text', { transform: `translate(${where})${back} scale(1)`, x: ((c.dx || 0) * unit).toFixed(2), y: ((c.dy || 0) * unit).toFixed(2), 'font-size': (c.size * unit).toFixed(2), 'text-anchor': c.anchor === 'start' ? 'start' : 'middle', 'dominant-baseline': 'central', fill: T.ink, stroke: T.panel, 'stroke-width': (unit * 3.2).toFixed(2), 'stroke-linejoin': 'round', 'paint-order': 'stroke' });
+      t.dataset.at = where;
+      t.dataset.unit = String(unit);
       t.textContent = c.text;
       nodes.push(t);
-      if (c.dot) nodes.push(svg('circle', { cx: (view[0] + c.x * unit).toFixed(2), cy: z.toFixed(2), r: (unit * 4).toFixed(2), fill: T.ink2, stroke: T.panel, 'stroke-width': unit * 1.5 }));
+      if (c.dot) { const d = svg('circle', { transform: `translate(${where})${back} scale(1)`, cx: 0, cy: ((c.dy || 0) * unit).toFixed(2), r: (unit * 4).toFixed(2), fill: T.ink2, stroke: T.panel, 'stroke-width': unit * 1.5 }); d.dataset.at = where; d.dataset.unit = String(unit); nodes.push(d); }
     }
     labelLayer.replaceChildren(...nodes);
-    labelLayer.style.opacity = '1';
-    moving.on = false;
     mapx.dataset.labels = String(placed.length);
   }
 
@@ -409,14 +439,15 @@ export async function render({ rest = [] } = {}) {
       drawMe?.();
       loadVisible();
       paintChips();
-    }, 40);
+    }, 120);
   }
   // 가까이 보는 홀(셋까지)의 전시사 줄을 받는다. 멀리서는 받지 않는다.
   function loadVisible() {
     const w = widthOf(view);
     if (w >= 1300) return;
-    const near = L.list.filter((p) => { const b = bbox(p.world); return b[2] > view[0] && b[0] < view[2] && b[3] > view[1] && b[1] < view[3]; })
-      .sort((a, b) => Math.hypot(a.center[0] - (view[0] + view[2]) / 2, a.center[1] - (view[1] + view[3]) / 2) - Math.hypot(b.center[0] - (view[0] + view[2]) / 2, b.center[1] - (view[1] + view[3]) / 2))
+    const v = seenBox();
+    const near = L.list.filter((p) => { const b = bbox(p.world); return b[2] > v[0] && b[0] < v[2] && b[3] > v[1] && b[1] < v[3]; })
+      .sort((a, b) => Math.hypot(a.center[0] - (v[0] + v[2]) / 2, a.center[1] - (v[1] + v[3]) / 2) - Math.hypot(b.center[0] - (v[0] + v[2]) / 2, b.center[1] - (v[1] + v[3]) / 2))
       .slice(0, 3);
     for (const p of near) ensureHall(p.k).catch(() => {});
   }
@@ -525,7 +556,13 @@ export async function render({ rest = [] } = {}) {
   const credit = el('p', { class: 'map-credit', text: '© OpenStreetMap 기여자' });
   const frame = el('div', { class: 'map-frame' }, board, credit);
   const in3d = () => solid.getAttribute('aria-pressed') === 'true';
-  let gesture = null;
+  let feel = null;
+  // 손짓 모듈과 주고받는 카메라: (x, z)는 보이는 자리(찾기 칸 아래 ~ 카드나 띠 위)의 가운데에 오는 땅의 점, k는 1미터가 몇 px인가.
+  const bottomCover = () => (sheet.state() !== 'closed' ? sheet.expectedHeight() + 8 : 26);
+  const anchor2d = () => { const { width, height } = boardSize(); const bottom = Math.min(bottomCover(), Math.max(0, height - TOP - 120)); return [width / 2, TOP + Math.max(60, height - TOP - bottom) / 2]; };
+  const camOf = (v) => { const unit = widthOf(v) / boardSize().width; const a = anchor2d(); const [x, z] = Ri(v[0] + a[0] * unit, v[1] + a[1] * unit); return { x, z, k: 1 / unit, rot, tilt: 0 }; };
+  const viewOf = (c) => { const { width, height } = boardSize(); const unit = 1 / c.k; const a = anchor2d(); if (c.rot !== rot) setRot(c.rot); const [X, Z] = R(c.x, c.z); return [X - a[0] * unit, Z - a[1] * unit, X + (width - a[0]) * unit, Z + (height - a[1]) * unit]; };
+  const toWorld = (cx, cy) => { const r = board.getBoundingClientRect(); return groundAt(camOf(view), anchor2d(), cx - r.left, cy - r.top); };
 
   // 화면에 보이는 칸(찾기 칸 아래 ~ 카드 위)의 가운데에 box를 놓는다.
   const TOP = 118;
@@ -534,12 +571,12 @@ export async function render({ rest = [] } = {}) {
     if (in3d()) { three?.look(box === all ? null : box, inset3d(withSheet, bottomPx)); return; }
     const { width, height } = boardSize();
     const bottom = bottomPx ?? (withSheet ? sheet.expectedHeight() + 8 : 26);
-    gesture.animateTo(viewFor(box, width, height, { top: TOP, bottom, side }), ms, true);
+    feel.animateTo(camOf(viewFor(rbox(box), width, height, { top: TOP, bottom, side })), ms);
   }
   function flyTo(x, z, w = 140) {
     const { width, height } = boardSize();
     const half = [x - w / 2, z - w * 0.28, x + w / 2, z + w * 0.28];
-    gesture.animateTo(viewFor(half, width, height, { top: TOP, bottom: sheet.expectedHeight() + 8 }), 460, true);
+    feel.animateTo(camOf(viewFor(rbox(half), width, height, { top: TOP, bottom: sheet.expectedHeight() + 8 })), 460);
   }
   const wrapBox = (list) => { const b = bbox(list.flatMap((p) => p.world)); return pad(b, 28); };
 
@@ -740,14 +777,16 @@ export async function render({ rest = [] } = {}) {
   }
 
   // ---- 눌렀을 때: 번호 점 → 부스 점(가장 가까운 것, 손가락 크기) → 홀 → 장소
-  board.addEventListener('click', (ev) => {
-    const pin = ev.target.closest?.('[data-pin]');
+  // 톡(손짓 모듈이 넘긴다)과 자판 · 화면 읽개의 click이 같은 길로 온다.
+  board.addEventListener('click', (ev) => tapAt(ev.clientX, ev.clientY, ev.target));
+  function tapAt(clientX, clientY, target) {
+    const pin = target?.closest?.('[data-pin]');
     if (pin) { openCompany(rows.get(pin.dataset.pin)); return; }
-    const city = ev.target.closest?.('[data-city]');
+    const city = target?.closest?.('[data-city]');
     if (city) { pickCity(L.city.find((c) => c.k === city.dataset.city)); return; }
     const w = widthOf(view);
     if (w < BOOTH_DOTS) {
-      const [wx, wz] = gesture.toWorld(ev.clientX, ev.clientY);
+      const [wx, wz] = toWorld(clientX, clientY);
       const reach = unitNow() * 22;
       let best = null, bestD = reach;
       for (const b of boothList) {
@@ -758,9 +797,9 @@ export async function render({ rest = [] } = {}) {
       }
       if (best) { pickBooth(best.key); return; }
     }
-    const k = ev.target.dataset?.k;
+    const k = target?.dataset?.k;
     if (k) pickPlace(placeBy.get(k));
-  });
+  }
 
   // ---- 2D · 3D
   const flat = el('button', { class: 'ctl ctl-wide', type: 'button', text: '2D', 'aria-pressed': 'true', 'aria-label': '2D 지도' });
@@ -771,23 +810,32 @@ export async function render({ rest = [] } = {}) {
     solid.setAttribute('aria-pressed', is3d ? 'true' : 'false');
     solid.textContent = is3d ? '2D' : '3D';
     solid.setAttribute('aria-label', is3d ? '2D 지도로 돌아가기' : '3D 지도 (누를 때 불러온다)');
-    if (!is3d) { frame.replaceChildren(board, credit); requestAnimationFrame(() => { draw(); settle(); }); return; }
+    if (!is3d) {
+      // 3D에서 보던 곳 · 크기 · 방향 그대로 2D로(기울기만 없어진다).
+      const c = three?.getCam();
+      frame.replaceChildren(board, credit);
+      if (c) { const { width } = boardSize(); view = viewOf({ ...c, k: Math.min(width / MIN_W, Math.max(width / MAX_W, c.k)), tilt: 0 }); }
+      paintCompass?.();
+      requestAnimationFrame(() => { draw(); settle(); });
+      return;
+    }
+    const from = camOf(view);
     frame.replaceChildren(el('p', { class: 'note map-wait', text: '3D를 불러오는 중이다.' }));
     try {
       // 3D는 여기서 처음 불러온다. 첫 화면에는 싣지 않는다. 부스 점이 있어야 해서 전시사 자료를 다 받는다.
       await ensureFull().catch(() => {});
       // 둘레 건물 · 길 · 모노레일(오픈스트리트맵). 2D가 이미 받은 것이라 새로 받지 않는다. 못 받았으면 장소만 세운다.
       const osm = await getOsm().catch(() => null);
-      three ??= (await import('../map3d.js')).create(L, places, { osm, onLevel: (lv) => { if (in3d()) mapx.dataset.level = lv; }, onOpen: () => paintRough?.(), onPlace: (p) => pickPlace(p), onCampus: (c) => pickCampus(c), onBooth: (key) => pickBooth(key), onPin: (id) => openCompany(rows.get(id)), booths: boothList, colorOf: (key) => (colorOf ||= makeColorer())(key), isMarked: (key) => !!getMarks()[key], scale: LABEL / MIN_FONT, inset: () => inset3d() });
+      three ??= (await import('../map3d.js')).create(L, places, { osm, bounds: pad(L.box, 120), onMoveEnd: () => paintCompass?.(), onLevel: (lv) => { if (in3d()) mapx.dataset.level = lv; }, onOpen: () => paintRough?.(), onPlace: (p) => pickPlace(p), onCampus: (c) => pickCampus(c), onBooth: (key) => pickBooth(key), onPin: (id) => openCompany(rows.get(id)), booths: boothList, colorOf: (key) => (colorOf ||= makeColorer())(key), isMarked: (key) => !!getMarks()[key], scale: LABEL / MIN_FONT, inset: () => inset3d() });
       page.three = three;
-      // 2D에서 보던 곳(찾기 칸 아래 ~ 띠 위)을 3D에서도 그대로 본다.
-      const { width, height } = boardSize();
-      const unit = widthOf(view) / width;
+      // 2D에서 보던 곳 · 크기 · 방향 그대로 3D로 들어가, 위에서 본 모습에서 부드럽게 기울어진다.
       const seen = inset3d();
-      const box = [view[0] + 12 * unit, view[1] + TOP * unit, view[2] - 12 * unit, view[1] + Math.max(TOP + 60, height - seen.bottom) * unit];
       frame.replaceChildren(three.node, credit);
       drawMe();
-      three.look(box, seen);
+      three.frame(seen);
+      three.setCam({ ...from, tilt: 0 });
+      three.to({ tilt: three.tiltHome }, 420);
+      paintCompass?.();
       paintRough?.();
     } catch {
       frame.replaceChildren(board, credit);
@@ -798,7 +846,7 @@ export async function render({ rest = [] } = {}) {
     }
   }
   solid.addEventListener('click', () => mode(!in3d()));
-  const zoomBy = (f) => { if (in3d()) three?.zoom(f); else { const v = view; const cx = (v[0] + v[2]) / 2, cz = (v[1] + v[3]) / 2; gesture.zoomTo(f, cx, cz); } };
+  const zoomBy = (f) => { if (in3d()) three?.zoom(f); else feel.zoomBy(1 / f); };
   const plus = el('button', { class: 'ctl', type: 'button', text: '+', 'aria-label': '크게', onclick: () => zoomBy(in3d() ? 0.8 : 0.5) });
   const minus = el('button', { class: 'ctl', type: 'button', text: '−', 'aria-label': '작게', onclick: () => zoomBy(in3d() ? 1.25 : 2) });
   const locate = el('button', { class: 'ctl', type: 'button', 'aria-label': '내 위치', onclick: () => { navFollow = true; if (nav) navView(); else gpsButton.click(); } }, (() => { const s = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); s.append(svg('circle', { cx: 12, cy: 12, r: 3.5 }), svg('path', { d: 'M12 3v3M12 18v3M3 12h3M18 12h3' })); return s; })());
@@ -823,7 +871,7 @@ export async function render({ rest = [] } = {}) {
     const { height: H } = boardSize();
     const unit = unitNow();
     const bottom = sheet.state() !== 'closed' ? sheet.expectedHeight() + 8 : 26;
-    const mx = (view[0] + view[2]) / 2, mz = view[1] + (TOP + Math.max(0, H - TOP - bottom) / 2) * unit;
+    const [mx, mz] = Ri((view[0] + view[2]) / 2, view[1] + (TOP + Math.max(0, H - TOP - bottom) / 2) * unit);
     const hits = widthOf(view) < 1300 ? chipBoxes.filter((c) => c.box && mx >= c.box[0] && mx <= c.box[2] && mz >= c.box[1] && mz <= c.box[3]) : [];
     const gap = (c) => Math.hypot((c.box[0] + c.box[2]) / 2 - mx, (c.box[1] + c.box[3]) / 2 - mz);
     const cur = hits.find((c) => c.list?.some((p) => inside([mx, mz], p.world))) || hits.sort((a, b) => gap(a) - gap(b))[0];
@@ -963,7 +1011,8 @@ export async function render({ rest = [] } = {}) {
     if (following && lastCampus === where.campus) {
       // 따라가기: 보는 크기는 그대로 두고 내 자리를 가운데로.
       const w = view[2] - view[0], h = view[3] - view[1];
-      setView([at[0] - w / 2, at[1] - h / 2, at[0] + w / 2, at[1] + h / 2]);
+      const [ax, az] = R(at[0], at[1]);
+      setView([ax - w / 2, az - h / 2, ax + w / 2, az + h / 2]);
       draw();
       settle();
     } else {
@@ -1246,7 +1295,7 @@ export async function render({ rest = [] } = {}) {
     if (!rough) return;
     const seen = in3d()
       ? String(three?.node.dataset.open || '').split(',').filter((k) => boothHalls.has(k))
-      : L.list.filter((p) => p.kind === 'hall' && boothHalls.has(p.k) && p.center[0] > view[0] && p.center[0] < view[2] && p.center[1] > view[1] && p.center[1] < view[3]).map((p) => p.k);
+      : L.list.filter((p) => { if (p.kind !== 'hall' || !boothHalls.has(p.k)) return false; const [X, Z] = R(p.center[0], p.center[1]); return X > view[0] && X < view[2] && Z > view[1] && Z < view[3]; }).map((p) => p.k);
     rough.hidden = seen.length > 0 && seen.every((k) => realHalls.has(k));
   };
   const topBar = el('div', { class: 'mapx-top' }, finder.node, chips, daybar, rough);
@@ -1279,7 +1328,21 @@ export async function render({ rest = [] } = {}) {
     mePanel);
 
   board.addEventListener('pointerdown', () => { navFollow = false; }, true);
-  gesture = attachGestures(board, { getView: () => view, setView, draw, onSettle: settle, ratio: () => { const s = boardSize(); return s.height / s.width; } });
+  // 지도 위에 얹힌 것(아래 카드 · 찾기 칸 · 단추)의 자리에서 시작한 입력은 받지 않는다. 그 자리에 보이는 것이 지도일 때만 받는다.
+  const onMap = (ev) => { const top = document.elementFromPoint(ev.clientX, ev.clientY); return !top || board.contains(top); };
+  feel = attachFeel(board, {
+    get: () => camOf(view),
+    set: (c) => { view = viewOf(c); },
+    anchor: anchor2d,
+    // 가장 멀리: "전체"가 다 보이는 데까지(화면이 좁으면 MAX_W보다 넓다).
+    limits: () => { const { width, height } = boardSize(); const far = Math.max(MAX_W, widthOf(viewFor(all, width, height, { top: TOP, bottom: 20 })) * 1.02); return { box: bounds, kMin: width / far, kMax: width / MIN_W, tiltMax: 0 }; },
+    draw,
+    onSettle: settle,
+    onTap: tapAt,
+    accept: onMap,
+  });
+  // 북쪽을 위로(보던 곳은 그대로).
+  const north = (ms = 0) => { if (in3d()) { three?.north(ms); return; } if (!rot) return; if (ms) feel.animateTo({ rot: 0 }, ms); else { const c = camOf(view); view = viewOf({ ...c, rot: 0 }); draw(); settle(); } };
   const onResize = () => { if (!mapx.isConnected) { window.removeEventListener('resize', onResize); return; } setHeight(); settle(); };
   window.addEventListener('resize', onResize);
 
@@ -1299,13 +1362,14 @@ export async function render({ rest = [] } = {}) {
     if (rest[0] === 'go' && rest[1]) ensureFull().then(() => { const row = rows.get(rest[1]); const b = row?.[7]?.[0]; if (row && b) startNav(row, boothKey(b)); }).catch(() => {});
   });
   page.mapApi = {
-    board, mapx, sheet, L, places, pad,
+    board, mapx, sheet, L, places, pad, bounds,
     get view() { return view; },
     get spots() { return spots; },
     get rows() { return rows; },
     get boothEx() { return boothEx; },
     get level() { return levelOf(widthOf(view)); },
-    fit: (box) => { const { width, height } = boardSize(); view = viewFor(box, width, height, { top: TOP, bottom: 20 }); draw(); settle(); },
+    fit: (box) => { feel.stop(); const { width, height } = boardSize(); view = viewFor(rbox(box), width, height, { top: TOP, bottom: 20 }); draw(); settle(); },
+    north, camera: () => (in3d() && three ? three.getCam() : camOf(view)),
     goBox, flyTo, drawMe, openCompany, startNav, endNav, get nav() { return nav; }, pickPlace, ensureHall, ensureFull, relayout, settle,
   };
   return page;

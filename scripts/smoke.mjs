@@ -713,8 +713,8 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
           '3D 보기: 위 찾기 칸 · 아래 띠 · 오른쪽 단추를 뺀 보이는 칸에 상자가 다 들어오게 맞추고(돌려 놓아도), 한계(150 ~ 7000) 안이다');
         const m3Src = await readFile(join(dist, 'map3d.js'), 'utf8');
         const mapSrc3 = await readFile(join(dist, 'views/map.js'), 'utf8');
-        check(/^import [^;]*from '\.\/(tokens|mapmath|hallgroups)\.js';$/gm.test(m3Src) && (m3Src.match(/^import /gm) || []).length === 3 && !/https?:\/\//.test(m3Src) && mapSrc3.includes('three.set(') && mapSrc3.includes('over.routes = routes') && /line3\(points, T\.accent, 4\.5, dash\)/.test(mapSrc3),
-          '3D 지도는 바깥 엔진 없이 이미 받은 조각 셋(색 · 지도 셈 · 홀 이름)만 쓰고, 2D가 그리는 차례 선 · 길 안내 선을 그대로 넘겨받아 그린다');
+        check(/^import [^;]*from '\.\/(tokens|mapmath|hallgroups|mapfeel)\.js';$/gm.test(m3Src) && (m3Src.match(/^import /gm) || []).length === 4 && !/https?:\/\//.test(m3Src) && mapSrc3.includes('three.set(') && mapSrc3.includes('over.routes = routes') && /line3\(points, T\.accent, 4\.5, dash\)/.test(mapSrc3),
+          '3D 지도는 바깥 엔진 없이 이미 받은 조각 넷(색 · 지도 셈 · 홀 이름 · 2D와 같이 쓰는 손짓 — R74에 더함)만 쓰고, 2D가 그리는 차례 선 · 길 안내 선을 그대로 넘겨받아 그린다');
       }
       // 길 안내의 셈 (web/nav.js)
       const nv = await import('../web/nav.js');
@@ -761,7 +761,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       }
       // 지도 코드: 첫 열기에 전시사 자료를 받지 않고, 손짓 · 카드 · 칩 · 3D를 갖췄는지
       const mapSrc = await readFile(join(dist, 'views/map.js'), 'utf8');
-      const gestSrc = await readFile(join(dist, 'mapgesture.js'), 'utf8');
+      const gestSrc = await readFile(join(dist, 'mapfeel.js'), 'utf8'); // R74: 손짓은 2D · 3D가 같이 쓰는 모듈로 옮겼다(전: mapgesture.js)
       const sheetSrc = await readFile(join(dist, 'mapsheet.js'), 'utf8');
       const appJs2 = await readFile(join(dist, 'app.js'), 'utf8');
       const hallSrc = await readFile(join(dist, 'hallgroups.js'), 'utf8');
@@ -819,8 +819,31 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       // 길 판 안에 다음에 누를 것 (편의성 점검 6절 2 · 4번): 위치를 못 쓰면 부스 번호 칸 + 맞추기, 다른 캠퍼스면 구글맵으로 가기 + 셔틀 보기. 같은 칸 · 같은 구글맵 단추는 한 곳에만
       check(mapSrc.includes("const NO_GPS = '위치를 못 쓴다. 가까운 부스 번호를 적는다.'") && !mapSrc.includes('위치 권한을 거부했다') && mapSrc.includes("class: 'inline nav-form'") && mapSrc.includes('function fitBooth(') && mapSrc.includes('boothForm.hidden = needBooth') && mapSrc.includes("'구글맵으로 가기'") && mapSrc.includes("href: '#/transit', text: '셔틀 보기'") && mapSrc.includes('navMaps !== next.id') && !/api[_-]?key|maps\.googleapis/i.test(mapSrc),
         '길 판: 위치를 못 쓰면 한 줄 말 + 판 안의 "가까운 부스 번호" 칸 · 맞추기, 다른 캠퍼스면 "구글맵으로 가기"(링크만, 키 없음) · "셔틀 보기". 아래 묶음의 같은 칸 · 같은 구글맵 단추와 겹치지 않는다');
-      check(/pointerType|pointers\.size === 2/.test(gestSrc) && /DOUBLE_MS/.test(gestSrc) && /addEventListener\('wheel'/.test(gestSrc) && /requestAnimationFrame/.test(gestSrc) && /swallow/.test(gestSrc) && /sheet-grip/.test(sheetSrc) && /'half'/.test(sheetSrc) && /'full'/.test(sheetSrc) && /closed/.test(sheetSrc),
-        '손짓: 한 손가락 끌기 · 두 손가락 벌리기 · 두 번 톡 · 휠, 프레임마다 한 번만 그리고 끌고 난 뒤 click은 막는다. 카드는 반쯤 → 끝까지 끌어올리고 아래로 끌면 닫힌다');
+      // R74(2026-12-05): 손짓 모듈 하나(mapfeel.js)를 2D와 3D가 같이 쓴다. 한 손가락은 옮기기(3D도), 떼면 미끄러지고, 두 손가락은 벌리기 · 돌리기 · 기울이기.
+      const m3Feel = await readFile(join(dist, 'map3d.js'), 'utf8');
+      check(/pts\.size === 2/.test(gestSrc) && /DOUBLE_MS/.test(gestSrc) && /addEventListener\('wheel'/.test(gestSrc) && /requestAnimationFrame/.test(gestSrc) && /swallow/.test(gestSrc) && /sheet-grip/.test(sheetSrc) && /'half'/.test(sheetSrc) && /'full'/.test(sheetSrc) && /closed/.test(sheetSrc)
+        && /export function flingOf/.test(gestSrc) && /ROT_START/.test(gestSrc) && /NORTH_SNAP/.test(gestSrc) && /prefers-reduced-motion/.test(gestSrc) && /twoTap/.test(gestSrc) && /dzoom/.test(gestSrc)
+        && /import \{ attachFeel[^}]*\} from '\.\.\/mapfeel\.js'/.test(mapSrc) && /import \{ attachFeel \} from '\.\/mapfeel\.js'/.test(m3Feel) && !/cam\.yaw \+= /.test(m3Feel) && !(await exists('mapgesture.js')),
+        '손짓(R74): 2D · 3D가 같은 모듈을 쓴다. 한 손가락 끌기 = 옮기기(3D도 돌지 않는다) · 떼면 미끄러짐("움직임 줄이기"면 없음) · 두 손가락 벌리기 · 돌리기(8도 뒤 · 북쪽 붙기) · 두 번 톡 · 한 손 확대 · 두 손가락 톡 · 휠, 프레임마다 한 번만 그리고 손짓 뒤 click은 막는다. 카드는 반쯤 → 끝까지 끌어올리고 아래로 끌면 닫힌다');
+      // 손짓의 셈: 잡은 땅이 손끝에 오는가 · 끝에서 덜 따라오는가 · 떼는 빠르기.
+      {
+        const fe = await import('../web/mapfeel.js');
+        const cam = { x: 100, z: -50, k: 0.8, rot: 0.6, tilt: 0.7 }, anchor = [180, 300];
+        const w = fe.groundAt(cam, anchor, 40, 500);
+        const back = fe.screenOf(cam, anchor, w[0], w[1]);
+        const moved = fe.hold(cam, anchor, w[0], w[1], 222, 111);
+        const at = fe.screenOf(moved, anchor, w[0], w[1]);
+        const t = 1000;
+        const fast = fe.flingOf([{ t: t - 90, x: 0, y: 0 }, { t: t - 60, x: 30, y: 0 }, { t: t - 30, x: 60, y: 0 }, { t: t - 5, x: 85, y: 0 }], t);
+        const slow = fe.flingOf([{ t: t - 90, x: 0, y: 0 }, { t: t - 5, x: 6, y: 0 }], t);
+        const paused = fe.flingOf([{ t: t - 300, x: 0, y: 0 }, { t: t - 200, x: 90, y: 0 }], t);
+        check(Math.hypot(back[0] - 40, back[1] - 500) < 1e-6 && Math.hypot(at[0] - 222, at[1] - 111) < 1e-6 && moved.k === cam.k && moved.rot === cam.rot
+          && fe.rubber(5, 0, 10, 50) === 5 && fe.rubber(-100, 0, 10, 50) < 0 && fe.rubber(-100, 0, 10, 50) > -50 && fe.rubber(1e6, 0, 10, 50) < 60
+          && fast[0] > 0.8 && fast[0] < 1.2 && fast[1] === 0 && slow[0] === 0 && paused[0] === 0
+          && Math.abs(fe.normAngle(Math.PI * 3) - Math.PI) < 1e-9 && fe.TAP_PX === 10 && fe.TAP_MS === 250 && Math.abs(fe.ROT_START - (8 * Math.PI) / 180) < 1e-9 && Math.abs(fe.NORTH_SNAP - (7 * Math.PI) / 180) < 1e-9
+          && fe.inside({ x: 999, z: -999, k: 99, rot: 1, tilt: 2 }, { box: [0, 0, 10, 10], kMin: 1, kMax: 2, tiltMax: 1 }).x === 10 && fe.inside({ x: 999, z: -999, k: 99, rot: 1, tilt: 2 }, { box: [0, 0, 10, 10], kMin: 1, kMax: 2, tiltMax: 1 }).tilt === 1,
+          '손짓의 셈(R74): 돌리고 기울인 카메라에서도 잡은 땅이 손끝에 오고(0px), 끝을 넘으면 덜 따라오되 정한 만큼만, 빠르게 떼면 빠르기가 남고(약 1px/ms) 느리게 떼거나 멈췄다 떼면 0이다. 톡은 10px · 250ms, 돌리기는 8도, 북쪽 붙기는 7도');
+      }
     }
   }
   check(['loading()', 'failed(', 'missing(', 'history.back()'].every((w) => app.includes(w)) && !/p\.textContent = '화면을 불러오지 못했다/.test(app), '메인 틀: 느린 망엔 "불러오는 중", 못 불러오면 "다시 열기", 없는 주소는 첫 화면으로 말없이 보내지 않고 알린다, 뒤로는 앱 안 기록을 따른다');
@@ -866,12 +889,12 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
     // 폰 확인 2차: 새 판으로 다시 열기 전에 새 파일을 받아 둔다(띠 · 새로 고침 · 저절로 한 번) · 카드 자리의 입력은 지도가 받지 않는다 · 화면 글자는 선택되지 않는다 · 카드는 열 때마다 맨 위 · 찾기 시작하면 카드를 닫는다.
     const offJs = await readFile(join(dist, 'offline.js'), 'utf8');
     const appJs2 = await readFile(join(dist, 'app.js'), 'utf8');
-    const gestJs2 = await readFile(join(dist, 'mapgesture.js'), 'utf8');
+    const gestJs2 = await readFile(join(dist, 'mapfeel.js'), 'utf8'); // R74: 카드 자리의 입력을 거르는 것은 지도 화면(onMap)이 정하고 손짓 모듈(accept)이 묻는다
     const htmlBoot = await readFile(join(dist, 'index.html'), 'utf8');
     check(/export async function freshen\(\)/.test(offJs) && /fetch\(request\.url, \{ cache: 'reload' \}\)/.test(offJs) && /export async function healOnce/.test(offJs) && offJs.includes("'ces2027.boot.v1'")
       && /getElementById\('update-go'\)[^\n]*reopen\(\)/.test(appJs2) && /healOnce\(e\)/.test(appJs2)
       && htmlBoot.includes('"ces2027.boot.v1"') && htmlBoot.indexOf('"ces2027.boot.v1"') < htmlBoot.indexOf('<link rel="modulepreload" href="app.js">') && /cache:"reload"/.test(htmlBoot)
-      && /const onMap = /.test(gestJs2) && (gestJs2.match(/if \(!onMap\(ev\)\) return;/g) || []).length === 2
+      && /const onMap = /.test(mapV2) && /accept: onMap/.test(mapV2) && (gestJs2.match(/if \(!accept\(ev\)\) return;/g) || []).length === 2
       && /body \{ -webkit-user-select: none; user-select: none; \}/.test(appCss) && /input, textarea, select,[^{]*\{ -webkit-user-select: text; user-select: text; \}/.test(appCss)
       && /setState\(next === 'closed' \? 'half' : next\);\n[^\n]*\n    body\.scrollTop = 0;/.test(sheetJs) && /onType\?\.\(\)/.test(findJs) && /onType: \(\) => \{ if \(sheet\.state\(\) !== 'closed'\) sheet\.close\(\); \}/.test(mapV2),
       '폰 확인 2차: 새 판으로 다시 열기 전에 새 파일을 받아 둔다(띠 · 새로 고침 · 화면 조각을 못 불러오면 한 번) · 카드 자리에서 시작한 입력은 지도가 받지 않는다 · 화면 글자는 길게 눌러도 선택되지 않는다(적는 칸은 된다) · 카드는 열 때마다 맨 위부터 · 찾는 글자를 넣으면 카드를 닫는다');
