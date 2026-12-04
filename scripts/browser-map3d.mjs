@@ -264,12 +264,12 @@ async (page) => {
   check(ext.open.split(',').includes('LVCC_W') && boxes >= 100 && ext.faces > 500 && ext.credit === '© OpenStreetMap 기여자' && ext.creditShown && ext.rough && ext.level !== 'campus',
     `3D 웨스트 홀: 지붕을 벗기고 부스 칸 상자 ${boxes}개 · 그린 면 ${ext.faces}개(둘레 건물 포함, 한 번 그리는 데 ${ext.ms}ms) · 아래 "${ext.credit}" · 위 "부스 자리는 대략" 한 줄`);
 
-  // ---- 9. 실내 표시(R68): 베네시안 회의실 층의 방 칸 · LVCC의 통로 · 에스컬레이터 · 승강기 · 출입구 표시, 옆 건물(시저스 포럼)은 이름을 달고 옅게
+  // ---- 9. 실내 표시(R68): 베네시안 회의실 층의 방 칸 · LVCC의 통로 · 에스컬레이터 · 승강기 · 출입구 표시. 옆 건물(시저스 포럼, CES 장소 아님)은 겉모양만
   await page.locator('.chip-go', { hasText: /^베네시안 A-D$/ }).click();
   await settle(1200);
   const ven = await page.evaluate(() => { const c = document.querySelector('canvas.map'); const t = document.querySelector('#view > .page').three; return { open: c.dataset.open.split(','), rooms: Number(c.dataset.indoorRooms), walls: Number(c.dataset.indoorWalls), labels: t.labelsOnScreen().labels.map((l) => l.text) }; });
-  check(['VEN_AD', 'VEN_BALL', 'VEN_L2', 'VEN_L3', 'VEN_L4'].every((k) => ven.open.includes(k)) && ven.rooms >= 18,
-    `3D 베네시안 A-D: 같은 층 볼룸 · 회의실 층까지 지붕을 벗기고 방 칸 ${ven.rooms}개 · 옆 건물(시저스 포럼) 실내 벽 ${ven.walls}줄 · 놓인 이름: ${ven.labels.join(' / ')}`);
+  check(['VEN_AD', 'VEN_BALL', 'VEN_L2', 'VEN_L3', 'VEN_L4'].every((k) => ven.open.includes(k)) && ven.rooms >= 18 && ven.walls === 0 && !ven.labels.some((l) => /시저스/.test(l)),
+    `3D 베네시안 A-D: 같은 층 볼룸 · 회의실 층까지 지붕을 벗기고 방 칸 ${ven.rooms}개 · 옆 건물(시저스 포럼)의 실내 벽은 없다 · 놓인 이름: ${ven.labels.join(' / ')}`);
   await page.locator('.chip-go', { hasText: /^센트럴$/ }).click();
   await settle(1200);
   const lv = await page.evaluate(() => Number(document.querySelector('canvas.map').dataset.indoorMarks));

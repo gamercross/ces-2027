@@ -158,7 +158,7 @@ window.BOARD = {
     {f: 'parts', id: 'ac_talk', t: 'acomp', n: '대화 셈', s: 'part', c: 'web/talk.js', d: '붙인 글 나누기 · 짝짓기', ch: '11/22'},
     {f: 'parts', id: 'ac_speech', t: 'acomp', n: '말 기능', s: 'part', c: 'web/speech.js · web/talk-ui.js · web/audio-store.js', d: '읽어 주기 · 받아쓰기 · 녹음 · 폰 안 받아쓰기 모델(누를 때 받음)'},
     {f: 'parts', id: 'ac_core', t: 'acomp', n: '찾기 코어 (WASM)', s: 'done', c: 'crates/ces-core', d: '색인을 읽어 낱말로 찾는다'},
-    {f: 'parts', id: 'ac_tool', t: 'acomp', n: '자료 도구 (ces-data)', s: 'done', c: 'crates/ces-data', d: '받기 · 줄이기 · 일기 정리 · 링크 살피기 · 오픈스트리트맵 손질', ch: '12/1 · osm에 실내(벽 · 방 · 문 · 통로 · 계단 · 승강기, R68)'},
+    {f: 'parts', id: 'ac_tool', t: 'acomp', n: '자료 도구 (ces-data)', s: 'done', c: 'crates/ces-data', d: '받기 · 줄이기 · 일기 정리 · 링크 살피기 · 오픈스트리트맵 손질', ch: '12/4 · osm에 실내(통로 · 계단 · 승강기, R68)'},
     {f: 'parts', id: 'ac_diary', t: 'acomp', n: '일기 정리 코어 (WASM)', s: 'done', c: 'crates/ces-diary · web/diarycore.js · web/views/collect.js', d: '받은 일기 파일을 합쳐 네 태그 × 회사 한 장으로. 그 화면을 열 때만 받는다', ch: '12/1 · 회사 줄 아래 "푸는 문제"(R64), 칸 없는 옛 파일도 그대로 읽는다. 11/22 · R46'},
     {f: 'parts', id: 'ac_photo', t: 'acomp', n: '일기 사진 줄이기 · 담기', s: 'done', c: 'web/photo.js · web/photo-store.js · web/idb.js', d: '긴 변 1024px · 150KB 안으로 줄여 이 폰(IndexedDB)에만 둔다', ch: '11/22 · R49'},
     {f: 'parts', id: 'ts_store', t: 'tservice', n: '폰 저장', s: 'done', c: 'web/store.js', d: 'localStorage · IndexedDB'},
@@ -454,7 +454,7 @@ window.BOARD = {
       {id: 'd_ces', st: 'site', n: 'CES 전시사 자료', one: '공식 검색에서 받아 줄인 것', shape: ['이름', '부스@장소', '분야', '나라', '혁신상', '공식 링크', '받은 날짜'], w: [['ac_tool', '지을 때 공식 전시사 검색에서 받는다 (홀마다 나눈 사본 data/halls/도 만든다)']], r: [['ai_find', '찾기 · 분야 · 추천'], ['ac_route', '갈 곳'], ['ai_map', '지도: 홀로 가까이 갈 때 그 홀의 것만']], life: '자료를 새로 받을 때 판 이름(받은 날짜)이 바뀐다', never: '회사 소개 글은 설정(companyIntro)이 링크만이면 싣지 않는다'},
       {id: 'd_index', st: 'site', n: '찾기 색인', one: '낱말 → 전시사 줄 번호', shape: ['이름 낱말', '부스 · 장소 · 분야 · 나라 낱말', '한글 별칭'], w: [['ac_tool', '줄이면서 만든다']], r: [['ac_core', '읽고 찾는다']]},
       {id: 'd_places', st: 'site', n: '장소 자료', one: '홀 · 캠퍼스 모양(실제 미터)과 구글맵 이름 · 주소', shape: ['좌표의 자(geoRef)', '캠퍼스 셋', '장소 31곳의 모양(오픈스트리트맵 윤곽)', '부스 → 장소 규칙', '구글맵 이름 · 주소', '부스 자리 짐작 표시', 'GPS 어림 자리(캠퍼스 · 홀 근처)'], w: [[null, 'data/places.json을 손으로 고친다 (공식 캠퍼스 지도 2026-09-29판 · 윤곽은 오픈스트리트맵 11/26)']], r: [['ac_tool', '부스에 장소 붙이기'], ['ai_map', '지도'], ['ac_guide', '길 안내 · 구글맵 주소']], life: '정식 배치도가 열리면 홀마다 짐작 표시를 고친다'},
-      {id: 'd_osm', st: 'site', n: '건물 · 길 모양', one: '오픈스트리트맵에서 받아 줄인 LVCC · 베네시안 둘레 (ODbL)', shape: ['건물 윤곽 · 높이 · 층 수', '실내 벽 · 방 · 문 · 통로 · 계단 · 승강기', '길(등급 · 우리 말 이름)', '모노레일 · 정거장', '출입구', '받은 날 · 출처 한 줄'], w: [['ac_tool', 'ces-data osm (사람이 다시 받을 때만)']], r: [['ai_map', '지도를 열 때 받아 장소 아래에 깐다']], life: '저장소에 둔다. 짓기는 바깥에 묻지 않는다'},
+      {id: 'd_osm', st: 'site', n: '건물 · 길 모양', one: '오픈스트리트맵에서 받아 줄인 LVCC · 베네시안 둘레 (ODbL)', shape: ['건물 윤곽 · 높이 · 층 수', '실내 통로 · 계단 · 승강기', '길(등급 · 우리 말 이름)', '모노레일 · 정거장', '출입구', '받은 날 · 출처 한 줄'], w: [['ac_tool', 'ces-data osm (사람이 다시 받을 때만)']], r: [['ai_map', '지도를 열 때 받아 장소 아래에 깐다']], life: '저장소에 둔다. 짓기는 바깥에 묻지 않는다'},
       {id: 'd_pool', st: 'hub', n: '모인 일기', one: '보내기를 누른 일기만', never: '보내지 않은 일기', w: [['ai_diary', '보내기를 누를 때 파일(ces-2027-diary 1판)로 내려온다']], r: [['ac_tool', 'sort-diary로 네 태그 한 장 초안을 만든다'], ['ac_photo', '사진이 든 파일도 깨지지 않고 읽는다(한 장에는 "사진 있음"만)'], ['ac_diary', '폰의 "모은 일기 열기"가 같은 한 장을 화면에 낸다']], shape: ['별명 · 태그', '일기(날짜 · 회사 · 부스 · 본 것 · 느낀 점 · 누구에게 · 적었으면 푸는 문제)']}
     ],
     flow: [

@@ -162,15 +162,8 @@ export function create(L, places, on = {}) {
   const osmRoads = (osm?.roads || []).map(([rank, , flat]) => ({ w: ROAD_W[rank] || 4, pts: pairs(flat) }));
   const rails = (osm?.rail || []).map(pairs);
   const stations = (osm?.stations || []).map(([name, x, z]) => ({ name, x, z }));
-  // 실내 자료: ① 오픈스트리트맵(시저스 포럼 762169780의 벽 132 · 방 55 · 문 307 · 승강기 · 화장실과 LVCC 통로 · 계단 · 승강기)
+  // 실내 자료: ① 오픈스트리트맵(LVCC 통로 · 계단 · 승강기)
   //            ② 장소 자료 places.indoor(공식 캠퍼스 지도에서 자리와 이름만 읽은 베네시안 엑스포 · 회의실 층별 방 · 벽 · 문과 LVCC 통로 · 에스컬레이터 · 승강기 · 출입구).
-  const osmWalls = (osm?.walls || []).map(([lv, flat]) => ({ lv, pts: pairs(flat) }));
-  const osmRooms = (osm?.rooms || []).map(([lv, ko, kind, flat]) => {
-    const poly = pairs(flat);
-    const c = [poly.reduce((a, p) => a + p[0], 0) / poly.length, poly.reduce((a, p) => a + p[1], 0) / poly.length];
-    return { lv, ko, kind, poly, ccw: signedArea(poly) > 0, center: c };
-  });
-  const osmDoors = (osm?.doors || []).map(([lv, x, z]) => ({ lv, x, z }));
   const ind = places.indoor || {};
   const roomsOf = new Map();
   for (const [pk, ko, [x0, z0, x1, z1]] of ind.rooms || []) {
@@ -338,56 +331,6 @@ export function create(L, places, on = {}) {
         const top = b.poly.map(([x, z]) => project(x, b.height, z));
         const px = onScreen(top);
         if (px < 0) continue;
-        // 오픈스트리트맵 실내 자료(벽 132 · 방 55 · 문 307)가 든 컨벤션 건물(시저스 포럼 762169780): 베네시안을 가까이 볼 때 지붕을 벗기고 실내 벽 · 방을 낮은 벽으로 세운다.
-        if (b.id === 762169780 && (cam.span <= 1150 || open.has('VEN_G') || open.has('VEN_AD'))) {
-          const n = b.poly.length;
-          for (let i = 0; i < n; i += 1) { const a = b.poly[i], c = b.poly[(i + 1) % n]; if (!facing(a, c, b.ccw)) { wall(a, c, 0, b.height, OSM_FILL); drawnFaces += 1; } }
-          const floor = b.poly.map(([x, z]) => project(x, 0, z));
-          face(floor, shade(OSM_FILL, 1.03), withAlpha(T.ink2, 0.45));
-          for (const rm of osmRooms) {
-            const rTop = rm.poly.map(([x, z]) => project(x, WALL_H, z));
-            if (onScreen(rTop) < 0) continue;
-            const rFloor = rm.poly.map(([x, z]) => project(x, 0, z));
-            face(rFloor, shade(ROOM_FILL, rm.kind === 'toilet' ? 0.94 : 1.01), withAlpha(T.ink2, 0.38));
-            if (!moving && rm.ko) {
-              const rn = rm.poly.length;
-              for (let i = 0; i < rn; i += 1) { const a = rm.poly[i], c = rm.poly[(i + 1) % rn]; if (facing(a, c, rm.ccw)) wall(a, c, 0, WALL_H, ROOM_FILL); }
-              strokePoly(rTop, withAlpha(T.ink2, 0.55), 1);
-            }
-            if (rm.ko && cam.span <= 420) {
-              const [rx, ry] = project(rm.center[0], WALL_H, rm.center[1]);
-              cands.push({ id: `or:${rm.ko}:${rm.center[0] | 0}`, x: rx, y: ry, text: rm.ko, size: LABEL, prio: 24, anchor: 'middle' });
-            }
-            drawnRooms += 1;
-            drawnFaces += 2;
-          }
-          for (const wSeg of osmWalls) {
-            const wTop = wSeg.pts.map(([x, z]) => project(x, WALL_H, z));
-            if (onScreen(wTop) < 0) continue;
-            if (!moving) {
-              for (let i = 1; i < wSeg.pts.length; i += 1) wall(wSeg.pts[i - 1], wSeg.pts[i], 0, WALL_H, ROOM_FILL.map((v) => v * 0.92));
-            }
-            ctx.beginPath();
-            wTop.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-            ctx.strokeStyle = withAlpha(T.ink2, 0.4);
-            ctx.lineWidth = 1;
-            ctx.stroke();
-            drawnWalls += 1;
-            drawnFaces += 1;
-          }
-          if (!moving && cam.span <= 420) {
-            ctx.fillStyle = withAlpha(T.ink2, 0.6);
-            for (const d of osmDoors) { const [dx, dy] = project(d.x, 1.1, d.z); if (dx > 0 && dy > 0 && dx < w && dy < h) ctx.fillRect(dx - 1, dy - 1, 2, 2); }
-          }
-          ctx.globalAlpha = 0.22;
-          for (let i = 0; i < n; i += 1) { const a = b.poly[i], c = b.poly[(i + 1) % n]; if (facing(a, c, b.ccw)) wall(a, c, 0, b.height, OSM_FILL); }
-          ctx.globalAlpha = 1;
-          strokePoly(top, withAlpha(T.ink2, 0.5), 1);
-          // 실내가 보여 CES 홀로 읽히지 않게 이름을 단다.
-          const [fx, fy] = project(b.center[0], WALL_H, b.center[1]);
-          cands.push({ id: 'ob:forum', x: fx, y: fy, text: '시저스 포럼 (CES 아님)', alts: ['시저스 포럼'], size: LABEL, prio: 26, anchor: 'middle' });
-          continue;
-        }
         if (px > 10 && !moving) {
           const n = b.poly.length;
           for (let i = 0; i < n; i += 1) { const a = b.poly[i], c = b.poly[(i + 1) % n]; if (facing(a, c, b.ccw)) { wall(a, c, 0, b.height, OSM_FILL); drawnFaces += 1; } }
