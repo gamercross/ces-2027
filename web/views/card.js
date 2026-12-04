@@ -176,11 +176,12 @@ function form(profile, done, go, moved = null) {
       const filled = form(profile, done, go, next);
       clearTimeout(idle);
       node.replaceWith(filled);
-      filled.querySelector('.nc-bring [role=status]').scrollIntoView({ block: 'nearest' });
+      filled.querySelector('.nc-bring [role=status]').scrollIntoView({ block: 'center' });
     });
     bringSay.textContent = '';
     bringBtn.replaceWith(el('div', { class: 'field' }, field('만든 명함 가져오기', box), why));
-    box.focus();
+    box.focus({ preventScroll: true });
+    box.scrollIntoView({ block: 'center' }); // 아래 탭에 가리지 않게
   } });
   bring.append(bringBtn, bringSay);
 

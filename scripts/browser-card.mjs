@@ -205,6 +205,8 @@ async function run(name, browser) {
   await n1.locator('.nc-bring [role=status]', { hasText: '눌러야 저장된다' }).waitFor();
   const filled = await n1.evaluate(() => ({ nick: document.querySelector('[name=nick]').value, tag: document.querySelector('[name=tag]:checked')?.value, phone: document.querySelector('[name=phone]').value, en: document.querySelector('[name=phoneEn]').checked, rows: document.querySelectorAll('.nc-row').length, accent: document.querySelector('[name=accent]:checked').value, card: document.querySelector('.nc-live').textContent }));
   ok((await stored()) === null && filled.nick === '김물개' && filled.tag === 'stu' && filled.phone === REAL.phone && filled.en && filled.rows === 6 && filled.accent === 'coral' && filled.card.includes('Whale broadcasting'), '가져오기: 링크를 붙이면 칸이 다 채워지고 위의 명함이 바뀌지만 아직 저장하지 않는다');
+  const clear = await n1.evaluate(() => { const r = document.querySelector('.nc-bring [role=status]').getBoundingClientRect(); return r.bottom <= document.querySelector('.tabs').getBoundingClientRect().top && r.top >= document.querySelector('.nc-live').getBoundingClientRect().bottom; });
+  ok(clear, '가져온 뒤의 한 줄이 위의 명함과 아래 탭에 가리지 않는다');
   ok((await probe(n1)).length === 0, '가져온 화면: 넘침 0 · 48px', (await probe(n1)).join(' / '));
   await shot(n1, '9-가져오기');
   await n1.getByRole('button', { name: '명함 만들기' }).tap();
