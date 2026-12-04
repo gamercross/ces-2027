@@ -4,6 +4,7 @@
 // The app must be served from a stamped dist at http://127.0.0.1:47571/ (node scripts/serve-lan.mjs dist 47571 --local).
 // 재는 것: 손끝과 잡은 땅의 어긋남(px) · 관성 · 벌리기의 가운데 점 · 돌리기(8도 · 북쪽 7도) · 기울이기 · 두 번 톡 · 한 손 확대 · 두 손가락 톡 · 톡 · 이어지는 손짓 · 끝에서 되돌아옴 · 2D ↔ 3D 이어짐 · 한 장면 시간.
 // SOFT를 true로 두면 떨어져도 멈추지 않고 표만 낸다(고치기 전 판을 잴 때). SHOTS를 채우면 그림을 남긴다.
+// 이 시험은 브라우저를 손가락 폰으로 바꾼다(터치 흉내). 끝난 뒤에도 그 세션은 손가락 폰으로 남으니, 다른 시험(browser-map 등)은 새 세션에서 돌린다: playwright-cli -s=<다른 이름> open about:blank
 async (page) => {
   const URL = 'http://127.0.0.1:47571/';
   const SOFT = false;
@@ -56,6 +57,7 @@ async (page) => {
     if (lift) await touch('touchEnd', []);
   };
   const tap = async (at, ms = 40) => { await touch('touchStart', [at]); await wait(ms); await touch('touchEnd', []); };
+  const tapOn = async (locator) => { const b = await locator.boundingBox(); await tap([b.x + b.width / 2, b.y + b.height / 2]); };
   const two = async (a0, b0, a1, b1, { steps = 12, ms = 16, lift = true } = {}) => {
     await touch('touchStart', [a0]); await wait(8); await touch('touchStart', [a0, b0]);
     for (let i = 1; i <= steps; i++) { await wait(ms); const t = i / steps; await touch('touchMove', [[a0[0] + (a1[0] - a0[0]) * t, a0[1] + (a1[1] - a0[1]) * t], [b0[0] + (b1[0] - b0[0]) * t, b0[1] + (b1[1] - b0[1]) * t]]); }
@@ -103,7 +105,7 @@ async (page) => {
     p0 = await probe();
     const grabbed = toWorld(p0, from);
     await drag(from, to, { lift: false });
-    await wait(60);
+    await wait(140); // 홀 자료가 막 들어오는 때에는 한두 장면 늦게 그려질 수 있어 넉넉히 기다린 뒤 잰다
     p1 = await probe();
     const off = gap(toScreen(p1, grabbed), to);
     await wait(250);
@@ -427,6 +429,157 @@ async (page) => {
   await page.context().setOffline(false);
   });
   await page.context().setOffline(false);
+
+  // ---------- 짜임(R74 2절): 지도가 화면을 채운다 · 판 하나 세 높이 · 엄지 자리 단추 셋 · 처음 한 번 안내 ----------
+  const lay = () => page.evaluate(() => {
+    const mx = document.querySelector('.mapx').getBoundingClientRect(), sh = document.querySelector('.sheet'), sr = sh.getBoundingClientRect();
+    const tabs = document.querySelector('.tabs').getBoundingClientRect();
+    const btns = [...document.querySelectorAll('.ctls .ctl')].filter((b) => b.offsetHeight > 0 && getComputedStyle(b).visibility !== 'hidden').map((b) => { const r = b.getBoundingClientRect(); return { name: b.getAttribute('aria-label'), w: r.width, h: r.height, top: r.top, bottom: r.bottom, right: r.right }; });
+    const find = document.querySelector('.find-field input').getBoundingClientRect();
+    return { mapTop: mx.top, mapBottom: mx.bottom, tabsTop: tabs.top, W: innerWidth, H: innerHeight, pageH: document.documentElement.scrollHeight, scrollY, state: sh.dataset.state, kind: sh.dataset.kind, sheetTop: sr.top, sheetLeft: sr.left, sheetRight: sr.right, shown: mx.bottom - sr.top, findBottom: find.bottom, findRight: find.right, btns, chips: getComputedStyle(document.querySelector('.chips')).visibility, wide: document.documentElement.scrollWidth };
+  });
+  const sheetMid = async () => { const l = await lay(); return [(l.sheetLeft + l.sheetRight) / 2, l.sheetTop + 12]; };
+  await step('짜임', async () => {
+    await open({ interests: twenty.slice(0, 3) });
+    await page.waitForFunction(() => document.querySelectorAll('svg.map [data-pin]').length >= 3, null, { timeout: 15000 });
+    let l = await lay();
+    await page.evaluate(() => window.scrollTo(0, 300));
+    const f0 = await free();
+    await drag([f0.x, f0.y + 60], [f0.x, f0.y - 80], { hold: 250 });
+    await wait(300);
+    const moved = await page.evaluate(() => window.scrollY);
+    check('짜임-화면채움', l.mapTop === 0 && Math.abs(l.mapBottom - l.tabsTop) <= 1 && l.pageH <= l.H && moved === 0 && l.wide <= l.W, '지도가 화면 맨 위부터 탭 줄까지 채우고, 쪽은 밀리지 않는다(지도를 위아래로 끌어도)', { 지도위: l.mapTop, 지도아래: round(l.mapBottom), 탭위: round(l.tabsTop), 쪽높이: l.pageH, 화면높이: l.H, 끈뒤쪽: moved });
+    const inMenu = await page.evaluate(() => [...document.querySelectorAll('.sheet .zoom-row .ctl')].map((b) => b.getAttribute('aria-label')));
+    check('짜임-단추', l.btns.length <= 3 && l.btns.length >= 2 && l.btns.every((b) => b.w >= 48 && b.h >= 48) && l.btns.every((b) => b.bottom <= l.sheetTop - 8) && !l.btns.some((b) => b.name === '크게') && inMenu.join() === '크게,작게', '오른쪽 아래 단추는 셋까지(48px 이상, 판 위)이고 크게 · 작게는 "지도 보기" 안에 있다', { 단추: l.btns.map((b) => `${b.name} ${b.w}×${b.h}`), 판안: inMenu });
+
+    // 판 세 높이: 손잡이를 끌면 손끝을 따라오고, 느리게 놓으면 가까운 높이에, 빠르게 놓으면 그 쪽의 다음 높이에 선다.
+    const peek = l.shown;
+    let g = await sheetMid();
+    await drag(g, [g[0], g[1] - 150], { lift: false });
+    await wait(80);
+    const mid = await lay();
+    const follow = Math.abs((mid.sheetTop + 12) - (g[1] - 150));
+    await wait(250); await touch('touchEnd', []); await wait(500);
+    const half = await lay();
+    g = await sheetMid();
+    await drag(g, [g[0], g[1] - 180], { steps: 5, ms: 10 }); // 휙 위로(느린 기계에서도 다음 높이에 더 가깝게 180px)
+    await wait(600);
+    const full = await lay();
+    g = await sheetMid();
+    await drag(g, [g[0], g[1] + 180], { steps: 5, ms: 10 }); // 휙 아래로
+    await wait(600);
+    const back = (await lay()).state;
+    g = await sheetMid();
+    await drag(g, [g[0], g[1] + 180], { steps: 5, ms: 10 });
+    await wait(600);
+    const down = await lay();
+    check('짜임-판세높이', peek >= 60 && peek <= 150 && follow <= 3 && half.state === 'half' && half.shown > peek + 100 && full.state === 'full' && full.sheetTop - full.findBottom >= 4 && full.sheetTop - full.findBottom <= 16 && full.chips === 'hidden' && full.btns.length === 0 && back === 'half' && down.state === 'closed' && Math.abs(down.shown - peek) <= 2,
+      '판은 손끝을 따라오고(3px 안), 놓으면 가까운 높이에 선다: 한 줄 → 반 → 찾기 칸 바로 아래까지(거의 다) → 반 → 한 줄', { 한줄px: round(peek), 손끝어긋남px: round(follow), 반px: round(half.shown), 거의다px: round(full.shown), 찾기칸과틈px: round(full.sheetTop - full.findBottom), 내림: `${back} → ${down.state}` });
+
+    // 판 속 글 끌기: 반 높이에서는 판이 움직이고, 거의 다 올린 뒤 맨 위에서 아래로 끌면 판이 내려간다.
+    await api((m) => m.menu('half')); await wait(500);
+    l = await lay();
+    await drag([l.W / 2, l.sheetTop + 200], [l.W / 2, l.sheetTop + 30], { steps: 5, ms: 10 });
+    await wait(600);
+    const up = await lay();
+    const scrolled = await page.evaluate(() => document.querySelector('.sheet-body').scrollTop);
+    await drag([up.W / 2, up.sheetTop + 160], [up.W / 2, up.sheetTop + 350], { steps: 5, ms: 10 });
+    await wait(600);
+    const pulled = (await lay()).state;
+    check('짜임-판속끌기', up.state === 'full' && scrolled === 0 && pulled === 'half', '반 높이에서 판 속을 위로 끌면 판이 올라오고(속 글은 안 굴러간다), 거의 다 올린 판의 속 글 맨 위에서 아래로 끌면 판이 내려간다', { 위로: up.state, 굴린px: scrolled, 아래로: pulled });
+
+    // 판 안의 크게 · 작게(두 손가락을 못 쓰는 사람의 길).
+    await api((m) => m.menu('full')); await wait(500);
+    const k0 = (await probe()).k;
+    await tapOn(page.locator('.sheet .zoom-row').getByRole('button', { name: '크게' }));
+    await wait(600);
+    const k1 = (await probe()).k;
+    await api((m) => m.menu('closed')); await wait(500);
+    check('짜임-판안크게', k1 / k0 > 1.9 && k1 / k0 < 2.1, '"지도 보기"의 크게 단추로 두 배 커진다', { 배: round(k1 / k0, 2) });
+
+    // 판의 높이가 바뀌면 보던 곳이 보이는 자리의 가운데에 그대로 온다.
+    await reset();
+    let cv = await api((m) => m.cover());
+    const seenW = toWorld(await probe(), [(await probe()).box[0] + cv.ax, (await probe()).box[1] + cv.ay]);
+    await api((m) => m.menu('half')); await wait(700);
+    cv = await api((m) => m.cover());
+    let pr = await probe();
+    const kept = gap(toScreen(pr, seenW), [pr.box[0] + cv.ax, pr.box[1] + cv.ay]);
+    const lh = await lay();
+    const visible = pr.box[1] + cv.ay < lh.sheetTop - 20;
+    await api((m) => m.menu('closed')); await wait(700);
+    check('짜임-보이는가운데', kept <= 6 && visible, '판을 반으로 올리면 보던 곳이 "보이는 자리의 가운데"(판 위)에 그대로 온다', { 어긋남px: round(kept), 판위: visible });
+
+    // 나침반: 돌렸을 때만 보이고, 누르면 북쪽이 위로 온다.
+    const f1 = await free();
+    await two(...around([f1.x, f1.y], 70, 0), ...around([f1.x, f1.y], 70, 35), { steps: 16 });
+    await wait(500);
+    const turned = await lay();
+    const rot1 = (await probe()).rot;
+    await tapOn(page.getByRole('button', { name: '북쪽을 위로' }));
+    await wait(700);
+    const north = await lay();
+    const rot2 = (await probe()).rot;
+    check('짜임-나침반', Math.abs(rot1) > 20 && turned.btns.length === 3 && turned.btns[0].name === '북쪽을 위로' && Math.abs(rot2) < 0.3 && north.btns.length === 2, '돌리면 나침반이 나타나고(단추 셋), 누르면 북쪽이 위로 오고 나침반은 사라진다', { 돌린각: round(rot1), 누른뒤: round(rot2, 2), 단추: `${turned.btns.length} → ${north.btns.length}` });
+  });
+
+  // 처음 한 번만: 손짓 안내와 "부스 자리는 대략"의 긴 글.
+  await step('처음한번', async () => {
+    await page.goto(URL);
+    await page.evaluate(() => { localStorage.removeItem('ces2027.mapHint.v1'); localStorage.removeItem('ces2027.mapRough.v1'); localStorage.setItem('ces2027.interests.v1', '[]'); });
+    await page.goto('about:blank');
+    await page.goto(`${URL}#/map`);
+    await page.locator('svg.map').waitFor();
+    await wait(1200);
+    const hint = await page.evaluate(() => document.querySelector('.map-hint')?.textContent || '');
+    const f1 = await free();
+    await drag([f1.x, f1.y], [f1.x - 40, f1.y], { hold: 250 });
+    await wait(1600);
+    const gone = await page.evaluate(() => !document.querySelector('.map-hint'));
+    await look(await hall('LVCC_C', 60));
+    await wait(400);
+    const first = await page.evaluate(() => { const r = document.querySelector('.map-rough'); return { text: r.textContent, where: r.parentElement.className, shown: getComputedStyle(r).display !== 'none' }; });
+    await wait(6400);
+    const later = await page.evaluate(() => { const r = document.querySelector('.map-rough'); return { text: r.textContent, where: r.parentElement.className, shown: getComputedStyle(r).display !== 'none', px: parseFloat(getComputedStyle(r).fontSize) }; });
+    await page.goto('about:blank');
+    await page.goto(`${URL}#/map`);
+    await page.locator('svg.map').waitFor();
+    await wait(1000);
+    const again = await page.evaluate(() => ({ hint: !!document.querySelector('.map-hint'), rough: document.querySelector('.map-rough').textContent, where: document.querySelector('.map-rough').parentElement.className }));
+    check('처음한번-안내', hint === '두 손가락으로 돌린다 · 3D는 기울인다' && gone && first.shown && first.where === 'mapx-top' && first.text === '부스 자리는 대략 · 정식 배치도가 열리면 바뀐다' && later.shown && later.where === 'map-foot' && later.text === '부스 자리는 대략' && later.px >= 13 && !again.hint && again.where === 'map-foot',
+      '손짓 안내는 처음 한 번만 뜨고(만지면 사라진다), "부스 자리는 대략"의 긴 글도 한 번만 위에 뜬 뒤 지도 아래 왼쪽의 짧은 글로 남는다(짐작 표시는 없어지지 않는다)', { 안내: hint, 만진뒤없음: gone, 처음: `${first.where}: ${first.text}`, '6초뒤': `${later.where}: ${later.text}`, 다시열면: again });
+  });
+
+  // 크기 · 색 · 글자 · 가로: 360 · 390 · 430, 어둡게 + 가장 큰 글자, 폰을 눕혔을 때.
+  await step('크기들', async () => {
+    const sizes = [];
+    for (const [w, h, theme, text] of [[360, 740, 'light', 1], [390, 664, 'dark', 4], [430, 932, 'light', 1], [390, 844, 'light', 4]]) {
+      await open({ interests: twenty.slice(0, 3), w, h });
+      await page.evaluate(([th, tx]) => { localStorage.setItem('ces2027.theme.v1', JSON.stringify(th)); localStorage.setItem('ces2027.text.v1', JSON.stringify(tx)); }, [theme, text]);
+      await page.goto('about:blank'); await page.goto(`${URL}#/map`); await page.locator('svg.map').waitFor(); await page.locator('.navbar:not([hidden]) .nav-actions .btn').first().waitFor({ timeout: 15000 }); await wait(900);
+      const l = await lay();
+      const head = await page.evaluate(() => { const b = document.querySelector('.navbar .nav-actions .btn'); const r = b?.getBoundingClientRect(); const s = document.querySelector('.sheet').getBoundingClientRect(); return r ? { h: r.height, inside: r.right <= s.right - 8 && r.bottom <= document.querySelector('.mapx').getBoundingClientRect().bottom + 0.5 } : null; });
+      const ok = l.mapTop === 0 && Math.abs(l.mapBottom - l.tabsTop) <= 1 && l.wide <= l.W && l.btns.length === 2 && l.btns.every((b) => b.w >= 48 && b.h >= 48 && b.bottom <= l.sheetTop - 8 && b.top >= l.findBottom + 60) && !!head && head.h >= 44 && head.inside && l.shown <= l.H * 0.34;
+      sizes.push({ 크기: `${w}×${h} ${theme === 'dark' ? '어둡게' : '밝게'} 글자${text}`, 됨: ok, 한줄px: round(l.shown), 길안내단추px: round(head?.h) });
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}after-${w}-${theme}-${text}.png` });
+    }
+    check('짜임-크기들', sizes.every((x) => x.됨), '360 · 390 · 430, 어둡게, 가장 큰 글자에서도 지도가 화면을 채우고 단추 둘이 찾기 칸과 판 사이에 서고 판의 한 줄이 화면의 3분의 1을 넘지 않는다', sizes);
+    // 폰을 눕혔을 때: 찾기 칸과 판이 왼쪽 한 줄, 지도는 오른쪽.
+    await open({ interests: twenty.slice(0, 3), w: 664, h: 390 });
+    const l = await lay();
+    const cv = await api((m) => m.cover());
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}after-가로-664.png` });
+    const f = await free();
+    const pt = [cv.ax, cv.ay];
+    const p0 = await probe();
+    const grabbed = toWorld(p0, [p0.box[0] + pt[0], p0.box[1] + pt[1]]);
+    await drag([p0.box[0] + pt[0], p0.box[1] + pt[1]], [p0.box[0] + pt[0] - 80, p0.box[1] + pt[1] + 30], { lift: false });
+    await wait(60);
+    const off = gap(toScreen(await probe(), grabbed), [p0.box[0] + pt[0] - 80, p0.box[1] + pt[1] + 30]);
+    await wait(250); await touch('touchEnd', []); await wait(300);
+    void f;
+    check('짜임-가로', l.sheetRight <= 380 && l.findRight <= 380 && cv.left >= 300 && cv.ax > l.sheetRight + 60 && l.btns.every((b) => b.right <= l.W && b.bottom <= l.H) && l.wide <= l.W && off <= 2, '폰을 눕히면 찾기 칸과 판이 왼쪽 한 줄(360px)에 서고 지도는 오른쪽에서 그대로 끌린다', { 판오른쪽: round(l.sheetRight), 보이는가운데x: round(cv.ax), 끌기어긋남px: round(off) });
+  });
 
   // ---------- 한 장면 시간(360px · CPU 4배 느리게) ----------
   await step('한장면', async () => {

@@ -104,7 +104,7 @@ export function createSheet(host, { onClose, onChange, top } = {}) {
   let drag = null;
   let dragged = false;
   const stopsNow = () => { const s = sizes(); return kind === 'menu' ? [['closed', s.closed], ['half', s.half], ['full', s.full]] : [['peek', s.peek], ['half', s.half], ['full', s.full]]; };
-  function begin(y) { drag = { y0: y, h0: now, moved: false, samples: [{ t: performance.now(), y }] }; dragged = false; }
+  function begin(y, src = 'pointer') { drag = { y0: y, h0: now, moved: false, src, samples: [{ t: performance.now(), y }] }; dragged = false; }
   function move(y) {
     if (!drag) return false;
     const dy = y - drag.y0;
@@ -141,8 +141,10 @@ export function createSheet(host, { onClose, onChange, top } = {}) {
     const was = drag.moved;
     if (move(ev.clientY) && !was) { try { node.setPointerCapture(ev.pointerId); } catch { /* 만든 이벤트는 붙잡지 못한다 */ } }
   });
-  node.addEventListener('pointerup', end);
-  node.addEventListener('pointercancel', end);
+  // 속 글에서 시작한 당겨 내리기(아래 touch)는 브라우저가 pointer를 거둬 가도(pointercancel) 끊기지 않게 따로 끝낸다.
+  const lift = () => { if (drag?.src === 'pointer') end(); };
+  node.addEventListener('pointerup', lift);
+  node.addEventListener('pointercancel', lift);
   // 끌고 난 뒤의 click은 판 속 단추에 닿지 않게 막는다.
   node.addEventListener('click', (ev) => { if (dragged && !grip.contains(ev.target)) { ev.stopPropagation(); ev.preventDefault(); } }, true);
   // 거의 다 올린 판: 속 글이 맨 위일 때 아래로 끌면 판이 내려간다(그 밖에는 속 글이 굴러간다).
@@ -151,8 +153,10 @@ export function createSheet(host, { onClose, onChange, top } = {}) {
   body.addEventListener('touchmove', (ev) => {
     if (!pull) return;
     const y = ev.touches[0].clientY;
-    if (!pull.on) { if (y - pull.y < SLOP) { if (y - pull.y < -2) pull = null; return; } pull.on = true; begin(pull.y); }
+    // 위로 가면 속 글이 굴러가게 손을 뗀다. 아래로 가면 첫 움직임부터 브라우저의 굴리기를 막고(뒤에는 못 막는다) 판을 끈다.
+    if (!pull.on && y - pull.y < -2) { pull = null; return; }
     if (ev.cancelable) ev.preventDefault();
+    if (!pull.on) { if (y - pull.y < SLOP) return; pull.on = true; begin(pull.y, 'touch'); }
     move(y);
   }, { passive: false });
   const drop = () => { if (pull?.on) end(); pull = null; };

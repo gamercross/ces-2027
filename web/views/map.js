@@ -577,11 +577,12 @@ export async function render({ rest = [] } = {}) {
 
   // 지도가 가려지는 곳: 위 찾기 칸 · 홀 칩(TOP), 아래 판, 가로 화면이면 왼쪽 한 줄. 그 안쪽이 "보이는 자리"이고, 고른 곳 · 길은 그 가운데에 맞춘다.
   let TOP = 118;
+  let topBar = null; // 위의 찾기 칸 · 홀 칩 줄(아래 조립에서 채운다)
   const sideLayout = () => { try { return matchMedia('(orientation: landscape) and (max-height: 520px)').matches; } catch { return false; } };
   function cover() {
     const { width, height } = boardSize();
     const side = sideLayout();
-    const left = side ? Math.min(width * 0.6, topBar.offsetWidth + 16) : 0;
+    const left = side ? Math.min(width * 0.6, (topBar?.offsetWidth || 344) + 16) : 0;
     const top = side ? 12 : TOP;
     // 판을 거의 다 올렸을 때는 반 높이로 센다(그때는 지도가 거의 안 보여 맞출 곳이 없다).
     const rest = sheet.state() === 'full' ? sheet.expectedHeight() : sheet.height();
@@ -1376,7 +1377,7 @@ export async function render({ rest = [] } = {}) {
     rough.hidden = seen.length > 0 && seen.every((k) => realHalls.has(k));
     roughOnce();
   };
-  const topBar = el('div', { class: 'mapx-top' }, finder.node, chips, daybar, roughSeen ? null : rough);
+  topBar = el('div', { class: 'mapx-top' }, finder.node, chips, daybar, roughSeen ? null : rough);
   // 처음 한 번만: 숨은 손짓을 알려 준다. 지도를 한 번 만지거나 8초가 지나면 사라지고 다시 뜨지 않는다.
   const hint = load('mapHint.v1', 0) ? null : el('p', { class: 'map-hint', role: 'status', text: '두 손가락으로 돌린다 · 3D는 기울인다' });
   const hintDone = () => { if (!hint?.isConnected) return; hint.remove(); save('mapHint.v1', 1); };
