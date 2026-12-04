@@ -824,7 +824,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       check(/pts\.size === 2/.test(gestSrc) && /DOUBLE_MS/.test(gestSrc) && /addEventListener\('wheel'/.test(gestSrc) && /requestAnimationFrame/.test(gestSrc) && /swallow/.test(gestSrc) && /sheet-grip/.test(sheetSrc) && /'half'/.test(sheetSrc) && /'full'/.test(sheetSrc) && /closed/.test(sheetSrc)
         && /export function flingOf/.test(gestSrc) && /ROT_START/.test(gestSrc) && /NORTH_SNAP/.test(gestSrc) && /prefers-reduced-motion/.test(gestSrc) && /twoTap/.test(gestSrc) && /dzoom/.test(gestSrc)
         && /import \{ attachFeel[^}]*\} from '\.\.\/mapfeel\.js'/.test(mapSrc) && /import \{ attachFeel \} from '\.\/mapfeel\.js'/.test(m3Feel) && !/cam\.yaw \+= /.test(m3Feel) && !(await exists('mapgesture.js')),
-        '손짓(R74): 2D · 3D가 같은 모듈을 쓴다. 한 손가락 끌기 = 옮기기(3D도 돌지 않는다) · 떼면 미끄러짐("움직임 줄이기"면 없음) · 두 손가락 벌리기 · 돌리기(8도 뒤 · 북쪽 붙기) · 두 번 톡 · 한 손 확대 · 두 손가락 톡 · 휠, 프레임마다 한 번만 그리고 손짓 뒤 click은 막는다. 카드는 반쯤 → 끝까지 끌어올리고 아래로 끌면 닫힌다');
+        '손짓(R74): 2D · 3D가 같은 모듈을 쓴다. 한 손가락 끌기 = 옮기기(3D도 돌지 않는다) · 떼면 미끄러짐("움직임 줄이기"면 없음) · 두 손가락 벌리기 · 돌리기(8도 뒤 · 북쪽 붙기) · 두 번 톡 · 한 손 확대 · 두 손가락 톡 · 휠, 프레임마다 한 번만 그리고 손짓 뒤 click은 막는다. 판의 높이는 한 줄 · 반 · 거의 다 셋이다');
       // 손짓의 셈: 잡은 땅이 손끝에 오는가 · 끝에서 덜 따라오는가 · 떼는 빠르기.
       {
         const fe = await import('../web/mapfeel.js');
@@ -871,21 +871,40 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       && !/position: sticky/.test(dockRule) && /\.dock\.solo \{[^}]*position: sticky/.test(appCss) && linkChips === 0
       && /\.tabs a\[aria-current="page"\] svg \{[^}]*stroke-width: 2\.[5-9]/.test(appCss)
       && /body\[data-tab="map"\]:not\(\.sub\) \.brand \{ display: none; \}/.test(appCss) && mapV2.includes('find-tag') === false && (await readFile(join(dist, 'mapfind.js'), 'utf8')).includes('find-tag')
-      && appCss.includes('.mappage:has(.mapx[data-sheet="half"]') && /\.mapx-top \{[^}]*background: var\(--bg\)/.test(appCss)
+      // R74(2026-12-05): 지도가 화면을 채운다. 아래 묶음(지도 보기 · 내 위치)은 쪽이 아니라 판 안에 있고, 찾기 칸 뒤는 바탕색 띠가 아니라 지도다(전: 카드가 열리면 아래 묶음을 숨기고, 찾기 칸 뒤를 바탕색으로 막았다).
+      && /\.mapx \{ position: fixed; inset: 0 0 calc\(var\(--tabs\) \+ env\(safe-area-inset-bottom\)\) 0;/.test(appCss) && !/\.mapx-top \{[^}]*background:/.test(appCss) && !mapV2.includes("el('section', { class: 'panel' }")
       && !cardJs.includes('paperPanel(showFrom),\n') && settingsJs.includes('paperPanel(showFrom)') && !/종이 명함이 있나요|setPaper|class: 'btn'/.test(await readFile(join(dist, 'bands.js'), 'utf8'))
       && formStart > 0 && cardJs.indexOf("class: 'dock'", formStart) > 0 && cardJs.indexOf("class: 'dock'", formStart) < cardJs.indexOf("field('한 줄', line)", formStart)
       && planJs.includes('boothLines(') && (await readFile(join(dist, 'company-extra.js'), 'utf8')).includes('부스 ${booths.length}곳'),
-      '디자인 마감: 제목은 24px 한 줄 · 12px 글자가 없다(13px부터) · 아래 도크를 걷고 "일기 쓰기"만 탭 바로 위에 붙는다 · 링크 모양 회색 칩이 없다 · 선택된 탭은 굵은 선 · 지도 탭은 머리를 접고 "비공식"을 찾기 칸에 · 카드가 열리면 지도 아래 묶음을 가린다 · 종이 명함 질문은 설정에만 있고 갈 곳의 띠에는 검정 단추가 없다 · 첫 명함은 필수 둘 다음에 바로 단추 · 부스가 여럿인 회사는 카드에 모두 보인다');
+      '디자인 마감: 제목은 24px 한 줄 · 12px 글자가 없다(13px부터) · 아래 도크를 걷고 "일기 쓰기"만 탭 바로 위에 붙는다 · 링크 모양 회색 칩이 없다 · 선택된 탭은 굵은 선 · 지도 탭은 머리를 접고 "비공식"을 찾기 칸에 · 지도가 화면을 채우고 아래 묶음은 판 안에 있다 · 종이 명함 질문은 설정에만 있고 갈 곳의 띠에는 검정 단추가 없다 · 첫 명함은 필수 둘 다음에 바로 단추 · 부스가 여럿인 회사는 카드에 모두 보인다');
     // 실제 아이폰에서 찾은 것(11/22 폰 확인): 날짜 · 시간 칸의 기본 모양 끄기 · 카드가 열리면 페이지가 당겨지지 않기 · 카드의 바퀴 쓸기 · × 단추 둘 · + 단추 글자 선택 막기 · 세션 안내 글 줄바꿈과 단추 사이.
     const sheetJs = await readFile(join(dist, 'mapsheet.js'), 'utf8');
     const findJs = await readFile(join(dist, 'mapfind.js'), 'utf8');
     check(/input\[type="date"\], input\[type="time"\] \{[^}]*appearance: none/.test(appCss)
-      && /html:has\(\.mapx\[data-sheet="half"\], \.mapx\[data-sheet="full"\]\) \{ overscroll-behavior-y: none; \}/.test(appCss) && /\.mapx\[data-sheet="full"\] \.chips \{ visibility: hidden; \}/.test(appCss)
+      // R74: 지도 탭에서는 늘(카드가 없어도) 쪽이 당겨지지 않는다. 판을 거의 다 올리면 찾기 칸만 남기고 홀 칩 줄을 숨긴다.
+      && /html:has\(\.mappage\), body:has\(\.mappage\) \{[^}]*overflow: hidden; overscroll-behavior: none; \}/.test(appCss) && /\.mapx\[data-sheet="full"\] \.mapx-top > :not\(\.find\) \{ visibility: hidden; \}/.test(appCss)
       && /addEventListener\('wheel'/.test(sheetJs) && /passive: false/.test(sheetJs) && sheetJs.includes("'aria-label': '카드 닫기'") && findJs.includes("'aria-label': '찾는 글자 지우기'")
       && /\.find:has\(input:not\(:placeholder-shown\)\) \.find-clear \{ display: flex; \}/.test(appCss) && /\.find-clear, \.sheet-close \{[^}]*width: var\(--tap-min\); height: var\(--tap-min\)/.test(appCss)
       && /\.ctl \{[^}]*user-select: none;[^}]*touch-action: manipulation/.test(appCss) && /\.lead \{[^}]*word-break: keep-all/.test(appCss) && /\.session \.row-actions \{[^}]*gap: var\(--s2\)/.test(appCss)
       && !mapV2.includes("      guide,\n"),
-      '폰에서 찾은 것: 날짜 · 시간 칸은 기본 모양을 꺼 카드 밖으로 나가지 않는다 · 카드가 열리면 페이지가 당겨지지 않고 카드가 바퀴 쓸기를 받는다 · 찾기 칸 지우기와 카드 닫기(×, 44px, 이름 있음) · + 단추 글자가 선택되지 않는다 · 세션 안내 글은 낱말에서 줄을 바꾸고 단추 사이는 8px · 부스 없는 회사 카드에 "null"이 없다');
+      '폰에서 찾은 것: 날짜 · 시간 칸은 기본 모양을 꺼 카드 밖으로 나가지 않는다 · 지도 탭은 페이지가 당겨지지 않고 판이 바퀴 쓸기를 받는다 · 찾기 칸 지우기와 카드 닫기(×, 44px, 이름 있음) · + 단추 글자가 선택되지 않는다 · 세션 안내 글은 낱말에서 줄을 바꾸고 단추 사이는 8px · 부스 없는 회사 카드에 "null"이 없다');
+    // R74(2026-12-05) 지도 짜임: 판 하나(높이 셋) · 엄지 자리 단추 셋 · 처음 한 번 안내 · 찾은 결과는 판에 · 판의 셈 · 폰에 열어 주는 서버.
+    {
+      const sh = await import('../web/mapsheet.js').catch(() => null);
+      const stops = [['closed', 84], ['half', 300], ['full', 520]];
+      const lan = await import('./serve-lan.mjs');
+      const lanSrc = await readFile(new URL('./serve-lan.mjs', import.meta.url), 'utf8');
+      check(!!sh && sh.restAt(120, 0, stops) === 'closed' && sh.restAt(230, 0, stops) === 'half' && sh.restAt(120, 0.8, stops) === 'half' && sh.restAt(330, 0.8, stops) === 'full' && sh.restAt(480, -0.8, stops) === 'half' && sh.restAt(90, -0.8, stops) === 'closed' && sh.restAt(600, 0.9, stops) === 'full'
+        && /transform = `translate3d\(0, /.test(sheetJs) && !/transition: height/.test(appCss) && /\.sheet\[data-state="full"\] \.sheet-body \{ overflow-y: auto;/.test(appCss) && /'touchmove'/.test(sheetJs) && /prefers-reduced-motion/.test(sheetJs),
+        '판(R74): 놓은 높이와 빠르기로 설 높이를 고른다(느리면 가까운 높이, 빠르면 그 쪽의 다음 높이). 높이를 바꾸지 않고 transform으로만 움직이고, 속 글은 거의 다 올렸을 때만 굴러가며 맨 위에서 아래로 끌면 판이 내려간다');
+      check(mapV2.includes("el('div', { class: 'ctls' }, finePointer ? [plus, minus] : null, compass, locate, solid)") && mapV2.includes("finePointer ? null : zoomRow") && /\.ctl \{[^}]*width: 48px; height: 48px;/.test(appCss) && mapV2.includes("'aria-label': '북쪽을 위로', hidden: true")
+        && mapV2.includes("load('mapHint.v1', 0)") && mapV2.includes("save('mapHint.v1', 1)") && mapV2.includes("load('mapRough.v1', 0)") && mapV2.includes("'부스 자리는 대략'") && /onShow: \(box\) => \{ if \(sheet\.kind\(\) !== 'find'\) sheet\.open\(box, 'full', 'find'\); \}/.test(mapV2)
+        && /ArrowLeft: \[-90, 0\]/.test(mapV2) && /@media \(orientation: landscape\) and \(max-height: 520px\)/.test(appCss) && /\.mapx \{[^}]*overflow: clip;/.test(appCss),
+        '지도 짜임(R74): 오른쪽 아래에는 나침반(돌렸을 때만) · 내 위치 · 2D/3D 셋까지(48px)이고 크게 · 작게는 손가락 폰에서는 "지도 보기" 안에 · 마우스 화면에서는 단추 줄에 한 벌만 있다. 손짓 안내와 "부스 자리는 대략"의 긴 글은 한 번만 뜨고, 찾은 결과는 판에 담기며, 자판 화살표로도 옮긴다. 가로 화면은 왼쪽 한 줄');
+      check((await lan.fileFor(dist, '/index.html'))?.endsWith('index.html') && (await lan.fileFor(dist, '/')) && (await lan.fileFor(dist, '/../CLAUDE.md')) === null && (await lan.fileFor(dist, '/..%2f..%2fCLAUDE.md')) === null && (await lan.fileFor(dist, '/data/')) === null && (await lan.fileFor(dist, '/%00')) === null && (await lan.fileFor(dist, '/없는것.js')) === null
+        && !/from '(?!node:|\.\.\/web\/qr\.js)/.test(lanSrc) && /req\.method !== 'GET' && req\.method !== 'HEAD'/.test(lanSrc) && !/readdir/.test(lanSrc) && /qrCells\(url\)/.test(lanSrc),
+        '폰에 열어 주는 서버(scripts/serve-lan.mjs): dist 안의 파일만 주고(.. · 인코딩한 .. · 폴더 · 없는 파일은 404), 폴더 목록이 없고, 읽기만 받고, Node에 든 것과 저장소의 QR 코드만 쓴다');
+    }
     // 폰 확인 2차: 새 판으로 다시 열기 전에 새 파일을 받아 둔다(띠 · 새로 고침 · 저절로 한 번) · 카드 자리의 입력은 지도가 받지 않는다 · 화면 글자는 선택되지 않는다 · 카드는 열 때마다 맨 위 · 찾기 시작하면 카드를 닫는다.
     const offJs = await readFile(join(dist, 'offline.js'), 'utf8');
     const appJs2 = await readFile(join(dist, 'app.js'), 'utf8');
@@ -896,7 +915,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       && htmlBoot.includes('"ces2027.boot.v1"') && htmlBoot.indexOf('"ces2027.boot.v1"') < htmlBoot.indexOf('<link rel="modulepreload" href="app.js">') && /cache:"reload"/.test(htmlBoot)
       && /const onMap = /.test(mapV2) && /accept: onMap/.test(mapV2) && (gestJs2.match(/if \(!accept\(ev\)\) return;/g) || []).length === 2
       && /body \{ -webkit-user-select: none; user-select: none; \}/.test(appCss) && /input, textarea, select,[^{]*\{ -webkit-user-select: text; user-select: text; \}/.test(appCss)
-      && /setState\(next === 'closed' \? 'half' : next\);\n[^\n]*\n    body\.scrollTop = 0;/.test(sheetJs) && /onType\?\.\(\)/.test(findJs) && /onType: \(\) => \{ if \(sheet\.state\(\) !== 'closed'\) sheet\.close\(\); \}/.test(mapV2),
+      && /setState\(next === 'closed' \? 'half' : next\);\n    body\.scrollTop = 0;/.test(sheetJs) && /onType\?\.\(\)/.test(findJs) && /onType: \(\) => \{ if \(sheet\.kind\(\) === 'card'\) sheet\.close\(\); \}/.test(mapV2),
       '폰 확인 2차: 새 판으로 다시 열기 전에 새 파일을 받아 둔다(띠 · 새로 고침 · 화면 조각을 못 불러오면 한 번) · 카드 자리에서 시작한 입력은 지도가 받지 않는다 · 화면 글자는 길게 눌러도 선택되지 않는다(적는 칸은 된다) · 카드는 열 때마다 맨 위부터 · 찾는 글자를 넣으면 카드를 닫는다');
   }
   // 다시 짓기 7단계: 글자 크기 네 단계(기본 100 · 크게 115 · 더 크게 130 · 가장 크게 150%). 첫 그림 전에 걸리고, 제목은 상한, 지도 글자는 130%까지.

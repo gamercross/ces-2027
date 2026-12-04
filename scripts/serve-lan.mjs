@@ -22,7 +22,8 @@ const qrFile = (flag('qr') || '').split('=')[1] || '';
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.onnx': 'application/octet-stream', '.bin': 'application/octet-stream' };
 
 // 주소의 길을 dist 안의 파일로 바꾼다. dist 밖이면(.. · 이어 놓은 길) null.
-export async function fileFor(root, urlPath) {
+export async function fileFor(rootDir, urlPath) {
+  const root = resolve(rootDir);
   let path;
   try { path = decodeURIComponent(urlPath); } catch { return null; }
   if (path.includes('\0')) return null;

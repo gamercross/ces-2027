@@ -336,6 +336,8 @@ body.pcard-open { overflow: hidden; }
 .pcard { width: 100%; max-width: var(--column); max-height: 90vh; max-height: 90dvh; display: flex; flex-direction: column; background: var(--panel); border-radius: var(--radius-big) var(--radius-big) 0 0; outline: none; }
 .pcard-body { overflow-y: auto; align-content: start; grid-auto-rows: max-content; overscroll-behavior: contain; display: grid; gap: var(--s3); padding: var(--s3) var(--s4) calc(var(--s5) + env(safe-area-inset-bottom)); }
 .pcard-top { display: flex; align-items: center; gap: var(--s3); }
+/* 빈 갈 곳에서 연 "받은 목록 넣기": 창의 제목이 칸의 이름이라 칸 위의 같은 글자는 숨긴다(칸의 이름은 aria-label이 읽어 준다). */
+.code-only .label { display: none; }
 .big-no { width: 40px; height: 40px; font-size: var(--fs-body); flex: none; }
 .pcard-sub { flex: 1 1 auto; min-width: 0; font-size: var(--fs-small); font-weight: 700; color: var(--ink-2); }
 .pcard-close { flex: none; min-height: var(--tap-min); padding: 0 var(--s3); }
@@ -500,7 +502,7 @@ a.chip-go { display: inline-flex; align-items: center; gap: 6px; text-decoration
 /* 속 글은 판을 거의 다 올렸을 때만 굴러간다. 그 전에는 속을 끌어도 판이 움직인다. */
 .sheet-body { flex: 1; min-height: 0; overflow: hidden; padding: 0 var(--s4) var(--s5); touch-action: none; }
 .sheet[data-state="full"] .sheet-body { overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
-.sheet[data-kind="card"] .card-head h2 { padding-right: var(--tap-min); }
+.sheet[data-kind="card"] .card-head h2 { margin-right: var(--tap-min); }
 .sheet-part { display: grid; gap: 10px; padding-bottom: var(--s5); }
 .sheet-part .actions { margin-top: 0; }
 /* 가로 화면(폰을 눕혔을 때): 찾기 칸과 판이 왼쪽 한 줄로 서고 지도는 오른쪽에 넓게 보인다. */
