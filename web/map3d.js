@@ -115,12 +115,12 @@ export function pickAt(x, y, hits) {
 }
 
 // box(세계 좌표)가 화면의 보이는 칸(위 top · 아래 bottom · 오른쪽 right를 뺀 곳)에 다 들어오는 span.
-export function spanFor(box, w, h, { yaw, pitch, top = 0, bottom = 0, right = 0, side = 16 }) {
+export function spanFor(box, w, h, { yaw, pitch, top = 0, bottom = 0, right = 0, left = 0, side = 16 }) {
   const cos = Math.cos(yaw), sin = Math.sin(yaw), sp = Math.sin(pitch);
   const hx = (box[2] - box[0]) / 2, hz = (box[3] - box[1]) / 2;
   let ex = 1, ey = 1;
   for (const [dx, dz] of [[hx, hz], [hx, -hz]]) { ex = Math.max(ex, Math.abs(dx * cos - dz * sin)); ey = Math.max(ey, Math.abs((dx * sin + dz * cos) * sp)); }
-  const k = Math.min(Math.max(60, w - right - 2 * side) / (2 * ex), Math.max(60, h - top - bottom) / (2 * ey));
+  const k = Math.min(Math.max(60, w - right - left - 2 * side) / (2 * ex), Math.max(60, h - top - bottom) / (2 * ey));
   return Math.min(7000, Math.max(150, Math.min(w, h) / k));
 }
 
@@ -210,13 +210,14 @@ export function create(L, places, on = {}) {
   const canvas = document.createElement('canvas');
   canvas.className = 'map';
   canvas.setAttribute('role', 'img');
+  canvas.tabIndex = 0; // 자판(화살표 · + · −)으로도 움직인다
   canvas.setAttribute('aria-label', 'CES 2027 캠퍼스 3D 지도. 한 손가락으로 옮기고 두 손가락으로 돌리고 기울인다. 홀 안 부스 자리는 짐작이다.');
   const ctx = canvas.getContext('2d');
-  const cam = { yaw: 0, pitch: 0.95, cx: 0, cz: 0, span: 3000, top: 0, bottom: 0, right: 0 };
+  const cam = { yaw: 0, pitch: 0.95, cx: 0, cz: 0, span: 3000, top: 0, bottom: 0, right: 0, left: 0 };
   const size = () => [canvas.clientWidth || 328, canvas.clientHeight || 420];
 
   // box가 보이는 칸(위 찾기 칸 · 아래 카드나 띠 · 오른쪽 단추를 뺀 곳)의 가운데에 오게 본다.
-  function look(box, { top = cam.top, bottom = cam.bottom, right = cam.right } = {}) {
+  function look(box, { top = cam.top, bottom = cam.bottom, right = cam.right, left = cam.left } = {}) {
     const b = box || [L.box[0] - 120, L.box[1] - 120, L.box[2] + 120, L.box[3] + 120];
     const [w, h] = size();
     cam.cx = (b[0] + b[2]) / 2;
@@ -224,6 +225,7 @@ export function create(L, places, on = {}) {
     cam.top = top;
     cam.bottom = Math.min(bottom, Math.max(0, h - top - 120));
     cam.right = Math.min(right, w / 3);
+    cam.left = Math.min(left, w * 0.6);
     cam.span = spanFor(b, w, h, cam);
     feel.stop();
     draw();
@@ -239,7 +241,7 @@ export function create(L, places, on = {}) {
     ctx.fillStyle = T.bg;
     ctx.fillRect(0, 0, w, h);
     const k = Math.min(w, h) / cam.span;
-    const midX = (w - cam.right) / 2;
+    const midX = cam.left + (w - cam.left - cam.right) / 2;
     const midY = cam.top + (h - cam.top - cam.bottom) / 2;
     const cos = Math.cos(cam.yaw), sin = Math.sin(cam.yaw), sp = Math.sin(cam.pitch), cp = Math.cos(cam.pitch);
     // 세계 (x, 높이 y, z) → 화면. depth가 클수록 앞이다.
@@ -718,7 +720,7 @@ export function create(L, places, on = {}) {
   // 손짓은 2D와 같은 모듈(web/mapfeel.js)이 받는다: 한 손가락 = 옮기기, 두 손가락 = 벌리기 · 돌리기 · 기울이기. 여기서는 카메라를 주고받기만 한다.
   // 카메라: (cx, cz)는 보이는 칸의 가운데에 오는 땅의 점, span은 화면 짧은 변에 드는 미터, yaw는 돌린 각, pitch는 땅에서 올려다본 각(90도 = 위에서 본 모습).
   const LIMITS = { kMin: 0, kMax: 0, box: on.bounds || L.box, tiltMax: TILT_MAX };
-  const anchorOf = () => { const [w, h] = size(); return [(w - cam.right) / 2, cam.top + (h - cam.top - cam.bottom) / 2]; };
+  const anchorOf = () => { const [w, h] = size(); return [cam.left + (w - cam.left - cam.right) / 2, cam.top + (h - cam.top - cam.bottom) / 2]; };
   const getCam = () => { const [w, h] = size(); return { x: cam.cx, z: cam.cz, k: Math.min(w, h) / cam.span, rot: cam.yaw, tilt: Math.PI / 2 - cam.pitch }; };
   const setCam = (c) => { const [w, h] = size(); cam.cx = c.x; cam.cz = c.z; cam.span = Math.min(w, h) / c.k; cam.yaw = c.rot; cam.pitch = Math.PI / 2 - Math.min(TILT_MAX, Math.max(0, c.tilt ?? Math.PI / 2 - cam.pitch)); };
   let settleTimer = 0;
@@ -753,7 +755,7 @@ export function create(L, places, on = {}) {
     // 2D와 주고받는 카메라({ x, z, k, rot, tilt }). to는 부드럽게 간다.
     getCam, setCam: (c) => { feel.stop(); setCam(c); draw(); }, tiltHome: TILT_HOME,
     // 지도가 가려지는 곳(위 찾기 칸 · 아래 카드나 띠 · 오른쪽 단추)만 알린다. 보는 곳은 그대로다.
-    frame: ({ top = cam.top, bottom = cam.bottom, right = cam.right } = {}) => { const [w, h] = size(); cam.top = top; cam.bottom = Math.min(bottom, Math.max(0, h - top - 120)); cam.right = Math.min(right, w / 3); }, to: (c, ms) => feel.animateTo(c, ms), anchor: anchorOf,
+    frame: ({ top = cam.top, bottom = cam.bottom, right = cam.right, left = cam.left } = {}) => { const [w, h] = size(); cam.top = top; cam.bottom = Math.min(bottom, Math.max(0, h - top - 120)); cam.right = Math.min(right, w / 3); cam.left = Math.min(left, w * 0.6); }, to: (c, ms) => feel.animateTo(c, ms), anchor: anchorOf,
     // 북쪽을 위로(기울기는 처음 3D의 기울기로).
     north: (ms = 0) => { if (ms) feel.animateTo({ rot: 0, tilt: TILT_HOME }, ms); else { cam.yaw = 0; cam.pitch = Math.PI / 2 - TILT_HOME; draw(); } },
     busy: () => feel.busy(),

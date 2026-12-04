@@ -62,7 +62,7 @@ async (page) => {
     if (lift) { await touch('touchEnd', []); }
   };
   const around = (c, r, deg) => { const a = (deg * Math.PI) / 180; return [[c[0] - r * Math.cos(a), c[1] - r * Math.sin(a)], [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)]]; };
-  const sheetState = () => page.evaluate(() => { const s = document.querySelector('.sheet'); return { state: s?.dataset.state || 'closed', title: s?.querySelector('h2')?.innerText || '' }; });
+  const sheetState = () => page.evaluate(() => { const s = document.querySelector('.sheet'); return { state: s?.dataset.state || 'closed', title: s?.querySelector('.sheet-body h2')?.innerText || '' }; });
   const closeCard = async () => { const s = await sheetState(); if (s.state !== 'closed') { await page.evaluate(() => document.querySelector('#view > .page').mapApi.sheet.close()); await wait(350); } };
   const hall = (k, padM = 40) => api((m, t, [key, pad]) => { const p = m.L.list.find((x) => x.k === key); const xs = p.world.map((q) => q[0]), zs = p.world.map((q) => q[1]); return [Math.min(...xs) - pad, Math.min(...zs) - pad, Math.max(...xs) + pad, Math.max(...zs) + pad]; }, [k, padM]);
   const look = async (box) => { await api((m, t, b) => { if (document.querySelector('canvas.map')) t.look(b); else m.fit(b); }, box); await wait(450); };
@@ -288,7 +288,9 @@ async (page) => {
     // 10. 톡: 9px 흔들려도 고르기, 14px 움직이면 끌기(고르지 않는다).
     await step(`${tag}-10`, async () => {
     await reset();
-    await look(await hall('LVCC_W', 220));
+    // 2D는 홀 단계(홀을 누르면 홀이 골라진다), 3D는 지붕이 덮인 멀리 보기에서 홀을 누른다.
+    const tapView = is3d ? await api((m) => m.pad(m.L.box, 120)) : await hall('LVCC_W', 220);
+    await look(tapView);
     f = await free();
     const spot = await page.evaluate(([is3, fr]) => {
       const p = document.querySelector('#view > .page');
@@ -302,7 +304,7 @@ async (page) => {
     await wait(900);
     const tapped = await sheetState();
     await closeCard();
-    await look(await hall('LVCC_W', 220));
+    await look(tapView);
     await touch('touchStart', [[spot.x, spot.y]]); await wait(30); await touch('touchMove', [[spot.x + 7, spot.y]]); await wait(20); await touch('touchMove', [[spot.x + 14, spot.y]]); await wait(30); await wait(220); await touch('touchEnd', []);
     await wait(900);
     const dragged = await sheetState();

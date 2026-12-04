@@ -29,7 +29,7 @@ import { findBox } from '../mapfind.js';
 import { createSheet } from '../mapsheet.js';
 import { attachFeel, groundAt } from '../mapfeel.js';
 import { estimate, fmtDistance } from '../nav.js';
-import { BOOTH_BOXES, BOOTH_DOTS, MAX_W, MIN_FONT, MIN_W, clip, layoutLabels, levelOf, nearPlaces, viewFor, widthOf } from '../mapmath.js';
+import { BOOTH_BOXES, BOOTH_DOTS, MAX_W, MIN_FONT, MIN_W, clip, layoutLabels, levelOf, nearPlaces, widthOf } from '../mapmath.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const FILL = { hall: T.hall, room: T.room, out: T.out, hotel: T.hotel };
@@ -410,7 +410,12 @@ export async function render({ rest = [] } = {}) {
     const { width: W, height: H } = boardSize();
     const level = levelOf(widthOf(view));
     const unit = widthOf(view) / W;
-    const placed = layoutLabels(candidates(level, W, H), { width: W, height: H }, { pad: 5 });
+    // 글자는 보이는 자리에만 놓는다: 위 찾기 칸 · 홀 칩 뒤, 아래 판 뒤, 오른쪽 아래 단추 뒤(가로 화면이면 왼쪽 한 줄 뒤)에는 놓지 않는다.
+    const cv = cover();
+    const blocked = [[0, 0, W, cv.top - 4], [0, H - cv.bottom + 4, W, H]];
+    if (cv.left) blocked.push([0, 0, cv.left, H]);
+    if (ctls.offsetHeight && sheet.state() !== 'full') { const f = frame.getBoundingClientRect(), c = ctls.getBoundingClientRect(); blocked.push([c.left - f.left - 6, c.top - f.top - 6, c.right - f.left + 6, c.bottom - f.top + 6]); }
+    const placed = layoutLabels(candidates(level, W, H), { width: W, height: H }, { pad: 5, blocked });
     const nodes = [];
     const back = rot ? ` rotate(${(-rot * 180 / Math.PI).toFixed(2)})` : '';
     for (const c of placed) {
@@ -505,13 +510,12 @@ export async function render({ rest = [] } = {}) {
     });
   }
   // 3D에서 지도가 가려지는 곳: 위 찾기 칸 · 아래 카드나 띠 · 오른쪽 단추. 3D는 그 안쪽(보이는 칸)에 맞춰 보고 글자도 거기에만 놓는다.
-  function inset3d(withSheet, bottomPx) {
-    const top = Math.max(TOP, topBar.offsetTop + topBar.offsetHeight + 6);
-    const bottom = bottomPx ?? (withSheet || sheet.state() !== 'closed' ? sheet.expectedHeight() + 8 : navbar.hidden ? 26 : navbar.offsetHeight + 20);
+  function inset3d() {
+    const cv = cover();
     const f = frame.getBoundingClientRect(), c = ctls.getBoundingClientRect();
-    // 카드가 열리면 오른쪽 단추는 숨는다(그때는 뺄 것이 없다).
-    const shown = c.width > 0 && getComputedStyle(ctls).visibility !== 'hidden' && Number(getComputedStyle(ctls).opacity) > 0.5 && !(withSheet || sheet.state() !== 'closed');
-    return { top, bottom, right: shown ? Math.max(0, f.right - c.left + 6) : 0, blocked: shown ? [[c.left - f.left - 6, c.top - f.top - 6, c.right - f.left, c.bottom - f.top + 6]] : [] };
+    // 오른쪽 아래 단추는 지도를 치우치게 하지 않는다(엄지 자리에 셋뿐). 글자만 그 자리를 피한다. 판을 거의 다 올리면 단추가 숨는다.
+    const shown = c.height > 0 && getComputedStyle(ctls).visibility !== 'hidden' && sheet.state() !== 'full';
+    return { top: cv.top, bottom: cv.bottom, left: cv.left, right: 0, blocked: shown ? [[c.left - f.left - 6, c.top - f.top - 6, c.right - f.left, c.bottom - f.top + 6]] : [] };
   }
   // "다음 갈 곳"이 보는 날: 갈 곳 탭에서 넘겨 온 날 → 그 탭에서 고른 날 → 오늘 → 갈 곳이 남은 첫 날. 그 날의 회사만 보이고, 남은 곳이 없으면 띠를 안 보인다.
   function nextOfDay() {
@@ -551,32 +555,79 @@ export async function render({ rest = [] } = {}) {
   drawMarks();
 
   // ---- 카드(아래에서 올라온다)와 날아가기
-  const sheet = createSheet(mapx, { onChange: () => { paintNav(); requestAnimationFrame(() => setHeight()); }, onClose: () => { if (chosenBooth) { chosenBooth = null; routeTarget = null; drawBooths(); three?.chooseBooth(null); drawMe(); } } });
+  // 판 하나(R74): 바탕(다음 갈 곳 · 길 안내 · 지도 보기 · 내 위치)과 카드(회사 · 홀 · 찾은 결과)를 같은 판이 담는다. 거의 다 올려도 찾기 칸은 남긴다.
+  const sheet = createSheet(mapx, {
+    top: () => Math.round(finder.node.getBoundingClientRect().bottom - mapx.getBoundingClientRect().top) + 8,
+    onChange: () => { paintNav(); recenter(); },
+    onClose: () => { finder.clear(); if (chosenBooth) { chosenBooth = null; routeTarget = null; drawBooths(); three?.chooseBooth(null); drawMe(); } },
+  });
   // 지도 가까이 출처 한 줄(오픈스트리트맵 ODbL의 조건).
   const credit = el('p', { class: 'map-credit', text: '© OpenStreetMap 기여자' });
-  const frame = el('div', { class: 'map-frame' }, board, credit);
+  const frame = el('div', { class: 'map-frame' }, board);
+  const foot = el('div', { class: 'map-foot' }, credit);
   const in3d = () => solid.getAttribute('aria-pressed') === 'true';
   let feel = null;
   // 손짓 모듈과 주고받는 카메라: (x, z)는 보이는 자리(찾기 칸 아래 ~ 카드나 띠 위)의 가운데에 오는 땅의 점, k는 1미터가 몇 px인가.
-  const bottomCover = () => (sheet.state() !== 'closed' ? sheet.expectedHeight() + 8 : 26);
-  const anchor2d = () => { const { width, height } = boardSize(); const bottom = Math.min(bottomCover(), Math.max(0, height - TOP - 120)); return [width / 2, TOP + Math.max(60, height - TOP - bottom) / 2]; };
+  const anchor2d = () => { const c = cover(); return [c.ax, c.ay]; };
+  // 가장 멀리: "전체"가 다 보이는 데까지(화면이 좁으면 MAX_W보다 넓다).
+  const feelLimits = () => { const c = cover(); const b = rbox(all); const fitAll = Math.min(Math.max(60, c.visW - 24) / (b[2] - b[0]), c.visH / (b[3] - b[1])); return { box: bounds, kMin: Math.min(c.width / MAX_W, fitAll / 1.02), kMax: c.width / MIN_W, tiltMax: 0 }; };
   const camOf = (v) => { const unit = widthOf(v) / boardSize().width; const a = anchor2d(); const [x, z] = Ri(v[0] + a[0] * unit, v[1] + a[1] * unit); return { x, z, k: 1 / unit, rot, tilt: 0 }; };
   const viewOf = (c) => { const { width, height } = boardSize(); const unit = 1 / c.k; const a = anchor2d(); if (c.rot !== rot) setRot(c.rot); const [X, Z] = R(c.x, c.z); return [X - a[0] * unit, Z - a[1] * unit, X + (width - a[0]) * unit, Z + (height - a[1]) * unit]; };
   const toWorld = (cx, cy) => { const r = board.getBoundingClientRect(); return groundAt(camOf(view), anchor2d(), cx - r.left, cy - r.top); };
 
-  // 화면에 보이는 칸(찾기 칸 아래 ~ 카드 위)의 가운데에 box를 놓는다.
-  const TOP = 118;
-  function goBox(box, { withSheet = false, ms = 420, bottom: bottomPx, side = 12 } = {}) {
-    // 3D의 "전체"는 그려진 장소만 본다(전시장 밖 점은 3D에 없다).
-    if (in3d()) { three?.look(box === all ? null : box, inset3d(withSheet, bottomPx)); return; }
+  // 지도가 가려지는 곳: 위 찾기 칸 · 홀 칩(TOP), 아래 판, 가로 화면이면 왼쪽 한 줄. 그 안쪽이 "보이는 자리"이고, 고른 곳 · 길은 그 가운데에 맞춘다.
+  let TOP = 118;
+  const sideLayout = () => { try { return matchMedia('(orientation: landscape) and (max-height: 520px)').matches; } catch { return false; } };
+  function cover() {
     const { width, height } = boardSize();
-    const bottom = bottomPx ?? (withSheet ? sheet.expectedHeight() + 8 : 26);
-    feel.animateTo(camOf(viewFor(rbox(box), width, height, { top: TOP, bottom, side })), ms);
+    const side = sideLayout();
+    const left = side ? Math.min(width * 0.6, topBar.offsetWidth + 16) : 0;
+    const top = side ? 12 : TOP;
+    // 판을 거의 다 올렸을 때는 반 높이로 센다(그때는 지도가 거의 안 보여 맞출 곳이 없다).
+    const rest = sheet.state() === 'full' ? sheet.expectedHeight() : sheet.height();
+    const bottom = side ? 12 : Math.min(rest + 8, Math.max(0, height - top - 120));
+    const visW = Math.max(60, width - left), visH = Math.max(60, height - top - bottom);
+    return { width, height, left, top, bottom, visW, visH, ax: left + visW / 2, ay: top + visH / 2 };
+  }
+  // box(세계)가 보이는 자리에 다 들어오게 보는 카메라.
+  function fitCam(box, side = 12) {
+    const c = cover();
+    const b = rbox(box);
+    const L2 = feelLimits();
+    const k = Math.min(L2.kMax, Math.max(L2.kMin, Math.min(Math.max(60, c.visW - 2 * side) / Math.max(1, b[2] - b[0]), c.visH / Math.max(1, b[3] - b[1]))));
+    const [x, z] = Ri((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+    return { x, z, k, rot, tilt: 0 };
+  }
+  function goBox(box, { ms = 420, side = 12 } = {}) {
+    // 3D의 "전체"는 그려진 장소만 본다(전시장 밖 점은 3D에 없다).
+    if (in3d()) { three?.look(box === all ? null : box, inset3d()); return; }
+    feel.animateTo(fitCam(box, side), ms);
   }
   function flyTo(x, z, w = 140) {
-    const { width, height } = boardSize();
-    const half = [x - w / 2, z - w * 0.28, x + w / 2, z + w * 0.28];
-    feel.animateTo(camOf(viewFor(rbox(half), width, height, { top: TOP, bottom: sheet.expectedHeight() + 8 })), 460);
+    feel.animateTo(fitCam([x - w / 2, z - w * 0.28, x + w / 2, z + w * 0.28]), 460);
+  }
+  // 판의 높이가 바뀌면 보던 곳이 "보이는 자리의 가운데"에 그대로 오게 부드럽게 옮긴다(판에 가려지지 않게).
+  let seenAt = null;
+  function recenter(ms = 260) {
+    if (!mapx.isConnected || !feel) return;
+    if (in3d() && three) {
+      const c0 = three.getCam(), a0 = three.anchor();
+      three.frame(inset3d());
+      const a1 = three.anchor();
+      if (sheet.state() === 'full' || three.busy() || Math.hypot(a1[0] - a0[0], a1[1] - a0[1]) < 1) { three.redraw(); return; }
+      const p = groundAt(c0, a0, a1[0], a1[1]);
+      three.setCam({ ...c0, x: p[0], z: p[1] });
+      three.to({ x: c0.x, z: c0.z }, ms);
+      return;
+    }
+    const c = cover();
+    const a1 = [c.ax, c.ay];
+    if (seenAt && sheet.state() !== 'full' && !feel.busy() && Math.hypot(a1[0] - seenAt[0], a1[1] - seenAt[1]) >= 1) {
+      const w = groundAt(camOf(view), a1, seenAt[0], seenAt[1]);
+      feel.animateTo({ x: w[0], z: w[1] }, ms);
+    }
+    if (sheet.state() !== 'full') seenAt = a1;
+    if (!feel.busy()) settle();
   }
   const wrapBox = (list) => { const b = bbox(list.flatMap((p) => p.world)); return pad(b, 28); };
 
@@ -597,7 +648,7 @@ export async function render({ rest = [] } = {}) {
     if (!info) info = await getInfo().catch(() => null);
     sheet.open(companyCard(rows.get(id) || row, bk, place), 'half');
     const spot = bk ? spots.get(bk) : null;
-    if (spot) { if (in3d()) goBox([spot.x - 80, spot.z - 80, spot.x + 80, spot.z + 80], { withSheet: true }); else flyTo(spot.x, spot.z, 140); } else if (place) goBox(wrapBox([place]), { withSheet: true });
+    if (spot) { if (in3d()) goBox([spot.x - 80, spot.z - 80, spot.x + 80, spot.z + 80]); else flyTo(spot.x, spot.z, 140); } else if (place) goBox(wrapBox([place]));
     drawBooths();
     drawMe();
   }
@@ -688,10 +739,10 @@ export async function render({ rest = [] } = {}) {
           const from = (where?.by === 'booth' && where.place === place.k) || (where?.by === 'gps' && where.area?.places.includes(place.k)) ? at : null;
           const path = routeThroughAisle(from, [spot.x, spot.z], aisle, entry);
           const xs = path.map(([x]) => x), zs = path.map(([, z]) => z);
-          goBox(pad([Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], 40), { withSheet: true });
+          goBox(pad([Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], 40));
           drawMe();
         } }) : null,
-        g.kind === 'unknown' ? el('button', { class: 'btn ghost', type: 'button', text: '내 자리 넣기', onclick: () => { sheet.close(); boothInput.scrollIntoView({ block: 'center', behavior: 'smooth' }); boothInput.focus({ preventScroll: true }); } }) : null,
+        g.kind === 'unknown' ? el('button', { class: 'btn ghost', type: 'button', text: '내 자리 넣기', onclick: () => { sheet.close(); sheet.setState('full'); requestAnimationFrame(() => { boothInput.scrollIntoView({ block: 'center' }); boothInput.focus({ preventScroll: true }); }); } }) : null,
         route && (g.maps || g.kind === 'other-campus') ? out(route, '구글맵 길찾기', g.kind === 'other-campus' || g.kind === 'outside' ? 'btn' : 'btn ghost') : null),
       indoorPaths.halls[place?.k] ? el('p', { class: 'note', text: '홀 안 길은 짐작이다.' }) : null);
   }
@@ -710,7 +761,7 @@ export async function render({ rest = [] } = {}) {
         el('p', { class: 'card-where', text: `${place ? shortName(place.ko) : '장소 모름'} · 회사 ${rs.length}곳` }),
         spot && !spot.official ? el('p', { class: 'card-tags' }, el('span', { class: 'tag', text: '자리는 짐작' })) : null),
       companyButtons(rs, key)), 'half');
-    if (spot) { if (in3d()) goBox([spot.x - 80, spot.z - 80, spot.x + 80, spot.z + 80], { withSheet: true }); else flyTo(spot.x, spot.z, 140); }
+    if (spot) { if (in3d()) goBox([spot.x - 80, spot.z - 80, spot.x + 80, spot.z + 80]); else flyTo(spot.x, spot.z, 140); }
     three?.chooseBooth(key);
     drawBooths();
   }
@@ -751,7 +802,7 @@ export async function render({ rest = [] } = {}) {
       here.length ? el('p', { class: 'note', text: `내 관심 ${here.length}곳: ${here.map((h) => h.name).slice(0, 3).join(' · ')}${here.length > 3 ? ' …' : ''}` }) : null,
       el('div', { class: 'actions' }, link ? out(link, '구글맵에서 열기', 'btn ghost') : null, route ? out(route, '걸어서 길찾기', 'btn ghost') : null),
       listBox), 'half');
-    goBox(wrapBox([p]), { withSheet: true });
+    goBox(wrapBox([p]));
     await ensureHall(p.k).catch(() => {});
     const mineRows = [...rows.values()].filter((r) => r[7].some((b) => splitBooth(b).place === p.k)).sort((a, b) => a[1].localeCompare(b[1], 'en'));
     listBox.replaceChildren(el('h3', { text: `이 홀의 회사 ${mineRows.length}곳` }), mineRows.length ? companyButtons(mineRows, null) : el('p', { class: 'note', text: '받은 자료에는 이 홀의 회사가 없다.' }));
@@ -762,7 +813,7 @@ export async function render({ rest = [] } = {}) {
     const mine = L.list.filter((p) => p.c === c.k && (p.kind === 'hall' || p.kind === 'hotel'));
     sheet.open(el('div', { class: 'card' }, el('div', { class: 'card-head' }, el('h2', { text: c.ko }), el('p', { class: 'card-where', text: c.sub })),
       el('div', { class: 'pick-list' }, mine.map((p) => el('button', { class: 'pick-row', type: 'button', onclick: () => pickPlace(p) }, el('b', { text: shortName(p.ko) }), el('span', { text: p.kind === 'hall' ? '홀' : '호텔' }))))), 'half');
-    goBox(pad(c.box, 40), { withSheet: true });
+    goBox(pad(c.box, 40));
   }
   // 전시장 밖의 공개 장소를 누르면: 이름 · 내 일정 · 구글맵.
   function pickCity(c) {
@@ -813,7 +864,7 @@ export async function render({ rest = [] } = {}) {
     if (!is3d) {
       // 3D에서 보던 곳 · 크기 · 방향 그대로 2D로(기울기만 없어진다).
       const c = three?.getCam();
-      frame.replaceChildren(board, credit);
+      frame.replaceChildren(board);
       if (c) { const { width } = boardSize(); view = viewOf({ ...c, k: Math.min(width / MIN_W, Math.max(width / MAX_W, c.k)), tilt: 0 }); }
       paintCompass?.();
       requestAnimationFrame(() => { draw(); settle(); });
@@ -830,7 +881,7 @@ export async function render({ rest = [] } = {}) {
       page.three = three;
       // 2D에서 보던 곳 · 크기 · 방향 그대로 3D로 들어가, 위에서 본 모습에서 부드럽게 기울어진다.
       const seen = inset3d();
-      frame.replaceChildren(three.node, credit);
+      frame.replaceChildren(three.node);
       drawMe();
       three.frame(seen);
       three.setCam({ ...from, tilt: 0 });
@@ -838,7 +889,7 @@ export async function render({ rest = [] } = {}) {
       paintCompass?.();
       paintRough?.();
     } catch {
-      frame.replaceChildren(board, credit);
+      frame.replaceChildren(board);
       flat.setAttribute('aria-pressed', 'true');
       solid.setAttribute('aria-pressed', 'false');
       solid.textContent = '3D';
@@ -849,13 +900,25 @@ export async function render({ rest = [] } = {}) {
   const zoomBy = (f) => { if (in3d()) three?.zoom(f); else feel.zoomBy(1 / f); };
   const plus = el('button', { class: 'ctl', type: 'button', text: '+', 'aria-label': '크게', onclick: () => zoomBy(in3d() ? 0.8 : 0.5) });
   const minus = el('button', { class: 'ctl', type: 'button', text: '−', 'aria-label': '작게', onclick: () => zoomBy(in3d() ? 1.25 : 2) });
+  // 나침반: 돌렸거나(2D · 3D) 기울기를 바꿨을 때(3D)만 보인다. 누르면 북쪽이 위로 온다. 바늘은 지금 북쪽을 가리킨다.
+  const needle = svg('g', {}, svg('path', { d: 'M12 3.5 15.5 12h-7z', fill: 'currentColor', stroke: 'none' }), svg('path', { d: 'M8.5 12 12 20.5 15.5 12z' }));
+  const compass = el('button', { class: 'ctl ctl-compass', type: 'button', 'aria-label': '북쪽을 위로', hidden: true, onclick: () => north(300) }, (() => { const s = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); s.append(needle); return s; })());
+  paintCompass = () => {
+    const c = in3d() && three ? three.getCam() : { rot, tilt: 0 };
+    const turned = Math.abs(c.rot) > 0.017, tilted = in3d() && three ? Math.abs(c.tilt - three.tiltHome) > 0.035 : false;
+    const hide = !(turned || tilted);
+    if (compass.hidden !== hide) { compass.hidden = hide; if (in3d()) three?.redraw(); }
+    needle.setAttribute('transform', `rotate(${(c.rot * 180 / Math.PI).toFixed(1)} 12 12)`);
+  };
   const locate = el('button', { class: 'ctl', type: 'button', 'aria-label': '내 위치', onclick: () => { navFollow = true; if (nav) navView(); else gpsButton.click(); } }, (() => { const s = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); s.append(svg('circle', { cx: 12, cy: 12, r: 3.5 }), svg('path', { d: 'M12 3v3M12 18v3M3 12h3M18 12h3' })); return s; })());
 
   // ---- 위: 찾기 칸 · 홀 바로 가기
   const finder = findBox({
     places: places.places,
-    // 찾는 글자를 넣기 시작하면 열려 있던 카드를 닫는다 (펼친 카드 밑에 결과 줄이 숨던 것). 길 안내는 그대로 둔다.
-    onType: () => { if (sheet.state() !== 'closed') sheet.close(); },
+    // 찾는 글자를 넣기 시작하면 열려 있던 카드를 닫는다. 찾은 결과는 판이 담는다: 찾기 칸 바로 아래까지 올라와 자판에 가리지 않는다. 길 안내는 그대로 둔다.
+    onType: () => { if (sheet.kind() === 'card') sheet.close(); },
+    onShow: (box) => { if (sheet.kind() !== 'find') sheet.open(box, 'full', 'find'); },
+    onHide: () => { if (sheet.kind() === 'find') sheet.close(); },
     ranges: places.boothRules?.numbers || [],
     onPlace: (p) => pickPlace(placeBy.get(p.k)),
     onCompany: async (row, f) => {
@@ -868,10 +931,9 @@ export async function render({ rest = [] } = {}) {
   const chipBoxes = [];
   function paintChips() {
     // 보이는 칸(위 찾기 칸 아래 ~ 아래 카드 위)의 가운데. 칩 칸이 겹치면 그 점이 장소 모양 안에 드는 칩, 그다음 칸 가운데가 가까운 칩.
-    const { height: H } = boardSize();
     const unit = unitNow();
-    const bottom = sheet.state() !== 'closed' ? sheet.expectedHeight() + 8 : 26;
-    const [mx, mz] = Ri((view[0] + view[2]) / 2, view[1] + (TOP + Math.max(0, H - TOP - bottom) / 2) * unit);
+    const cv = cover();
+    const [mx, mz] = Ri(view[0] + cv.ax * unit, view[1] + cv.ay * unit);
     const hits = widthOf(view) < 1300 ? chipBoxes.filter((c) => c.box && mx >= c.box[0] && mx <= c.box[2] && mz >= c.box[1] && mz <= c.box[3]) : [];
     const gap = (c) => Math.hypot((c.box[0] + c.box[2]) / 2 - mx, (c.box[1] + c.box[3]) / 2 - mz);
     const cur = hits.find((c) => c.list?.some((p) => inside([mx, mz], p.world))) || hits.sort((a, b) => gap(a) - gap(b))[0];
@@ -1123,7 +1185,7 @@ export async function render({ rest = [] } = {}) {
   const navHead = el('div', { class: 'nav-head', role: 'status', 'aria-live': 'polite' }); // 읽어 주는 것은 이름 · 한 줄뿐(칸 · 단추는 읽어 주는 자리 밖)
   const navActs = el('div', { class: 'nav-actions' });
   navbar.append(navHead, navForm, navActs);
-  const mePanel = el('section', { class: 'panel' },
+  const mePanel = el('section', { class: 'sheet-part' },
     el('h2', { text: '내 위치' }),
     whereText,
     el('div', { class: 'actions' }, gpsButton, followButton),
@@ -1197,16 +1259,16 @@ export async function render({ rest = [] } = {}) {
     if (!nav) return;
     const at = atArg || myPoint(getWhere());
     const t = [nav.spot.x, nav.spot.z];
-    const bottom = navbar.hidden ? 26 : (navbar.offsetHeight || 96) + 14;
     const where = getWhere();
     const same = at && (!where?.campus || where.campus === nav.place?.c);
-    goBox(pad(bbox(same ? [at, t] : [t, t]), same ? 40 : 110), { bottom, ms: 520, side: 64 });
+    goBox(pad(bbox(same ? [at, t] : [t, t]), same ? 40 : 110), { ms: 520, side: 64 });
   }
   // 아래 띠: 안내 중이면 목적지 · 남은 거리 · 걷는 시간 · 방향, 아니면 "다음 갈 곳"에서 안내를 시작한다.
   let navKey = '';
   let navMaps = null; // 판에 구글맵 단추가 서 있는 회사(없으면 null)
   function paintNav() {
-    if (sheet.state() !== 'closed') { navbar.hidden = true; navKey = ''; navMaps = null; boothForm.hidden = false; mapx.style.removeProperty('--nav-h'); return; }
+    // 카드가 올라와 있으면 판의 머리 줄(다음 갈 곳 · 길 안내)은 쉰다.
+    if (sheet.kind() !== 'menu') { navKey = ''; navMaps = null; boothForm.hidden = false; return; }
     const where = getWhere();
     const at = myPoint(where);
     let target = nav;
@@ -1216,7 +1278,7 @@ export async function render({ rest = [] } = {}) {
       const pin = nx ? pins.find((p) => p.id === nx.id && !p.seen) : null;
       if (pin) { const b = splitBooth(pin.booth); target = { id: pin.id, name: pin.name, key: `${b.place}|${b.code}`, code: b.code, place: placeBy.get(b.place), spot: { x: pin.x, z: pin.z } }; kind = 'next'; }
     }
-    if (!target) { if (!navbar.hidden) { navbar.hidden = true; mapx.style.removeProperty('--nav-h'); } navKey = ''; navMaps = null; boothForm.hidden = false; return; }
+    if (!target) { if (!navbar.hidden || menuTitle.hidden) { navbar.hidden = true; menuTitle.hidden = false; viewTitle.hidden = true; sheet.refit(); recenter(0); } navKey = ''; navMaps = null; boothForm.hidden = false; return; }
     const est = at ? navEstimate(target, where, at) : null;
     // 전시장 밖(라스베이거스 밖이거나 전시장 사이)이면 지도에 내 자리를 찍지 못한다. 그 까닭을 띠에 말한다.
     const outside = !est && where?.by === 'gps' && where.inside === false;
@@ -1249,8 +1311,13 @@ export async function render({ rest = [] } = {}) {
       far ? el('a', { class: 'btn ghost', href: '#/transit', text: '셔틀 보기' }) : null,
       kind === 'nav' && est?.arrived ? el('button', { class: 'btn', type: 'button', text: '다녀왔다', onclick: seen }) : null,
       kind === 'nav' ? el('button', { class: 'btn ghost', type: 'button', text: '끝내기', onclick: endNav }) : null].filter(Boolean));
+    navbar.dataset.kind = kind;
     navbar.hidden = false;
-    requestAnimationFrame(() => mapx.style.setProperty('--nav-h', `${navbar.offsetHeight + 8}px`));
+    menuTitle.hidden = true;
+    viewTitle.hidden = false;
+    // 머리 줄의 높이가 바뀌었으면 판의 한 줄 높이를 다시 잰다.
+    sheet.refit();
+    recenter(0);
   }
 
   // ---- 색 칠하기 (지도 아래 묶음)
@@ -1277,19 +1344,29 @@ export async function render({ rest = [] } = {}) {
   // ---- 갈 곳 탭에서 온 날: 그 날의 번호만 진하게 보이고, 위에 한 줄로 알린다("1/6 갈 곳 5곳만 보는 중 · 모두 보기").
   const daybar = el('div', { class: 'daybar', hidden: true });
   function paintDayBar() {
-    if (dayFocus == null) { daybar.hidden = true; return; }
+    if (dayFocus == null) { if (!daybar.hidden) { daybar.hidden = true; measure(); } return; }
     const n = pins.filter((p) => p.day === dayFocus).length;
     const ko = dayFocus ? `${((info ? dayByKey(info, dayFocus)?.ko : '') || '').split(' ')[0]} 갈 곳` : '날짜 없는 곳';
     daybar.replaceChildren(
       el('span', { class: 'daybar-text', text: `${ko} ${n}곳만 보는 중` }),
       el('button', { class: 'pick', type: 'button', text: '모두 보기', onclick: () => { dayFocus = null; paintDayBar(); drawPins(); drawMe(); } }));
     daybar.hidden = false;
+    measure();
   }
   // ---- 조립
   const keyIcon = (kind) => { const g = glyph(kind); return svg('svg', { class: 'key-icon', viewBox: '-7 -6 14 12', width: 14, height: 12, 'aria-hidden': 'true' }, g); };
   const osmDay = () => { const d = (places.sources || []).find((x) => /openstreetmap/.test(x.url))?.edition || ''; const [, m, dd] = d.split('-'); return m ? `${Number(m)}/${Number(dd)}` : '날짜 모름'; };
   // 홀 · 부스 단계에서만 보이는 한 줄: 부스 칸은 대략이다(정식 배치도가 열린 장소만 있으면 안 보인다).
-  const rough = places.places.some((p) => p.boothSpots === 'guess') ? el('p', { class: 'map-rough', text: '부스 자리는 대략 · 정식 배치도가 열리면 바뀐다' }) : null;
+  // 처음 한 번은 위에 긴 글로, 한 번 본 뒤로는 지도 아래 왼쪽 출처 옆에 짧게("부스 자리는 대략") 남는다. 짐작은 늘 짐작이라고 보인다.
+  const ROUGH_LONG = '부스 자리는 대략 · 정식 배치도가 열리면 바뀐다';
+  let roughSeen = !!load('mapRough.v1', 0);
+  const rough = places.places.some((p) => p.boothSpots === 'guess') ? el('p', { class: 'map-rough', text: roughSeen ? '부스 자리는 대략' : ROUGH_LONG }) : null;
+  let roughTimer = 0;
+  // 긴 글이 보이기 시작하고 6초 뒤 짧은 글로 바꾼다(그 뒤로는 다시 길게 뜨지 않는다).
+  const roughOnce = () => {
+    if (roughSeen || roughTimer || !rough || rough.hidden || mapx.dataset.level === 'campus') return;
+    roughTimer = setTimeout(() => { roughSeen = true; save('mapRough.v1', 1); rough.textContent = '부스 자리는 대략'; credit.before(rough); measure(); }, 6000);
+  };
   // 지금 보는 홀(2D는 가운데가 보는 칸 안에 든 홀, 3D는 지붕을 벗긴 홀)이 모두 정식 자리면 숨긴다.
   paintRough = () => {
     if (!rough) return;
@@ -1297,35 +1374,60 @@ export async function render({ rest = [] } = {}) {
       ? String(three?.node.dataset.open || '').split(',').filter((k) => boothHalls.has(k))
       : L.list.filter((p) => { if (p.kind !== 'hall' || !boothHalls.has(p.k)) return false; const [X, Z] = R(p.center[0], p.center[1]); return X > view[0] && X < view[2] && Z > view[1] && Z < view[3]; }).map((p) => p.k);
     rough.hidden = seen.length > 0 && seen.every((k) => realHalls.has(k));
+    roughOnce();
   };
-  const topBar = el('div', { class: 'mapx-top' }, finder.node, chips, daybar, rough);
-  const ctls = el('div', { class: 'ctls' }, plus, minus, locate, solid);
+  const topBar = el('div', { class: 'mapx-top' }, finder.node, chips, daybar, roughSeen ? null : rough);
+  // 처음 한 번만: 숨은 손짓을 알려 준다. 지도를 한 번 만지거나 8초가 지나면 사라지고 다시 뜨지 않는다.
+  const hint = load('mapHint.v1', 0) ? null : el('p', { class: 'map-hint', role: 'status', text: '두 손가락으로 돌린다 · 3D는 기울인다' });
+  const hintDone = () => { if (!hint?.isConnected) return; hint.remove(); save('mapHint.v1', 1); };
+  if (hint) { setTimeout(hintDone, 8000); frame.addEventListener('pointerdown', () => setTimeout(hintDone, 1200), { once: true }); }
+  // 판의 바탕: 머리 줄은 "다음 갈 곳 · 길 안내"(없으면 "지도 보기" 한 줄), 속은 지도 보기 → 내 위치.
+  const menuTitle = el('h2', { class: 'sheet-title', text: '지도 보기' });
+  const viewTitle = el('h2', { text: '지도 보기', hidden: true });
+  // 오른쪽 아래 엄지 자리에는 셋까지: 나침반 · 내 위치 · 2D/3D. 크게 · 작게는 손가락 폰에서는 "지도 보기" 안에, 마우스를 쓰는 화면에서는 이 줄에 둔다(화면마다 한 곳).
+  const finePointer = (() => { try { return matchMedia('(hover: hover) and (pointer: fine)').matches; } catch { return false; } })();
+  const zoomRow = el('div', { class: 'zoom-row' }, el('span', { class: 'label', text: '지도 크기' }), plus, minus);
+  const ctls = el('div', { class: 'ctls' }, finePointer ? [plus, minus] : null, compass, locate, solid);
+  if (roughSeen && rough) credit.before(rough);
   mapx.append(el('h1', { class: 'sr-only', text: '지도' }), frame,
     topBar,
+    foot,
+    hint,
     ctls,
-    navbar,
     sheet.node);
-  const setHeight = () => {
-    const tabs = document.querySelector('.tabs');
-    const top = mapx.getBoundingClientRect().top + window.scrollY;
-    // 지도 칸은 화면에서 위 머리와 아래 탭을 뺀 만큼. 아래에 다음 묶음이 한 줄쯤 보여 끌어내릴 곳을 남긴다.
-    // 카드가 열려 있으면 아래 묶음이 가려지므로 탭 바로 위까지 닿는다
-    const peek = mapx.dataset.sheet === 'half' || mapx.dataset.sheet === 'full' ? 8 : 64;
-    mapx.style.height = `${Math.max(440, Math.round(window.innerHeight - top - (tabs?.offsetHeight || 68) - peek))}px`;
+  // 지도 칸의 크기는 CSS가 정한다(화면 끝 ~ 탭 줄). 여기서는 가려지는 곳만 다시 잰다: 머리 줄(노치 · 인터넷 없음 줄)의 높이, 찾기 칸 · 홀 칩의 아래 끝.
+  const measure = () => {
+    const bar = document.querySelector('.bar');
+    mapx.style.setProperty('--bar-h', `${bar ? Math.round(bar.getBoundingClientRect().height) : 0}px`);
+    TOP = topBar.offsetTop + topBar.offsetHeight + 6;
     mapx.dispatchEvent(new Event('resize-sheet'));
   };
-  page.append(mapx,
-    el('section', { class: 'panel' },
-      el('h2', { text: '지도 보기' }),
+  sheet.setMenu([navbar, menuTitle], [
+    el('section', { class: 'sheet-part' },
+      viewTitle,
       el('div', { class: 'segs', role: 'group', 'aria-label': '부스 점 칠하기' }, colorButtons),
       legendBox,
+      finePointer ? null : zoomRow,
       el('div', { class: 'actions' }, el('a', { class: 'btn ghost', href: '#/transit', text: '셔틀 · 오가는 법' })),
       el('p', { class: 'note', text: `부스 자리는 짐작이다 (${places.edition}판, 정식 배치도 전). 붉은 테두리는 명함 넣는 부스.` }),
       el('p', { class: 'note', text: `건물 · 길 모양: © OpenStreetMap 기여자 (ODbL, ${osmDay()} 받음). 홀 이름 · 번호는 CES 공식 지도를 우리 말로.` }),
       ind.rooms?.length ? el('p', { class: 'note indoor-key' },
         el('span', { class: 'swatch' }, keyIcon('steps'), '에스컬레이터'), el('span', { class: 'swatch' }, keyIcon('lift'), '승강기'), el('span', { class: 'swatch' }, keyIcon('door'), '출입구'),
         el('span', { text: ` · 회의실 방과 이 표시의 자리는 대략이다 (CES 공식 지도 ${ind.edition}판에서 읽음).` })) : null),
-    mePanel);
+    mePanel]);
+  page.append(mapx);
+  // 지도 칸은 밀리지 않는다: 판 속(아직 안 보이는 곳)의 단추에 초점이 가도 브라우저가 지도 칸을 굴려 올리지 못하게 한다(overflow: clip을 모르는 브라우저를 위해).
+  mapx.addEventListener('scroll', () => { if (mapx.scrollTop || mapx.scrollLeft) mapx.scrollTo(0, 0); });
+  // 자판으로도 움직인다(두 손가락을 못 쓰는 사람 · 자판): 화살표 = 옮기기, + · − = 크게 · 작게, 0 = 북쪽을 위로.
+  frame.addEventListener('keydown', (ev) => {
+    if (ev.target.closest?.('input, textarea, select') || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    const step = { ArrowLeft: [-90, 0], ArrowRight: [90, 0], ArrowUp: [0, -90], ArrowDown: [0, 90] }[ev.key];
+    if (step) {
+      ev.preventDefault();
+      if (in3d() && three) { const p = groundAt(three.getCam(), three.anchor(), three.anchor()[0] + step[0], three.anchor()[1] + step[1]); three.to({ x: p[0], z: p[1] }, 180); }
+      else { const a = anchor2d(); const p = groundAt(camOf(view), a, a[0] + step[0], a[1] + step[1]); feel.animateTo({ x: p[0], z: p[1] }, 180); }
+    } else if (ev.key === '+' || ev.key === '=') { ev.preventDefault(); zoomBy(0.5); } else if (ev.key === '-' || ev.key === '_') { ev.preventDefault(); zoomBy(2); } else if (ev.key === '0') { ev.preventDefault(); north(300); }
+  });
 
   board.addEventListener('pointerdown', () => { navFollow = false; }, true);
   // 지도 위에 얹힌 것(아래 카드 · 찾기 칸 · 단추)의 자리에서 시작한 입력은 받지 않는다. 그 자리에 보이는 것이 지도일 때만 받는다.
@@ -1334,8 +1436,7 @@ export async function render({ rest = [] } = {}) {
     get: () => camOf(view),
     set: (c) => { view = viewOf(c); },
     anchor: anchor2d,
-    // 가장 멀리: "전체"가 다 보이는 데까지(화면이 좁으면 MAX_W보다 넓다).
-    limits: () => { const { width, height } = boardSize(); const far = Math.max(MAX_W, widthOf(viewFor(all, width, height, { top: TOP, bottom: 20 })) * 1.02); return { box: bounds, kMin: width / far, kMax: width / MIN_W, tiltMax: 0 }; },
+    limits: feelLimits,
     draw,
     onSettle: settle,
     onTap: tapAt,
@@ -1343,14 +1444,19 @@ export async function render({ rest = [] } = {}) {
   });
   // 북쪽을 위로(보던 곳은 그대로).
   const north = (ms = 0) => { if (in3d()) { three?.north(ms); return; } if (!rot) return; if (ms) feel.animateTo({ rot: 0 }, ms); else { const c = camOf(view); view = viewOf({ ...c, rot: 0 }); draw(); settle(); } };
-  const onResize = () => { if (!mapx.isConnected) { window.removeEventListener('resize', onResize); return; } setHeight(); settle(); };
+  const onResize = () => { if (!mapx.isConnected) { window.removeEventListener('resize', onResize); barWatch?.disconnect(); return; } measure(); recenter(0); if (in3d()) three?.frame(inset3d()); settle(); };
   window.addEventListener('resize', onResize);
+  // 머리 줄(인터넷 없음 줄이 드나든다)의 높이가 바뀌면 찾기 칸 자리를 다시 잰다.
+  const barWatch = typeof ResizeObserver === 'function' && document.querySelector('.bar') ? new ResizeObserver(() => onResize()) : null;
+  barWatch?.observe(document.querySelector('.bar'));
 
   // 화면에 붙은 뒤에야 크기를 알 수 있다.
   requestAnimationFrame(() => {
-    setHeight();
-    const { width, height } = boardSize();
-    view = viewFor(all, width, height, { top: TOP, bottom: 20 });
+    measure();
+    sheet.setState('closed', { quiet: true });
+    paintNav();
+    view = viewOf(fitCam(all));
+    { const c = cover(); seenAt = [c.ax, c.ay]; }
     draw();
     settle();
     const idle = window.requestIdleCallback || ((f) => setTimeout(f, 300));
@@ -1368,7 +1474,9 @@ export async function render({ rest = [] } = {}) {
     get rows() { return rows; },
     get boothEx() { return boothEx; },
     get level() { return levelOf(widthOf(view)); },
-    fit: (box) => { feel.stop(); const { width, height } = boardSize(); view = viewFor(rbox(box), width, height, { top: TOP, bottom: 20 }); draw(); settle(); },
+    fit: (box) => { feel.stop(); view = viewOf(fitCam(box)); draw(); settle(); },
+    // 시험할 때 쓴다: 판의 바탕(지도 보기 · 내 위치)을 그 높이로 올린다 · 지금 보이는 자리.
+    menu: (size = 'full') => { if (sheet.kind() !== 'menu') sheet.close(); sheet.setState(size); }, cover,
     north, camera: () => (in3d() && three ? three.getCam() : camOf(view)),
     goBox, flyTo, drawMe, openCompany, startNav, endNav, get nav() { return nav; }, pickPlace, ensureHall, ensureFull, relayout, settle,
   };

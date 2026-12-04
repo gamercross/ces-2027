@@ -90,12 +90,13 @@ export function attachFeel(el, api) {
   let active = false;
   let swallowUntil = 0;
   let goalK = 0;           // 가고 있는 크기(단추를 이어 누르면 여기서 이어 간다)
+  let sliding = false;     // 손을 뗀 뒤 미끄러지는 중인가(이때 댄 손가락은 멈추기만 하고 톡으로 세지 않는다)
 
   const still = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
   const paint = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; api.draw(); }); };
   const begin = () => { if (!active) { active = true; api.onStart?.(); } };
   const settle = () => { if (active) { active = false; api.onSettle?.(); } };
-  const stop = () => { const was = !!anim; if (anim) { cancelAnimationFrame(anim); anim = 0; } goalK = 0; return was; };
+  const stop = () => { const was = !!anim && sliding; if (anim) { cancelAnimationFrame(anim); anim = 0; } goalK = 0; sliding = false; return was; };
   const local = (ev) => { const r = rect || el.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
   const accept = (ev) => (api.accept ? api.accept(ev) : true);
   const soft = (cam) => { const L = api.limits(); const give = 90 / cam.k; return { ...cam, x: rubber(cam.x, L.box[0], L.box[2], give), z: rubber(cam.z, L.box[1], L.box[3], give) }; };
@@ -146,6 +147,7 @@ export function attachFeel(el, api) {
     settle();
   }
   function glide(vx, vy) {
+    sliding = true;
     let last = performance.now();
     const step = (now) => {
       const dt = Math.min(40, Math.max(1, now - last));
@@ -159,7 +161,7 @@ export function attachFeel(el, api) {
       const stuck = Math.abs(next.x - cam.x) * cam.k < 0.05 && Math.abs(next.z - cam.z) * cam.k < 0.05;
       api.set(next);
       api.draw();
-      if (Math.hypot(vx, vy) < 0.02 || stuck) { anim = 0; settle(); } else anim = requestAnimationFrame(step);
+      if (Math.hypot(vx, vy) < 0.02 || stuck) { anim = 0; sliding = false; settle(); } else anim = requestAnimationFrame(step);
     };
     anim = requestAnimationFrame(step);
   }
@@ -332,7 +334,7 @@ export function attachFeel(el, api) {
 
   return {
     animateTo, zoomBy,
-    stop: () => { if (stop()) settle(); },
+    stop: () => { const moving = !!anim; stop(); if (moving) settle(); },
     busy: () => pts.size > 0 || !!anim,
     touching: () => pts.size > 0,
   };
