@@ -4,14 +4,14 @@
 
 import { el, num, out } from '../dom.js';
 import { getCategories, getExhibitors, getFinder, getPlaces, getSettings } from '../data.js';
-import { hasInterest, toggleInterest } from '../store.js';
+import { getInterests, hasInterest, toggleInterest } from '../store.js';
 import { failed } from '../frame.js';
 import { HALL_GROUPS, shortName } from '../hallgroups.js';
-import { LETTERS, countryKo, filterRows, initialOf, letterStarts, placeGroups, sortRows } from '../exlist.js';
+import { LETTERS, countryKo, filterRows, initialOf, letterStarts, placeGroups, quickRows, sortRows } from '../exlist.js';
 
 const STEP = 60;
 // 고른 것은 이 화면을 떠났다 돌아와도 남는다(회사 카드를 보고 "뒤로"). 폰 저장소에는 두지 않는다.
-const state = { q: '', award: false, korea: false, place: null, country: null, cat: null, by: 'name', open: null, scrollY: 0, shown: STEP };
+const state = { q: '', award: false, korea: false, mine: false, seen: false, place: null, country: null, cat: null, by: 'name', open: null, scrollY: 0, shown: STEP };
 
 const stamp = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`; };
 const placeOfBooth = (b) => b.slice(b.lastIndexOf('@') + 1);
@@ -48,23 +48,29 @@ export async function render() {
   const chips = el('div', { class: 'chips list-filters', role: 'group', 'aria-label': '거르기' });
   const picker = el('div', { class: 'list-pick', hidden: true });
   const extra = el('div', { class: 'list-extra' }); // 고른 분야의 공식 기사 한 줄 (있을 때만)
+  const quick = el('div', { class: 'list-quick' }); // 자주 찾는 회사(빠른 단추). 찾는 말도 거르기도 없을 때만 보인다
   const sortSegs = el('div', { class: 'list-sort', role: 'group', 'aria-label': '줄 세우기' });
   const jump = el('div', { class: 'chips list-jump', role: 'group', 'aria-label': '바로 가기' });
   const list = el('ul', { class: 'exlist', 'aria-label': '전시사' });
   const more = el('li', { class: 'ex-more', 'aria-hidden': 'true' });
 
   const groupName = () => groups.find((g) => g.keys === state.place || (state.place && g.keys.join() === state.place.join()))?.ko;
-  const active = () => state.award || state.korea || state.place || state.country != null || state.cat != null;
+  const active = () => state.award || state.korea || state.mine || state.seen || state.place || state.country != null || state.cat != null;
 
   function paintChips() {
     const chip = (text, pressed, onclick, label) => el('button', { class: 'chip-go', type: 'button', text, 'aria-pressed': pressed ? 'true' : 'false', 'aria-label': label, onclick });
     const opener = (key, ko, value) => chip(value ? `${ko}: ${value}` : `${ko} ▾`, !!value || state.open === key, () => { state.open = state.open === key ? null : key; paintPicker(); paintChips(); }, `${ko} 고르기${value ? ` (지금 ${value})` : ''}`);
-    chips.replaceChildren(
+    // 내 관심 · 다녀온 곳: 폰에 남은 관심 목록에서 센다. 하나도 없으면 칩을 두지 않는다.
+    const likes = getInterests();
+    const nLike = likes.length, nSeen = likes.filter((it) => it.seen).length;
+    chips.replaceChildren(...[
       chip('혁신상', state.award, () => { state.award = !state.award; refresh(); }),
       chip('한국', state.korea, () => { state.korea = !state.korea; refresh(); }),
+      nLike || state.mine ? chip(`관심 ${nLike}`, state.mine, () => { state.mine = !state.mine; refresh(); }, `내 관심 ${nLike}곳만 보기`) : null,
+      nSeen || state.seen ? chip(`다녀옴 ${nSeen}`, state.seen, () => { state.seen = !state.seen; refresh(); }, `다녀온 곳 ${nSeen}곳만 보기`) : null,
       opener('place', '위치', groupName()),
       opener('country', '나라', state.country != null ? countryKo(data.countries[state.country]) : ''),
-      opener('cat', '분야', state.cat != null ? cats.find((c) => c.key === state.cat)?.ko : ''));
+      opener('cat', '분야', state.cat != null ? cats.find((c) => c.key === state.cat)?.ko : '')].filter(Boolean));
     paintExtra();
   }
   // 칩 아래 한 줄: 고른 분야의 CES 공식 기사(인터넷이 없으면 글만).
@@ -97,6 +103,15 @@ export async function render() {
         el('button', { class: 'chip-go', type: 'button', text: defs.all, 'aria-pressed': defs.now == null ? 'true' : 'false', onclick: () => pick(null) }),
         defs.list.map((opt) => el('button', { class: 'chip-go', type: 'button', 'aria-pressed': isNow(opt) ? 'true' : 'false', 'aria-label': `${opt.ko} ${opt.n}곳`, onclick: () => pick(opt) }, opt.ko, el('span', { class: 'chip-n', text: ` ${num(opt.n)}` })))));
     picker.hidden = false;
+  }
+  // 자주 찾는 회사: 이름을 누르면 지도에서 그 회사 카드가 열린다. 찾는 말 · 거르기가 있으면 숨긴다(목록이 먼저).
+  const quickList = quickRows(ex);
+  function paintQuick() {
+    const show = quickList.length && !state.q.trim() && !active();
+    quick.hidden = !show;
+    if (!show) return;
+    quick.replaceChildren(el('p', { class: 'label', id: 'quick-label', text: '자주 찾는 회사' }),
+      el('div', { class: 'chips', role: 'group', 'aria-labelledby': 'quick-label' }, quickList.map(({ ko, row }) => el('button', { class: 'chip-go', type: 'button', 'aria-label': `${ko} (${row[1]}) 지도에서 카드 열기`, text: ko, onclick: () => { state.scrollY = window.scrollY; location.hash = `#/map/at/${encodeURIComponent(row[0])}`; } }))));
   }
   function paintSort() {
     sortSegs.replaceChildren(...[['name', '이름순'], ['booth', '부스순']].map(([k, ko]) => el('button', { class: 'pick', type: 'button', text: ko, 'aria-pressed': state.by === k ? 'true' : 'false', onclick: () => { if (state.by === k) return; state.by = k; refresh(); } })));
@@ -135,14 +150,15 @@ export async function render() {
       tags.length ? el('span', { class: 'stop-tags' }, tags) : null);
     const like = el('button', { class: 'pick ex-like', type: 'button' });
     const paintLike = () => { const on = hasInterest(id); like.textContent = on ? '관심 중' : '관심'; like.setAttribute('aria-pressed', on ? 'true' : 'false'); like.setAttribute('aria-label', `${row[1]} ${on ? '관심에서 빼기' : '관심 담기'}`); };
-    like.addEventListener('click', () => { const added = toggleInterest(id); paintLike(); said.textContent = `${row[1]}을(를) ${added ? '관심에 담았다. 갈 곳에 나온다' : '관심에서 뺐다'}.`; });
+    like.addEventListener('click', () => { const added = toggleInterest(id); paintLike(); paintChips(); said.textContent = `${row[1]}을(를) ${added ? '관심에 담았다. 갈 곳에 나온다' : '관심에서 뺐다'}.`; });
     paintLike();
     return el('li', { class: 'ex-row' }, open, like);
   }
   const headNode = (text) => el('li', { class: 'ex-head', 'data-head': text, text });
 
+  const mineSets = () => { const list = getInterests(); return { mine: new Set(list.map((it) => it.id)), seen: new Set(list.filter((it) => it.seen).map((it) => it.id)) }; };
   function build() {
-    sorted = sortRows(filterRows(ex, state, { koreaAt, hits }), state.by, { placeOrder, place: state.place });
+    sorted = sortRows(filterRows(ex, state, { koreaAt, hits, ...mineSets() }), state.by, { placeOrder, place: state.place });
     items = [];
     heads = new Map();
     let last = null;
@@ -171,7 +187,7 @@ export async function render() {
   }
   const countLine = () => `${num(sorted.length)}곳${active() || state.q.trim() ? ` / ${num(ex.length)}` : ''}`;
   function paintCount() {
-    count.replaceChildren(...[el('b', { text: countLine() }), active() ? el('button', { class: 'pick', type: 'button', text: '풀기', 'aria-label': '거르기 풀기', onclick: () => { Object.assign(state, { award: false, korea: false, place: null, country: null, cat: null, open: null }); refresh(); } }) : null].filter(Boolean));
+    count.replaceChildren(...[el('b', { text: countLine() }), active() ? el('button', { class: 'pick', type: 'button', text: '풀기', 'aria-label': '거르기 풀기', onclick: () => { Object.assign(state, { award: false, korea: false, mine: false, seen: false, place: null, country: null, cat: null, open: null }); refresh(); } }) : null].filter(Boolean));
   }
   function paintList(keepScroll) {
     list.replaceChildren(more);
@@ -186,6 +202,7 @@ export async function render() {
   function refresh(keepScroll = false) {
     build();
     paintChips();
+    paintQuick();
     paintPicker();
     paintSort();
     paintJump();
@@ -219,7 +236,7 @@ export async function render() {
       el('h1', { text: '전시사' }),
       el('p', { class: 'note', text: `CES 공식 전시사 목록 · ${stamp(data.fetchedAt)} 받음` }),
       el('label', { class: 'find-field' }, input),
-      chips, extra, picker),
+      chips, extra, picker, quick),
     jump, el('div', { class: 'list-bar' }, count, sortSegs), said, list);
 
   const back = state.scrollY;

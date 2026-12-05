@@ -359,6 +359,20 @@ check(packProblem.v === 1 && packProblem.entries[0].problem === '물류 창고 �
     && inNorth.length === north.n && nums.every((n, i) => i === 0 || nums[i - 1] <= n) && named.length > 0 && named.every((r) => /samsung/i.test(r[1])) && booth.some((r) => r[7].includes('14731@LVCC_N'))
     && [...allPlaces].every((p) => covered.has(p)) && groups.slice(0, 3).map((g) => g.ko).join(' ') === '웨스트 센트럴 노스' && X.countryKo('South Korea') === '한국' && X.countryKo('Narnia') === 'Narnia',
     `전시사 목록: ${doc.ex.length}곳 이름순(A ~ Z, 숫자 · 기호는 맨 끝 #), 혁신상 ${award.length} · 한국 ${korea.length} · 노스 ${inNorth.length}곳 부스 번호순, 이름 · 부스 번호로 거르기, 위치 묶음 ${groups.length}개가 모든 장소를 덮는다`);
+  // 12/5 회사 이름이 드는 기능(장부 224): 목록의 "관심 · 다녀옴" 거르기와 자주 찾는 회사(빠른 단추). 자주 찾는 열 곳(이재엽의 참관 계획서 회사, 12/5)은 지금 자료에 다 있고, 부스 번호가 적은 차례와 같다.
+  {
+    const quick = X.quickRows(doc.ex);
+    const aliasNames = (await readFile(new URL('../data/aliases.json', import.meta.url), 'utf8').then(JSON.parse)).names;
+    const ids = doc.ex.slice(0, 5).map((r) => r[0]);
+    const mineRows = X.filterRows(doc.ex, { mine: true }, { mine: new Set(ids) });
+    const seenRows = X.filterRows(doc.ex, { mine: true, seen: true }, { mine: new Set(ids), seen: new Set([ids[1]]) });
+    const listJs = await readFile(join(dist, 'views/list.js'), 'utf8');
+    check(quick.length === X.QUICK.length && X.QUICK.every(([en, ko]) => aliasNames[en] === undefined || aliasNames[en] === ko) && quick.every((q) => q.row[7].some((b) => /^\d/.test(b)))
+      && quick.map((q) => q.row[7].find((b) => /^\d/.test(b)).split('@')[0]).join() === '61701,61247,36505,61444,10502,3741,4777,4901,5469,6409'
+      && mineRows.length === 5 && seenRows.length === 1 && seenRows[0][0] === ids[1] && X.filterRows(doc.ex, { mine: true }).length === 0
+      && listJs.includes("chip(`관심 ${nLike}`") && listJs.includes("chip(`다녀옴 ${nSeen}`") && /show = quickList\.length && !state\.q\.trim\(\) && !active\(\)/.test(listJs),
+      `회사 기능(12/5): 목록에 "관심 n · 다녀옴 n" 거르기(폰의 관심 목록으로), 자주 찾는 회사 ${quick.length}곳(${quick.map((q) => q.ko).join(' · ')})은 찾는 말 · 거르기가 없을 때만 보인다`);
+  }
   // 12/4부터: 공식 답에 혁신상 표시가 하나도 없는 날에는 앞서 받은 공식 자료의 표시를 이어받는다. 그 날짜(meta.awardsFrom)를 설정의 "자료 출처"가 사실대로 보인다.
   const metaAw = await json('data/meta.json');
   const settingsAw = await readFile(join(dist, 'views/settings.js'), 'utf8');
@@ -1610,6 +1624,30 @@ if (await exists('data/meta.json')) {
   check(linksFn.includes("row('회사 링크'") && linksFn.includes('navigator.clipboard.writeText') && linksFn.includes('ces2027-관심회사-공식링크.txt') && /make = async \(\) => \{\s*const \[data, meta\] = await Promise\.all\(\[getExhibitors\(\)/.test(linksFn) && !/fetch\(|sendBeacon|XMLHttpRequest|innerHTML|window\.open|location/.test(linksFn),
     '설정의 "회사 링크": 복사 · 파일로 둘이고, 전시사 자료는 누를 때만 받고, 로그인하거나 어디로 보내는 코드가 없다');
 }
+
+// 12/5 회사 이름이 드는 기능(장부 224): 회사 카드의 "보내기"(글 한 덩이)와 갈 곳을 달력 파일(.ics)로. 둘 다 폰 안에서 글만 만들고 어디로도 보내지 않는다.
+{
+  const read = (p) => readFile(join(dist, p), 'utf8');
+  const { companyText, planIcs } = await import('../web/share.js');
+  const link = 'https://exhibitors.ces.tech/8_0/exhibitor/exhibitor-details.cfm?exhid={id}';
+  const placeKo = new Map([['LVCC_C', '센트럴'], ['VEN_G', '베네시안 G']]);
+  const row = ['A/1', 'Alpha, Inc.', '', 0, '', 0, 0, ['21108@LVCC_C', '61300@VEN_G']];
+  const t = companyText(row, placeKo, link, '2026-11-30').split('\n');
+  const none = companyText(['B', 'Beta', '', 0, '', 0, 0, []], placeKo, link, '2026-11-30').split('\n');
+  check(t[0] === 'Alpha, Inc.' && t[1] === '부스 21108 · 센트럴' && t[2] === '부스 61300 · 베네시안 G' && t[3].endsWith('exhid=A%2F1') && /비공식/.test(t[4]) && none[1] === '부스 미정',
+    '회사 보내기: 이름 · 부스와 장소(셋까지) · 공식 주소(id 인코딩) · "비공식"과 받은 날 한 줄');
+  const ics = planIcs([{ date: '2027-01-06', rows: [{ row, start: 10 * 60 }, { row: ['B', 'Beta; 가나다라마바사아자차카타파하 긴 이름 긴 이름 긴 이름 긴 이름', '', 0, '', 0, 0, []], start: null }] }], placeKo, link, 30, new Date('2026-12-05T00:00:00Z'));
+  const lines = ics.text.split('\r\n');
+  check(ics.count === 2 && lines[0] === 'BEGIN:VCALENDAR' && ics.text.includes('DTSTART:20270106T180000Z') && ics.text.includes('DTEND:20270106T183000Z')
+    && ics.text.includes('DTSTART;VALUE=DATE:20270106') && ics.text.includes('DTEND;VALUE=DATE:20270107') && ics.text.includes('SUMMARY:Alpha\\, Inc.')
+    && lines.every((l) => new TextEncoder().encode(l).length <= 75) && ics.text.endsWith('END:VCALENDAR\r\n'),
+    '갈 곳 달력 파일: 라스베이거스 10:00은 UTC 18:00, 한 곳 30분, 때를 모르면 하루 종일, 쉼표 · 쌍반점은 풀어 쓰고, 줄은 75바이트에서 접는다');
+  const [mapV, filesV] = await Promise.all(['views/map.js', 'views/settings-files.js'].map(read));
+  check(mapV.includes('shareBtn(row, shareSaid)') && mapV.includes('비공식 앱 · 공식 정보는 CES에서 확인') && filesV.includes("make('ics')") && filesV.includes('ces2027-갈곳-${today()}.ics')
+    && !/fetch\(|sendBeacon|XMLHttpRequest/.test(filesV),
+    '회사 카드에 "보내기"와 "비공식 앱 · 공식 정보는 CES에서 확인" 한 줄, 설정의 갈 곳 목록에 "달력으로"(폰 안에서 파일만 만든다)');
+}
+
 
 const table = ['무엇 | 본 것', '--- | ---', ...lines].join('\n');
 console.log(table);
