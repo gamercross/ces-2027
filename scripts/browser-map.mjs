@@ -120,10 +120,14 @@ async (page) => {
     await page.waitForTimeout(500);
     check((await page.locator('g[data-pin]').count()) === 1, `${tag} 갈 곳에 넣은 회사에 번호 점이 찍힌다`);
 
-    // 7. 손잡이를 아래로 끌면 닫힌다
+    // 7. 손잡이를 아래로 끌면 한 줄로 줄어들고, 닫기(×)로 닫는다 (R74, 2026-12-05: 전에는 아래로 끌면 닫혔다. 지도를 보면서 고른 곳을 잃지 않게 한 줄로 남긴다)
     await page.evaluate(() => { const g = document.querySelector('.sheet-grip'); const r = g.getBoundingClientRect(); const f = (t, y) => g.dispatchEvent(new PointerEvent(t, { pointerId: 5, clientX: r.x + 20, clientY: y, bubbles: true })); f('pointerdown', r.y + 10); f('pointermove', r.y + 120); f('pointermove', r.y + 260); f('pointerup', r.y + 260); });
     await page.waitForTimeout(500);
-    check((await page.locator('.sheet').getAttribute('data-state')) === 'closed', `${tag} 손잡이를 아래로 끌면 카드가 닫힌다`);
+    const peeked = await page.evaluate(() => { const s = document.querySelector('.sheet'); const m = document.querySelector('.mapx').getBoundingClientRect(); return { state: s.dataset.state, shown: Math.round(m.bottom - s.getBoundingClientRect().top), title: !!s.querySelector('h2')?.innerText }; });
+    check(peeked.state === 'peek' && peeked.shown >= 64 && peeked.shown <= 140 && peeked.title, `${tag} 손잡이를 아래로 끌면 카드가 한 줄로 줄어든다(보이는 높이 ${peeked.shown}px, 이름은 남는다)`);
+    await page.locator('.sheet-close').click();
+    await page.waitForTimeout(400);
+    check((await page.locator('.sheet').getAttribute('data-state')) === 'closed', `${tag} 닫기(×)를 누르면 카드가 닫히고 판은 처음의 한 줄로 돌아간다`);
 
     // 8. 찾기: 이름으로 찾아 고르면 그 부스로 날아가 카드가 열린다
     await page.locator('.find-field input').fill('1NCE');
@@ -224,7 +228,8 @@ async (page) => {
     await input.fill('');
     await input.fill(q);
     await settle(800);
-    await page.locator('.mapx-top [role="option"]').first().click();
+    // R74(2026-12-05): 찾은 결과는 찾기 칸 아래가 아니라 아래 판에 담긴다(찾기 칸 바로 아래까지 올라온다).
+    await page.locator('.sheet [role="option"]').first().click();
     await settle(1500);
     const lit = await page.evaluate(() => [...document.querySelectorAll('.chip-go[aria-pressed="true"]')].map((n) => n.textContent));
     got.push(`${q}→${lit.join(',')}`);
@@ -251,8 +256,9 @@ async (page) => {
   await page.locator('.chip-go', { hasText: /^노스$/ }).click();
   await settle(2200);
   const mineFill = await page.evaluate(() => [...document.querySelectorAll('rect[data-mine]')].map((n) => n.getAttribute('fill').toLowerCase()));
-  check(campusBoxes === 0 && roughHidden && hallBoxes >= 100 && rough.shown && rough.text === '부스 자리는 대략 · 정식 배치도가 열리면 바뀐다' && rough.px >= 13,
-    `부스 칸: 캠퍼스 단계 0개 · 웨스트 홀 단계 ${hallBoxes}개, 위에 "${rough.text}" (${rough.px}px), 캠퍼스 단계에서는 이 줄이 없다`);
+  // R74(2026-12-05): 긴 글("… 정식 배치도가 열리면 바뀐다")은 처음 한 번만 위에 뜨고, 한 번 본 뒤로는 지도 아래 왼쪽에 짧게 "부스 자리는 대략"으로 남는다. 여기서는 앞에서 이미 봤다.
+  check(campusBoxes === 0 && roughHidden && hallBoxes >= 100 && rough.shown && ['부스 자리는 대략 · 정식 배치도가 열리면 바뀐다', '부스 자리는 대략'].includes(rough.text) && rough.px >= 13,
+    `부스 칸: 캠퍼스 단계 0개 · 웨스트 홀 단계 ${hallBoxes}개, 지도에 "${rough.text}" (${rough.px}px), 캠퍼스 단계에서는 이 줄이 없다`);
   check((mineN === 0 || mineFill.length >= 1) && mineFill.every((c) => c === accent), `관심 · 갈 곳에 넣은 회사의 칸은 강조색이다 (노스 홀 ${mineFill.length}칸, 담은 회사 ${mineN}곳)`);
   return checks.map((c) => `됨 | ${c.what}`).join('\n');
 }

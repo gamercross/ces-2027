@@ -18,7 +18,7 @@ async (page) => {
   page.on('pageerror', (e) => { if (page.url().startsWith(URL)) errors.push(String(e)); });
   const canvasBox = () => page.locator('canvas.map').boundingBox();
   const tapAt = async (x, y) => { const b = await canvasBox(); await page.mouse.click(b.x + x, b.y + y); await settle(700); };
-  const sheet = () => page.evaluate(() => { const s = document.querySelector('.sheet'); return { state: s.dataset.state, title: s.querySelector('h2')?.innerText || '', where: s.querySelector('.card-where')?.innerText || '' }; });
+  const sheet = () => page.evaluate(() => { const s = document.querySelector('.sheet'); return { state: s.dataset.state, title: s.querySelector('.sheet-body h2')?.innerText || '', where: s.querySelector('.card-where')?.innerText || '' }; });
   const closeSheet = async () => { if ((await sheet()).state !== 'closed') { await page.locator('.sheet').getByRole('button', { name: '닫기' }).click(); await settle(500); } };
   // 보이는 칸(위 찾기 칸 아래 ~ 아래 띠 위, 오른쪽 단추 밖)을 8px 간격으로 훑어 조건에 맞는 자리를 찾는다.
   const findSpot = (kind) => three((t, k) => {
@@ -148,7 +148,7 @@ async (page) => {
   // 2-4. 부스 점: 가까이 가서 점을 누르면 그 부스의 회사
   await page.getByRole('button', { name: '크게' }).click();
   await page.getByRole('button', { name: '크게' }).click();
-  await settle(500);
+  await settle(1000); // R74(2026-12-05): 크게 · 작게가 부드럽게 간다(260ms씩) + 멈추고 120ms 뒤에 다 그린다. 전에는 바로 바뀌어 500ms면 됐다
   const dot = await three((t) => { const { band } = t.labelsOnScreen(); return t.boothsOnScreen().find((d) => /\|\d+$/.test(d.key) && d.sx > 20 && d.sx < t.node.clientWidth - 80 && d.sy > band[0] + 20 && d.sy < band[1] - 20 && t.whatAt(d.sx, d.sy).kind === 'booth' && t.whatAt(d.sx, d.sy).name === d.key) || null; });
   check(!!dot, `부스 단계에서 화면에 부스 점이 찍힌다 (${dot?.key})`);
   await tapAt(dot.sx, dot.sy);
@@ -179,16 +179,20 @@ async (page) => {
   await open3d();
   b = await canvasBox();
   const yaw0 = await three((t) => t.cam.yaw);
-  const drag = (type, x, y) => page.evaluate(([t, px, py]) => document.querySelector('canvas.map').dispatchEvent(new PointerEvent(t, { pointerId: 7, clientX: px, clientY: py, bubbles: true, pointerType: 'touch', isPrimary: true })), [type, x, y]);
-  const y0 = b.y + b.height * 0.5;
-  await drag('pointerdown', b.x + 120, y0);
-  for (let i = 1; i <= 8; i++) await drag('pointermove', b.x + 120 + i * 10, y0);
-  await drag('pointerup', b.x + 200, y0);
-  await settle(300);
+  // R74(2026-12-05): 한 손가락 끌기는 옮기기가 됐다(전: 돌리기). 돌리기는 두 손가락으로 한다. 여기서는 두 손가락을 45도 돌린다(8도 뒤부터 돌아 약 37도 = 0.65rad).
+  const drag = (type, id, x, y) => page.evaluate(([t, i, px, py]) => document.querySelector('canvas.map').dispatchEvent(new PointerEvent(t, { pointerId: i, clientX: px, clientY: py, bubbles: true, pointerType: 'touch', isPrimary: i === 7 })), [type, id, x, y]);
+  const cx0 = b.x + 150, y0 = b.y + b.height * 0.5;
+  const at = (deg, sign) => { const a = (deg * Math.PI) / 180; return [cx0 + sign * 70 * Math.cos(a), y0 + sign * 70 * Math.sin(a)]; };
+  await drag('pointerdown', 7, ...at(0, -1));
+  await drag('pointerdown', 8, ...at(0, 1));
+  for (let i = 1; i <= 9; i++) { await drag('pointermove', 7, ...at(i * 5, -1)); await drag('pointermove', 8, ...at(i * 5, 1)); }
+  await drag('pointerup', 7, ...at(45, -1));
+  await drag('pointerup', 8, ...at(45, 1));
+  await settle(500);
   const turned = await three((t) => ({ yaw: t.cam.yaw, l: t.labelsOnScreen(), lines: t.linesOnScreen() }));
   const flat = [...turned.l.labels.map((x) => x.rect), turned.l.nextRect].filter(Boolean);
   check(Math.abs(turned.yaw - yaw0) > 0.5 && turned.l.next === seed.first.name.slice(0, 16) && !!turned.l.nextRect && overlaps(flat) === 0 && turned.l.labels.every((x) => x.size >= 13) && turned.lines.some((l) => l.today && l.pts.length === 5),
-    `끌어서 돌려도(${(turned.yaw - yaw0).toFixed(2)}rad) 차례 선이 남고, 글자 ${flat.length}개는 눕지 않고 화면을 향해 겹침 없이 놓인다 (다음 곳 "${turned.l.next}")`);
+    `두 손가락으로 돌려도(${(turned.yaw - yaw0).toFixed(2)}rad) 차례 선이 남고, 글자 ${flat.length}개는 눕지 않고 화면을 향해 겹침 없이 놓인다 (다음 곳 "${turned.l.next}")`);
   await shot('225-map3d-turned-360.png');
 
   // ---- 4. 다른 날 선은 얇은 점선, 이 날 보기 중에는 더 흐리게 (2D와 같다)
@@ -268,6 +272,14 @@ async (page) => {
   await page.locator('.chip-go', { hasText: /^베네시안 A-D$/ }).click();
   await settle(1200);
   const ven = await page.evaluate(() => { const c = document.querySelector('canvas.map'); const t = document.querySelector('#view > .page').three; return { open: c.dataset.open.split(','), rooms: Number(c.dataset.indoorRooms), walls: Number(c.dataset.indoorWalls), labels: t.labelsOnScreen().labels.map((l) => l.text) }; });
+  // R74(2026-12-05): 3D가 2D에서 보던 방향(북쪽이 위)으로 열리고 지도가 화면을 채워, 칩으로 간 화면에는 홀 A-D 둘레의 방만 든다(전: 비스듬히 봐서 18개가 한 화면에 들었다).
+  // 방이 그대로 다 그려지는지는 그 층들이 모두 들어오게 물러나서 센다(홀을 고른 채라 지붕은 벗겨져 있다).
+  if (ven.rooms < 18) {
+    const keep = await three((t) => ({ ...t.getCam() }));
+    ven.rooms = await page.evaluate(() => { const p = document.querySelector('#view > .page'); const m = p.mapApi, t = p.three; const pts = m.L.list.filter((q) => ['VEN_AD', 'VEN_BALL', 'VEN_L2', 'VEN_L3', 'VEN_L4'].includes(q.k)).flatMap((q) => q.world); const xs = pts.map((q) => q[0]), zs = pts.map((q) => q[1]); t.choose('VEN_AD'); t.look([Math.min(...xs) - 30, Math.min(...zs) - 30, Math.max(...xs) + 30, Math.max(...zs) + 30]); return Number(t.node.dataset.indoorRooms); });
+    await three((t, c) => { t.choose(null); t.setCam(c); }, keep);
+    await settle(400);
+  }
   check(['VEN_AD', 'VEN_BALL', 'VEN_L2', 'VEN_L3', 'VEN_L4'].every((k) => ven.open.includes(k)) && ven.rooms >= 18 && ven.walls === 0 && !ven.labels.some((l) => /시저스/.test(l)),
     `3D 베네시안 A-D: 같은 층 볼룸 · 회의실 층까지 지붕을 벗기고 방 칸 ${ven.rooms}개 · 옆 건물(시저스 포럼)의 실내 벽은 없다 · 놓인 이름: ${ven.labels.join(' / ')}`);
   await page.locator('.chip-go', { hasText: /^센트럴$/ }).click();

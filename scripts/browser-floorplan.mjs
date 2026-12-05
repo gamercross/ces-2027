@@ -60,6 +60,10 @@ async (page) => {
   await page.getByRole('button', { name: /3D 지도/ }).click();
   await page.locator('canvas.map').waitFor();
   await settle(1500);
+  // R74(2026-12-05): 지도가 화면을 채워 같은 홀이 전보다 크게(가까이, 620m 안) 보인다. 그만큼 가까우면 위층 회의실(짐작 자리)의 지붕도 벗겨져 "부스 자리는 대략"이 보이는 것이 맞다.
+  // 여기서는 정식 자리가 들어온 홀만 벗겨지는 거리(약 800m)에서 본다(전: 3D로 바꿀 때 오른쪽 단추 칸을 뺀 좁은 칸에 다시 맞춰 그 거리였다).
+  await page.evaluate((k) => { const m = document.querySelector('#view > .page').mapApi; const p = m.L.list.find((x) => x.k === k); const xs = p.world.map((q) => q[0]), zs = p.world.map((q) => q[1]); m.goBox(m.pad([Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)], 190)); }, K);
+  await settle(1200);
   const three = await page.evaluate((k) => { const t = document.querySelector('#view > .page').three; return { open: t.node.dataset.open, boxes: t.boothsOnScreen().filter((b) => b.key.startsWith(`${k}|`)).map((b) => ({ code: b.key.slice(k.length + 1), x: b.x, z: b.z, w: b.w, d: b.d, official: b.official })) }; }, K);
   const off3d = three.boxes.filter((b) => { const s = plan.spots[b.code]; return !s || !b.official || !near(b.x, s[0]) || !near(b.z, s[1]) || !near(b.w, s[2]) || !near(b.d, s[3]); });
   check(three.open.split(',').includes(K) && three.boxes.length >= plan.n * 0.9 && off3d.length === 0, `3D: ${K}의 상자 ${three.boxes.length}개가 모두 배치도의 자리 · 크기다 (어긋난 것 ${off3d.length}개)`);

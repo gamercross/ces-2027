@@ -209,9 +209,10 @@ await step('지도', '지도 탭: 그림(SVG) · 캠퍼스 셋 · 홀 칩이 열
 const viewBox = () => page.evaluate(() => document.querySelector('#view > .page')?.mapApi?.view?.slice() || null);
 await step('지도', '확대 · 축소 단추(+ −)로 크기가 바뀐다', async () => {
   const a = await viewBox();
-  await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '+').click()); await sleep(500);
+  // R74(2026-12-05): 단추의 그림이 글자(+ · −)에서 선 그림으로 바뀌어 이름(크게 · 작게)으로 찾는다. 손가락 폰에서는 "지도 보기" 안에, 마우스 화면에서는 단추 줄에 있다.
+  await page.evaluate(() => document.querySelector('.mapx button[aria-label="크게"]').click()); await sleep(600);
   const b = await viewBox();
-  await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === '−').click()); await sleep(500);
+  await page.evaluate(() => document.querySelector('.mapx button[aria-label="작게"]').click()); await sleep(600);
   return a && b && (b[2] - b[0]) < (a[2] - a[0]);
 });
 await step('지도', '홀 칩(노스)을 누르면 그 홀로 간다(확대 셋: 캠퍼스 → 홀 → 부스)', async () => {
@@ -299,6 +300,8 @@ await step('지도', '지도 위의 내 위치 · 따라가기 · 부스 번호�
   await go('#/map', '지도 내 위치');
   await page.locator('svg.map').waitFor();
   // 같은 칸이 길 안내 판에도 하나 있다(nav-form, 평소엔 숨어 있다). 지도 아래 묶음의 것을 쓴다.
+  // R74(2026-12-05): "내 위치" 묶음은 지도 아래 쪽이 아니라 판 안에 있다. 판을 올린 뒤에 쓴다(접힌 판의 속은 잠겨 있다).
+  await page.evaluate(() => document.querySelector('#view > .page').mapApi.menu('full')); await sleep(500);
   const fit = page.locator('form.inline:not(.nav-form)', { has: page.locator('input[placeholder^="가까운 부스 번호"]') });
   await fit.locator('input').fill('14731');
   await fit.getByRole('button', { name: '맞추기' }).click();

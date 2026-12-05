@@ -1,5 +1,5 @@
 // 3D 지도: 지도 탭에서 "3D"를 누를 때만 불러온다. 바깥 3D 엔진 없이 캔버스에 직접 그린다.
-// 장소를 실제 윤곽으로 세우고(홀은 낮게, 호텔은 높게), 끌어서 돌린다. 둘레의 건물 · 길 · 모노레일 · 정거장 · 출입구는 오픈스트리트맵 손질본(data/osm-map.json)이다.
+// 장소를 실제 윤곽으로 세우고(홀은 낮게, 호텔은 높게), 2D와 같은 손짓으로 움직인다(한 손가락 = 옮기기, 두 손가락 = 벌리기 · 돌리기 · 기울이기. web/mapfeel.js). 둘레의 건물 · 길 · 모노레일 · 정거장 · 출입구는 오픈스트리트맵 손질본(data/osm-map.json)이다.
 // 건물 높이: 높이를 아는 건물은 그 높이, 층 수만 알면 층 수 × 3.5m, 모르면 낮은 기본 높이(어림). 먼 건물 · 돌리는 동안은 지붕만 그린다(그리는 수를 줄여 폰이 덜 뜨겁게).
 // 홀을 가까이 보거나 고르면 그 홀의 지붕을 벗기고 안의 부스 칸(web/boothgrid.js, 2D와 같은 자리 · 크기)을 낮은 상자로 세운다. 자리는 대략이다.
 // 2D와 같은 것을 같은 차례로 그린다: 그 날 차례 선 · 갈 곳 번호 · 길 안내 선 · 내 자리(views/map.js가 `set`으로 넘긴다).
@@ -9,6 +9,7 @@
 import { T, DAY_COLORS, rgbOf, withAlpha } from './tokens.js';
 import { MIN_FONT, clip, layoutLabels, levelOf, nearPlaces } from './mapmath.js';
 import { shortName } from './hallgroups.js';
+import { attachFeel } from './mapfeel.js';
 
 const FILL = { hall: rgbOf(T.hall), room: rgbOf(T.room), out: rgbOf(T.out), hotel: rgbOf(T.hotel) };
 const DAY = DAY_COLORS;
@@ -36,6 +37,10 @@ export function osmHeight(h, levels, area) {
 // 부스 칸 상자의 높이(미터)와 실내 벽 높이(미터).
 export const BOOTH_H = 3;
 export const WALL_H = 2.6;
+// 카메라의 한계: 화면 짧은 변에 드는 미터(span), 기울기(0 = 위에서 본 모습 ~ 60도), 처음 3D로 들어올 때의 기울기.
+const SPAN_MIN = 150, SPAN_MAX = 7000;
+export const TILT_MAX = Math.PI / 3;
+export const TILT_HOME = Math.PI / 2 - 0.95;
 // 길 · 모노레일: 등급별 너비(미터)와 모노레일이 뜬 높이.
 const ROAD_W = [0, 18, 13, 9, 6, 3];
 const RAIL_Y = 9;
@@ -110,12 +115,12 @@ export function pickAt(x, y, hits) {
 }
 
 // box(세계 좌표)가 화면의 보이는 칸(위 top · 아래 bottom · 오른쪽 right를 뺀 곳)에 다 들어오는 span.
-export function spanFor(box, w, h, { yaw, pitch, top = 0, bottom = 0, right = 0, side = 16 }) {
+export function spanFor(box, w, h, { yaw, pitch, top = 0, bottom = 0, right = 0, left = 0, side = 16 }) {
   const cos = Math.cos(yaw), sin = Math.sin(yaw), sp = Math.sin(pitch);
   const hx = (box[2] - box[0]) / 2, hz = (box[3] - box[1]) / 2;
   let ex = 1, ey = 1;
   for (const [dx, dz] of [[hx, hz], [hx, -hz]]) { ex = Math.max(ex, Math.abs(dx * cos - dz * sin)); ey = Math.max(ey, Math.abs((dx * sin + dz * cos) * sp)); }
-  const k = Math.min(Math.max(60, w - right - 2 * side) / (2 * ex), Math.max(60, h - top - bottom) / (2 * ey));
+  const k = Math.min(Math.max(60, w - right - left - 2 * side) / (2 * ex), Math.max(60, h - top - bottom) / (2 * ey));
   return Math.min(7000, Math.max(150, Math.min(w, h) / k));
 }
 
@@ -204,14 +209,17 @@ export function create(L, places, on = {}) {
   const topAt = (x, z, k) => (k != null && topOf.has(k) ? topOf.get(k) : L.list.reduce((top, p) => (inPoly(x, z, p.world) ? Math.max(top, topOf.get(p.k)) : top), 0));
   const canvas = document.createElement('canvas');
   canvas.className = 'map';
-  canvas.setAttribute('role', 'img');
-  canvas.setAttribute('aria-label', 'CES 2027 캠퍼스 3D 지도. 끌어서 돌린다. 홀 안 부스 자리는 짐작이다.');
+  // 자판으로 움직이는 그림이라 role은 application이다(img는 초점을 받는 것이 아니다). 그림 안의 홀 · 회사는 위의 홀 칩 · 찾기 칸 · 목록으로 고른다.
+  canvas.setAttribute('role', 'application');
+  canvas.setAttribute('aria-roledescription', '3D 지도');
+  canvas.tabIndex = 0;
+  canvas.setAttribute('aria-label', 'CES 2027 캠퍼스 3D 지도. 화살표로 옮기고 더하기 빼기로 크기를 바꾼다. 홀과 회사는 위의 홀 칩과 찾기 칸으로 고른다. 홀 안 부스 자리는 짐작이다.');
   const ctx = canvas.getContext('2d');
-  const cam = { yaw: -0.5, pitch: 0.95, cx: 0, cz: 0, span: 3000, top: 0, bottom: 0, right: 0 };
+  const cam = { yaw: 0, pitch: 0.95, cx: 0, cz: 0, span: 3000, top: 0, bottom: 0, right: 0, left: 0 };
   const size = () => [canvas.clientWidth || 328, canvas.clientHeight || 420];
 
   // box가 보이는 칸(위 찾기 칸 · 아래 카드나 띠 · 오른쪽 단추를 뺀 곳)의 가운데에 오게 본다.
-  function look(box, { top = cam.top, bottom = cam.bottom, right = cam.right } = {}) {
+  function look(box, { top = cam.top, bottom = cam.bottom, right = cam.right, left = cam.left } = {}) {
     const b = box || [L.box[0] - 120, L.box[1] - 120, L.box[2] + 120, L.box[3] + 120];
     const [w, h] = size();
     cam.cx = (b[0] + b[2]) / 2;
@@ -219,7 +227,9 @@ export function create(L, places, on = {}) {
     cam.top = top;
     cam.bottom = Math.min(bottom, Math.max(0, h - top - 120));
     cam.right = Math.min(right, w / 3);
+    cam.left = Math.min(left, w * 0.6);
     cam.span = spanFor(b, w, h, cam);
+    feel.stop();
     draw();
   }
 
@@ -233,7 +243,7 @@ export function create(L, places, on = {}) {
     ctx.fillStyle = T.bg;
     ctx.fillRect(0, 0, w, h);
     const k = Math.min(w, h) / cam.span;
-    const midX = (w - cam.right) / 2;
+    const midX = cam.left + (w - cam.left - cam.right) / 2;
     const midY = cam.top + (h - cam.top - cam.bottom) / 2;
     const cos = Math.cos(cam.yaw), sin = Math.sin(cam.yaw), sp = Math.sin(cam.pitch), cp = Math.cos(cam.pitch);
     // 세계 (x, 높이 y, z) → 화면. depth가 클수록 앞이다.
@@ -660,11 +670,11 @@ export function create(L, places, on = {}) {
     if (level !== 'campus') {
       for (const d of drawn) if (!d.isNext) cands.push({ id: `n:${d.pin.id}`, x: d.sx, y: d.ty, text: clip(d.pin.name, 12), alts: [clip(d.pin.name, 7), clip(d.pin.name, 5), clip(d.pin.name, 4)], size: LABEL, prio: (d.pin.alpha ?? 1) < 1 ? 70 : 95, anchor: 'start', dx: R + 6, flip: true, around: R + LABEL * 0.65 + 8 });
     }
-    // 끌어서 돌리는 동안에는 부스 글자를 놓지 않는다(손을 떼면 놓는다). 길 안내 중에도 놓지 않는다(길 · 가는 곳 · 갈 곳 이름만 남긴다).
-    if (!moving && !scene.quiet && dots.length) {
+    // 움직이는 동안에는 부스 글자를 새로 놓지 않는다(이미 놓였던 것만 따라온다, 아래). 길 안내 중에도 놓지 않는다(길 · 가는 곳 · 갈 곳 이름만 남긴다).
+    if (!scene.quiet && dots.length) {
       const mine = new Set(scene.pins.map((p) => p.key));
       for (const { b, sx, sy, key } of dots) {
-        if (mine.has(key)) continue;
+        if (mine.has(key) || (moving && !kept.has(`b:${key}`))) continue;
         const marked = on.isMarked ? on.isMarked(key) : false;
         if (level === 'booth') {
           const prio = marked ? 80 : key === chosenBooth ? 85 : b.award & 2 ? 50 : b.award ? 40 : 10;
@@ -675,11 +685,30 @@ export function create(L, places, on = {}) {
         }
       }
     }
-    const placed = layoutLabels(cands.map((c) => ({ ...c, y: c.y - bandTop })), band, { blocked: shifted });
-    for (const c of placed) {
-      const fromRect = c.side === 'left' || c.side === 'above-left' || c.side === 'above-right' || c.side === 'below-left' || c.side === 'below-right';
-      const vertical = c.side === 'above' || c.side === 'below';
-      text(c.text, fromRect ? c.rect[0] + 3 : vertical ? c.x : c.x + (c.dx || 0), (c.rect[1] + c.rect[3]) / 2 + bandTop, c.size, fromRect ? 'start' : vertical ? 'middle' : c.anchor, 700);
+    // 움직이는 동안: 자리를 새로 정하지 않고, 멈춰 있을 때 놓았던 글자를 그 점 옆 같은 자리에 다시 그린다(글자가 깜박이지 않고 셈도 줄어든다).
+    // 멈추면(120ms 뒤) 다시 자리를 정한다: 겹치면 숨기고 새로 보이는 것을 놓는다.
+    let placed;
+    if (moving && kept.size) {
+      placed = [];
+      for (const c of cands) {
+        const k = kept.get(c.id);
+        if (!k) continue;
+        const x = c.x + k.ox, y = c.y + k.oy;
+        if (x < -40 || y < bandTop || x > w + 40 || y > bandTop + band.height) continue;
+        text(k.text, x, y, c.size, k.anchor, 700);
+        placed.push({ ...c, text: k.text, rect: [x, y - bandTop - c.size * 0.6, x + 1, y - bandTop + c.size * 0.6] });
+      }
+    } else {
+      placed = layoutLabels(cands.map((c) => ({ ...c, y: c.y - bandTop })), band, { blocked: shifted });
+      kept = new Map();
+      for (const c of placed) {
+        const fromRect = c.side === 'left' || c.side === 'above-left' || c.side === 'above-right' || c.side === 'below-left' || c.side === 'below-right';
+        const vertical = c.side === 'above' || c.side === 'below';
+        const tx = fromRect ? c.rect[0] + 3 : vertical ? c.x : c.x + (c.dx || 0), ty = (c.rect[1] + c.rect[3]) / 2 + bandTop;
+        const anchor = fromRect ? 'start' : vertical ? 'middle' : c.anchor;
+        text(c.text, tx, ty, c.size, anchor, 700);
+        kept.set(c.id, { text: c.text, ox: tx - c.x, oy: ty - (c.y + bandTop), anchor });
+      }
     }
     canvas.dataset.labels = String(placed.length + (nextRect ? 1 : 0));
     canvas.dataset.ms = (performance.now() - t0).toFixed(1);
@@ -688,52 +717,50 @@ export function create(L, places, on = {}) {
     shown = { lines, band: [bandTop, bandTop + band.height], nextRect, next: nextRect ? clip(next.name, 16) : null, labels: placed.map((c) => ({ id: c.id, text: c.text, size: c.size, rect: [c.rect[0], c.rect[1] + bandTop, c.rect[2], c.rect[3] + bandTop] })) };
   }
   let shown = { next: null, nextRect: null, band: [0, 0], lines: [], labels: [] };
+  let kept = new Map(); // 멈춰 있을 때 놓은 글자: id → { text, ox, oy(그 점에서 글자까지), anchor }
 
-  // 한 손가락으로 끌면 돈다. 두 손가락은 크게 · 작게.
-  const touch = new Map();
-  let gap = 0;
-  canvas.addEventListener('pointerdown', (ev) => { touch.set(ev.pointerId, [ev.clientX, ev.clientY]); try { canvas.setPointerCapture(ev.pointerId); } catch { /* 잡지 못해도 끌기는 된다 */ } });
-  canvas.addEventListener('pointermove', (ev) => {
-    if (!touch.has(ev.pointerId)) return;
-    const before = touch.get(ev.pointerId);
-    touch.set(ev.pointerId, [ev.clientX, ev.clientY]);
-    moving = true;
-    if (touch.size === 1) {
-      cam.yaw += (ev.clientX - before[0]) * 0.008;
-      cam.pitch = Math.min(1.45, Math.max(0.35, cam.pitch + (ev.clientY - before[1]) * 0.006));
-    } else if (touch.size === 2) {
-      const [a, b] = [...touch.values()];
-      const now = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      if (gap > 0 && now > 0) cam.span = Math.min(7000, Math.max(150, cam.span * (gap / now)));
-      gap = now;
-    }
-    draw();
+  // 손짓은 2D와 같은 모듈(web/mapfeel.js)이 받는다: 한 손가락 = 옮기기, 두 손가락 = 벌리기 · 돌리기 · 기울이기. 여기서는 카메라를 주고받기만 한다.
+  // 카메라: (cx, cz)는 보이는 칸의 가운데에 오는 땅의 점, span은 화면 짧은 변에 드는 미터, yaw는 돌린 각, pitch는 땅에서 올려다본 각(90도 = 위에서 본 모습).
+  const LIMITS = { kMin: 0, kMax: 0, box: on.bounds || L.box, tiltMax: TILT_MAX };
+  const anchorOf = () => { const [w, h] = size(); return [cam.left + (w - cam.left - cam.right) / 2, cam.top + (h - cam.top - cam.bottom) / 2]; };
+  const getCam = () => { const [w, h] = size(); return { x: cam.cx, z: cam.cz, k: Math.min(w, h) / cam.span, rot: cam.yaw, tilt: Math.PI / 2 - cam.pitch }; };
+  const setCam = (c) => { const [w, h] = size(); cam.cx = c.x; cam.cz = c.z; cam.span = Math.min(w, h) / c.k; cam.yaw = c.rot; cam.pitch = Math.PI / 2 - Math.min(TILT_MAX, Math.max(0, c.tilt ?? Math.PI / 2 - cam.pitch)); };
+  let settleTimer = 0;
+  const feel = attachFeel(canvas, {
+    get: getCam,
+    set: setCam,
+    anchor: anchorOf,
+    limits: () => { const [w, h] = size(); const m = Math.min(w, h); LIMITS.kMin = m / SPAN_MAX; LIMITS.kMax = m / SPAN_MIN; return LIMITS; },
+    draw,
+    onStart: () => { clearTimeout(settleTimer); moving = true; on.onMoveStart?.(); },
+    // 멈추고 120ms 뒤에 다 그린다(옆면 · 부스 글자). 그 사이에 다시 움직이면 미룬다.
+    onSettle: () => { clearTimeout(settleTimer); settleTimer = setTimeout(() => { moving = false; draw(); on.onMoveEnd?.(); }, 120); },
+    // 톡: 손가락 아래에 있는 것을 고른다.
+    onTap: (cx, cy) => {
+      const r = canvas.getBoundingClientRect();
+      const hit = pickAt(cx - r.left, cy - r.top, hits);
+      canvas.dataset.tap = hit ? hit.kind : 'none';
+      if (!hit) return;
+      if (hit.kind === 'pin') on.onPin?.(hit.id);
+      else if (hit.kind === 'booth') { chosenBooth = hit.key; draw(); on.onBooth?.(hit.key); }
+      else if (hit.kind === 'place') { chosen = hit.p.k; draw(); on.onPlace?.(hit.p); }
+      else { chosen = null; draw(); on.onCampus?.(hit.c); }
+    },
   });
-  // 끌지 않고 톡 누르면 손가락 아래에 있는 것을 고른다.
-  let down = null;
-  canvas.addEventListener('pointerdown', (ev) => { down = touch.size === 1 ? [ev.clientX, ev.clientY] : null; });
-  function tap(ev) {
-    if (!down || Math.hypot(ev.clientX - down[0], ev.clientY - down[1]) > 8) return;
-    const r = canvas.getBoundingClientRect();
-    const hit = pickAt(ev.clientX - r.left, ev.clientY - r.top, hits);
-    canvas.dataset.tap = hit ? hit.kind : 'none';
-    if (!hit) return;
-    if (hit.kind === 'pin') on.onPin?.(hit.id);
-    else if (hit.kind === 'booth') { chosenBooth = hit.key; draw(); on.onBooth?.(hit.key); }
-    else if (hit.kind === 'place') { chosen = hit.p.k; draw(); on.onPlace?.(hit.p); }
-    else { chosen = null; draw(); on.onCampus?.(hit.c); }
-  }
-  const lift = (ev) => { touch.delete(ev.pointerId); gap = 0; if (!touch.size && moving) { moving = false; draw(); } };
-  canvas.addEventListener('pointerup', (ev) => { tap(ev); down = null; });
-  canvas.addEventListener('pointerup', lift);
-  canvas.addEventListener('pointercancel', lift);
-  canvas.addEventListener('wheel', (ev) => { ev.preventDefault(); cam.span = Math.min(7000, Math.max(150, cam.span * (ev.deltaY > 0 ? 1.15 : 0.87))); draw(); }, { passive: false });
   new ResizeObserver(draw).observe(canvas);
 
   return {
     node: canvas,
     look,
-    zoom: (f) => { cam.span = Math.min(7000, Math.max(150, cam.span * f)); draw(); },
+    // f가 1보다 작으면 가까이(span이 f배). 보이는 칸의 가운데를 붙잡고 부드럽게.
+    zoom: (f) => feel.zoomBy(1 / f),
+    // 2D와 주고받는 카메라({ x, z, k, rot, tilt }). to는 부드럽게 간다.
+    getCam, setCam: (c) => { feel.stop(); setCam(c); draw(); }, tiltHome: TILT_HOME,
+    // 지도가 가려지는 곳(위 찾기 칸 · 아래 카드나 띠 · 오른쪽 단추)만 알린다. 보는 곳은 그대로다.
+    frame: ({ top = cam.top, bottom = cam.bottom, right = cam.right, left = cam.left } = {}) => { const [w, h] = size(); cam.top = top; cam.bottom = Math.min(bottom, Math.max(0, h - top - 120)); cam.right = Math.min(right, w / 3); cam.left = Math.min(left, w * 0.6); }, to: (c, ms) => feel.animateTo(c, ms), anchor: anchorOf,
+    // 북쪽을 위로(기울기는 처음 3D의 기울기로).
+    north: (ms = 0) => { if (ms) feel.animateTo({ rot: 0, tilt: TILT_HOME }, ms); else { cam.yaw = 0; cam.pitch = Math.PI / 2 - TILT_HOME; draw(); } },
+    busy: () => feel.busy(),
     // 2D와 같이 그릴 것을 받는다: { pins, lines, dots, next, quiet(길 안내 중) }.
     set: (next) => { scene = { pins: next.pins || [], lines: next.lines || [], dots: next.dots || [], next: next.next || null, quiet: !!next.quiet }; draw(); },
     // 고른 장소를 밝게 칠한다 (null이면 지운다).

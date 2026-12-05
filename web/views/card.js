@@ -159,7 +159,7 @@ function form(profile, done, go, moved = null) {
 
   // 만든 명함 가져오기: 다른 폰 · 다른 브라우저에서 만든 명함의 링크를 붙이면 칸이 채워진다. 붙인 글은 남이 만든 것이라고 본다(codeIn → decodeCard).
   const bring = el('div', { class: 'nc-bring' });
-  const bringSay = el('p', { class: 'note', role: 'status', text: moved ? `링크에 담긴 것으로 채웠다. 보고 "${profile ? '명함 고치기 끝' : '명함 만들기'}"를 눌러야 저장된다.` : '' });
+  const bringSay = el('p', { class: 'note', role: 'status', text: moved ? `링크에 담긴 것으로 채웠다. 보고 "${profile ? '명함 고치기 끝"을' : '명함 만들기"를'} 눌러야 저장된다.` : '' });
   const bringBtn = el('button', { class: 'nc-btn', type: 'button', text: '만든 명함 가져오기', onclick: () => {
     const box = el('input', { autocomplete: 'off', ...plain, inputmode: 'url', placeholder: '명함 링크를 붙인다' });
     const why = el('span', { class: 'field-error', id: 'bring-error', role: 'alert', hidden: true, text: '명함 링크를 읽지 못했다. 링크를 통째로 다시 복사해 붙인다.' });

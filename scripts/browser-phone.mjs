@@ -157,14 +157,26 @@ async (page) => {
       const wheel = (sel, dy) => page.evaluate(([s, d]) => { const ev = new WheelEvent('wheel', { deltaY: d, bubbles: true, cancelable: true }); document.querySelector(s).dispatchEvent(ev); return ev.defaultPrevented; }, [sel, dy]);
       const bodyInfo = await page.evaluate(() => { const b = document.querySelector('.sheet-body'); b.scrollTop = 0; return { more: b.scrollHeight > b.clientHeight + 1 }; });
       check(await wheel('.sheet-body .card h2', -40), `${tag} 카드 글이 맨 위일 때 아래로 쓸면(바퀴) 페이지로 넘기지 않는다`);
-      if (bodyInfo.more) check(!(await wheel('.sheet-body .card h2', 40)), `${tag} 카드 글이 더 있으면 위로 쓸 때는 카드 안 글이 굴러간다(막지 않는다)`);
-      // 손잡이를 아래로 쓸면(바퀴 · 미러링의 쓸기) 닫힌다
+      // R74(2026-12-05): 반 높이에서는 카드 속 글이 굴러가지 않고 판이 움직인다(쓸면 거의 다 올라온다). 속 글은 거의 다 올린 뒤에 굴러간다.
+      await page.locator('.sheet-grip').click();
+      await settle(400);
+      const fullInfo = await page.evaluate(() => { const b = document.querySelector('.sheet-body'); b.scrollTop = 0; return { state: document.querySelector('.sheet').dataset.state, more: b.scrollHeight > b.clientHeight + 1, flow: getComputedStyle(b).overflowY }; });
+      check(fullInfo.state === 'full' && fullInfo.flow === 'auto' && (!fullInfo.more || !(await wheel('.sheet-body .card h2', 40))), `${tag} 카드를 거의 다 올리면 카드 안 글이 굴러간다(막지 않는다)`);
+      void bodyInfo;
+      // 손잡이를 아래로 쓸면(바퀴 · 미러링의 쓸기) 한 단계씩 내려간다: 거의 다 → 반 → 한 줄 (R74: 전에는 닫혔다. 이제 카드는 한 줄로 남고 ×로 닫는다)
       const y0 = await page.evaluate(() => window.scrollY);
       const p1 = await wheel('.sheet-grip', -60); const p2 = await wheel('.sheet-grip', -60);
       await settle(400);
+      const afterOne = await sheet.getAttribute('data-state');
+      await wheel('.sheet-grip', -60); await wheel('.sheet-grip', -60);
+      await settle(400);
       check(p1 && p2 && (await page.evaluate(() => window.scrollY)) === y0, `${tag} 손잡이 위에서 쓸어도(바퀴) 페이지가 움직이지 않는다`);
-      check((await sheet.getAttribute('data-state')) === 'closed', `${tag} 손잡이를 아래로 쓸면(바퀴) 카드가 닫힌다`);
-      check((await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY)) !== 'none', `${tag} 카드가 닫히면 페이지는 다시 예전처럼 굴러간다`);
+      check(afterOne === 'half' && (await sheet.getAttribute('data-state')) === 'peek', `${tag} 손잡이를 아래로 쓸면(바퀴) 카드가 반으로, 한 번 더 쓸면 한 줄로 줄어든다`);
+      // R74: 지도 탭은 쪽이 밀리지 않는다(지도가 화면을 채운다). 전에는 "카드가 닫히면 페이지는 다시 굴러간다"였다.
+      await page.locator('.sheet-close').click();
+      await settle(400);
+      const fixed = await page.evaluate(() => { window.scrollTo(0, 200); const y = window.scrollY; return { y, flow: getComputedStyle(document.documentElement).overflowY, state: document.querySelector('.sheet').dataset.state }; });
+      check(fixed.state === 'closed' && fixed.y === 0 && fixed.flow !== 'visible', `${tag} 카드를 닫아도 지도 탭의 쪽은 밀리지 않는다(지도가 화면을 채운다)`);
 
       // 다시 열어 손가락 끌기(pointer)로도 닫히는지 본다
       const reopen = async () => { await input.fill('Samsung'); await page.locator('.results .result').first().waitFor({ timeout: 15000 }); await page.locator('.results .result').first().click(); await page.locator('.sheet .card h2').waitFor({ timeout: 15000 }); await settle(900); };
@@ -172,7 +184,7 @@ async (page) => {
       await reopen();
       await page.evaluate(() => { const g = document.querySelector('.sheet-grip'); const r = g.getBoundingClientRect(); const f = (t, y) => g.dispatchEvent(new PointerEvent(t, { pointerId: 5, clientX: r.x + 20, clientY: y, bubbles: true })); f('pointerdown', r.y + 10); f('pointermove', r.y + 120); f('pointermove', r.y + 260); f('pointerup', r.y + 260); });
       await settle(400);
-      check((await sheet.getAttribute('data-state')) === 'closed', `${tag} 손잡이를 손가락으로 아래로 끌면 카드가 닫힌다`);
+      check((await sheet.getAttribute('data-state')) === 'peek', `${tag} 손잡이를 손가락으로 아래로 끌면 카드가 한 줄로 줄어든다(닫기는 ×)`);
 
       // 11번: 끝까지 펼치면 홀 칩 줄이 카드 위로 비죽 나오지 않는다
       await reopen();
@@ -237,7 +249,9 @@ async (page) => {
       await page.locator('.results .result').first().waitFor({ timeout: 15000 });
       await settle(500);
       const seen = await page.evaluate(() => [...document.querySelectorAll('.results .result')].slice(0, 3).every((r) => { const b = r.getBoundingClientRect(); const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!top && r.contains(top); }));
-      check(wasFull === 'full' && (await sheet.getAttribute('data-state')) === 'closed' && seen, `${tag} 펼친 카드가 있을 때 찾는 글자를 넣으면 카드가 닫히고 결과 줄이 가려지지 않는다`);
+      // R74: 찾은 결과는 아래 판에 담긴다(찾기 칸 바로 아래까지 올라온다). 카드는 닫히고 그 자리에 결과가 선다.
+      const found = await page.evaluate(() => ({ kind: document.querySelector('.sheet').dataset.kind, card: !!document.querySelector('.sheet .card') }));
+      check(wasFull === 'full' && found.kind === 'find' && !found.card && seen, `${tag} 펼친 카드가 있을 때 찾는 글자를 넣으면 카드가 닫히고 판에 찾은 결과가 가려지지 않고 선다`);
       await page.locator('.find-clear').click();
       await settle(200);
       await noSideScroll(`${tag} 지도`);

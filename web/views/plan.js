@@ -252,7 +252,17 @@ export async function render() {
     if (!list.length) {
       sections.push(el('section', { class: 'panel' },
         el('p', { text: '관심 회사를 고르면 갈 곳이 생긴다.' }),
-        el('div', { class: 'actions' }, el('a', { class: 'btn', href: '#/map', text: '지도에서 회사 찾기' }))));
+        // 갈 곳이 비어 있어도 카톡으로 받은 글 · 링크를 넣을 길이 있어야 한다(R74 덧: 전에는 이 칸이 "목록 고치기" 안에만 있어 빈 화면에서는 안 보였다). 검정 단추는 그대로 하나다.
+        el('div', { class: 'actions' }, el('a', { class: 'btn', href: '#/map', text: '지도에서 회사 찾기' }),
+          el('button', { class: 'btn ghost', type: 'button', text: '받은 목록 넣기', onclick: (ev) => {
+            codeFrom = ev.currentTarget;
+            status.textContent = '';
+            shell.open([
+              el('div', { class: 'pcard-top' }, el('h2', { class: 'pcard-tools-title', text: '받은 목록 넣기' }), el('button', { class: 'btn ghost pcard-close', type: 'button', text: '닫기', onclick: () => shell.close() })),
+              el('div', { class: 'tools code-only' }, codeForm),
+            ], ev.currentTarget);
+            codeInput.focus();
+          } }))));
     }
     if (!list.length && !inShow) navHolder.replaceChildren();
     if (list.length || inShow) {
@@ -449,7 +459,8 @@ export async function render() {
   }
   const codeInput = el('input', { autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false', placeholder: '받은 글이나 링크를 붙여 넣는다', 'aria-label': '받은 목록 글이나 링크' });
   const codeForm = el('form', { class: 'inline' }, el('label', { class: 'field' }, el('span', { class: 'label', text: '받은 목록 넣기' }), codeInput), el('button', { class: 'btn ghost', type: 'submit', text: '넣기' }));
-  codeForm.addEventListener('submit', (ev) => { ev.preventDefault(); if (codeInput.value.trim()) { const text = codeInput.value; codeInput.value = ''; offer(text, toolsBtn); } });
+  let codeFrom = null; // 빈 화면의 "받은 목록 넣기"에서 열었으면 그 단추(닫을 때 초점이 돌아갈 곳)
+  codeForm.addEventListener('submit', (ev) => { ev.preventDefault(); if (codeInput.value.trim()) { const text = codeInput.value; codeInput.value = ''; offer(text, codeFrom?.isConnected ? codeFrom : toolsBtn); } });
   const toolRow = (title, sub, onclick) => el('li', {}, el('button', { class: 'pick-row', type: 'button', onclick }, el('b', { text: title }), el('span', { text: sub })));
   const tools = () => {
     const none = getInterests().filter((it) => !it.day).length;
