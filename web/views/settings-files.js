@@ -5,8 +5,10 @@
 import { el } from '../dom.js';
 import { getExhibitors, getInfo, getMeta, getPlaces } from '../data.js';
 import { getEvents, getHours, getInterests, getPace, setEvents, setHours, setPace } from '../store.js';
-import { dayList, makeFile, mergeIn, readFile } from '../days.js';
-import { planCsv, planMd } from '../share.js';
+import { placeTable, splitBooth } from '../route.js';
+import { hopSlot } from '../nav.js';
+import { dayList, eventsOn, hoursFor, makeFile, mergeIn, readFile, timeline } from '../days.js';
+import { planCsv, planIcs, planMd } from '../share.js';
 import { mergeMarks } from '../alerts.js';
 import { getMarks, setMarks } from '../notify.js';
 
@@ -38,6 +40,24 @@ function planRows() {
       const byId = new Map(data.ex.map((r) => [r[0], r]));
       const placeKo = new Map(places.places.map((p) => [p.k, p.ko]));
       const list = getInterests();
+      if (kind === 'ics') {
+        // 날짜가 있는 회사만 일정이 된다. 때는 갈 곳 탭과 같은 어림(쓸 시간 · 내 일정 · 한 곳에 쓰는 시간 · 캠퍼스 사이 걷는 시간).
+        const table = placeTable(places);
+        const campusBy = new Map(places.campuses.map((c) => [c.k, c]));
+        const campusOf = (id) => { const b = byId.get(id)?.[7]?.[0]; return b ? campusBy.get(table.get(splitBooth(b).place)?.campus) || null : null; };
+        const hours = getHours(), events = getEvents(), pace = getPace();
+        const icsDays = dayList(info).filter((d) => !d.pre).map((d) => {
+          const items = list.filter((it) => (it.day || 0) === d.key && byId.has(it.id));
+          const travel = items.map((it, i) => (i ? hopSlot(campusOf(items[i - 1].id), campusOf(it.id)) : 0));
+          const when = timeline(items.length, hoursFor(d.date, hours, info), eventsOn(events, d.date), pace, travel);
+          return { date: d.date, rows: items.map((it, i) => ({ row: byId.get(it.id), start: when[i] ?? null })) };
+        });
+        const ics = planIcs(icsDays, placeKo, data.link, pace);
+        if (!ics.count) { say('날짜를 정한 회사가 없다. 갈 곳 탭에서 날짜를 정한 뒤 다시 누른다.'); return; }
+        download(`ces2027-갈곳-${today()}.ics`, ics.text, 'text/calendar;charset=utf-8');
+        say(`날짜를 정한 ${ics.count}곳을 달력 파일로 내보냈다. 파일을 열면 폰 달력에 들어간다.`);
+        return;
+      }
       if (kind === 'md') download(`ces2027-갈곳-${today()}.md`, planMd(list, days, byId, placeKo, meta?.v || data.v, today()), 'text/markdown;charset=utf-8');
       else download(`ces2027-갈곳-${today()}.csv`, planCsv(list, days, byId, placeKo, data), 'text/csv;charset=utf-8');
       say(`갈 곳 ${list.length}곳을 ${kind === 'md' ? '문서' : '표'} 파일로 내보냈다.`);
@@ -46,7 +66,8 @@ function planRows() {
   return [
     line('갈 곳 목록', n ? `${n}곳 · 날마다 회사와 부스` : '관심 회사가 아직 없다',
       el('button', { class: 'pick', type: 'button', text: '문서로', 'aria-label': '갈 곳 목록을 문서 파일(마크다운)로', disabled: n === 0, onclick: () => make('md') }),
-      el('button', { class: 'pick', type: 'button', text: '표로', 'aria-label': '갈 곳 목록을 표 파일(CSV)로', disabled: n === 0, onclick: () => make('csv') })),
+      el('button', { class: 'pick', type: 'button', text: '표로', 'aria-label': '갈 곳 목록을 표 파일(CSV)로', disabled: n === 0, onclick: () => make('csv') }),
+      el('button', { class: 'pick', type: 'button', text: '달력으로', 'aria-label': '갈 곳을 달력 파일(ics)로', disabled: n === 0, onclick: () => make('ics') })),
     el('li', { class: 'setrow-more' }, status),
   ];
 }

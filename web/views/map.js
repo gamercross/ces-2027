@@ -27,6 +27,7 @@ import { routeThroughAisle } from '../indoor-path.js';
 import { T, mapScale, withAlpha } from '../tokens.js';
 import { findBox } from '../mapfind.js';
 import { createSheet } from '../mapsheet.js';
+import { companyText } from '../share.js';
 import { attachFeel, groundAt } from '../mapfeel.js';
 import { estimate, fmtDistance } from '../nav.js';
 import { BOOTH_BOXES, BOOTH_DOTS, MAX_W, MIN_FONT, MIN_W, clip, layoutLabels, levelOf, nearPlaces, widthOf } from '../mapmath.js';
@@ -677,6 +678,7 @@ export async function render({ rest = [] } = {}) {
     const korea = meta?.countries?.indexOf('South Korea');
     const catKo = cats && meta ? cats.split('.').map((c) => meta.catsKo[c] || meta.cats[c]).filter(Boolean).slice(0, 3).join(' · ') : '';
     const box = el('div', { class: 'card' });
+    const shareSaid = el('p', { class: 'note', role: 'status' });
     const interestBtn = el('button', { class: 'btn', type: 'button' });
     const paint = () => {
       const on = hasInterest(id);
@@ -715,9 +717,24 @@ export async function render({ rest = [] } = {}) {
       el('div', { class: 'card-actions' }, interestBtn, el('p', { class: 'label', text: '갈 곳에 넣기' }), dayRow),
       guide || '', // 부스가 없는 회사는 길 안내 칸이 없다 (null을 그대로 붙이면 "null" 글자가 보인다)
       sessionBlock(name),
-      el('div', { class: 'row-actions' }, meta?.link ? out(meta.link.replace('{id}', encodeURIComponent(id)), '공식 링크') : null, el('a', { href: `#/talk/${encodeURIComponent(id)}`, text: '대화' }), markBlock(bk)),
-      logoBox);
+      el('div', { class: 'row-actions' }, meta?.link ? out(meta.link.replace('{id}', encodeURIComponent(id)), '공식 링크') : null, el('a', { href: `#/talk/${encodeURIComponent(id)}`, text: '대화' }), shareBtn(row, shareSaid), markBlock(bk)),
+      shareSaid,
+      logoBox,
+      el('p', { class: 'note card-src', text: `비공식 앱 · 공식 정보는 CES에서 확인${meta?.v ? ` (전시사 목록 ${meta.v} 받음)` : ''}` }));
     return box;
+  }
+  // 회사 하나를 글로 건넨다: 폰의 공유 창, 없으면 복사. 인터넷 없이도 된다(글만 만든다).
+  function shareBtn(row, shareSaid) {
+    return el('button', { class: 'linkish', type: 'button', text: '보내기', 'aria-label': `${row[1]} 정보 보내기`, onclick: async () => {
+      const text = companyText(row, new Map([...placeBy].map(([k, p]) => [k, shortName(p.ko)])), meta?.link, meta?.v);
+      try {
+        if (navigator.share) {
+          try { await navigator.share({ title: row[1], text }); shareSaid.textContent = ''; return; } catch (e) { if (e?.name === 'AbortError') return; } // 공유 창이 안 되면 복사로
+        }
+        await navigator.clipboard.writeText(text);
+        shareSaid.textContent = '회사 정보를 복사했다. 단톡방에 붙여 넣는다.';
+      } catch (e) { if (e?.name !== 'AbortError') shareSaid.textContent = '보내지 못했다. 다시 누른다.'; }
+    } });
   }
   const afterInterests = () => { pins = interestPins(rows, spots); drawPins(); drawBooths(); relayout(); drawMe(); };
   // 명함 넣는 이벤트가 있는 부스인지 사람이 표시한다. 공식 자료에는 없다.

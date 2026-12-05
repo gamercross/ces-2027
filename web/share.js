@@ -95,3 +95,63 @@ export function officialLinks(items, byId, link, dataDate) {
   const head = `CES 2027 관심 회사 ${rows.length}곳의 공식 전시사 쪽 링크 (자료 ${dataDate}에 받음)`;
   return { count: rows.length, text: rows.length ? `${head}\n${lines.join('\n')}\n` : '' };
 }
+
+// 회사 하나를 글로 건넨다(회사 카드의 "보내기"): 이름 · 부스와 장소(셋까지) · 공식 전시사 쪽 주소 · 비공식 표시.
+// 폰의 공유 창이나 복사로만 건넨다. 우리 서버도 공식 쪽도 거치지 않는다. row는 전시사 줄, placeKo는 장소 기호 → 이름.
+export function companyText(row, placeKo, link, dataDate) {
+  const booths = row[7] || [];
+  const where = booths.slice(0, 3).map((b) => `부스 ${b.slice(0, b.lastIndexOf('@'))} · ${placeKo.get(b.slice(b.lastIndexOf('@') + 1)) || '장소 모름'}`);
+  if (booths.length > 3) where.push(`그 밖 ${booths.length - 3}곳`);
+  return [
+    row[1],
+    ...(where.length ? where : ['부스 미정']),
+    link ? `공식: ${link.replace('{id}', encodeURIComponent(row[0]))}` : '',
+    `(CES 2027 준비 지도 · 비공식. 부스는 ${dataDate || '받은 날'}의 공식 목록, 가기 전에 공식 쪽에서 다시 확인)`,
+  ].filter(Boolean).join('\n');
+}
+
+// 갈 곳을 달력 파일(.ics)로: 날짜가 있는 회사마다 일정 한 건. 이름은 회사 이름, 곳은 부스와 장소, 메모는 공식 주소.
+// days: [{ date: '2027-01-06', rows: [{ row, start }] }] — start는 그 날 0시부터의 분(갈 곳 탭의 "몇 시쯤" 어림)이고, 모르면 null(하루 종일 일정).
+// 시각은 라스베이거스 시각(1월은 UTC-8)을 UTC로 바꿔 적는다. 폰 달력이 한국에서 열어도 맞는 때로 보인다.
+// pace는 한 곳에 쓰는 분, now는 만든 때(Date), placeKo는 장소 기호 → 이름.
+const VEGAS_OFFSET_MIN = 8 * 60;
+const icsEsc = (s) => String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+const utcStamp = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+// 한 줄이 75바이트를 넘으면 접는다(다음 줄은 빈칸 하나로 시작). 한글은 세 바이트라 글자를 쪼개지 않게 센다.
+function icsFold(line) {
+  const out = [];
+  let cur = '', bytes = 0;
+  for (const ch of line) {
+    const b = new TextEncoder().encode(ch).length;
+    if (bytes + b > (out.length ? 74 : 75)) { out.push(cur); cur = ''; bytes = 0; }
+    cur += ch; bytes += b;
+  }
+  out.push(cur);
+  return out.join('\r\n ');
+}
+export function planIcs(days, placeKo, link, pace, now = new Date()) {
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ces-2027//갈 곳//KO', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:CES 2027 갈 곳'];
+  let count = 0;
+  for (const { date, rows } of days) {
+    const [y, mo, d] = date.split('-').map(Number);
+    for (const { row, start } of rows) {
+      const booths = row[7] || [];
+      const where = booths.slice(0, 2).map((b) => `${placeKo.get(b.slice(b.lastIndexOf('@') + 1)) || '장소 모름'} 부스 ${b.slice(0, b.lastIndexOf('@'))}`).join(' / ') || '부스 미정';
+      lines.push('BEGIN:VEVENT', `UID:${date}-${row[0]}@ces-2027`, `DTSTAMP:${utcStamp(now)}`);
+      if (start == null) {
+        const next = new Date(Date.UTC(y, mo - 1, d + 1)).toISOString().slice(0, 10).replace(/-/g, '');
+        lines.push(`DTSTART;VALUE=DATE:${date.replace(/-/g, '')}`, `DTEND;VALUE=DATE:${next}`);
+      } else {
+        const from = new Date(Date.UTC(y, mo - 1, d, 0, start + VEGAS_OFFSET_MIN));
+        const to = new Date(from.getTime() + pace * 60000);
+        lines.push(`DTSTART:${utcStamp(from)}`, `DTEND:${utcStamp(to)}`);
+      }
+      lines.push(icsFold(`SUMMARY:${icsEsc(row[1])}`), icsFold(`LOCATION:${icsEsc(where)}`),
+        icsFold(`DESCRIPTION:${icsEsc(`${link ? `공식: ${link.replace('{id}', encodeURIComponent(row[0]))}\n` : ''}때와 부스 자리는 어림이다. CES 2027 준비 지도(비공식)에서 만듦.`)}`),
+        'END:VEVENT');
+      count += 1;
+    }
+  }
+  lines.push('END:VCALENDAR');
+  return { count, text: `${lines.join('\r\n')}\r\n` };
+}

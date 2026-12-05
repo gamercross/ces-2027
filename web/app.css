@@ -724,3 +724,8 @@ a.link-text { display: inline-flex; align-items: center; min-height: var(--tap-m
 .glance.goal a span.goal-part { white-space: nowrap; font-size: inherit; color: inherit; }
 .goal-nums strong { font-weight: 800; }
 .goal-nums .goal-hit { color: var(--accent); }
+/* 자주 찾는 회사(빠른 단추): 찾는 말 · 거르기가 없을 때만 칩 줄 아래에 */
+.list-quick { display: grid; gap: var(--s1); }
+.list-quick[hidden] { display: none; }
+.list-quick .label { font-size: var(--fs-small); color: var(--ink-2); }
+.card .note:empty { display: none; }
