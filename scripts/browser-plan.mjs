@@ -388,6 +388,24 @@ async (page) => {
   check(outside >= 1 && warn.startsWith(`${outside}곳이 내 시간에 안 들어간다`), `걷는 시간으로 밀려 내 시간을 넘은 곳은 "내 시간 밖"이고 한 줄이 그 수를 센다 (${tight.join(' → ')} · "${warn}")`);
   await page.evaluate(() => localStorage.removeItem('ces2027.hours.v1'));
 
+  // R74 덧(2026-12-05): 갈 곳이 비어 있어도 받은 글 · 링크를 넣을 수 있다. 빈 화면에 글자 단추 "받은 목록 넣기"가 같은 칸을 연다(검정 단추는 그대로 하나).
+  await page.evaluate(() => { localStorage.setItem('ces2027.interests.v1', '[]'); localStorage.removeItem('ces2027.events.v1'); });
+  await page.goto('about:blank');
+  await page.goto(`${URL}#/plan`);
+  await page.getByRole('button', { name: '받은 목록 넣기' }).waitFor({ timeout: 15000 });
+  const blank = await page.evaluate(() => ({ blacks: [...document.querySelectorAll('#view .btn:not(.ghost)')].filter((b) => b.offsetHeight > 0).map((b) => b.textContent), text: document.querySelector('#view .panel p').textContent }));
+  const code = await page.evaluate(async (items) => (await import('./share.js')).shareLink(location.href, items), [{ id: seed.list[0].id, day: 1 }, { id: seed.list[1].id, day: 2 }]);
+  await page.getByRole('button', { name: '받은 목록 넣기' }).click();
+  const box = page.locator('.pcard input[aria-label="받은 목록 글이나 링크"]');
+  await box.waitFor();
+  await box.fill(`갈 곳 보낸다 ${code}`);
+  await box.press('Enter');
+  await page.getByRole('button', { name: '2곳 더하기' }).click();
+  await page.waitForTimeout(500);
+  const taken = await page.evaluate(() => JSON.parse(localStorage.getItem('ces2027.interests.v1') || '[]'));
+  check(blank.text === '관심 회사를 고르면 갈 곳이 생긴다.' && blank.blacks.join() === '지도에서 회사 찾기' && taken.length === 2 && taken[0].id === seed.list[0].id && taken[0].day === 1 && taken[1].day === 2,
+    `빈 갈 곳: 글자 단추 "받은 목록 넣기"로 받은 링크를 붙여 넣으면 ${taken.length}곳이 날짜와 함께 담긴다(검정 단추는 "${blank.blacks.join(' · ')}" 하나)`);
+
   console.log(JSON.stringify(checks.map((c) => `${c.ok ? '됨' : '안 됨'} | ${c.what}`), null, 1));
   return `${checks.length}개 통과 · 첫 화면 누를 곳 ${taps.length}개 · 날짜 줄 ${[...new Set(dayLines)].join(' / ')}`;
 }

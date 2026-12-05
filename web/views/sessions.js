@@ -62,7 +62,7 @@ export async function render({ rest = [] } = {}) {
       chip('기조연설', filt.keynote, () => { filt.keynote = !filt.keynote; shown = 7; draw(); }),
       chip('생중계', filt.live, () => { filt.live = !filt.live; shown = 7; draw(); }),
       chip('내 일정', filt.mine, () => { filt.mine = !filt.mine; shown = 7; draw(); }),
-      groups.length ? chip(topicKo ? `분야: ${topicKo}` : '분야 ▾', !!topicKo || pickerOpen, () => { pickerOpen = !pickerOpen; paintPicker(); paintChips(); }, `분야 고르기${topicKo ? ` (지금 ${topicKo})` : ''}`) : null);
+      ...(groups.length ? [chip(topicKo ? `분야: ${topicKo}` : '분야 ▾', !!topicKo || pickerOpen, () => { pickerOpen = !pickerOpen; paintPicker(); paintChips(); }, `분야 고르기${topicKo ? ` (지금 ${topicKo})` : ''}`)] : []));
   }
   function paintPicker() {
     if (!pickerOpen) { picker.hidden = true; picker.replaceChildren(); return; }

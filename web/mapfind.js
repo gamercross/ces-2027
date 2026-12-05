@@ -28,18 +28,20 @@ export function hallOfNumber(q, ranges) {
   return ranges.find((r) => n >= r.from && n <= r.to) || null;
 }
 
-export function findBox({ places, ranges = [], onCompany, onPlace, onType }) {
+// onShow(box) · onHide(): 찾은 결과(와 알림 한 줄)를 맡긴 쪽이 담을 곳에 놓게 한다(지도는 아래 판에 담는다). 없으면 찾기 칸 바로 아래에 뜬다.
+export function findBox({ places, ranges = [], onCompany, onPlace, onType, onShow, onHide }) {
   const input = el('input', { type: 'search', inputmode: 'search', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search', placeholder: '회사 · 부스 번호 · 홀 찾기', 'aria-label': '회사 이름 · 부스 번호 · 분야 · 홀 · 강연 찾기' });
   const list = el('ul', { class: 'results', role: 'listbox', 'aria-label': '찾은 것', hidden: true });
   const note = el('p', { class: 'results-note', role: 'status', hidden: true });
   // 지우기(×): 글자가 있을 때만 보인다(app.css의 :placeholder-shown). 누르면 칸이 비고 결과 줄이 닫힌다.
   const wipe = el('button', { class: 'find-clear', type: 'button', 'aria-label': '찾는 글자 지우기', onclick: () => { input.value = ''; find(); input.focus(); } }, cross());
-  const node = el('div', { class: 'find' }, el('label', { class: 'find-field' }, input), el('span', { class: 'tag find-tag', text: '비공식' }), wipe, note, list);
+  const box = el('div', { class: 'find-results' }, note, list);
+  const node = el('div', { class: 'find' }, el('label', { class: 'find-field' }, input), el('span', { class: 'tag find-tag', text: '비공식' }), wipe, onShow ? null : box);
   let turn = 0;
   let current = [];
 
-  const clear = () => { list.replaceChildren(); list.hidden = true; note.hidden = true; current = []; };
-  const say = (text) => { list.replaceChildren(); list.hidden = true; note.textContent = text; note.hidden = false; };
+  const clear = () => { const had = !list.hidden || !note.hidden; list.replaceChildren(); list.hidden = true; note.hidden = true; current = []; if (had) onHide?.(); };
+  const say = (text) => { list.replaceChildren(); list.hidden = true; note.textContent = text; note.hidden = false; onShow?.(box); };
 
   function pick(item) {
     clear();
@@ -55,6 +57,7 @@ export function findBox({ places, ranges = [], onCompany, onPlace, onType }) {
       el('button', { class: it.session ? 'result session' : 'result', type: 'button', title: it.session ? it.title : null, onclick: () => pick(it) },
         el('b', { text: it.title }), el('span', { text: it.sub })))));
     list.hidden = false;
+    onShow?.(box);
   }
   async function find() {
     const mine = ++turn;
