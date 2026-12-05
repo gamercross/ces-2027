@@ -3,7 +3,7 @@
 // 폰에만 남고 일기 보내기 묶음에는 들어가지 않는다.
 
 import { el, out } from './dom.js';
-import { kindKo, NICK_MAX, NOTE_MAX, parseScan, removePerson, safeHref, setFollowed, upsert, withTalk } from './people.js';
+import { cardHref, kindKo, NICK_MAX, NOTE_MAX, parseScan, removePerson, safeHref, setFollowed, upsert, withTalk } from './people.js';
 import { dateOf } from './alerts.js';
 import { checkAlerts } from './notify.js';
 import { getPeople, setPeople } from './people-store.js';
@@ -16,17 +16,20 @@ const diaryHref = (p) => (p.exId ? `#/diary/new/${encodeURIComponent(p.exId)}` :
 
 // 줄 하나: 누르면 카드, 오른쪽에 가장 먼저 읽은 연락처 열기.
 export function personRow(p, onOpen) {
-  const first = p.links.map((l) => safeHref(l.url)).find(Boolean);
+  const card = p.links.map(cardHref).find(Boolean);
+  const first = p.links.filter((l) => l.kind !== 'card').map((l) => safeHref(l.url)).find(Boolean);
   return el('li', { class: 'stop' },
     el('button', { class: 'stop-open', type: 'button', 'aria-label': `${nameOf(p)} 카드 열기`, onclick: (ev) => onOpen(p, ev.currentTarget) },
       el('span', { class: 'no av', text: initialOf(p) }),
       el('span', { class: 'stop-main' },
         el('span', { class: 'name', text: nameOf(p) }),
         el('span', { class: 'where', text: whereOf(p) || '이 폰에만 남는다' }))),
-    first ? out(first, '열기', 'pick') : null);
+    card ? el('a', { href: card, class: 'pick', text: '명함' }) : first ? out(first, '열기', 'pick') : null);
 }
 
 function linkLine(l) {
+  const card = cardHref(l);
+  if (card) return el('li', { class: 'contact' }, el('b', { text: '명함' }), el('a', { href: card, class: 'link-text', text: ' 받은 명함 열기' }));
   const href = safeHref(l.url);
   return el('li', { class: 'contact' },
     el('b', { text: kindKo(l.kind) }),

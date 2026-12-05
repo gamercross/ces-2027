@@ -3,7 +3,7 @@
 
 export const MAX_URL = 300;
 
-const KIND_KO = { github: '깃허브', discord: '디스코드', linkedin: '링크드인', web: '웹 주소' };
+const KIND_KO = { github: '깃허브', discord: '디스코드', linkedin: '링크드인', web: '웹 주소', card: '명함' };
 export const kindKo = (k) => KIND_KO[k] || KIND_KO.web;
 
 const hostIs = (host, root) => host === root || host.endsWith(`.${root}`);
@@ -67,6 +67,9 @@ function fromUrl(text) {
   return { ok: true, link: { kind, url, label: `${host}${path}`, key: `web:${host}${path}${u.search}`.toLowerCase() } };
 }
 
+// 통째로 받은 명함(R75)의 앱 안 주소
+export const cardHref = (l) => (l?.kind === 'card' && String(l.url).slice(0, 2200).match(/#card=\d+$/)?.[0]) || '';
+
 // 저장해 둔 주소를 열 때 다시 한 번 살핀다 (폰에 남은 값이 바뀌어도 https만 연다).
 export function safeHref(url) {
   if (typeof url !== 'string' || !/^https:\/\//i.test(url)) return '';
@@ -93,7 +96,7 @@ export function makePerson(p) {
   return {
     id: clip(p.id, 40) || `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
     nick: clip(p.nick, NICK_MAX),
-    links: (Array.isArray(p.links) ? p.links : []).filter((l) => l && l.key && (l.kind === 'discord' || safeHref(l.url))).map((l) => ({ kind: l.kind, url: l.url || '', label: clip(l.label, 120), key: clip(l.key, 400) })),
+    links: (Array.isArray(p.links) ? p.links : []).filter((l) => l && l.key && (l.kind === 'discord' || (l.kind === 'card' ? cardHref(l) : safeHref(l.url)))).map((l) => ({ kind: l.kind, url: l.url || '', label: clip(l.label, 120), key: clip(l.key, 400) })),
     met: isDate(p.met) ? p.met : '',
     company: clip(p.company, 80),
     exId: clip(p.exId, 40),

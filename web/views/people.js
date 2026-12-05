@@ -10,6 +10,8 @@ import { getExhibitors } from '../data.js';
 import { getInterests } from '../store.js';
 import { cameraSupport, envOf, startScan } from '../scan.js';
 import { parseScan, upsert } from '../people.js';
+import { codeIn, decodeCard } from '../cardcode.js';
+import { keepCard } from '../cardkeep.js';
 import { getPeople, setPeople } from '../people-store.js';
 import { followOverdue } from '../alerts.js';
 import { createCardShell } from '../plancard.js';
@@ -57,10 +59,14 @@ export async function render({ rest = [] } = {}) {
   // ---- 받기: 읽자마자 남긴다 ----
   const scanNote = el('p', { class: 'note', role: 'status' });
   function keep(text, hint, by) {
-    const r = parseScan(text, hint);
+    // 우리 앱의 명함(#card=…, R75)이면 이름 · 연락처 · 명함이 통째로 남는다.
+    const isCard = /#card=/.test(text);
+    const card = isCard ? decodeCard(codeIn(text)) : null;
+    if (isCard && !card) { scanNote.textContent = `${by}: 명함 주소를 읽지 못했다. 잘리지 않았는지 본다.`; return false; }
+    const r = isCard ? { ok: true } : parseScan(text, hint);
     if (!r.ok) { scanNote.textContent = `${by}: ${r.why}`; return false; }
-    const result = upsert(getPeople(), { links: [r.link], met: today(), metAt: Date.now() });
-    if (!setPeople(result.list)) { scanNote.textContent = '이 폰에 저장하지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다.'; return false; }
+    const result = card ? keepCard(card, codeIn(text)) : upsert(getPeople(), { links: [r.link], met: today(), metAt: Date.now() });
+    if (card ? !result.ok : !setPeople(result.list)) { scanNote.textContent = '이 폰에 저장하지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다.'; return false; }
     stopCam();
     video.hidden = true;
     camBtn.textContent = '카메라 켜기';
@@ -100,7 +106,7 @@ export async function render({ rest = [] } = {}) {
   }
   camBtn.addEventListener('click', toggleCam);
 
-  const addr = el('input', { name: 'addr', maxlength: 300, autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false', inputmode: 'url', placeholder: '주소나 아이디', 'aria-label': '주소나 아이디' });
+  const addr = el('input', { name: 'addr', maxlength: 2200, autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false', inputmode: 'url', placeholder: '주소나 아이디', 'aria-label': '주소나 아이디' });
   const hint = el('select', { 'aria-label': '아이디만 적었을 때' }, el('option', { value: 'github', text: '아이디면 깃허브' }), el('option', { value: 'discord', text: '아이디면 디스코드' }));
   const pasteForm = el('form', { class: 'paste', hidden: !noReader },
     el('div', { class: 'inline' }, addr, hint),

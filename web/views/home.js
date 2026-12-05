@@ -29,7 +29,7 @@ export function cleanCards(data) {
 
 // 지금 할 일 하나. 명함이 없으면 명함부터, 있으면 갈 곳(담은 곳이 없으면 지도에서 고르기).
 export function oneThing(profile, interests) {
-  if (!profile) return { title: '명함부터 만든다', text: '별명과 나만 있으면 된다. 이 폰에만 남는다.', label: '명함 만들기', href: '#/card' };
+  if (!profile) return { title: '명함부터 만든다', text: '이름과 나만 있으면 된다. 이 폰에만 남는다.', label: '명함 만들기', href: '#/card' };
   const left = interests.filter((it) => !it.seen).length;
   if (!interests.length) return { title: '갈 곳을 고른다', text: '지도에서 회사를 찾아 담는다.', label: '지도 열기', href: '#/map' };
   return { title: left ? `갈 곳 ${left}곳` : '담은 곳을 다 다녀왔다', text: left ? '다음에 갈 곳과 길 안내가 있다.' : '지도에서 더 고를 수 있다.', label: left ? '갈 곳 열기' : '지도 열기', href: left ? '#/plan' : '#/map' };
@@ -85,7 +85,7 @@ function glance(info) {
   rows.push(['일기', el('span', { text: diaryLine(getDiary()) }), '#/diary']);
   const met = getPeople().length;
   rows.push(['만난 사람', el('span', { text: met ? `${met}명` : '아직 없다' }), '#/people']);
-  rows.push(['내 명함', el('span', { text: 'QR 보기' }), '#/card']);
+  rows.push(['내 명함', el('span', { text: '보여 주기' }), '#/card/show']);
   // 다음 곳의 이름: 전시사 자료는 첫 화면을 그린 뒤에 읽는다(첫 화면 2초).
   if (plan.nextId) getExhibitors().then((d) => { const row = d?.ex?.find((r) => r[0] === plan.nextId); if (row) planText.textContent = `${plan.text} · 다음 ${row[1]}`; }).catch(() => {});
   return el('section', { class: 'panel glance' }, el('h2', { text: '한눈에 보기' }),

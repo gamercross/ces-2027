@@ -1,0 +1,29 @@
+// 통째로 받은 명함(#card=…, R75)을 "만난 사람"에 남긴다. 같은 연락처나 같은 명함이면 한 사람으로 합친다. 이 폰에만 남는다.
+
+import { getPeople, setPeople } from './people-store.js';
+import { NOTE_MAX, removePerson, upsert } from './people.js';
+import { encodeCard, personOf } from './cardcode.js';
+import { versionFor } from './qr.js';
+import { dateOf } from './alerts.js';
+
+export function keepCard(card, code) {
+  const list = getPeople();
+  // "다른 폰으로 옮기기" 링크처럼 아주 긴 것은 QR에 드는 만큼만 남긴다.
+  const got = personOf(card, code.length > 2000 ? encodeCard(card, versionFor).code : code);
+  const keys = new Set(got.links.map((l) => l.key));
+  const had = list.find((p) => p.links.some((l) => keys.has(l.key)));
+  // 전에 내가 적어 둔 이름은 바꾸지 않는다.
+  const result = upsert(list, { ...got, nick: had?.nick || got.nick, met: dateOf(new Date()), metAt: Date.now() });
+  return { ...result, had: !!had, ok: setPeople(result.list) };
+}
+export const dropPerson = (id) => setPeople(removePerson(getPeople(), id));
+
+// "다음 ____"에 적은 한 줄을 그 사람의 메모 맨 위에 날짜와 함께.
+export function addNext(id, text, now = new Date()) {
+  const list = getPeople();
+  const p = list.find((x) => x.id === id);
+  const line = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!p || !line) return false;
+  const day = dateOf(now).slice(5).replace('-', '/');
+  return setPeople(upsert(list, { ...p, note: `${day} 다음: ${line}${p.note ? `\n${p.note}` : ''}`.slice(0, NOTE_MAX) }).list);
+}

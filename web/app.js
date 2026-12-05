@@ -23,9 +23,10 @@ const VIEWS = {
   people: () => import('./views/people.js'),
   settings: () => import('./views/settings.js'),
   collect: () => import('./views/collect.js'),
+  got: () => import('./views/got.js'),
 };
 // 어느 탭 아래의 화면인가: 지도(전시사 목록 · 셔틀 · 오가는 법) · 갈 곳(추천 · 시간과 일정 · 강연 일정) · 일기(듣기 · 대화 칸 · 만난 사람) · 설정(명함 · 모은 일기).
-const TAB_OF = { home: 'home', map: 'map', list: 'map', transit: 'map', plan: 'plan', rec: 'plan', days: 'plan', sessions: 'plan', diary: 'diary', listen: 'diary', talk: 'diary', people: 'diary', settings: 'settings', card: 'settings', collect: 'settings' };
+const TAB_OF = { home: 'home', map: 'map', list: 'map', transit: 'map', plan: 'plan', rec: 'plan', days: 'plan', sessions: 'plan', diary: 'diary', listen: 'diary', talk: 'diary', people: 'diary', settings: 'settings', card: 'settings', collect: 'settings', got: 'diary' };
 
 // 메인 틀: 아래 탭은 다섯(지도 · 갈 곳 · 홈 · 일기 · 설정, 11/26). 앱을 열면 홈.
 // 탭이 아닌 화면(명함 · 시간과 일정 · 듣기 …)은 위에 "뒤로"가 생기고, 돌아갈 곳은 TAB_OF의 탭이다.
@@ -56,6 +57,8 @@ const view = document.getElementById('view');
 let turn = 0;
 
 function route() {
+  // 남의 명함(#card=…, R75). 주소를 그대로 둔다.
+  if (location.hash.startsWith('#card=')) return { name: 'got', rest: [location.hash.slice(6)] };
   const [name = '', ...rest] = location.hash.replace(/^#\/?/, '').split('/');
   if (name === '') return { name: '', rest };
   return name in VIEWS ? { name, rest } : { name: '', rest, lost: name };
@@ -80,7 +83,9 @@ backButton.addEventListener('click', () => { if (depth > 0) history.back(); else
 function frameFor(name, rest) {
   // 처음 들어와 명함을 만드는 동안(명함이 없을 때의 명함 화면)은 뒤로도 지금 탭 표시도 없다.
   const intro = name === 'card' && !getProfile();
-  const root = (ROOTS.has(name) && !rest.length) || intro;
+  const guest = name === 'got' && !getProfile();
+  document.body.classList.toggle('guest', guest);
+  const root = (ROOTS.has(name) && !rest.length) || intro || guest;
   const tab = intro ? 'intro' : TAB_OF[name] || 'map';
   parent = document.querySelector(`.tabs a[data-tab="${tab}"]`)?.getAttribute('href') || '#/map';
   backButton.hidden = root;
@@ -120,6 +125,7 @@ async function show() {
     const node = lost ? missing(lost) : await mod.render({ rest, go });
     if (mine !== turn) return;
     view.replaceChildren(node);
+    if (name === 'got' && !getProfile()) return; // 명함만 보러 온 폰에는 앱을 담지 않는다
     startOffline();
     if (getProfile()) keepData();
     // 화면을 바꿀 때마다 알릴 것을 다시 본다 (표시한 부스가 없으면 아무것도 읽지 않는다).

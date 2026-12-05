@@ -183,19 +183,19 @@ await step('첫 실행', '앱을 열면(주소만) 홈이 열리고, 홈의 "명
   const home = await view();
   await page.locator('.home-now a', { hasText: '명함 만들기' }).click();
   await page.waitForFunction(() => location.hash === '#/card', null, { timeout: 8000 });
-  await page.locator('form.panel').waitFor({ timeout: 8000 });
+  await page.locator('form.nc-form').waitFor({ timeout: 8000 });
   return /명함부터 만든다/.test(home) && /명함부터 만든다/.test(await view());
 });
-await step('첫 실행', '별명 · 나 · 깃허브 · 디스코드를 적고 "명함 만들기" → QR 두 개가 폰 안에서 그려진다', async () => {
+await step('첫 실행', '별명 · 나 · 깃허브 · 디스코드를 적고 "명함 만들기" → 진행표 명함과 QR이 폰 안에서 그려진다(R75)', async () => {
   await page.getByLabel('별명').fill('시험');
   await page.getByRole('radio', { name: '학생' }).check({ force: true });
   await page.getByText('더 적기').click().catch(() => {});
   await page.getByLabel('깃허브', { exact: true }).fill('https://github.com/octocat');
   await page.getByLabel('디스코드', { exact: true }).fill('https://discord.gg/abc123');
   await page.getByRole('button', { name: '명함 만들기' }).click();
-  await page.locator('.qr svg').first().waitFor({ timeout: 8000 });
-  const n = await page.locator('.qr svg').count();
-  return { status: n === 2 ? '됨' : '일부', note: `QR ${n}개` };
+  await page.locator('.nc-page .nc-qr').waitFor({ state: 'attached', timeout: 8000 });
+  const face = await page.evaluate(() => [...document.querySelectorAll('.nc-page .nc-face')].map((n) => n.textContent).join(' '));
+  return { status: /시험/.test(face) && /octocat/.test(face) && /당신과 이야기하는 중/.test(face) ? '됨' : '일부', note: face.slice(0, 60) };
 });
 await step('첫 실행', '명함이 이 폰에 남는다(localStorage ces2027.profile.v1)', async () => (await store('profile.v1'))?.nick === '시험');
 
@@ -621,7 +621,7 @@ await step('회사 줄', '"로고 보기"(설정 companyImage 켬): 로고 자�
 }, '안 됨');
 
 // ================= 13. 끊은 채 모든 화면 한 바퀴: 못 받은 것 모으기 =================
-const ROUTES = ['#/home', '#/map', '#/list', '#/plan', '#/rec', '#/days', '#/sessions', '#/diary', '#/diary/new', '#/people', '#/people/new', '#/settings', '#/card', '#/card/edit', '#/collect', '#/transit', '#/listen', '#/talk'];
+const ROUTES = ['#/home', '#/map', '#/list', '#/plan', '#/rec', '#/days', '#/sessions', '#/diary', '#/diary/new', '#/people', '#/people/new', '#/settings', '#/card', '#/card/edit', '#/card/show', '#/collect', '#/transit', '#/listen', '#/talk'];
 await step('끊은 채 한 바퀴', `화면 ${ROUTES.length}곳을 차례로 열어도 "화면을 불러오지 못했다"가 없다`, async () => {
   const bad = [];
   for (const h of ROUTES) { await go(h, `한 바퀴 ${h}`); await sleep(300); if (await failedView()) bad.push(h); }
@@ -632,6 +632,27 @@ await step('끊은 채 한 바퀴', '화면을 여는 동안 받지 못한 주�
   return { status: miss.length ? '일부' : '됨', note: miss.join(' / ') };
 });
 await step('끊은 채 한 바퀴', '자바스크립트 오류가 없다', () => ({ status: errors.length ? '일부' : '됨', note: errors.slice(0, 3).join(' / ') }));
+
+await step('명함', '끊은 채 화면 가득 보여 주고 뒤집는다 · "QR만 크게"(R75)', async () => {
+  await go('#/card/show', '명함 보여 주기');
+  await page.locator('.show-card').click();
+  await page.locator('.show-card .nc-back .nc-qr').waitFor({ timeout: 8000 });
+  await page.locator('.nc-btn-on').click();
+  return page.locator('.show-qr svg').isVisible();
+});
+await step('명함', '끊은 채 그림 · 인쇄용 PDF · 연락처 파일이 이 폰 안에서 만들어진다(R75)', async () => {
+  await go('#/card', '명함 내려받기');
+  await page.getByRole('button', { name: '내려받기' }).click();
+  await page.waitForFunction(() => { const b = [...document.querySelectorAll('.pcard .pick')]; return b.length === 5 && b.every((x) => !x.disabled); }, null, { timeout: 20000 });
+  return true;
+});
+await step('명함', '끊은 채 받은 명함 주소(#card=…)를 열면 같은 명함이 보이고 만난 사람에 남는다(R75)', async () => {
+  const { encodeCard } = await import('../web/cardcode.js');
+  await go(`#card=${encodeCard({ nick: '물개', tag: 'stu', github: 'octocat' }).code}`, '받은 명함');
+  await page.locator('.nc-got').waitFor({ timeout: 8000 });
+  const people = await store('people.v1');
+  return /물개 님의 명함/.test(await view()) && people?.some((p) => p.nick === '물개');
+});
 
 // ================= 14. 저장 · 자료가 사라질 위험 =================
 const storageInfo = await page.evaluate(async () => {
@@ -671,7 +692,7 @@ await step('설정', '"이 폰의 내 자료 지우기"는 두 번 묻고, 지�
 });
 await step('끊은 채 한 바퀴', '지운 뒤에도 인터넷 없이 처음부터 다시 쓸 수 있다(명함 만들기)', async () => {
   await page.locator('.home-now a', { hasText: '명함 만들기' }).click();
-  await page.locator('form.panel').waitFor({ timeout: 8000 });
+  await page.locator('form.nc-form').waitFor({ timeout: 8000 });
   await page.getByLabel('별명').fill('다시');
   await page.getByRole('radio', { name: '정년' }).check({ force: true });
   await page.getByRole('button', { name: '명함 만들기' }).click();
@@ -840,7 +861,7 @@ await step('홈', '아이폰 Safari 탭으로 처음 열면 홈(아래 탭 다�
   await page.locator('.homepage .home-now').waitFor({ timeout: 8000 });
   const first = await page.evaluate(() => ({ hash: location.hash, tip: document.querySelector('.tip-box p')?.textContent || '', above: !!document.querySelector('.tip-box + .home-now'), now: document.querySelector('.home-now a')?.textContent, tabs: [...document.querySelectorAll('.tabs a')].map((a) => a.textContent.trim()).join(' '), cur: document.querySelector('.tabs a[aria-current=page]')?.dataset.tab, glance: !!document.querySelector('.glance') }));
   await page.locator('.home-now a').click();
-  await page.locator('form.panel').waitFor({ timeout: 8000 });
+  await page.locator('form.nc-form').waitFor({ timeout: 8000 });
   const onCard = await tips();
   await page.evaluate(() => localStorage.setItem('ces2027.profile.v1', JSON.stringify({ nick: '시험', tag: 'student', line: '', github: '', discord: '' })));
   await page.goto('about:blank'); await page.goto(`${ORIGIN}/#/map`);
@@ -959,7 +980,7 @@ await step('홈', '안내 칸은 자료 파일(data/home.json)에 적은 대로 
   const shipped = await page.locator('.home-card').count();
   await freshCtx({ userAgent: null, home: 'off' });
   await page.goto(`${ORIGIN}/`);
-  await page.locator('form.panel').waitFor({ timeout: 8000 });
+  await page.locator('form.nc-form').waitFor({ timeout: 8000 });
   await sleep(400);
   const off = await page.evaluate(() => ({ hash: location.hash, brand: document.querySelector('.brand').getAttribute('href'), tabs: document.querySelectorAll('.tabs a').length }));
   const ok = withCard === '자리 표시|#/map' && shipped === 0 && off.hash === '#/card' && off.brand === '#/map' && off.tabs === 4;
