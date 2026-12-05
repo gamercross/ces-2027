@@ -31,9 +31,9 @@ const ex = JSON.parse(await readFile(join(dist, 'data/exhibitors.json'), 'utf8')
 const byName = new Map(ex.map((r) => [r[1], r]));
 const LG = byName.get('LG Electronics');
 const WAYMO = byName.get('Waymo');
-const BOSCH = byName.get('Bosch');
+const ITZAL = byName.get('ITZAL AI');
 // 관심 셋: 1/6에 둘(하나는 다녀옴), 날짜 없음 하나.
-const INTERESTS = [{ id: LG[0], day: 1, seen: true }, { id: WAYMO[0], day: 1 }, { id: BOSCH[0], day: 0 }];
+const INTERESTS = [{ id: LG[0], day: 1, seen: true }, { id: WAYMO[0], day: 1 }, { id: ITZAL[0], day: 0 }];
 
 let bad = 0, good = 0;
 const ok = (cond, what, more = '') => { if (cond) good += 1; else bad += 1; console.log(`${cond ? '됨' : '!! 안 됨'} | ${what}${more !== '' ? ` · ${more}` : ''}`); };
@@ -62,7 +62,7 @@ async function run(engine, theme, offlineToo) {
     await page.locator('.exlist .ex-row').first().waitFor({ timeout: 15000 });
     const chips = await page.locator('.list-filters .chip-go').allInnerTexts();
     const quick = await page.locator('.list-quick .chip-go').allInnerTexts();
-    ok(chips.includes('관심 3') && chips.includes('다녀옴 1') && quick.length === 10 && quick[0] === 'LG전자', `${label} · 목록: "관심 3 · 다녀옴 1" 칩과 자주 찾는 회사 10곳`, `${chips.join(' / ')} | ${quick.slice(0, 3).join(' · ')} …`);
+    ok(chips.includes('관심 3') && chips.includes('다녀옴 1') && quick.length === 10 && quick[0] === 'Overcut', `${label} · 목록: "관심 3 · 다녀옴 1" 칩과 자주 찾는 회사 10곳`, `${chips.join(' / ')} | ${quick.slice(0, 3).join(' · ')} …`);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth);
     ok(wide <= 390, `${label} · 목록이 390px 밖으로 넘치지 않는다`, `${wide}px`);
     if (label === '켜짐') await shot('99a-회사-목록');
@@ -77,11 +77,11 @@ async function run(engine, theme, offlineToo) {
     ok(true, `${label} · "관심"을 누르면 관심 3곳만 남는다`);
     if (label === '켜짐') await shot('99b-회사-관심만');
     await page.locator('.list-count button', { hasText: '풀기' }).click();
-    await page.locator('.list-quick .chip-go', { hasText: '보쉬' }).click();
+    await page.locator('.list-quick .chip-go', { hasText: 'ITZAL AI' }).click();
     await page.waitForFunction(() => location.hash.startsWith('#/map/at/'));
-    await page.locator('.sheet .card h2', { hasText: 'Bosch' }).waitFor({ timeout: 15000 });
+    await page.locator('.sheet .card h2', { hasText: 'ITZAL AI' }).waitFor({ timeout: 15000 });
     const src = await page.locator('.sheet .card .card-src').innerText();
-    ok(/비공식 앱 · 공식 정보는 CES에서 확인/.test(src) && /2026-11-30/.test(src), `${label} · 자주 찾는 "보쉬"를 누르면 지도 카드가 열리고 맨 아래에 비공식 한 줄`, src);
+    ok(/비공식 앱 · 공식 정보는 CES에서 확인/.test(src) && /2026-11-30/.test(src), `${label} · 자주 찾는 "ITZAL AI"를 누르면 지도 카드가 열리고 맨 아래에 비공식 한 줄`, src);
     const share = page.locator('.sheet .card button', { hasText: '보내기' });
     ok(await share.count() === 1, `${label} · 회사 카드에 "보내기"가 있다`);
     await page.locator('.sheet-grip').click();
@@ -91,7 +91,7 @@ async function run(engine, theme, offlineToo) {
       await share.click();
       await page.locator('.sheet .card p[role="status"]', { hasText: '복사했다' }).waitFor({ timeout: 5000 });
       const text = await page.evaluate(() => navigator.clipboard.readText());
-      ok(text.startsWith('Bosch\n부스 22307') && /exhid=/.test(text) && /비공식/.test(text), `${label} · "보내기"는 공유 창이 없으면 복사한다(이름 · 부스 · 공식 주소 · 비공식)`, text.split('\n').slice(0, 2).join(' / '));
+      ok(text.startsWith('ITZAL AI\n부스 61247') && /exhid=/.test(text) && /비공식/.test(text), `${label} · "보내기"는 공유 창이 없으면 복사한다(이름 · 부스 · 공식 주소 · 비공식)`, text.split('\n').slice(0, 2).join(' / '));
     }
   }
   async function icsPart(label) {

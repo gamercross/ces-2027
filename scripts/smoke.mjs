@@ -359,7 +359,7 @@ check(packProblem.v === 1 && packProblem.entries[0].problem === '물류 창고 �
     && inNorth.length === north.n && nums.every((n, i) => i === 0 || nums[i - 1] <= n) && named.length > 0 && named.every((r) => /samsung/i.test(r[1])) && booth.some((r) => r[7].includes('14731@LVCC_N'))
     && [...allPlaces].every((p) => covered.has(p)) && groups.slice(0, 3).map((g) => g.ko).join(' ') === '웨스트 센트럴 노스' && X.countryKo('South Korea') === '한국' && X.countryKo('Narnia') === 'Narnia',
     `전시사 목록: ${doc.ex.length}곳 이름순(A ~ Z, 숫자 · 기호는 맨 끝 #), 혁신상 ${award.length} · 한국 ${korea.length} · 노스 ${inNorth.length}곳 부스 번호순, 이름 · 부스 번호로 거르기, 위치 묶음 ${groups.length}개가 모든 장소를 덮는다`);
-  // 12/5 회사 이름이 드는 기능(장부 224): 목록의 "관심 · 다녀옴" 거르기와 자주 찾는 회사(빠른 단추). 자주 찾는 열 곳은 지금 자료에 다 있고 전시장에 번호 부스가 있다.
+  // 12/5 회사 이름이 드는 기능(장부 224): 목록의 "관심 · 다녀옴" 거르기와 자주 찾는 회사(빠른 단추). 자주 찾는 열 곳(이재엽의 참관 계획서 회사, 12/5)은 지금 자료에 다 있고, 부스 번호가 적은 차례와 같다.
   {
     const quick = X.quickRows(doc.ex);
     const aliasNames = (await readFile(new URL('../data/aliases.json', import.meta.url), 'utf8').then(JSON.parse)).names;
@@ -367,7 +367,8 @@ check(packProblem.v === 1 && packProblem.entries[0].problem === '물류 창고 �
     const mineRows = X.filterRows(doc.ex, { mine: true }, { mine: new Set(ids) });
     const seenRows = X.filterRows(doc.ex, { mine: true, seen: true }, { mine: new Set(ids), seen: new Set([ids[1]]) });
     const listJs = await readFile(join(dist, 'views/list.js'), 'utf8');
-    check(quick.length === X.QUICK.length && X.QUICK.every(([en, ko]) => aliasNames[en] === ko) && quick.every((q) => q.row[7].some((b) => /^\d/.test(b)))
+    check(quick.length === X.QUICK.length && X.QUICK.every(([en, ko]) => aliasNames[en] === undefined || aliasNames[en] === ko) && quick.every((q) => q.row[7].some((b) => /^\d/.test(b)))
+      && quick.map((q) => q.row[7].find((b) => /^\d/.test(b)).split('@')[0]).join() === '61701,61247,36505,61444,10502,3741,4777,4901,5469,6409'
       && mineRows.length === 5 && seenRows.length === 1 && seenRows[0][0] === ids[1] && X.filterRows(doc.ex, { mine: true }).length === 0
       && listJs.includes("chip(`관심 ${nLike}`") && listJs.includes("chip(`다녀옴 ${nSeen}`") && /show = quickList\.length && !state\.q\.trim\(\) && !active\(\)/.test(listJs),
       `회사 기능(12/5): 목록에 "관심 n · 다녀옴 n" 거르기(폰의 관심 목록으로), 자주 찾는 회사 ${quick.length}곳(${quick.map((q) => q.ko).join(' · ')})은 찾는 말 · 거르기가 없을 때만 보인다`);

@@ -22,13 +22,12 @@ const COUNTRY_KO = {
 };
 export const countryKo = (en) => COUNTRY_KO[en] || en;
 
-// 자주 찾는 회사(빠른 단추): 공식 전시사 이름 → 우리말 이름. data/aliases.json의 names에서 골랐다(옛 미리 보기 판의 QUICK, docs/가져올것.md 3번).
-// 전시장에 번호 부스가 있는 곳만 골랐다(호텔 방 · 회의실만 있는 회사는 뺐다, 2026-11-30 목록 기준). 자료에 없는 이름은 화면이 건너뛴다.
+// 자주 찾는 회사(빠른 단추): 공식 전시사 이름 → 짧은 이름. 이재엽의 참관 계획서 회사(2026-12-05 "내 참관 계획서 회사로"):
+// 앞 다섯은 꼭 볼 다섯, 뒤 다섯은 첫날 길에 처음 나오는 다섯. 괄호는 부스 번호(2026-11-30 목록에서 번호로 맞춰 찾았다). 자료에 없는 이름은 화면이 건너뛴다.
 export const QUICK = [
-  ['LG Electronics', 'LG전자'], ['Samsung Electronics Co., Ltd. (C-Lab)', '삼성 C랩'], ['Hyundai Motor and Kia ZER01NE-CRADLE', '현대차 기아 제로원'], ['Qualcomm', '퀄컴'],
-  ['Waymo', '웨이모'], ['Bosch', '보쉬'], ['Panasonic Holdings Corporation', '파나소닉'], ['Siemens', '지멘스'],
-  ['Korea Pavilion (KOTRA)', '한국관 코트라'], ['Seoul Metropolitan Government', '서울시관'],
-];
+  ['Overcut', 'Overcut'], ['ITZAL AI', 'ITZAL AI'], ['Korea University', '고려대관'], ['verballi, LLC', 'verballi'], ['Agility', 'Agility Robotics'],
+  ['Waymo', '웨이모'], ['Red Hat, LLC', 'Red Hat'], ['Qualcomm', '퀄컴'], ['Autocrypt', 'Autocrypt'], ['SoundHound AI', 'SoundHound AI'],
+]; // 61701 · 61247 · 36505 · 61444 · 10502 · 3741 · 4777 · 4901 · 5469 · 6409
 // 고른 이름을 자료의 줄로 바꾼다: [{ ko, row }] (자료에 없는 이름은 뺀다).
 export function quickRows(ex, quick = QUICK) {
   const byName = new Map(ex.map((row) => [row[1], row]));
