@@ -73,6 +73,9 @@ export async function render({ rest = [] } = {}) {
   // "전체": 장소(홀 · 호텔)를 다 덮는 칸. 전시장 밖 점(멀리 있는 곳)은 끌어서 본다.
   const all = pad(L.box, 120);
   const LABEL = MIN_FONT * mapScale(); // 글자 크기 단계가 크면 지도 글자도 130%까지 키운다
+  // 번호 동그라미의 반지름(화면 px). 부스 칸이 동그라미보다 크게 보이면 동그라미는 칸의 오른쪽 위 모서리로 간다(sizeMarks). 그 가운데(세계 좌표)를 센다.
+  const PIN_R = 11 * (LABEL / MIN_FONT);
+  const pinCenter = (p, unit) => ((p.w || 0) > unit * PIN_R * 1.2 ? [p.x + p.w / 2, p.z - (p.d || 0) / 2] : [p.x, p.z]);
   let view = [...all];
   // 돌린 각(라디안, 0 = 북쪽이 위). R: 세계 → 돌린 칸(view가 적힌 좌표), Ri: 그 반대. 돌리지 않았으면 둘 다 그대로다.
   let rot = 0, rc = 1, rs = 0;
@@ -270,7 +273,7 @@ export async function render({ rest = [] } = {}) {
     for (const g of marks.children) g.querySelector('circle').setAttribute('r', (unit * (g.dataset.city ? 8 : 5)).toFixed(2));
     for (const g of indoorMarks) g.setAttribute('transform', `translate(${g.dataset.at})${back} scale(${unit.toFixed(4)})`);
     for (const g of pinLayer.children) {
-      const r = unit * 11 * (LABEL / MIN_FONT);
+      const r = unit * PIN_R;
       g.querySelector('circle').setAttribute('r', r.toFixed(2));
       const t = g.querySelector('text');
       t.setAttribute('font-size', (unit * LABEL).toFixed(2));
@@ -283,7 +286,15 @@ export async function render({ rest = [] } = {}) {
     for (const t of labelLayer.children) t.setAttribute('transform', `translate(${t.dataset.at})${back} scale(${(unit / Number(t.dataset.unit)).toFixed(4)})`);
     sizeRoutes(unit);
     const endPin = me.querySelector('[data-endpin]');
-    if (endPin) endPin.setAttribute('transform', `translate(${endPin.dataset.at})${back} scale(${unit.toFixed(4)})`);
+    if (endPin && nav) endPin.setAttribute('transform', endPinAt(unit, back).transform);
+  }
+  // 끝 핀의 자리: 가는 곳에 번호 동그라미가 있으면 핀 끝이 동그라미 위 가장자리에 닿게 세운다(번호를 가리지 않는다). 없으면 부스 자리를 짚는다.
+  // 돌려도 핀은 화면에서 바로 선다(back). 화면 px로 핀의 네모(rect)도 돌려준다(글자가 그 위에 놓이지 않게).
+  function endPinAt(unit, back) {
+    const p = nav ? pins.find((q) => q.id === nav.id && Math.hypot(q.x - nav.spot.x, q.z - nav.spot.z) < 1) : null;
+    const [x, z] = p ? pinCenter(p, unit) : [nav.spot.x, nav.spot.z];
+    const lift = p ? PIN_R + 1 : 0;
+    return { x, z, lift, transform: `translate(${x} ${z})${back} scale(${unit.toFixed(4)}) translate(0 ${(-lift).toFixed(2)})` };
   }
   // 길의 굵기: 멀리 보면 가늘고 가까이 보면 조금 굵다(routeWidth). 줄마다 배율(rk) · 흰 테(radd) · 꼴(rstyle: dots = 짐작 점선, dash = 다른 날)을 적어 두었다.
   // 굵기 걸음(0.25px)이 바뀌었거나 줄을 새로 그렸을 때만 적는다(확대하는 동안 프레임마다 적지 않는다).
@@ -437,16 +448,34 @@ export async function render({ rest = [] } = {}) {
     }
     if (level !== 'campus') {
       // 관심 · 동선 회사는 늘 이름이 보인다.
-      for (const p of pins) if (near(p.x, p.z, 60)) cs.push({ id: `n:${p.id}`, x: sx(p.x, p.z), y: sy(p.x, p.z), text: clip(p.name, 12), size: LABEL, prio: 95, anchor: 'start', dx: 15, pin: true });
+      // 이름은 번호 동그라미의 오른쪽에 붙인다(동그라미가 부스 모서리로 옮겨 갔으면 그 자리에서).
+      for (const p of pins) {
+        if (!near(p.x, p.z, 60)) continue;
+        const [cx, cz] = pinCenter(p, unit);
+        cs.push({ id: `n:${p.id}`, x: sx(cx, cz), y: sy(cx, cz), text: clip(p.name, 12), size: LABEL, prio: 95, anchor: 'start', dx: Math.round(PIN_R) + 4, pin: true });
+      }
     }
     if (level === 'hall') {
       // 홀 단계: 혁신상 · 명함 이벤트 · 한국 회사 가운데 큰 회사 이름 (겹치면 숨는다).
+      // 한 건물에 같은 회사가 여러 칸이면(회의실 여럿 등) 이름은 한 번만 놓는다. 자료는 그대로다.
+      // 묶음의 이름은 그 칸들의 가운데에 가장 가까운 칸에 붙인다(한쪽 끝 칸에 붙어 가려지지 않게).
+      const groups = new Map();
       for (const b of boothList) {
         if (!b.name || !near(b.x, b.z, 20) || mine.has(boothEx.get(b.key)?.[0]?.[0])) continue;
         const marked = !!marksOn[b.key];
         const prio = marked ? 80 : b.award & 2 ? 55 : b.award ? 45 : 0;
         if (!prio) continue;
-        cs.push({ id: `b:${b.key}`, x: sx(b.x, b.z), y: sy(b.x, b.z), text: clip(b.name, 12), size: LABEL, prio, anchor: 'start', dx: 8, dot: true });
+        const same = `${b.key.slice(0, b.key.indexOf('|'))}|${b.name}`;
+        if (!groups.has(same)) groups.set(same, []);
+        groups.get(same).push({ b, prio });
+      }
+      for (const list of groups.values()) {
+        const mx = list.reduce((n, it) => n + it.b.x, 0) / list.length, mz = list.reduce((n, it) => n + it.b.z, 0) / list.length;
+        // 같은 묶음(group)은 놓기에서 하나만 들어간다: 높은 차례 · 가운데에 가까운 칸부터 해 보고, 가려진 칸이면 다음 칸에 붙는다.
+        const one = `g:${list[0].b.key}`;
+        for (const { b, prio } of list.sort((p, q) => q.prio - p.prio || Math.hypot(p.b.x - mx, p.b.z - mz) - Math.hypot(q.b.x - mx, q.b.z - mz))) {
+          cs.push({ id: `b:${b.key}`, x: sx(b.x, b.z), y: sy(b.x, b.z), text: clip(b.name, 12), alts: [clip(b.name, 7)], size: LABEL, prio, anchor: 'start', dx: 8, dot: true, group: one });
+        }
       }
     }
     if (level === 'booth') {
@@ -477,6 +506,25 @@ export async function render({ rest = [] } = {}) {
   });
   const landmarkAt = (m) => (m.at ? L.W(m.c, ...m.at) : (() => { const s = spots.get(`${m.place}|${m.booth}`); return s ? [s.x, s.z] : null; })());
 
+  // 지도 위 표시의 화면 네모(px): 번호 동그라미 · 내 자리(점 · 고리) · 길 안내의 끝 핀 · 실내 표시(에스컬레이터 · 승강기 · 출입구).
+  // 글자는 이 위에 놓지 않는다. 구글맵처럼 걸리면 그 글자는 비키거나(around · alts) 숨는다. 표시는 늘 글자보다 앞선다.
+  function markRects(level, unit) {
+    const at = (x, z) => { const [X, Z] = R(x, z); return [(X - view[0]) / unit, (Z - view[1]) / unit]; };
+    const box = ([x, y], hw, hh = hw, up = 0) => [x - hw, y - hh - up, x + hw, y + hh - up];
+    const out = pins.map((p) => box(at(...pinCenter(p, unit)), PIN_R - 2)); // 글자 네모에는 틈(pad)이 붙어 있어 2px 덜 잡는다(제 이름이 막히지 않게)
+    const where = getWhere();
+    const mine = myPoint(where);
+    // 내 자리: 부스로 맞췄으면 점 + 작은 고리(16px), GPS면 넓은 고리 안의 가운데 점만(넓은 고리 아래 글자는 그대로 읽힌다).
+    if (mine) out.push(box(at(...mine), where.by === 'gps' ? 8 : 17));
+    if (nav) {
+      const end = endPinAt(unit, '');
+      const [x, y] = at(end.x, end.z);
+      out.push([x - 8.5, y - end.lift - 23, x + 8.5, y - end.lift + 1]);
+    }
+    if (level !== 'campus') for (const g of indoorMarks) { const [x, z] = g.dataset.at.split(' ').map(Number); out.push(box(at(x, z), 5, 4)); }
+    return out;
+  }
+
   function relayout() {
     const { width: W, height: H } = boardSize();
     const level = levelOf(widthOf(view));
@@ -486,6 +534,7 @@ export async function render({ rest = [] } = {}) {
     const blocked = [[0, 0, W, cv.top - 4], [0, H - cv.bottom + 4, W, H]];
     if (cv.left) blocked.push([0, 0, cv.left, H]);
     if (ctls.offsetHeight && sheet.state() !== 'full') { const f = frame.getBoundingClientRect(), c = ctls.getBoundingClientRect(); blocked.push([c.left - f.left - 6, c.top - f.top - 6, c.right - f.left + 6, c.bottom - f.top + 6]); }
+    blocked.push(...markRects(level, unit));
     const placed = layoutLabels(candidates(level, W, H), { width: W, height: H }, { pad: 5, blocked });
     const nodes = [];
     const back = rot ? ` rotate(${(-rot * 180 / Math.PI).toFixed(2)})` : '';
@@ -1370,13 +1419,12 @@ export async function render({ rest = [] } = {}) {
     }
     // 끝: 작은 핀 하나(끝이 부스 자리를 짚는다). 지도를 돌려도 바로 선다(sizeMarks).
     over.dots.push({ x: t[0], z: t[1], pin: true, fill: T.accent, stroke: T.panel });
-    const pin = svg('g', { 'pointer-events': 'none' },
+    const pin = svg('g', { 'pointer-events': 'none', 'aria-hidden': 'true' },
       svg('path', { d: 'M0 0C-2.4-5.6-7.5-8.8-7.5-14.5a7.5 7.5 0 1 1 15 0C7.5-8.8 2.4-5.6 0 0Z', fill: T.accent, stroke: T.panel, 'stroke-width': 1.5 }),
       svg('circle', { cx: 0, cy: -14.5, r: 2.8, fill: T.panel }));
     pin.dataset.endpin = '1';
-    pin.dataset.at = `${t[0]} ${t[1]}`;
     const back = rot ? ` rotate(${(-rot * 180 / Math.PI).toFixed(2)})` : '';
-    pin.setAttribute('transform', `translate(${pin.dataset.at})${back} scale(${unitNow().toFixed(4)})`);
+    pin.setAttribute('transform', endPinAt(unitNow(), back).transform);
     me.append(pin);
   }
   async function startNav(row, key) {

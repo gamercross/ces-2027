@@ -3,18 +3,15 @@
 // 명함 · 알림 · 인터넷 없이 · 저장 공간 · 내보내기 · 자료. 폰 안에서만 일어나고 밖으로 보내지 않는다.
 
 import { el, num, out } from '../dom.js';
-import { getExhibitors, getInfo, getMeta, getPlaces } from '../data.js';
+import { getInfo, getMeta, getPlaces } from '../data.js';
 import { clearMine, getDiary, getInterests, getProfile, getTalks, tagKo } from '../store.js';
-import { getGoal, getPeople, setGoal } from '../people-store.js';
-import { readGoal } from '../people.js';
+import { getPeople } from '../people-store.js';
 import { dropAllAudio } from '../audio-store.js';
 import { bundle, fileName, talksFor } from '../diary.js';
-import { officialLinks } from '../share.js';
 import { handFile } from '../handoff.js';
 import { askInstall, offline, reopen, savedState } from '../offline.js';
-import { getPaper, getReview, setReviewDay } from '../notify.js';
+import { getReview, setReviewDay } from '../notify.js';
 import { readReviewDay, reviewWindow, shortDay } from '../alerts.js';
-import { paperPanel } from './card.js';
 import { fileRows } from './settings-files.js';
 import { createCardShell } from '../plancard.js';
 import { goRow, row, rowState } from '../rows.js';
@@ -171,90 +168,6 @@ function mineRow(shell) {
     { id: 'mine-open', say: '지우기', name: '이 폰의 내 자료 지우기', onclick: (ev) => { shell.open([], ev.currentTarget); first(); } });
 }
 
-// 회사 링크(R48): 관심 회사의 공식 주소: 줄마다 "회사 이름 — 주소"를 글로 복사하거나 파일로 내려받는다. 로그인하지 않고 폰 안에서만 만든다.
-// 전시사 자료는 첫 화면에 싣지 않으므로 단추를 누를 때 받는다.
-function linksRow() {
-  const n = getInterests().length;
-  const status = el('p', { class: 'setrow-hint', role: 'status', hidden: true });
-  const make = async () => {
-    const [data, meta] = await Promise.all([getExhibitors(), getMeta().catch(() => null)]);
-    return officialLinks(getInterests(), new Map(data.ex.map((r) => [r[0], r])), data.link, meta?.v || '');
-  };
-  const say = (t) => { status.textContent = t; status.hidden = false; };
-  const copy = el('button', { class: 'pick', type: 'button', text: '복사', 'aria-label': '관심 회사 공식 링크 복사', disabled: n === 0, onclick: async () => {
-    try { const r = await make(); await navigator.clipboard.writeText(r.text); say(`${r.count}곳의 링크를 복사했다.`); } catch { say('복사하지 못했다. "파일로"를 쓴다.'); }
-  } });
-  const file = el('button', { class: 'pick', type: 'button', text: '파일로', 'aria-label': '관심 회사 공식 링크 파일로', disabled: n === 0, onclick: async () => {
-    try {
-      const r = await make();
-      const url = URL.createObjectURL(new Blob([r.text], { type: 'text/plain;charset=utf-8' }));
-      const a = el('a', { href: url, download: 'ces2027-관심회사-공식링크.txt' });
-      document.body.append(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      say(`${r.count}곳의 링크를 파일로 내보냈다.`);
-    } catch { say('링크를 만들지 못했다. 전시사 자료가 폰에 없을 수 있다.'); }
-  } });
-  return [row('회사 링크', n ? `관심 회사 ${n}곳` : '관심 회사가 아직 없다', el('span', { class: 'setrow-btns' }, copy, file)), el('li', { class: 'setrow-more' }, status)];
-}
-
-// 종이 명함: 있는지 · 없으면 QR 명함으로 대신. 묻는 곳은 여기 한 곳뿐이다(갈 곳 탭의 띠와 QR 화면에는 두지 않는다).
-function paperRow(shell, showFrom) {
-  let li = null;
-  const paint = () => { const p = getPaper(); li.state.textContent = p?.has === true ? '있다' : p?.has === false ? '없다 · QR 명함으로 대신' : '아직 안 정했다'; };
-  const open = (ev) => shell.open([
-    el('div', { class: 'pcard-top' }, el('h2', { class: 'pcard-tools-title', text: '종이 명함' }), el('button', { class: 'btn ghost pcard-close', type: 'button', text: '닫기', onclick: () => { shell.close(); paint(); } })),
-    paperPanel(showFrom),
-  ], ev.currentTarget);
-  li = goRow('종이 명함', '', { say: '바꾸기', onclick: open });
-  paint();
-  window.addEventListener('ces-alerts', paint);
-  return li;
-}
-
-// 목표(R63): "대화 몇 명 · 링크드인 몇 명". 정하면 일기 탭 맨 위에 지금 / 목표 한 줄이 보인다. 숫자만 0 ~ 99, 비우면 목표 없음.
-// 이 폰에만 남고(ces2027.goal.v1) "이 폰의 내 자료 지우기"에 같이 지워진다. 일기 내보내기에는 없다.
-function goalRow(shell) {
-  let li = null;
-  const paint = () => {
-    const g = getGoal();
-    const parts = [g.talk != null && `대화 ${g.talk}명`, g.linkedin != null && `링크드인 ${g.linkedin}명`].filter(Boolean);
-    li.state.textContent = parts.length ? parts.join(' · ') : '정하지 않았다';
-  };
-  const open = (ev) => {
-    const g = getGoal();
-    const box = (name, value) => el('input', { name, type: 'text', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 2, autocomplete: 'off', placeholder: '없음', value: value == null ? '' : String(value) });
-    const talk = box('goal-talk', g.talk);
-    const linkedin = box('goal-linkedin', g.linkedin);
-    const bad = () => el('p', { class: 'field-error', role: 'status', hidden: true, text: '0 ~ 99의 숫자만 적는다.' });
-    const talkBad = bad();
-    const linkedinBad = bad();
-    talk.addEventListener('input', () => { talkBad.hidden = true; });
-    linkedin.addEventListener('input', () => { linkedinBad.hidden = true; });
-    const field = (label, input, err) => el('label', { class: 'field' }, el('span', { class: 'label', text: label }), input, err);
-    const save = () => {
-      const a = readGoal(talk.value);
-      const b = readGoal(linkedin.value);
-      talkBad.hidden = !a.bad;
-      linkedinBad.hidden = !b.bad;
-      if (a.bad || b.bad) return;
-      setGoal({ talk: a.value, linkedin: b.value });
-      paint();
-      shell.close();
-    };
-    shell.open([
-      el('div', { class: 'pcard-top' }, el('h2', { class: 'pcard-tools-title', text: '목표' }), el('button', { class: 'btn ghost pcard-close', type: 'button', text: '닫기', onclick: () => shell.close() })),
-      field('대화 (만난 사람)', talk, talkBad),
-      field('링크드인 (팔로우함)', linkedin, linkedinBad),
-      el('div', { class: 'actions' }, el('button', { class: 'btn', type: 'button', text: '저장', onclick: save })),
-    ], ev.currentTarget);
-  };
-  li = goRow('목표', '', { say: '정하기', onclick: open });
-  paint();
-  return li;
-}
-
 // 후기(R65): 마지막 날 다음 날부터 7일 동안 탭 위에 "후기를 쓸 때" 띠가 뜬다. 마지막 날은 CES 마지막 전시일(자료의 show.to)이고 여기서 하루를 바꿀 수 있다(비우면 기본값).
 // 바꾼 날은 이 폰에만 남고(ces2027.review.v1) "이 폰의 내 자료 지우기"에 같이 지워진다. 우리 연수 일정은 앱 · 레포 어디에도 넣지 않는다.
 function reviewRow(shell, showTo) {
@@ -330,10 +243,9 @@ export async function render() {
   const shell = createCardShell();
   window.addEventListener('hashchange', () => shell.close(), { once: true });
   const show = (await getInfo().catch(() => null))?.show;
-  const showFrom = show?.from || '2027-01-06';
   const showTo = show?.to || '2027-01-09';
   const list = el('ul', { class: 'setlist' },
-    ...cardRow(), paperRow(shell, showFrom), goalRow(shell), ...notifyRow(), offlineRow(), ...storageRow(), ...exportRow(), reviewRow(shell, showTo), ...fileRows(), ...linksRow(), mineRow(shell), permissionRows(), await dataRow(shell));
+    ...cardRow(), ...notifyRow(), offlineRow(), ...storageRow(), ...exportRow(), reviewRow(shell, showTo), ...fileRows(), mineRow(shell), permissionRows(), await dataRow(shell));
   return el('div', { class: 'page listpage settingspage' },
     el('section', { class: 'head' }, el('h1', { text: '설정' })),
     el('section', { class: 'panel setpanel' }, sizeGroup(), themeGroup()),

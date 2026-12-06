@@ -60,6 +60,7 @@ export const clip = (text, max) => { const s = String(text); return [...s].lengt
 // cands: [{ id, x, y, text, alts?, size, prio, anchor: 'middle' | 'start', dx, dy, flip? }] (x · y는 화면 px). alts는 text가 안 들어갈 때 쓸 더 짧은 글.
 // flip이 있으면 오른쪽(start)에 안 들어갈 때 왼쪽에 놓아 본다(놓인 글자의 side가 'left'가 된다).
 // around가 있으면 그다음 위 · 아래에도 놓아 본다(가운데 맞춤, around는 위아래로 띄울 px). 놓인 글자의 side가 'above' · 'below'가 된다.
+// group이 같은 글자는 하나만 놓는다(앞의 것이 안 들어가면 다음 것을 해 본다. 한 건물에 같은 회사 칸이 여럿일 때).
 // blocked: 글자를 놓으면 안 되는 칸들 [[x0, y0, x1, y1]] (3D 지도의 갈 곳 번호 · 화면 단추).
 // 돌려주는 것: 놓은 글자들 [{ ...cand, rect: [x0, y0, x1, y1] }]
 // 한 점이 CES 장소(호텔은 빼고)의 상자에서 pad 미터 안인가. 공개 지도의 실내 표시 가운데 전시장 것만 고를 때 쓴다.
@@ -75,6 +76,7 @@ export function layoutLabels(cands, bounds, { pad = 3, max = 160, cell = 48, blo
   const order = [...cands].sort((a, b) => b.prio - a.prio);
   const grid = new Map();
   const out = [];
+  const done = new Set(); // 놓인 묶음(group): 같은 묶음의 글자는 하나만 놓는다
   const keep = (rect) => { for (let gx = Math.floor(rect[0] / cell); gx <= Math.floor(rect[2] / cell); gx++) for (let gy = Math.floor(rect[1] / cell); gy <= Math.floor(rect[3] / cell); gy++) { const k = `${gx},${gy}`; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(rect); } };
   for (const rect of blocked) keep(rect);
   const fits = (rect) => {
@@ -88,6 +90,7 @@ export function layoutLabels(cands, bounds, { pad = 3, max = 160, cell = 48, blo
   };
   for (const c of order) {
     if (out.length >= max) break;
+    if (c.group && done.has(c.group)) continue;
     // 긴 글이 안 들어가면 짧은 글(alts)로 한 번 더 해 본다. 그래도 안 되면(flip) 왼쪽에 놓아 본다.
     const texts = [c.text, ...(c.alts || [])];
     const tries = texts.map((text) => [text, null]);
@@ -112,6 +115,7 @@ export function layoutLabels(cands, bounds, { pad = 3, max = 160, cell = 48, blo
       if (!fits(rect)) continue;
       out.push(side ? { ...c, text, rect, side } : { ...c, text, rect });
       keep(rect);
+      if (c.group) done.add(c.group);
       break;
     }
   }

@@ -506,7 +506,7 @@ await step('만난 사람', '만난 사람 목록 · 찾기', async () => {
   return /만난 사람 1명/.test(await view());
 });
 
-// ================= 10. 내보내기 · 보내기 · 모은 일기 · 회사 링크 =================
+// ================= 10. 내보내기 · 보내기 · 모은 일기 =================
 let exported = null;
 await step('내보내기', '설정 "내보내기 — 파일로": 일기 · 대화 · 사진이 JSON 파일 하나로 내려온다', async () => {
   await go('#/settings', '설정 내보내기');
@@ -562,16 +562,7 @@ await step('내보내기', '"한장.md 내려받기"와 "복사"', async () => {
   await page.getByRole('button', { name: '복사', exact: true }).click().catch(() => {});
   return true;
 });
-await step('내보내기', '설정 "회사 링크": 관심 회사의 공식 주소를 글로 복사 · 파일로(주소 목록을 만드는 것까지는 됨, 주소 자체는 공식 사이트)', async () => {
-  await go('#/settings', '설정 회사 링크');
-  await page.getByRole('button', { name: '관심 회사 공식 링크 복사' }).click();
-  await sleep(600);
-  const clip = await page.evaluate(() => sessionStorage.getItem('__clip') || '');
-  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 8000 }), page.getByRole('button', { name: '관심 회사 공식 링크 파일로' }).click()]);
-  await dl.path();
-  return { status: /https:\/\//.test(clip) ? '됨' : '안 됨', note: `${clip.split('\n').length}줄` };
-});
-await step('내보내기', '갈 곳 목록 내보내기(문서로 · 표로)와 시간 · 일정 파일 내보내기', async () => {
+await step('내보내기', '갈 곳 목록 내보내기(문서로 · 표로)', async () => {
   await go('#/settings', '설정 갈 곳 내보내기');
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 8000 }), page.getByRole('button', { name: '갈 곳 목록을 표 파일(CSV)로' }).click()]);
   await dl.path();
@@ -1038,30 +1029,6 @@ await step('링크드인 이틀', '만난 지 이틀이 지났는데 "팔로우�
   const at = await page.evaluate(() => ({ hash: location.hash, rows: document.querySelectorAll('.stops .stop').length, hidden: document.getElementById('notice').hidden }));
   return { status: /링크드인 팔로우 안 한 사람 1명/.test(text) && /보기/.test(text) && /닫기/.test(text) && at.hash === '#/people/follow' && at.rows === 1 && at.hidden ? '됨' : '안 됨', note: `${text.replace(/\n/g, ' · ')} → ${at.hash} · ${at.rows}명` };
 });
-await step('목표 숫자', '설정에서 정한 목표(대화 · 링크드인)가 인터넷을 끊어도 일기 탭 맨 위에 지금 / 목표로 보이고, 닿거나 넘은 숫자만 강조색이며 누르면 만난 사람 목록이다(R63)', async () => {
-  await page.goto('about:blank'); await page.goto(`${ORIGIN}/#/diary`);
-  await page.locator('.met').waitFor({ timeout: 8000 });
-  await page.goto(`${ORIGIN}/#/settings`);
-  await page.locator('.setlist').waitFor({ timeout: 8000 });
-  await ctx.setOffline(true);
-  const row = page.locator('.setrow', { has: page.locator('b', { hasText: /^목표$/ }) });
-  await row.getByRole('button', { name: '정하기' }).click();
-  await page.locator('.pcard input[name=goal-talk]').fill('2');
-  await page.locator('.pcard input[name=goal-linkedin]').fill('2');
-  await page.getByRole('button', { name: '저장', exact: true }).click();
-  await page.evaluate(() => { location.hash = '#/diary'; });
-  await page.locator('.goal a').waitFor({ timeout: 8000 });
-  const g = await page.evaluate(() => {
-    const a = document.querySelector('.goal a');
-    return { text: a?.querySelector('.goal-nums')?.textContent || '', hits: [...a.querySelectorAll('.goal-hit')].map((x) => x.textContent).join(','), href: a?.getAttribute('href') || '' };
-  });
-  await page.locator('.goal a').click();
-  await sleep(600);
-  const hash = await page.evaluate(() => location.hash);
-  await ctx.setOffline(false);
-  return { status: g.text === '대화 2 / 2 · 링크드인 1 / 2' && g.hits === '2' && g.href === '#/people' && hash === '#/people' ? '됨' : '안 됨', note: `${g.text} (닿음: ${g.hits}) → ${hash}` };
-});
-
 await step('후기 1주일', '마지막 전시일 다음 날부터 7일 안이면, 인터넷을 끊어도 탭 위 띠 "후기를 쓸 때 · 1/16까지 · 모은 일기 열기 · 닫기"가 뜨고 "모은 일기 열기"는 모은 일기 화면이며 닫으면 사라진다(R65)', async () => {
   await ctx.setOffline(false);
   await page.clock.setFixedTime(new Date('2027-01-12T12:00:00Z')); // 어느 시간대에서도 1/10 ~ 1/16 안이다
