@@ -141,28 +141,35 @@ function form(entry, preset, companies, done) {
       photoGone = false;
       showPhoto(r.blob, r.w, r.h);
       error.hidden = true;
+      what.removeAttribute('aria-invalid');
       photoNote.textContent = '이 폰에만 남는다.';
     } catch { photoNote.textContent = '이 사진을 읽지 못했다. 다른 사진을 고른다.'; }
   });
   photoDrop.addEventListener('click', () => { photoNew = null; photoGone = true; showPhoto(null); photoNote.textContent = ''; });
 
   const keepDraft = () => { if (fresh) save(DRAFT, what.value ? { exId: want, byName, saw: what.value } : null); };
-  what.addEventListener('input', () => { error.hidden = true; keepDraft(); });
+  what.addEventListener('input', () => { error.hidden = true; what.removeAttribute('aria-invalid'); keepDraft(); });
 
+  // 남기는 동안(사진을 폰에 담는 동안) 단추를 잠가 두 번 눌러도 일기가 둘 생기지 않게 한다.
+  const submit = el('button', { class: 'btn', type: 'submit', text: '폰에 남기기' });
+  let saving = false;
   const node = el('form', { class: 'panel form diary-form', novalidate: true },
     el('h1', { text: entry?.draft ? '일기 초안 다듬기' : entry ? '일기 고치기' : '일기 쓰기' }),
     // 어느 회사 일기인지: 묻지 않고 채운 것을 제목 아래 한 줄로 보인다(회사가 없으면 줄도 없다).
     company ? el('p', { class: 'note diary-who', text: company }) : null,
     entry?.draft ? el('p', { class: 'note', text: '초안이다. 다듬어 남기기 전에는 보내지 않는다.' }) : null,
-    el('div', { class: 'field photo-field' }, el('span', { class: 'label', id: 'diary-photo-label', text: '사진' }), photoPick, photoFile, el('div', { class: 'row-actions' }, photoDrop), photoNote),
+    el('div', { class: 'field photo-field', role: 'group', 'aria-labelledby': 'diary-photo-label' }, el('span', { class: 'sr-only', id: 'diary-photo-label', text: '사진' }), photoPick, photoFile, el('div', { class: 'row-actions' }, photoDrop), photoNote),
     el('label', { class: 'field' }, el('span', { class: 'label', text: '이게 뭐였나' }), what),
     error,
     el('div', { class: 'dock' },
-      el('button', { class: 'btn', type: 'submit', text: '폰에 남기기' }),
+      submit,
       el('button', { class: 'btn ghost', type: 'button', text: '그만두기', onclick: () => { if (fresh) save(DRAFT, null); done(); } })));
   node.addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const fail = (msg, input) => { error.textContent = msg; error.hidden = false; input?.focus(); };
+    if (saving) return;
+    const lock = (on) => { saving = on; submit.disabled = on; submit.setAttribute('aria-busy', on ? 'true' : 'false'); };
+    const fail = (msg, input) => { lock(false); error.textContent = msg; error.hidden = false; if (input) { input.setAttribute('aria-invalid', 'true'); input.focus(); } };
+    lock(true);
     // 사진만 있어도, 글만 있어도 남는다. 둘 다 없을 때만 막는다(옛 일기는 느낀 점만 있어도 된다).
     if (!what.value.trim() && !hasPhoto && !entry?.felt) return fail('사진을 넣거나 한 줄 적는다.', what);
     const id = entry?.id || newId();

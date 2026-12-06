@@ -10,7 +10,17 @@ export function createCardShell() {
   const back = el('div', { class: 'pcard-back', hidden: true }, panel);
   let opener = null;
 
-  const onKey = (ev) => { if (ev.key === 'Escape') close(); };
+  // Esc로 닫는다. Tab은 창 안에서만 돈다(창 뒤의 화면으로 초점이 빠져나가지 않게).
+  const onKey = (ev) => {
+    if (ev.key === 'Escape') { close(); return; }
+    if (ev.key !== 'Tab') return;
+    const stops = [...panel.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([tabindex="-1"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])')].filter((n) => n.getClientRects().length);
+    if (!stops.length) { ev.preventDefault(); panel.focus({ preventScroll: true }); return; }
+    const first = stops[0], last = stops[stops.length - 1];
+    const now = document.activeElement;
+    if (ev.shiftKey && (now === first || now === panel || !panel.contains(now))) { ev.preventDefault(); last.focus(); }
+    else if (!ev.shiftKey && (now === last || !panel.contains(now))) { ev.preventDefault(); first.focus(); }
+  };
   // 키보드가 뜨면 창이 키보드 위로 올라온다(R61: 받자마자 뜨는 한 줄 칸이 가리지 않게). 보이는 높이(visualViewport)만큼만 덮는다.
   const vv = globalThis.visualViewport;
   const lift = () => {

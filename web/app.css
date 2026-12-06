@@ -20,6 +20,8 @@ a { color: var(--ink); text-underline-offset: 3px; }
 h1, h2, h3, p, ol, ul, dl, dd, figure { margin: 0; }
 ul, ol { padding: 0; list-style: none; }
 button, input, select, textarea { font: inherit; color: inherit; }
+/* 누르는 것은 두 번 눌러 키우기를 기다리지 않는다(R77: 눌렀을 때 바로 반응). 지도 그림은 제 손짓 규칙(touch-action: none)을 따로 쓴다. */
+a, button, summary, label { touch-action: manipulation; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 #view:focus { outline: none; }
@@ -664,13 +666,16 @@ a.link-text { display: inline-flex; align-items: center; min-height: var(--tap-m
 .rowgo svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .setrow-state:empty { display: none; }
 .setpanel, .home-set { display: grid; gap: var(--s3); }
+/* 묶음 사이는 gap 하나로만 띄운다(.panel의 형제 여백과 겹쳐 26px이 되지 않게). */
+.setpanel > * + *, .home-set > * + * { margin-top: 0; }
+/* 줄만 담은 판: 줄이 제 위아래 여백(8px)을 갖고 있으니 판의 위아래 여백을 줄여 첫 줄이 떠 보이지 않게 한다. 홈의 "한눈에 보기" · "설정"과 같은 높이. */
+.home-set, .panel:has(> .setlist:only-child) { padding-top: var(--s2); padding-bottom: var(--s2); }
 .home-set h2 { font-size: var(--fs-body); color: var(--ink-2); }
 .home-set .setlist { margin-top: 0; }
 .setrow-more { padding: 0 0 var(--s2); }
 .setrow-more[hidden] { display: none; }
 .setrow-hint { font-size: var(--fs-small); color: var(--warn); font-weight: 700; overflow-wrap: anywhere; }
-.setrow-hint[hidden] { display: none; }
-.setrow-hint:empty { display: none; }
+.setrow-hint[hidden], .setrow-hint:empty { display: none; }
 .setgroup { display: grid; gap: var(--s2); }
 .setgroup .label { margin: 0; }
 /* 글자가 커지면 글자 크기 칩 넷은 2 × 2로 접는다(이 칩만). 다른 칩 줄은 한 줄 가로 스크롤을 지킨다 */
@@ -701,9 +706,9 @@ a.link-text { display: inline-flex; align-items: center; min-height: var(--tap-m
 /* ---- 일기 사진 한 장 (R49): 쓰기 칸 · 카드 ---- */
 .photo { display: block; max-width: 100%; height: auto; border-radius: var(--radius-ctl); background: var(--panel-2); }
 /* 일기 쓰기의 사진 칸(R77): 큰 칸 하나를 누르면 고른다. 고르면 그 칸에 사진이 찬다. 테는 한 줄, 그림자 없음. */
-.photo-pick { display: grid; place-items: center; width: 100%; min-height: 168px; padding: 0; border: 1px dashed var(--line-strong, var(--line)); border-radius: var(--radius-ctl); background: var(--panel-2); color: var(--ink-2); font: inherit; font-weight: 700; cursor: pointer; overflow: hidden; }
-.photo-pick.filled { border-style: solid; min-height: 0; background: var(--panel-2); }
-.photo-pick .photo { width: 100%; max-height: 46vh; object-fit: contain; border-radius: 0; }
+.photo-pick { display: grid; place-items: center; width: 100%; min-height: 168px; padding: 0; border: 1px dashed var(--ink-2); border-radius: var(--radius-ctl); background: var(--panel-2); color: var(--ink-2); font: inherit; font-weight: 700; cursor: pointer; overflow: hidden; }
+.photo-pick.filled { border: 1px solid var(--line); min-height: 0; }
+.photo-pick .photo { width: 100%; max-height: 46vh; max-height: 46dvh; object-fit: contain; border-radius: 0; }
 .photo-pick:active { opacity: 0.8; }
 .photo-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .photo-ask[hidden], .photo-pick .photo[hidden] { display: none; }

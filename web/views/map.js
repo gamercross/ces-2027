@@ -228,8 +228,9 @@ export async function render({ rest = [] } = {}) {
   const boothLayer = svg('g', {});
   // 길 두 가지(R77): 차례 선(routeLayer) · 길 안내 선(navLayer). 둘 다 부스 칸 위, 표시 · 번호 핀 · 글자 **아래**에 그린다(길이 글자를 덮지 않는다).
   // 굵기는 routeWidth(멀리 2px → 가까이 4.5px) + 흰 테(양쪽 1px)이고 sizeMarks가 확대에 맞춰 다시 적는다.
-  const routeLayer = svg('g', { fill: 'none', 'pointer-events': 'none', class: 'route-order' });
-  const navLayer = svg('g', { fill: 'none', 'pointer-events': 'none', class: 'route-nav' });
+  // 길은 그림이다: 화면 읽개에는 아래 판의 글("→ 회사 · 거리 · 걷는 시간")이 같은 것을 말한다.
+  const routeLayer = svg('g', { fill: 'none', 'pointer-events': 'none', class: 'route-order', 'aria-hidden': 'true' });
+  const navLayer = svg('g', { fill: 'none', 'pointer-events': 'none', class: 'route-nav', 'aria-hidden': 'true' });
   const marks = svg('g', {});
   const pinLayer = svg('g', {});
   const labelLayer = svg('g', { 'pointer-events': 'none', 'font-weight': 700 });
@@ -285,8 +286,12 @@ export async function render({ rest = [] } = {}) {
     if (endPin) endPin.setAttribute('transform', `translate(${endPin.dataset.at})${back} scale(${unit.toFixed(4)})`);
   }
   // 길의 굵기: 멀리 보면 가늘고 가까이 보면 조금 굵다(routeWidth). 줄마다 배율(rk) · 흰 테(radd) · 꼴(rstyle: dots = 짐작 점선, dash = 다른 날)을 적어 두었다.
-  function sizeRoutes(unit) {
+  // 굵기 걸음(0.25px)이 바뀌었거나 줄을 새로 그렸을 때만 적는다(확대하는 동안 프레임마다 적지 않는다).
+  let routeSized = 0;
+  function sizeRoutes(unit, fresh = false) {
     const base = routeWidth(unit);
+    if (!fresh && base === routeSized) return;
+    routeSized = base;
     mapx.dataset.routeW = String(base);
     for (const layer of [routeLayer, navLayer]) {
       for (const node of layer.children) {
@@ -326,11 +331,13 @@ export async function render({ rest = [] } = {}) {
   };
   getOsm().then((m) => {
     if (!m?.roads?.length) return;
-    setTimeout(() => {
+    // 그물 짓기는 한 번에 수십 ms가 든다. 첫 그림 · 첫 손짓과 겹치지 않게 브라우저가 쉴 때 짓는다.
+    const build = () => {
       roadNet = roadGraph(m);
       mapx.dataset.roadnet = String(roadNet.edges.length / 2);
       if (mapx.isConnected) { drawPins(); drawMe?.(); if (nav && navFollow) navView(); }
-    }, 60);
+    };
+    if ('requestIdleCallback' in window) window.requestIdleCallback(build, { timeout: 1200 }); else setTimeout(build, 200);
   }).catch(() => {});
   // 한 프레임에 한 번: 보는 칸만 바꾼다. 점 · 글자는 손을 뗄 때(settle) 다시 놓는다.
   function draw() {
@@ -562,6 +569,7 @@ export async function render({ rest = [] } = {}) {
     const routes = [...byDay].filter(([, list]) => list.length > 1).map(([day, list]) => ({ pts: along(list), stops: list.length, color: T.accent, today: day === today, rk: day === today ? 1 : 0.6, cased: day === today, style: day === today ? 'solid' : 'dash', alpha: day === today ? 0.95 : dayFocus != null ? 0.15 : 0.45 }));
     routeLayer.replaceChildren(...routes.flatMap((r) => routeNodes(r.pts, { color: r.color, k: r.rk, cased: r.cased, style: r.style, alpha: r.alpha, today: r.today })));
     over.routes = routes.flatMap((r) => (r.cased ? [{ ...r, color: T.panel, add: ROUTE_CASE, today: false, case: true }, r] : [r]));
+    routeSized = 0;
     sizeMarks();
     sync3d();
   }
@@ -1087,7 +1095,7 @@ export async function render({ rest = [] } = {}) {
     routeLayer.setAttribute('opacity', nav ? '0.28' : '1');
     over.lines = [];
     over.dots = [];
-    if (nav) { drawNav(at, where); sizeRoutes(unitNow()); }
+    if (nav) { drawNav(at, where); sizeRoutes(unitNow(), true); }
     paintNav();
     const chosenSpot = !nav && chosenBooth ? spots.get(chosenBooth) : null;
     if (routeTarget && chosenSpot) {

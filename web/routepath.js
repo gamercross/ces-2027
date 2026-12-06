@@ -188,5 +188,6 @@ export const ROUTE_CASE = 2;
 export function routeWidth(unit) {
   if (!Number.isFinite(unit) || unit <= 0) return ROUTE_MAX;
   const t = (Math.log(6) - Math.log(unit)) / (Math.log(6) - Math.log(0.5));
-  return Math.round((ROUTE_MIN + (ROUTE_MAX - ROUTE_MIN) * Math.max(0, Math.min(1, t))) * 100) / 100;
+  // 0.25px 걸음으로 끊는다: 손가락으로 확대하는 동안 프레임마다 굵기를 다시 적지 않게(눈에는 같다).
+  return Math.round((ROUTE_MIN + (ROUTE_MAX - ROUTE_MIN) * Math.max(0, Math.min(1, t))) * 4) / 4;
 }

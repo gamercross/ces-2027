@@ -779,8 +779,15 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
           '3D 보기: 위 찾기 칸 · 아래 띠 · 오른쪽 단추를 뺀 보이는 칸에 상자가 다 들어오게 맞추고(돌려 놓아도), 한계(150 ~ 7000) 안이다');
         const m3Src = await readFile(join(dist, 'map3d.js'), 'utf8');
         const mapSrc3 = await readFile(join(dist, 'views/map.js'), 'utf8');
-        check(/^import [^;]*from '\.\/(tokens|mapmath|hallgroups|mapfeel)\.js';$/gm.test(m3Src) && (m3Src.match(/^import /gm) || []).length === 4 && !/https?:\/\//.test(m3Src) && mapSrc3.includes('three.set(') && mapSrc3.includes('over.routes = routes') && /line3\(points, T\.accent, 4\.5, dash\)/.test(mapSrc3),
-          '3D 지도는 바깥 엔진 없이 이미 받은 조각 넷(색 · 지도 셈 · 홀 이름 · 2D와 같이 쓰는 손짓 — R74에 더함)만 쓰고, 2D가 그리는 차례 선 · 길 안내 선을 그대로 넘겨받아 그린다');
+        // R77: 길의 굵기 셈(routepath.js)을 2D와 3D가 같이 쓴다. 길 안내 선은 흰 테 + 색 줄(way3)로 넘긴다.
+        const rp = await import('../web/routepath.js');
+        const grid = rp.roadGraph({ roads: [[3, null, [0, 0, 100, 0]], [3, null, [50, -50, 50, 50]], [3, null, [100, 0, 100, 80]]], corridors: [] });
+        const way = rp.roadPath(grid, [0, 5], [100, 85]);
+        const far = rp.roadPath(grid, [0, 5], [900, 900]);
+        check(/^import [^;]*from '\.\/(tokens|mapmath|hallgroups|mapfeel|routepath)\.js';$/gm.test(m3Src) && (m3Src.match(/^import /gm) || []).length === 5 && !/https?:\/\//.test(m3Src) && mapSrc3.includes('three.set(') && mapSrc3.includes('over.routes = routes') && mapSrc3.includes('const way3 = (points, style)') && m3Src.includes('routeWidth(1 / k)')
+          && rp.routeWidth(12) === 2 && rp.routeWidth(6) === 2 && rp.routeWidth(0.5) === 4.5 && rp.routeWidth(0.1) === 4.5 && rp.routeWidth(2) > 2 && rp.routeWidth(2) < rp.routeWidth(1) && rp.ROUTE_CASE === 2
+          && grid.xs.length === 6 && !!way && Math.abs(way.roadMeters - 180) < 1 && way.road.length === 4 && far === null && rp.roadPath(null, [0, 0], [1, 1]) === null,
+          '3D 지도는 바깥 엔진 없이 이미 받은 조각 다섯(색 · 지도 셈 · 홀 이름 · 2D와 같이 쓰는 손짓 · 길 셈 — R77에 더함)만 쓰고, 2D가 그리는 차례 선 · 길 안내 선을 그대로 넘겨받아 그린다 · 길의 굵기는 멀리 2px → 가까이 4.5px + 흰 테 2px(2D · 3D 같은 셈) · 길 그물은 엇갈리는 곳에서 이어지고 가장 짧은 길을 찾으며, 길이 없으면 null(곧은 점선으로)');
       }
       // 길 안내의 셈 (web/nav.js)
       const nv = await import('../web/nav.js');

@@ -19,12 +19,15 @@ export const rowState = (label) => { const s = el('span', { class: 'setrow-state
 // 열리는 줄: 줄 전체가 눌리고 끝에 ›. href면 링크(다른 화면), onclick이면 단추(아래 창).
 // say는 화면 읽개가 읽는 일 이름("바꾸기" · "보여 주기")이다. 눈에는 ›만 보인다.
 // 돌려주는 것은 <li>이고, 값 글자는 li.state(바뀌는 줄은 state.textContent를 고친다).
+let rowNo = 0;
 export function goRow(label, state, { href, onclick, say = '열기', id, name } = {}) {
-  const s = el('span', { class: 'setrow-state', text: state || '' });
+  // 지금 값(아래 줄)은 화면 읽개가 이름 다음에 읽는다: "갈 곳 열기, 남은 6곳 · 다음 …"
+  const sid = `rowstate-${rowNo += 1}`;
+  const s = el('span', { class: 'setrow-state', id: sid, text: state || '' });
   const inner = [el('span', { class: 'sr-only', text: say }), chevron()];
   const hit = href
-    ? el('a', { class: 'rowgo', href, id, 'aria-label': name || `${label} ${say}` }, inner)
-    : el('button', { class: 'rowgo', type: 'button', id, 'aria-label': name || `${label} ${say}`, onclick }, inner);
+    ? el('a', { class: 'rowgo', href, id, 'aria-label': name || `${label} ${say}`, 'aria-describedby': sid }, inner)
+    : el('button', { class: 'rowgo', type: 'button', id, 'aria-label': name || `${label} ${say}`, 'aria-describedby': sid, onclick }, inner);
   const li = el('li', { class: 'setrow go' }, el('div', { class: 'setrow-main' }, el('b', { text: label }), s), hit);
   li.state = s;
   li.hit = hit;
