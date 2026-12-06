@@ -137,6 +137,7 @@ async (page) => {
   check((await text('.pcard-sub')).startsWith('1월 7일 1번째') && (await stored())[2].day === 2, `다른 날로 옮기기: 카드가 "${await text('.pcard-sub')}"로 바뀐다`);
   await page.keyboard.press('Escape');
   await settle(200);
+  await page.locator('.pcard-back').waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {}); // R77: 창은 0.2초 내려간 뒤에 닫힌다
   check((await page.locator('.pcard-back').isHidden()) && (await text('.daynav-day')) === '1월 7일 (목)' && (await text('.daynav-left')) === '· 남은 3곳' && (await text('.subhead')) === '그다음 2곳', 'Esc로 닫히고 보는 날이 따라간다');
   // 빼면 되돌리기가 6초 뜬다
   await page.locator('.after .stop-open').last().click();
@@ -208,6 +209,7 @@ async (page) => {
   await page.getByRole('button', { name: '목록 고치기', exact: true }).click();
   await page.locator('.pcard .pick-row', { hasText: '날짜 없는 곳을 날마다 나누기' }).click();
   await settle(300);
+  await page.locator('.pcard-back').waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {}); // R77: 창은 0.2초 내려간 뒤에 닫힌다
   check((await page.locator('.pcard-back').isHidden()) && (await text('.planpage > p[role="status"]')) === '날짜 없던 1곳을 날마다 나눴다.' && (await stored()).every((it) => it.day >= 1 && it.day <= 4), `날마다 나누기: 카드가 닫히고 "${await text('.planpage > p[role="status"]')}"`);
   await page.getByRole('button', { name: '목록 고치기', exact: true }).click();
   await page.locator('.pcard .pick-row', { hasText: '가까운 곳끼리 줄 세우기' }).click();
