@@ -171,15 +171,15 @@ async function rowsPart(t, tag) {
 
   // 창: 아래에서 올라오고(0.26초), Esc로 닫히면 누른 줄로 초점이 돌아온다.
   await go('#/settings', '.setpanel .seg');
-  const goal = page.locator('.setrow.go', { has: page.locator('b', { hasText: /^목표$/ }) }).locator('.rowgo');
+  const goal = page.locator('.setrow.go', { has: page.locator('b', { hasText: /^후기$/ }) }).locator('.rowgo'); // 12/6: "목표" 줄을 빼서 "후기" 줄의 창으로 본다
   await goal.scrollIntoViewIfNeeded();
   await goal.click();
   await page.locator('.pcard').waitFor();
   const sheet = await page.evaluate(() => { const c = getComputedStyle(document.querySelector('.pcard')); return { name: c.animationName, ms: c.animationDuration, inside: document.querySelector('.pcard').contains(document.activeElement) || document.activeElement === document.querySelector('.pcard') }; });
-  await scan(`${tag} 목표 창`);
+  await scan(`${tag} 후기 창`);
   await page.keyboard.press('Escape');
   await page.locator('.pcard').waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {});
-  const focusBack = await page.evaluate(() => document.activeElement?.classList.contains('rowgo') && document.activeElement.closest('.setrow').querySelector('b').textContent === '목표');
+  const focusBack = await page.evaluate(() => document.activeElement?.classList.contains('rowgo') && document.activeElement.closest('.setrow').querySelector('b').textContent === '후기');
   ok(sheet.name === 'pcard-up' && sheet.ms === '0.26s' && sheet.inside && !(await page.locator('.pcard').isVisible()) && focusBack, `${tag} · 창은 아래에서 올라오고(0.26초) Esc로 닫히면 누른 줄로 초점이 돌아온다`, `${sheet.name} ${sheet.ms} · 창 안 초점 ${sheet.inside} · 돌아옴 ${focusBack}`);
 }
 

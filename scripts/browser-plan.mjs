@@ -265,7 +265,7 @@ async (page) => {
   // R77(12/6): 홈에도 줄 목록(.setlist)이 둘 생겼다. 설정 화면은 맨 위 묶음(.setpanel) 아래의 목록으로 기다린다.
   await page.locator('.setpanel ~ .panel .setlist').waitFor();
   const setRows = await page.evaluate(() => [...document.querySelectorAll('.setrow')].filter((r) => r.querySelector('.setrow-btns')).map((r) => `${r.querySelector('b').textContent}: ${[...r.querySelectorAll('button')].map((b) => b.textContent).join(' · ')}`));
-  check(setRows.includes('갈 곳 목록: 문서로 · 표로 · 달력으로') && setRows.includes('시간 · 일정 파일: 불러오기 · 내보내기') && (await page.locator('.setrow b', { hasText: '종이 명함' }).count()) === 1, `설정: ${setRows.join(' / ')}, 종이 명함 줄`);
+  check(setRows.includes('갈 곳 목록: 문서로 · 표로 · 달력으로') && !setRows.some((r) => r.startsWith('시간 · 일정 파일') || r.startsWith('회사 링크')) && (await page.locator('.setrow b', { hasText: /종이 명함|^목표$/ }).count()) === 0, `설정: ${setRows.join(' / ')} (12/6: 시간 · 일정 파일 · 회사 링크 · 종이 명함 · 목표 줄은 뺐다)`);
   await page.evaluate(() => document.querySelector('.setrow-btns').scrollIntoView({ block: 'center' }));
   await noSideScroll('설정');
   await shot('198-settings-files-360.png');

@@ -721,9 +721,9 @@ a.link-text { display: inline-flex; align-items: center; min-height: var(--tap-m
 /* 글자가 커지면 회사 카드의 날짜 칩은 두 줄로 접는다("날짜 없음"이 옆으로 숨지 않게) */
 :root[data-text="3"] .pcard .segs, :root[data-text="4"] .pcard .segs { flex-wrap: wrap; overflow: visible; }
 
-/* ---- 설정 "관심 회사 링크" 줄(R48): 오른쪽에 글자 단추 둘(복사 · 파일로) ---- */
+/* ---- 설정에서 그 자리에서 하는 줄: 오른쪽에 글자 단추들(갈 곳 목록: 문서로 · 표로 · 달력으로) ---- */
 .setrow-btns { display: flex; flex: none; align-items: center; gap: var(--s1); }
-/* 같은 꼴의 줄 둘(갈 곳 목록: 문서로 · 표로, 시간 · 일정 파일: 불러오기 · 내보내기)도 이 모양을 쓴다. 글자 단추 둘이 360px 한 줄에 들게 옆 여백을 줄인다 */
+/* 글자 단추들이 360px 한 줄에 들게 옆 여백을 줄인다 */
 .setrow-btns .pick { padding: 0 var(--s2); }
 
 /* 안내 칸(web/tips.js). 홈에만 선다. 지금은 아이폰 Safari 탭에서만 보이는 "홈 화면에 추가" 하나다. 색은 무채색만 쓴다. */
@@ -747,17 +747,6 @@ a.link-text { display: inline-flex; align-items: center; min-height: var(--tap-m
 .glance { padding-top: var(--s2); padding-bottom: var(--s2); }
 .glance h2 { font-size: var(--fs-body); color: var(--ink-2); }
 .glance .setlist { margin-top: 0; }
-.glance.goal a { display: flex; align-items: center; gap: var(--s3); min-height: 56px; padding: var(--s2) 0; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; }
-.glance.goal a b { flex: none; min-width: 4.5em; font-size: var(--fs-body); }
-.glance.goal a span { flex: 1 1 auto; min-width: 0; font-size: var(--fs-small); color: var(--ink-2); overflow-wrap: anywhere; word-break: keep-all; }
-.glance.goal a svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-/* 일기 탭 맨 위의 목표 줄 (R63): 한눈에 보기 줄과 같은 꼴 한 줄. 목표에 닿은 숫자만 강조색 */
-.glance.goal { padding-top: 0; padding-bottom: 0; }
-.glance.goal a { border-top: 0; }
-.glance.goal a span.goal-nums { font-size: var(--fs-body); color: var(--ink); }
-.glance.goal a span.goal-part { white-space: nowrap; font-size: inherit; color: inherit; }
-.goal-nums strong { font-weight: 800; }
-.goal-nums .goal-hit { color: var(--accent); }
 /* 자주 찾는 회사(빠른 단추): 찾는 말 · 거르기가 없을 때만 칩 줄 아래에 */
 .list-quick { display: grid; gap: var(--s1); }
 .list-quick[hidden] { display: none; }

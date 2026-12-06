@@ -947,10 +947,10 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       && /body\[data-tab="map"\]:not\(\.sub\) \.brand \{ display: none; \}/.test(appCss) && mapV2.includes('find-tag') === false && (await readFile(join(dist, 'mapfind.js'), 'utf8')).includes('find-tag')
       // R74(2026-12-05): 지도가 화면을 채운다. 아래 묶음(지도 보기 · 내 위치)은 쪽이 아니라 판 안에 있고, 찾기 칸 뒤는 바탕색 띠가 아니라 지도다(전: 카드가 열리면 아래 묶음을 숨기고, 찾기 칸 뒤를 바탕색으로 막았다).
       && /\.mapx \{ position: fixed; inset: 0 0 calc\(var\(--tabs\) \+ env\(safe-area-inset-bottom\)\) 0;/.test(appCss) && !/\.mapx-top \{[^}]*background:/.test(appCss) && !mapV2.includes("el('section', { class: 'panel' }")
-      && !cardJs.includes('paperPanel(showFrom),\n') && settingsJs.includes('paperPanel(showFrom)') && !/종이 명함이 있나요|setPaper|class: 'btn'/.test(await readFile(join(dist, 'bands.js'), 'utf8'))
+      && !/paperPanel|종이 명함/.test(cardJs + settingsJs) && !/종이 명함이 있나요|setPaper|class: 'btn'/.test(await readFile(join(dist, 'bands.js'), 'utf8'))
       && formStart > 0 && cardJs.indexOf("class: 'dock'", formStart) > 0 && cardJs.indexOf("class: 'dock'", formStart) < cardJs.indexOf("field('한 줄', line)", formStart)
       && planJs.includes('boothLines(') && (await readFile(join(dist, 'company-extra.js'), 'utf8')).includes('부스 ${booths.length}곳'),
-      '디자인 마감: 제목은 24px 한 줄 · 12px 글자가 없다(13px부터) · 아래 도크를 걷고 "일기 쓰기"만 탭 바로 위에 붙는다 · 링크 모양 회색 칩이 없다 · 선택된 탭은 굵은 선 · 지도 탭은 머리를 접고 "비공식"을 찾기 칸에 · 지도가 화면을 채우고 아래 묶음은 판 안에 있다 · 종이 명함 질문은 설정에만 있고 갈 곳의 띠에는 검정 단추가 없다 · 첫 명함은 필수 둘 다음에 바로 단추 · 부스가 여럿인 회사는 카드에 모두 보인다');
+      '디자인 마감: 제목은 24px 한 줄 · 12px 글자가 없다(13px부터) · 아래 도크를 걷고 "일기 쓰기"만 탭 바로 위에 붙는다 · 링크 모양 회색 칩이 없다 · 선택된 탭은 굵은 선 · 지도 탭은 머리를 접고 "비공식"을 찾기 칸에 · 지도가 화면을 채우고 아래 묶음은 판 안에 있다 · 종이 명함 질문은 없다(12/6 설정 줄도 뺐다) · 갈 곳의 띠에는 검정 단추가 없다 · 첫 명함은 필수 둘 다음에 바로 단추 · 부스가 여럿인 회사는 카드에 모두 보인다');
     // 실제 아이폰에서 찾은 것(11/22 폰 확인): 날짜 · 시간 칸의 기본 모양 끄기 · 카드가 열리면 페이지가 당겨지지 않기 · 카드의 바퀴 쓸기 · × 단추 둘 · + 단추 글자 선택 막기 · 세션 안내 글 줄바꿈과 단추 사이.
     const sheetJs = await readFile(join(dist, 'mapsheet.js'), 'utf8');
     const findJs = await readFile(join(dist, 'mapfind.js'), 'utf8');
@@ -1040,7 +1040,7 @@ check(missing.length === 0 && gone.length === 0, `서비스 워커가 담아 둘
   const reqNos = BD.elements.filter((e) => e.t === 'requirement').map((e) => e.no);
   const wantNos = [...Array.from({ length: 14 }, (_, i) => `R${18 + i}`).filter((no) => !['R25', 'R29', 'R30', 'R31'].includes(no)), 'R40', 'R41'];
   const frontText = JSON.stringify(BD.elements.filter((e) => e.f === 'v_big' || e.f === 'v_flow'));
-  const frontWords = ['날마다 쓸 시간', '내 일정', '추천', '길 안내', '종이 명함', '이벤트 부스', '명함 알림', '듣기', '녹음 알림', '대화 칸'];
+  const frontWords = ['날마다 쓸 시간', '내 일정', '추천', '길 안내', '이벤트 부스', '명함 알림', '듣기', '녹음 알림', '대화 칸'];
   check(wantNos.every((no) => reqNos.includes(no)) && !reqNos.includes('R25') && !reqNos.includes('R39') && frontWords.every((w) => frontText.includes(w)) && Object.keys(BD.objectMap.objects).length >= 20 && BD.usecases.length >= 7 && BD.usecases.every((u) => !u.prop), `보드에 깊게 4 ~ 7이 보인다: 앞면 두 장에 낱말 ${frontWords.length}개, 뒷면에 요구 ${reqNos.length}개(R18 ~ R31(R25 · R29 ~ R31 제외) · R40 · R41, 지운 요구는 없다) · 객체 ${Object.keys(BD.objectMap.objects).length}개 · 순서도 ${BD.usecases.length}개`);
   const guide = await readFile(join(dist, 'testers/index.html'), 'utf8').catch(() => '');
   const guideWords = ['홈 화면에 추가', '비행기 모드', '켜기', '폰 안에서만', '폰의 음성 인식 서비스', '명함 QR', '기본 카메라', '첫 화면', '안드로이드 크롬', '아이폰 사파리', '이름과 연락처는 적지 않는다', '일정은 바뀔 수 있', 'data-copy'];
@@ -1166,7 +1166,7 @@ check(cats.groups.length === 7 && ['stu', 'job', 'ret', 'mid'].every((k) => cats
   const { clearMine } = await import('../web/store.js');
   const cleared = clearMine();
   const settingsJs2 = await readFile(join(dist, 'views/settings.js'), 'utf8');
-  const mineFn = settingsJs2.slice(settingsJs2.indexOf('function mineRow'), settingsJs2.indexOf('// 종이 명함: 있는지'));
+  const mineFn = settingsJs2.slice(settingsJs2.indexOf('function mineRow'), settingsJs2.indexOf('// 후기(R65)'));
   const storageFn = settingsJs2.slice(settingsJs2.indexOf('function storageRow'), settingsJs2.indexOf('// 일기 전부와 폰에 있는 대화를'));
   check(linkedinBefore && !linkedinKept() && ls.getItem('ces2027.profile.v1') === null && /linkedin: linkedin\.input\.value\.trim\(\)/.test(await readFile(join(dist, 'views/card.js'), 'utf8')),
     '이 폰의 내 자료 지우기: 링크드인은 명함과 같은 열쇠(profile.v1) 안에 있어 명함과 함께 지워진다');
@@ -1338,19 +1338,12 @@ if (await exists('data/meta.json')) {
         && JSON.parse(placesJ).show.to === '2027-01-09' && !/2027-01-/.test(reviewPart + appT),
         '탭 위 띠 차례: 새 판 > 명함 이벤트 부스 > 보내지 않은 일기 > 링크드인 이틀 > 후기 1주일. 후기 띠는 모은 일기 화면으로 가고 닫을 수 있다. 기본 날짜는 자료의 CES 마지막 전시일(1/9)에서 읽고 코드에 날짜를 적어 두지 않는다. 알림 · 밖으로 보내는 코드가 없다. 설정의 "모은 일기 열기" 아래에 "후기" 줄(날짜 칸), 값은 이 폰(ces2027.review.v1)에만 있다');
     }
-    // R63: 목표 숫자. 0 ~ 99의 정수만, 비우면 없음. 대화 = 만난 사람 수, 링크드인 = 팔로우함을 켠 사람 수. 닿거나 넘으면 reached
-    const gp = (people, goal) => P.goalParts(people, goal).map((x) => `${x.label}${x.now}/${x.goal}${x.reached ? '!' : ''}`).join(' ');
-    const three = [{ followed: '2027-01-06' }, { followed: '' }, {}];
-    check(gp(three, { talk: 10, linkedin: 5 }) === '대화3/10 링크드인1/5' && gp(three, { talk: 3, linkedin: 1 }) === '대화3/3! 링크드인1/1!' && gp(three, { linkedin: 0 }) === '링크드인1/0!' && gp(three, null) === '' && gp(null, { talk: 2 }) === '대화0/2'
-      && JSON.stringify(P.cleanGoal({ talk: 100, linkedin: -1 })) === '{"talk":null,"linkedin":null}' && JSON.stringify(P.cleanGoal({ talk: 7.5, linkedin: '5' })) === '{"talk":null,"linkedin":null}' && P.cleanGoal({ talk: 99, linkedin: 0 }).talk === 99
-      && P.readGoal('').value === null && P.readGoal(' 07 ').value === 7 && P.readGoal('99').value === 99 && P.readGoal('100').bad && P.readGoal('-1').bad && P.readGoal('1a').bad && P.readGoal('3.5').bad && P.GOAL_MAX === 99,
-      '목표 숫자: 0 ~ 99의 정수만 받고 비우면 없음. 대화는 만난 사람 수, 링크드인은 팔로우함을 켠 사람 수, 목표에 닿거나 넘으면 표시한다');
+    // R63 목표 숫자는 2026-12-06에 뺐다(항목 137): 설정의 "목표" 줄과 일기 탭 맨 위 목표 줄이 없다. 옛 값(ces2027.goal.v1)은 읽지 않고 내 자료 지우기에 같이 지워진다.
     const diaryT = await readFile(join(dist, 'views/diary.js'), 'utf8');
     const settingsT = await readFile(join(dist, 'views/settings.js'), 'utf8');
     const storeT = await readFile(join(dist, 'people-store.js'), 'utf8');
-    check(diaryT.includes('goalParts(people, getGoal())') && diaryT.indexOf('goalLine,') < diaryT.indexOf('metPanel,', diaryT.indexOf('goalLine,')) && diaryT.includes("href: '#/people'") && settingsT.includes('goalRow(shell)') && settingsT.includes("inputmode: 'numeric'") && storeT.includes("'goal.v1'")
-      && !/goal/i.test(await readFile(join(dist, 'diary.js'), 'utf8')),
-      '목표 줄은 일기 탭 맨 위(만난 사람 위)이고 만난 사람 목록으로 간다. 설정에 "목표" 줄(숫자 자판), 값은 이 폰(ces2027.goal.v1)에만 있고 일기 내보내기 묶음에는 없다');
+    check(!/goal|목표/i.test(diaryT + settingsT + storeT) && P.goalParts === undefined && P.readGoal === undefined && !/\.goal\b|goal-nums/.test(await readFile(join(dist, 'app.css'), 'utf8')),
+      '목표 숫자는 뺐다: 설정 · 일기 · 저장 코드 · 모양 어디에도 목표가 없다');
   }
   check(P.cleanPeople('x').length === 0 && P.cleanPeople([null, 1, { id: 'q', links: [{ kind: 'web', key: 'k', url: 'javascript:alert(1)' }, { kind: 'web', key: 'k2', url: 'https://example.com/' }], met: 'bad' }]).map((p) => p.links.length + p.met).join() === '1', '폰에 남은 값이 망가져 있어도 걸러 낸다 (https가 아닌 주소 · 틀린 날짜)');
   const people = [{ company: '가짜회사', exId: 'x1' }, { company: ' 가짜회사 ', exId: '' }, { company: '다른회사', exId: 'x2' }, { company: '', exId: '' }];
@@ -1619,20 +1612,13 @@ if (await exists('data/meta.json')) {
   check(!/photo/.test(firstScreen), '사진 코드는 첫 화면에 싣지 않는다');
 }
 
-// 회사 링크(R48): 관심 회사의 공식 주소를 줄마다 글로. 로그인하지 않고 어디로도 보내지 않는다.
+// 회사 링크(R48)는 2026-12-06에 뺐다(항목 137). 회사 카드의 공식 링크 · 보내기는 남는다.
 {
   const read = (p) => readFile(join(dist, p), 'utf8');
-  const { officialLinks } = await import('../web/share.js');
-  const byId = new Map([['A1', ['A1', 'Alpha Robotics']], ['B/2', ['B/2', 'Beta 가나']]]);
-  const link = 'https://exhibitors.ces.tech/8_0/exhibitor/exhibitor-details.cfm?exhid={id}';
-  const r = officialLinks([{ id: 'B/2' }, { id: 'NOPE' }, { id: 'A1' }], byId, link, '2026-11-22');
-  const lines = r.text.trim().split('\n');
-  check(r.count === 2 && lines.length === 3 && lines[0] === 'CES 2027 관심 회사 2곳의 공식 전시사 쪽 링크 (자료 2026-11-22에 받음)' && lines[1] === 'Beta 가나 — https://exhibitors.ces.tech/8_0/exhibitor/exhibitor-details.cfm?exhid=B%2F2' && lines[2].startsWith('Alpha Robotics — ') && officialLinks([], byId, link, 'x').text === '',
-    '회사 링크: 관심 목록 차례로 줄마다 "회사 이름 — 공식 주소"이고, 자료에서 빠진 회사는 건너뛰고, 주소의 id는 인코딩하고, 관심이 없으면 빈 글이다');
+  const share = await import('../web/share.js');
   const settingsV = await read('views/settings.js');
-  const linksFn = settingsV.slice(settingsV.indexOf('function linksRow'), settingsV.indexOf('// 종이 명함: 있는지'));
-  check(linksFn.includes("row('회사 링크'") && linksFn.includes('navigator.clipboard.writeText') && linksFn.includes('ces2027-관심회사-공식링크.txt') && /make = async \(\) => \{\s*const \[data, meta\] = await Promise\.all\(\[getExhibitors\(\)/.test(linksFn) && !/fetch\(|sendBeacon|XMLHttpRequest|innerHTML|window\.open|location/.test(linksFn),
-    '설정의 "회사 링크": 복사 · 파일로 둘이고, 전시사 자료는 누를 때만 받고, 로그인하거나 어디로 보내는 코드가 없다');
+  check(share.officialLinks === undefined && !/회사 링크|linksRow|공식링크/.test(settingsV) && typeof share.companyText === 'function',
+    '설정의 "회사 링크"는 뺐다(회사 카드의 보내기는 남는다)');
 }
 
 // 12/5 회사 이름이 드는 기능(장부 224): 회사 카드의 "보내기"(글 한 덩이)와 갈 곳을 달력 파일(.ics)로. 둘 다 폰 안에서 글만 만들고 어디로도 보내지 않는다.

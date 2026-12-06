@@ -6,42 +6,11 @@
 
 import { el, cross } from '../dom.js';
 import { getProfile, setProfile, TAGS } from '../store.js';
-import { dateOf, defaultRemind } from '../alerts.js';
-import { checkAlerts, getPaper, setPaper } from '../notify.js';
+import { checkAlerts } from '../notify.js';
 import { createCardShell } from '../plancard.js';
 import { ACCENTS, cardBase, cleanCard, codeIn, decodeCard, discordText, githubUrl, linkedinUrl, mailText, MAX, moveUrl, phoneText, ROWS, siteUrl } from '../cardcode.js';
 import { qrOf } from '../cardface.js';
 import { cardCss, createFlip, createShow, spoken } from '../cardstage.js';
-
-// 종이 명함: 이벤트 부스에는 명함을 넣어야 하는 곳이 있다. 있는지 묻고, 없으면 준비할 것을 보인다. 답은 폰에만 남는다.
-export function paperPanel(showFrom) {
-  const box = el('section', { class: 'panel' });
-  function draw() {
-    // 다시 물을 날이 없으면 기본(전시 첫날의 8일 전)을 쓴다.
-    const paper = { remindOn: defaultRemind(showFrom), ...(getPaper() || { has: null }) };
-    const answer = (has) => { setPaper({ ...paper, has, asked: dateOf(new Date()) }); checkAlerts(); draw(); };
-    const remind = el('input', { type: 'date', value: paper.remindOn || defaultRemind(showFrom), 'aria-label': '다시 물을 날' });
-    remind.addEventListener('change', () => { if (remind.value) { setPaper({ ...(getPaper() || paper), remindOn: remind.value }); checkAlerts(); } });
-    box.replaceChildren(...[
-      el('h2', { text: '종이 명함' }),
-      el('p', { text: '명함을 넣어야 응모되는 부스가 있다. 종이 명함이 있나요?' }),
-      el('div', { class: 'segs', role: 'group', 'aria-label': '종이 명함이 있나요' },
-        el('button', { class: 'seg', type: 'button', text: '있다', 'aria-pressed': paper.has === true ? 'true' : 'false', onclick: () => answer(true) }),
-        el('button', { class: 'seg', type: 'button', text: '없다', 'aria-pressed': paper.has === false ? 'true' : 'false', onclick: () => answer(false) })),
-      paper.has === false ? el('div', { class: 'block' },
-        el('h3', { text: 'QR 명함으로 대신' }),
-        el('ul', { class: 'dots' },
-          el('li', { text: '통에 넣는 응모는 QR로 안 된다. 종이 명함이 필요하다.' }))) : null,
-      paper.has === false ? el('div', { class: 'block' },
-        el('h3', { text: '종이 명함 만들기' }),
-        el('p', { class: 'note', text: '통에 넣으면 남이 본다. 공개돼도 되는 연락처만.' })) : null,
-      el('label', { class: 'field' }, el('span', { class: 'label', text: '출발 전에 다시 물을 날' }), remind),
-      el('p', { class: 'note', text: '이 폰에만 남는다.' }),
-    ].filter(Boolean));
-  }
-  draw();
-  return box;
-}
 
 const field = (label, input) => el('label', { class: 'field' }, el('span', { class: 'label', text: label }), input);
 
