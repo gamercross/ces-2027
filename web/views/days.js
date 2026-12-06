@@ -104,7 +104,7 @@ export async function render() {
     });
     return el('section', { class: 'panel' },
       el('h2', { text: `내 일정 ${events.length}개` }),
-      el('p', { class: 'note', text: target ? `"${target.name}"을(를) 고치는 중이다.` : '모임 · 공연 · 이동 같은 전시 밖 일정. 갈 곳과 지도에도 보인다.' }),
+      target ? el('p', { class: 'note', text: `"${target.name}"을(를) 고치는 중이다.` }) : null,
       events.length ? el('ul', { class: 'stack' }, events.map((e) => {
         const link = placeLink(places, e.place);
         return el('li', { class: 'entry' },

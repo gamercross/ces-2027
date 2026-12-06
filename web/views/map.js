@@ -1059,7 +1059,7 @@ export async function render({ rest = [] } = {}) {
     else if (where.inside) whereText.textContent = `${L.campuses.find((c) => c.k === where.campus)?.ko} 안 (GPS)`;
     else whereText.textContent = `가장 가까운 곳은 ${L.campuses.find((c) => c.k === where.campus)?.ko}, 약 ${where.meters >= 1000 ? `${(where.meters / 1000).toFixed(where.meters >= 10000 ? 0 : 1)}km` : `${where.meters}m`} 떨어져 있다 (GPS)`;
     if (!next) {
-      nextBox.replaceChildren(el('p', { class: 'note', text: pins.length ? '이 날 갈 곳이 남아 있지 않다.' : '관심 회사를 넣으면 다음 갈 곳이 나온다.' }));
+      nextBox.replaceChildren(...(pins.length ? [el('p', { class: 'note', text: '이 날 갈 곳이 남아 있지 않다.' })] : []));
       return;
     }
     const row = rows.get(next.id);

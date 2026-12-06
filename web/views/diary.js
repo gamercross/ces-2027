@@ -1,13 +1,14 @@
-// 회사 일기: 본 회사마다 날짜 · 본 것 · 느낀 점 · 누구에게(네 태그)를 쓴다. 폰에만 남는다.
-// "누구의 어떤 문제를 푸나"(R64, 선택)는 "더 적기" 안의 한 칸이다. 적으면 일기 카드 · 내보낸 파일 · 모은 일기 한 장에 "푸는 문제"로 같이 나온다.
+// 일기: 쓰는 화면은 사진 + "이게 뭐였나" 두 칸이다(R77, 12/6). 폰에만 남는다.
+// 옛 일기에는 날짜 · 본 것 · 느낀 점 · 누구에게(네 태그) · "누구의 어떤 문제를 푸나"(R64)가 있다. 쓰는 칸은 없앴지만 자료는 그대로이고 일기 카드 · 내보낸 파일 · 모은 일기 한 장에 그대로 나온다.
 // 일기 탭 맨 위에는 "만난 사람"이 있어 누구를 만났는지 바로 보인다(6단계).
 // 보내기를 누른 일기만 폰 밖으로 나간다. 모으는 곳은 아직 정하지 않아, 지금은 파일로 내보낸다.
 // 일기마다 사진 한 장(R49)을 넣을 수 있다: 폰에서 줄여(긴 변 1024px · 150KB 안, web/photo.js) 이 폰(IndexedDB, web/photo-store.js)에만 둔다. 파일로 내려받을 때만 그 파일에 들어가고 모으는 곳 주소로는 가지 않는다.
 // 듣기에서 만든 초안(draft)은 사람이 다듬어 남긴 뒤에만 보낸다. 들은 글(원문 · 번역)과 녹음은 모으는 곳 주소로는 보내지 않는다. 파일로 내려받을 때만 일기와 이어진 대화(들은 글)가 그 파일에 들어가고, 녹음은 어느 때도 가지 않는다.
 
 import { chevron, el } from '../dom.js';
+import { goRow } from '../rows.js';
 import { getExhibitors, getSettings } from '../data.js';
-import { getDiary, getInterests, getProfile, getTalks, load, save, setDiary, TAGS, tagKo } from '../store.js';
+import { getDiary, getInterests, getProfile, getTalks, load, save, setDiary, tagKo } from '../store.js';
 import { asText, bundle, collectorUrl, fileName, talksFor } from '../diary.js';
 import { handFile } from '../handoff.js';
 import { countAt, goalParts } from '../people.js';
@@ -18,6 +19,8 @@ import { personCard, personRow } from '../people-ui.js';
 const today = () => { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 const oneLine = (s) => String(s || '').split(/\s+/).filter(Boolean).join(' ');
+// 일기의 제목: 회사 이름 → 적은 글의 앞머리 → 사진만 있으면 "사진".
+const titleOf = (e) => e.company || oneLine(e.saw || e.felt).slice(0, 24) || (e.photo ? '사진' : '일기');
 const clock = (secs) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 
 // 들은 글: 줄마다 원문(영어)과 번역(한국어). 접어 둔다.
@@ -71,14 +74,13 @@ function photoBox(e) {
   return box;
 }
 
-// 일기 쓰기: 필수는 "본 것" 한 칸이다. 날짜는 오늘로 채우고, 회사는 갈 곳의 "일기 쓰기"에서 오면 미리 채운다(없어도 된다).
-// 첫 화면은 "본 것" 칸 + "폰에 남기기"뿐이다. 나머지 칸(회사 · 날짜 · 푸는 문제 · 느낀 점 · 사진 · 누구에게 · 대화)은 "더 적기" 아래 접는다(2026-11-24, 편의성 점검 6절 3번).
-// 이미 적힌 칸이 있는 일기를 고칠 때와, 적다 만 느낀 점이 돌아올 때는 펴 둔다(적힌 것이 숨지 않게).
-// 적던 글은 폰에 남겨 앱을 닫아도 돌아온다(남기기 전까지). 누구에게는 마지막에 고른 것을 기억한다.
+// 일기 쓰기(R77, 2026-12-06 이재엽 "일기도 간단하게 사진이랑 이게 뭐였는지만"): 쓰는 화면에는 **사진**과 **"이게 뭐였나"** 한 칸뿐이다.
+// 사진만 있어도, 글만 있어도 남는다. 날짜는 오늘, 회사는 갈 곳 · 만난 사람에서 왔으면 그 회사로 묻지 않고 채운다(제목 아래 한 줄로 보인다).
+// 옛 일기의 다른 칸(날짜 · 회사 · 푸는 문제 · 느낀 점 · 누구에게 · 들은 글 · 녹음 · 대화)은 건드리지 않는다: 고쳐도 그대로 남고 카드와 내보내기에 그대로 보인다.
+// "이게 뭐였나"에 적은 글은 지금까지의 "본 것"(saw) 칸에 들어간다(파일 꼴은 그대로, 판 번호 1).
+// 적던 글은 폰에 남겨 앱을 닫아도 돌아온다(남기기 전까지).
 const DRAFT = 'diaryDraft.v1';
 const LAST_TAGS = 'diaryTags.v1';
-// "누구의 어떤 문제를 푸나"의 글자 한도. 한 줄로 보이는 칸이라 만난 사람의 대화 한 줄 · 메모 칸과 같다(R61).
-const PROBLEM_MAX = 200;
 
 function form(entry, preset, companies, done) {
   // 만난 사람에서 온 링크: 회사 번호(관심 목록에 없어도 그 회사)나 "n:이름"(목록에 없는 회사 이름)
@@ -89,47 +91,42 @@ function form(entry, preset, companies, done) {
   const saved = fresh ? load(DRAFT, null) : null;
   const want = byName ? '' : preset || '';
   const back = saved && (saved.exId || '') === want && (saved.byName || '') === byName ? saved : null;
-  const lastTags = load(LAST_TAGS, null);
-  const e = entry || { date: today(), exId: byName ? '' : preset || '', company: byName, saw: back?.saw || '', felt: back?.felt || '', problem: back?.problem || '', for: Array.isArray(lastTags) ? lastTags : getProfile()?.tag ? [getProfile().tag] : [] };
-  const known = companies.find((c) => c.id === e.exId);
-  const pick = el('select', { name: 'company', 'aria-label': '회사' },
-    el('option', { value: '', text: companies.length ? '회사는 나중에 · 관심 회사에서 고른다' : '회사는 나중에' }),
-    companies.map((c) => el('option', { value: c.id, selected: c.id === e.exId, text: c.name })));
-  const other = el('input', { name: 'other', maxlength: 80, placeholder: '목록에 없는 회사 이름', value: known ? '' : e.company || '' });
-  const date = el('input', { type: 'date', name: 'date', required: true, value: e.date });
-  const saw = el('textarea', { name: 'saw', rows: 4, maxlength: 600, placeholder: '무엇을 봤나 (제품 · 시연 · 들은 말)' });
-  saw.value = e.saw || '';
-  const felt = el('textarea', { name: 'felt', rows: 2, maxlength: 600, placeholder: '무엇이 달라질 것 같나 · 해 볼 것 하나 (선택)' });
-  felt.value = e.felt || '';
-  // 누구의 어떤 문제를 푸나(R64): 제품 설명만 듣지 않고 "누가 무엇 때문에 쓰나"를 한 줄로. 비워도 된다.
-  const problem = el('textarea', { name: 'problem', rows: 2, maxlength: PROBLEM_MAX, placeholder: '예: 물류 창고 직원 · 무거운 짐 나르기' });
-  problem.value = e.problem || '';
-  const tags = el('div', { class: 'choices', role: 'group', 'aria-label': '누구에게' },
-    TAGS.map((t) => el('label', { class: 'choice' }, el('input', { type: 'checkbox', name: 'for', value: t.k, checked: e.for?.includes(t.k) }), el('span', { text: t.ko }))));
-  const error = el('p', { class: 'error', role: 'alert', hidden: true });
-  // 사진 한 장: 고르면 폰에서 줄여 미리 보인다. "폰에 남기기"를 누를 때 이 폰에 담는다.
+  const known = companies.find((c) => c.id === (entry ? entry.exId : want));
+  const company = entry ? entry.company || '' : known ? known.name : byName;
+
+  const what = el('textarea', { name: 'saw', rows: 3, maxlength: 600, 'aria-describedby': 'diary-error' });
+  what.value = entry ? entry.saw || '' : back?.saw || '';
+  const error = el('p', { class: 'error', id: 'diary-error', role: 'alert', hidden: true });
+
+  // 사진 한 장: 큰 칸을 누르면 고른다. 고르면 폰에서 줄여 그 칸에 보인다. "폰에 남기기"를 누를 때 이 폰에 담는다.
   let photoNew = null; // { blob, w, h }
   let photoGone = false;
   let photoUrl = '';
+  let hasPhoto = false;
   const photoImg = el('img', { class: 'photo', alt: '넣을 사진', hidden: true });
   const photoNote = el('p', { class: 'note', role: 'status' });
   const photoFile = el('input', { type: 'file', accept: 'image/*', class: 'file-hidden', 'aria-label': '사진 고르기', tabindex: '-1' });
-  const photoPick = el('button', { class: 'pick', type: 'button', onclick: () => photoFile.click() });
+  const photoAsk = el('span', { class: 'photo-ask', text: '사진 넣기' });
+  const photoPick = el('button', { class: 'photo-pick', type: 'button', onclick: () => photoFile.click() }, photoImg, photoAsk);
   const photoDrop = el('button', { class: 'pick', type: 'button', text: '사진 빼기', hidden: true });
   const showPhoto = (blob, w, h) => {
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     photoUrl = blob ? URL.createObjectURL(blob) : '';
     if (blob) { photoImg.src = photoUrl; if (w) photoImg.width = w; if (h) photoImg.height = h; }
+    hasPhoto = !!blob;
     photoImg.hidden = !blob;
+    photoAsk.hidden = !!blob;
     photoDrop.hidden = !blob;
-    photoPick.textContent = blob ? '사진 바꾸기' : '사진 넣기';
+    photoPick.classList.toggle('filled', !!blob);
+    photoPick.setAttribute('aria-label', blob ? '사진 바꾸기' : '사진 넣기');
   };
   showPhoto(null);
   if (entry?.photo) {
+    hasPhoto = true; // 꺼내는 동안에도 사진이 있는 일기다
     photoNote.textContent = '사진을 꺼내는 중이다.';
     import('../photo-store.js').then(({ loadPhoto }) => loadPhoto(entry.id)).then((blob) => {
       if (photoNew || photoGone) return;
-      if (blob) { showPhoto(blob, entry.photo.w, entry.photo.h); photoNote.textContent = ''; } else photoNote.textContent = '사진이 이 폰에 없다.';
+      if (blob) { showPhoto(blob, entry.photo.w, entry.photo.h); photoNote.textContent = ''; } else { hasPhoto = false; photoNote.textContent = '사진이 이 폰에 없다.'; }
     }).catch(() => { photoNote.textContent = '사진을 꺼내지 못했다.'; });
   }
   photoFile.addEventListener('change', async () => {
@@ -138,69 +135,36 @@ function form(entry, preset, companies, done) {
     if (!file) return;
     photoNote.textContent = '사진을 줄이는 중이다.';
     try {
-      const { shrink, MAX_BYTES, MAX_EDGE } = await import('../photo.js');
+      const { shrink } = await import('../photo.js');
       const r = await shrink(file);
       photoNew = r;
       photoGone = false;
       showPhoto(r.blob, r.w, r.h);
-      photoNote.textContent = `${r.w} × ${r.h} · ${Math.max(1, Math.round(r.blob.size / 1024))}KB로 줄였다 (긴 변 ${MAX_EDGE}px · ${MAX_BYTES / 1024}KB 안). 이 폰에만 남는다.`;
+      error.hidden = true;
+      photoNote.textContent = '이 폰에만 남는다.';
     } catch { photoNote.textContent = '이 사진을 읽지 못했다. 다른 사진을 고른다.'; }
   });
-  photoDrop.addEventListener('click', () => { photoNew = null; photoGone = true; showPhoto(null); photoNote.textContent = '사진을 뺐다. 남기기를 누르면 적용된다.'; });
-  const field = (label, input, hint) => el('label', { class: 'field' }, el('span', { class: 'label', text: label }), input, hint && el('span', { class: 'hint', text: hint }));
-  // 듣기 · 붙여넣기는 이 회사 일기의 일부다(맨 위 단추가 아니라 여기 있다).
-  const tail = known || e.exId ? `/${encodeURIComponent(known?.id || e.exId)}` : '';
-  const talkRow = el('div', { class: 'row-actions' },
-    el('span', { class: 'label', text: '대화' }),
-    el('a', { href: `#/listen${tail}`, text: '듣기' }),
-    el('a', { href: `#/talk${tail}`, text: '대화 붙여넣기' }));
+  photoDrop.addEventListener('click', () => { photoNew = null; photoGone = true; showPhoto(null); photoNote.textContent = ''; });
 
-  const keepDraft = () => { if (fresh) save(DRAFT, saw.value || felt.value || problem.value ? { exId: want, byName, saw: saw.value, felt: felt.value, problem: problem.value } : null); };
-  saw.addEventListener('input', keepDraft);
-  felt.addEventListener('input', keepDraft);
-  problem.addEventListener('input', keepDraft);
+  const keepDraft = () => { if (fresh) save(DRAFT, what.value ? { exId: want, byName, saw: what.value } : null); };
+  what.addEventListener('input', () => { error.hidden = true; keepDraft(); });
 
-  // 어느 회사 일기인지: 회사 칸이 접혀 있어도 제목 아래 한 줄로 보인다(회사가 없으면 줄도 없다). 회사를 바꾸면 따라 바뀐다.
-  const whoLine = el('p', { class: 'note diary-who' });
-  const paintWho = () => { const c = companies.find((x) => x.id === pick.value); whoLine.textContent = c ? c.name : other.value.trim(); whoLine.hidden = !whoLine.textContent; };
-  pick.addEventListener('change', paintWho);
-  other.addEventListener('input', paintWho);
-  paintWho();
-  // "더 적기": 고칠 때는 적힌 칸이 하나라도 있으면 펴 둔다. 새로 쓸 때는 접어 둔다(미리 채운 회사 · 날짜 · 누구에게는 적은 것으로 치지 않는다).
-  const filled = entry ? Boolean(entry.company || entry.exId || entry.felt || entry.problem || entry.photo || entry.heard?.length || entry.audio || (entry.for || []).length) : Boolean(back?.felt || back?.problem);
-  const more = el('details', { class: 'more', open: filled },
-    el('summary', { text: '더 적기' }),
-    el('div', { class: 'more-body' },
-      field('회사', pick), field('', other),
-      field('날짜', date),
-      // 들은 글 · 녹음이 있는 일기에만 이 칸이 있다(없는 일기를 고칠 때 빈 회색 띠가 보이던 것을 없앴다).
-      entry && (entry.heard?.length || entry.audio) ? el('div', { class: 'entry' }, heardBox(entry), entry.audio ? el('p', { class: 'note', text: '녹음은 일기 카드에서 듣는다.' }) : null) : null,
-      field('누구의 어떤 문제를 푸나 (선택)', problem),
-      field('느낀 점', felt),
-      el('div', { class: 'field photo-field' }, el('span', { class: 'label', text: '사진 (한 장, 선택)' }), photoImg, el('div', { class: 'row-actions' }, photoPick, photoDrop, photoFile), photoNote),
-      el('div', { class: 'field' }, el('span', { class: 'label', text: '누구에게 (여럿 가능)' }), tags),
-      talkRow));
-
-  const node = el('form', { class: 'panel form', novalidate: true },
+  const node = el('form', { class: 'panel form diary-form', novalidate: true },
     el('h1', { text: entry?.draft ? '일기 초안 다듬기' : entry ? '일기 고치기' : '일기 쓰기' }),
-    whoLine,
+    // 어느 회사 일기인지: 묻지 않고 채운 것을 제목 아래 한 줄로 보인다(회사가 없으면 줄도 없다).
+    company ? el('p', { class: 'note diary-who', text: company }) : null,
     entry?.draft ? el('p', { class: 'note', text: '초안이다. 다듬어 남기기 전에는 보내지 않는다.' }) : null,
-    field('본 것', saw),
-    more,
+    el('div', { class: 'field photo-field' }, el('span', { class: 'label', id: 'diary-photo-label', text: '사진' }), photoPick, photoFile, el('div', { class: 'row-actions' }, photoDrop), photoNote),
+    el('label', { class: 'field' }, el('span', { class: 'label', text: '이게 뭐였나' }), what),
     error,
     el('div', { class: 'dock' },
       el('button', { class: 'btn', type: 'submit', text: '폰에 남기기' }),
       el('button', { class: 'btn ghost', type: 'button', text: '그만두기', onclick: () => { if (fresh) save(DRAFT, null); done(); } })));
   node.addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    // 접힌 칸이 틀렸으면 펴고 그 칸으로 간다.
-    const fail = (msg, input) => { error.textContent = msg; error.hidden = false; if (input && more.contains(input)) more.open = true; input?.focus(); };
-    const chosen = companies.find((c) => c.id === pick.value);
-    const company = chosen ? chosen.name : other.value.trim();
-    if (!/^\d{4}-\d\d-\d\d$/.test(date.value)) return fail('날짜를 고른다.', date);
-    if (!saw.value.trim() && !felt.value.trim()) return fail('본 것을 한 줄 적는다.', saw);
-    // 관심 목록에 없는 회사의 초안이면, 이름을 바꾸지 않은 한 그 회사 번호와 부스를 그대로 둔다.
-    const same = !chosen && entry && company === entry.company;
+    const fail = (msg, input) => { error.textContent = msg; error.hidden = false; input?.focus(); };
+    // 사진만 있어도, 글만 있어도 남는다. 둘 다 없을 때만 막는다(옛 일기는 느낀 점만 있어도 된다).
+    if (!what.value.trim() && !hasPhoto && !entry?.felt) return fail('사진을 넣거나 한 줄 적는다.', what);
     const id = entry?.id || newId();
     // 사진: 새로 고른 것은 이 폰에 먼저 담는다. 저장 공간이 모자라면 글도 남기지 않고 까닭을 말한다(사진만 빼고 남길 수 있게).
     let photoMeta = photoGone ? null : entry?.photo || null;
@@ -211,34 +175,30 @@ function form(entry, preset, companies, done) {
         photoMeta = { bytes: photoNew.blob.size, w: photoNew.w, h: photoNew.h };
       } catch (err) {
         const { isFull } = await import('../photo-store.js');
-        return fail(isFull(err) ? '저장 공간이 모자라 사진을 못 담았다. "사진 빼기"로 글만 남기거나, 설정의 저장 공간에서 비우고 다시 누른다.' : '사진을 이 폰에 담지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다. "사진 빼기"로 글만 남길 수 있다.');
+        return fail(isFull(err) ? '저장 공간이 모자라 사진을 못 담았다. "사진 빼기"로 글만 남기거나, 설정의 받아 둔 모델을 비우고 다시 누른다.' : '사진을 이 폰에 담지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다. "사진 빼기"로 글만 남길 수 있다.');
       }
     }
-    const next = {
-      id,
-      date: date.value,
-      exId: chosen ? chosen.id : same ? entry.exId || '' : '',
-      company,
-      booth: chosen ? chosen.booth : same ? entry.booth || '' : '',
-      saw: saw.value.trim(),
-      felt: felt.value.trim(),
-      // 한 줄로 보이는 칸이라 줄바꿈 · 겹친 빈칸은 빈칸 하나로. 비웠으면 칸을 두지 않는다(옛 일기와 같은 꼴).
-      ...(oneLine(problem.value) ? { problem: oneLine(problem.value) } : {}),
-      for: [...node.querySelectorAll('input[name=for]:checked')].map((i) => i.value),
-      // 고친 일기는 다시 보내야 하므로 보낸 표시를 지운다.
-      sent: null,
-      // 들은 글과 녹음 표시는 그대로 둔다. 사람이 남겼으니 초안 표시는 뗀다.
-      ...(entry?.heard ? { heard: entry.heard } : {}),
-      ...(entry?.audio ? { audio: entry.audio } : {}),
-      // 이어진 대화(대화 칸)도 그대로 둔다.
-      ...(entry?.talkId ? { talkId: entry.talkId } : {}),
-      ...(photoMeta ? { photo: photoMeta } : {}),
-    };
+    // 새 일기의 "누구에게"는 묻지 않고 채운다: 마지막에 고른 것(옛 판에서) → 내 명함의 "나". 모은 일기 한 장이 이 칸으로 나눈다.
+    const lastTags = load(LAST_TAGS, null);
+    const next = entry
+      // 고칠 때: 옛 칸(날짜 · 회사 · 부스 · 느낀 점 · 푸는 문제 · 누구에게 · 들은 글 · 녹음 · 대화)은 그대로 두고 글과 사진만 바꾼다.
+      ? (() => { const { draft, photo, sent, ...keep } = entry; return { ...keep, saw: what.value.trim(), sent: null, ...(photoMeta ? { photo: photoMeta } : {}) }; })()
+      : {
+        id,
+        date: today(),
+        exId: known ? known.id : '',
+        company,
+        booth: known ? known.booth : '',
+        saw: what.value.trim(),
+        felt: '',
+        for: Array.isArray(lastTags) ? lastTags : getProfile()?.tag ? [getProfile().tag] : [],
+        sent: null,
+        ...(photoMeta ? { photo: photoMeta } : {}),
+      };
     const list = getDiary().filter((x) => x.id !== next.id);
     list.push(next);
     if (!setDiary(list)) return fail('이 폰에 저장하지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다.');
     if (photoGone && entry?.photo) { try { const { dropPhoto } = await import('../photo-store.js'); await dropPhoto(id); } catch { /* 없으면 지울 것도 없다 */ } }
-    save(LAST_TAGS, next.for);
     if (fresh) save(DRAFT, null);
     done('일기를 폰에 남겼다.');
   });
@@ -282,10 +242,11 @@ export async function render({ rest, go }) {
       el('div', { class: 'pcard-top' },
         el('span', { class: 'pcard-sub', text: `${e.date} · ${e.draft ? '초안 · 다듬어야 보낸다' : e.sent ? `보냄 ${new Date(e.sent).toLocaleDateString('ko-KR')}` : '아직 보내지 않음'}` }),
         el('button', { class: 'btn ghost pcard-close', type: 'button', text: '닫기', onclick: () => shell.close() })),
-      el('h2', { class: 'pcard-name', text: e.company || '회사 미정' }),
+      el('h2', { class: 'pcard-name', text: titleOf(e) }),
       (e.for || []).length ? el('p', { class: 'card-tags' }, ...(e.for || []).map((k) => el('span', { class: 'tag mint', text: tagKo(k) }))) : null,
       e.problem ? el('p', { class: 'pcard-note diary-problem' }, el('span', { class: 'label', text: '푸는 문제' }), ` ${e.problem}`) : null,
-      e.saw ? el('div', {}, el('p', { class: 'label', text: '본 것' }), el('p', { class: 'pcard-note', text: e.saw })) : null,
+      // 회사가 없는 일기는 적은 글이 이미 제목이다. 글이 제목보다 길 때만 아래에 다 보인다.
+      e.saw && (e.company || e.saw !== titleOf(e)) ? el('div', {}, e.felt || e.problem ? el('p', { class: 'label', text: '본 것' }) : null, el('p', { class: 'pcard-note', text: e.saw })) : null,
       e.felt ? el('div', {}, el('p', { class: 'label', text: '느낀 점' }), el('p', { class: 'pcard-note', text: e.felt })) : null,
       n ? el('p', { class: 'note' }, `이 회사에서 만난 사람 ${n}명 · `, el('a', { href: '#/people', text: '보기' })) : null,
       heardBox(e),
@@ -364,13 +325,26 @@ export async function render({ rest, go }) {
       if (!day || day.date !== e.date) { day = { date: e.date, items: [] }; days.push(day); }
       day.items.push(e);
     }
-    const row = (e) => el('li', { class: e.sent ? 'stop seen' : 'stop' },
-      el('button', { class: 'stop-open', type: 'button', 'aria-label': `${e.company || '회사 미정'} 일기 카드 열기`, onclick: (ev) => { openId = e.id; shell.open(entryCard(e), ev.currentTarget); } },
-        el('span', { class: 'no av', text: [...(e.company || '일')][0] }),
-        el('span', { class: 'stop-main' },
-          el('span', { class: 'name' }, e.company || '회사 미정', e.draft ? el('span', { class: 'tag', text: '초안' }) : null, (e.for || []).map((k) => el('span', { class: 'tag mint', text: tagKo(k) }))),
-          el('span', { class: 'where clamp', text: e.saw || e.felt || '' }))),
-      el('span', { class: 'state', text: e.draft ? '초안' : e.sent ? '보냄' : '' }));
+    // 회사가 없는 일기(R77부터는 회사를 묻지 않는다)는 적은 글이 제목이다. 사진이 있으면 번호 자리에 작은 그림.
+    const row = (e) => {
+      const title = titleOf(e);
+      const av = el('span', { class: 'no av', text: [...title][0] || '일' });
+      if (e.photo) import('../photo-store.js').then(({ loadPhoto }) => loadPhoto(e.id)).then((blob) => {
+        if (!blob || !av.isConnected) return;
+        const url = URL.createObjectURL(blob);
+        const img = el('img', { class: 'av-photo', src: url, alt: '' });
+        img.addEventListener('load', () => URL.revokeObjectURL(url), { once: true });
+        av.replaceChildren(img);
+        av.classList.add('has-photo');
+      }).catch(() => {});
+      return el('li', { class: e.sent ? 'stop seen' : 'stop' },
+        el('button', { class: 'stop-open', type: 'button', 'aria-label': `${title} 일기 카드 열기`, onclick: (ev) => { openId = e.id; shell.open(entryCard(e), ev.currentTarget); } },
+          av,
+          el('span', { class: 'stop-main' },
+            el('span', { class: 'name' }, title, e.draft ? el('span', { class: 'tag', text: '초안' }) : null),
+            e.company && (e.saw || e.felt) ? el('span', { class: 'where clamp', text: e.saw || e.felt }) : null)),
+        el('span', { class: 'state', text: e.draft ? '초안' : e.sent ? '보냄' : '' }));
+    };
 
     // 보내기: 한 줄 띠
     const sendBand = all.length ? el('section', { class: 'panel band' },
@@ -378,7 +352,7 @@ export async function render({ rest, go }) {
         el('h2', { text: unsent.length ? `보내지 않은 일기 ${unsent.length}개` : '보낼 일기가 없다' }),
         el('div', { class: 'actions' }, send, copy)),
       drafts.length ? el('p', { class: 'note', text: `초안 ${drafts.length}개는 다듬어 남겨야 보낼 수 있다. 녹음은 안 간다.` }) : null,
-      status) : el('section', { class: 'panel' }, el('p', { class: 'note', text: '일기 0개. 아래 "일기 쓰기"로 시작한다.' }), status);
+      status) : el('section', { class: 'panel', hidden: !message }, status);
 
     holder.replaceChildren(el('div', { class: 'page listpage' },
       el('section', { class: 'head' }, el('h1', { text: '일기' })),
@@ -386,6 +360,10 @@ export async function render({ rest, go }) {
       metPanel,
       ...(all.length ? days.map((d) => el('section', { class: 'panel' }, el('h2', { text: d.date }), el('ul', { class: 'stops' }, d.items.map(row)))) : []),
       sendBand,
+      // 듣기 · 대화 붙여넣기(R77): 쓰는 화면에서 뺀 대신 일기 탭 아래에 줄 한 꼴로 둔다. 만든 초안은 위 목록에 일기로 들어온다.
+      el('section', { class: 'panel' }, el('ul', { class: 'setlist' },
+        goRow('듣기', '', { href: '#/listen', say: '열기' }),
+        goRow('대화 붙여넣기', '', { href: '#/talk', say: '열기' }))),
       shell.node,
       // 한 손으로 닿게 탭 바로 위에 하나.
       el('div', { class: 'dock solo' }, el('a', { class: 'btn', href: '#/diary/new', text: '일기 쓰기' }))));

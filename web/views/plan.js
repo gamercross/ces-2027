@@ -251,7 +251,6 @@ export async function render() {
     const inShow = events.some((e) => showDates.has(e.date));
     if (!list.length) {
       sections.push(el('section', { class: 'panel' },
-        el('p', { text: '관심 회사를 고르면 갈 곳이 생긴다.' }),
         // 갈 곳이 비어 있어도 카톡으로 받은 글 · 링크를 넣을 길이 있어야 한다(R74 덧: 전에는 이 칸이 "목록 고치기" 안에만 있어 빈 화면에서는 안 보였다). 검정 단추는 그대로 하나다.
         el('div', { class: 'actions' }, el('a', { class: 'btn', href: '#/map', text: '지도에서 회사 찾기' }),
           el('button', { class: 'btn ghost', type: 'button', text: '받은 목록 넣기', onclick: (ev) => {
@@ -315,7 +314,7 @@ export async function render() {
           el('p', { class: 'big', text: items.length ? '이 날 갈 곳을 다 다녀왔다.' : '이 날 넣은 곳이 없다.' }),
           items.length ? null
             : noDate ? el('button', { class: 'btn', type: 'button', text: `날짜 없는 곳 ${noDate}곳 보기`, onclick: goNoDate })
-              : el('p', { class: 'note', text: '지도에서 회사를 고르고 "갈 곳에 넣기"에서 이 날을 누른다.' })));
+              : null));
       }
 
       // 그다음 곳들: 내 일정은 때에 맞는 자리에 점선 칸으로 끼운다.
@@ -348,7 +347,6 @@ export async function render() {
       const cardCount = todo.filter((it) => (byId.get(it.id)?.[7] || []).some((b) => { const a = b.lastIndexOf('@'); return allMarks[`${b.slice(a + 1)}|${b.slice(0, a)}`]; })).length;
       const notes = [
         d.pre ? el('p', { class: 'note', text: d.note }) : null,
-        !d.key ? el('p', { class: 'note', text: '날짜를 정하지 않은 곳이다. 이름을 눌러 날짜를 고른다.' }) : null,
         hours?.off ? el('p', { class: 'note', text: '이 날은 안 보는 날로 정했다.' }) : null,
         // 그 날에 들어가는 수를 넘으면 알려 준다 (막지는 않는다).
         over > 0 ? el('p', { class: 'note warn', text: `${over}곳이 내 시간에 안 들어간다. 다른 날로 옮기거나 내 시간을 늘린다.` }) : null,
@@ -461,15 +459,15 @@ export async function render() {
   const codeForm = el('form', { class: 'inline' }, el('label', { class: 'field' }, el('span', { class: 'label', text: '받은 목록 넣기' }), codeInput), el('button', { class: 'btn ghost', type: 'submit', text: '넣기' }));
   let codeFrom = null; // 빈 화면의 "받은 목록 넣기"에서 열었으면 그 단추(닫을 때 초점이 돌아갈 곳)
   codeForm.addEventListener('submit', (ev) => { ev.preventDefault(); if (codeInput.value.trim()) { const text = codeInput.value; codeInput.value = ''; offer(text, codeFrom?.isConnected ? codeFrom : toolsBtn); } });
-  const toolRow = (title, sub, onclick) => el('li', {}, el('button', { class: 'pick-row', type: 'button', onclick }, el('b', { text: title }), el('span', { text: sub })));
+  const toolRow = (title, sub, onclick) => el('li', {}, el('button', { class: 'pick-row', type: 'button', onclick }, el('b', { text: title }), sub ? el('span', { text: sub }) : null));
   const tools = () => {
     const none = getInterests().filter((it) => !it.day).length;
     roomNote.textContent = roomText();
     return [
       el('div', { class: 'pcard-top' }, el('h2', { class: 'pcard-tools-title', text: '목록 고치기' }), el('button', { class: 'btn ghost pcard-close', type: 'button', text: '닫기', onclick: () => shell.close() })),
       el('ul', { class: 'pick-list' },
-        toolRow('날짜 없는 곳을 날마다 나누기', none ? `날짜 없음 ${none}곳을 홀이 같은 곳끼리 같은 날에 넣는다` : '지금은 날짜 없는 곳이 없다', fill),
-        toolRow('가까운 곳끼리 줄 세우기', '부스 번호로 걷는 차례를 짐작해 다시 세운다', sort),
+        toolRow('날짜 없는 곳을 날마다 나누기', none ? `날짜 없음 ${none}곳` : '지금은 날짜 없는 곳이 없다', fill),
+        toolRow('가까운 곳끼리 줄 세우기', '', sort),
         toolRow('다른 사람에게 보내기', '회사와 날짜만 간다. 명함 · 일기는 안 간다', send)),
       toolNote,
       el('div', { class: 'tools' },

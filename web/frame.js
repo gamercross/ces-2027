@@ -14,7 +14,7 @@ const online = () => typeof navigator === 'undefined' || navigator.onLine !== fa
 export function loading(text = '불러오는 중이다.') {
   return el('section', { class: 'panel wait', 'aria-busy': 'true', role: 'status' },
     el('p', { class: 'big', text }),
-    el('p', { class: 'note', text: online() ? '망이 느리면 조금 걸린다.' : '인터넷이 없다. 폰에 담아 둔 것으로 연다.' }));
+    online() ? null : el('p', { class: 'note', text: '인터넷이 없다. 폰에 담아 둔 것으로 연다.' }));
 }
 
 // 비었다: 왜 비었는지와 다음에 할 일 하나.

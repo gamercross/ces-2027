@@ -83,7 +83,6 @@ export async function render({ rest, go }) {
     let panel;
     if (mode === 'listen') {
       panel = el('div', { class: 'block' },
-        el('p', { class: 'note', text: '마이크로 상대의 영어를 받아 적는다. 멈추면 초안이 된다.' }),
         el('div', { class: 'actions' }, el('a', { class: 'btn', href: `#/listen${company.id ? `/${encodeURIComponent(company.id)}` : ''}`, text: '듣기 열기' })));
     } else if (mode === 'hand') {
       const orig = el('input', { maxlength: 500, placeholder: '들은 말이나 한 말', 'aria-label': '들은 말이나 한 말' });
@@ -103,7 +102,6 @@ export async function render({ rest, go }) {
       };
       orig.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); add(); } });
       panel = el('div', { class: 'block' },
-        el('p', { class: 'note', text: '영어는 상대 말, 한국어는 내 말로 읽는다.' }),
         el('label', { class: 'field' }, el('span', { class: 'label', text: '들은 말이나 한 말' }), orig),
         el('div', { class: 'field' }, el('span', { class: 'label', text: '누가 한 말' }), picks),
         el('div', { class: 'actions' }, el('button', { class: 'btn', type: 'button', text: '줄 넣기', onclick: add })));
@@ -152,7 +150,7 @@ export async function render({ rest, go }) {
     });
     listBox.replaceChildren(el('section', { class: 'panel' },
       el('h2', { text: `이 회사와 한 대화 ${talks.length}개` }),
-      items.length ? el('ul', { class: 'stack' }, items) : el('p', { class: 'note', text: '아직 없다. 위에서 넣는다.' }),
+      items.length ? el('ul', { class: 'stack' }, items) : el('p', { class: 'note', text: '아직 없다.' }),
       el('p', { class: 'note', text: '이 폰에만 남는다. 녹음은 안 간다.' })));
   }
 
@@ -163,7 +161,6 @@ export async function render({ rest, go }) {
   return el('div', { class: 'page' },
     el('section', { class: 'panel' },
       el('h1', {}, '대화', company.name ? ` · ${company.name}` : ''),
-      el('p', { class: 'lead', text: '대화 기록을 붙여 넣으면 일기 초안이 된다.' }),
       company.id ? (company.booth ? el('p', { class: 'note', text: `부스 ${company.booth.split('@')[0]}` }) : null) : el('label', { class: 'field' }, el('span', { class: 'label', text: '회사' }), nameBox),
       el('div', { class: 'actions' }, el('a', { class: 'btn ghost', href: `#/listen${company.id ? `/${encodeURIComponent(company.id)}` : ''}`, text: '듣기' }))),
     el('section', { class: 'panel' }, el('h2', { text: '대화 넣기' }), modeBox, status),
