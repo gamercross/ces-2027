@@ -137,6 +137,7 @@ async (page) => {
   check((await text('.pcard-sub')).startsWith('1월 7일 1번째') && (await stored())[2].day === 2, `다른 날로 옮기기: 카드가 "${await text('.pcard-sub')}"로 바뀐다`);
   await page.keyboard.press('Escape');
   await settle(200);
+  await page.locator('.pcard-back').waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {}); // R77: 창은 0.2초 내려간 뒤에 닫힌다
   check((await page.locator('.pcard-back').isHidden()) && (await text('.daynav-day')) === '1월 7일 (목)' && (await text('.daynav-left')) === '· 남은 3곳' && (await text('.subhead')) === '그다음 2곳', 'Esc로 닫히고 보는 날이 따라간다');
   // 빼면 되돌리기가 6초 뜬다
   await page.locator('.after .stop-open').last().click();
@@ -150,7 +151,7 @@ async (page) => {
   // 6. 날짜 넘기기: 전시 나흘 + 날짜 없음. 1/5는 내 일정이 없으면 없다
   for (let i = 0; i < 3; i++) await page.locator('.daynav-btn[data-side="next"]').click();
   await settle(200);
-  check((await text('.daynav-day')) === '날짜 없음' && (await text('.daynav-left')) === '· 남은 1곳' && (await page.locator('.daynav-btn[data-side="next"]').isDisabled()) && (await page.locator('.daynotes').textContent()).includes('이름을 눌러 날짜를 고른다') && (await page.locator('.fold.nodate').count()) === 0, '마지막은 "날짜 없음 · 남은 1곳"이고, 이름을 눌러 날짜를 고르라는 한 줄이 있다(이 날에는 "날짜 없는 곳" 줄이 없다)');
+  check((await text('.daynav-day')) === '날짜 없음' && (await text('.daynav-left')) === '· 남은 1곳' && (await page.locator('.daynav-btn[data-side="next"]').isDisabled()) && (await page.getByText('이름을 눌러 날짜를 고른다').count()) === 0 && (await page.locator('.fold.nodate').count()) === 0, '마지막은 "날짜 없음 · 남은 1곳"이고, 설명 한 줄은 없다(R77: 한 줄 설명을 뺐다. 이 날에는 "날짜 없는 곳" 줄이 없다)');
   await shot('197-where-nodate-360.png');
   for (let i = 0; i < 4; i++) await page.locator('.daynav-btn[data-side="prev"]').click();
   await settle(200);
@@ -179,7 +180,7 @@ async (page) => {
   const keep = await stored();
   const reopen = async (list) => { await page.evaluate((l) => localStorage.setItem('ces2027.interests.v1', JSON.stringify(l)), list); await page.evaluate(() => sessionStorage.setItem('ces2027.planDay', '4')); await page.goto('about:blank'); await page.goto(`${URL}#/plan`); await page.locator('.daynav').waitFor(); await settle(500); };
   await reopen(keep.map((it) => (it.day ? it : { ...it, seen: true })));
-  check((await text('.daynav-day')) === '1월 9일 (토)' && (await page.locator('.nextup > .btn').count()) === 0 && (await page.locator('.fold.nodate').count()) === 0 && (await text('.nextup .note')).includes('갈 곳에 넣기'), '날짜 없는 곳을 다 다녀왔으면 줄도 단추도 없다(지도에서 넣으라는 한 줄 그대로)');
+  check((await text('.daynav-day')) === '1월 9일 (토)' && (await page.locator('.nextup > .btn').count()) === 0 && (await page.locator('.fold.nodate').count()) === 0 && (await page.locator('.nextup .note').count()) === 0 && (await text('.nextup .big')) === '이 날 넣은 곳이 없다.', '날짜 없는 곳을 다 다녀왔으면 줄도 단추도 없다(R77: 설명 한 줄도 뺐다. "이 날 넣은 곳이 없다."만 남는다)');
   await reopen(keep);
   for (let i = 0; i < 3; i++) await page.locator('.daynav-btn[data-side="prev"]').click();
   await settle(200);
@@ -208,6 +209,7 @@ async (page) => {
   await page.getByRole('button', { name: '목록 고치기', exact: true }).click();
   await page.locator('.pcard .pick-row', { hasText: '날짜 없는 곳을 날마다 나누기' }).click();
   await settle(300);
+  await page.locator('.pcard-back').waitFor({ state: 'hidden', timeout: 3000 }).catch(() => {}); // R77: 창은 0.2초 내려간 뒤에 닫힌다
   check((await page.locator('.pcard-back').isHidden()) && (await text('.planpage > p[role="status"]')) === '날짜 없던 1곳을 날마다 나눴다.' && (await stored()).every((it) => it.day >= 1 && it.day <= 4), `날마다 나누기: 카드가 닫히고 "${await text('.planpage > p[role="status"]')}"`);
   await page.getByRole('button', { name: '목록 고치기', exact: true }).click();
   await page.locator('.pcard .pick-row', { hasText: '가까운 곳끼리 줄 세우기' }).click();
@@ -260,9 +262,10 @@ async (page) => {
 
   // 10. 옮긴 것: 설정의 내보내기 줄 둘, 시간과 일정 칩은 둘, 강연 일정
   await page.goto(`${URL}#/settings`);
-  await page.locator('.setlist').waitFor();
+  // R77(12/6): 홈에도 줄 목록(.setlist)이 둘 생겼다. 설정 화면은 맨 위 묶음(.setpanel) 아래의 목록으로 기다린다.
+  await page.locator('.setpanel ~ .panel .setlist').waitFor();
   const setRows = await page.evaluate(() => [...document.querySelectorAll('.setrow')].filter((r) => r.querySelector('.setrow-btns')).map((r) => `${r.querySelector('b').textContent}: ${[...r.querySelectorAll('button')].map((b) => b.textContent).join(' · ')}`));
-  check(setRows.includes('갈 곳 목록: 문서로 · 표로') && setRows.includes('시간 · 일정 파일: 불러오기 · 내보내기') && (await page.locator('.setrow b', { hasText: '종이 명함' }).count()) === 1, `설정: ${setRows.join(' / ')}, 종이 명함 줄`);
+  check(setRows.includes('갈 곳 목록: 문서로 · 표로 · 달력으로') && setRows.includes('시간 · 일정 파일: 불러오기 · 내보내기') && (await page.locator('.setrow b', { hasText: '종이 명함' }).count()) === 1, `설정: ${setRows.join(' / ')}, 종이 명함 줄`);
   await page.evaluate(() => document.querySelector('.setrow-btns').scrollIntoView({ block: 'center' }));
   await noSideScroll('설정');
   await shot('198-settings-files-360.png');
@@ -403,7 +406,7 @@ async (page) => {
   await page.getByRole('button', { name: '2곳 더하기' }).click();
   await page.waitForTimeout(500);
   const taken = await page.evaluate(() => JSON.parse(localStorage.getItem('ces2027.interests.v1') || '[]'));
-  check(blank.text === '관심 회사를 고르면 갈 곳이 생긴다.' && blank.blacks.join() === '지도에서 회사 찾기' && taken.length === 2 && taken[0].id === seed.list[0].id && taken[0].day === 1 && taken[1].day === 2,
+  check(blank.text === '아직 담은 곳이 없다.' && blank.blacks.join() === '지도에서 회사 찾기' && taken.length === 2 && taken[0].id === seed.list[0].id && taken[0].day === 1 && taken[1].day === 2,
     `빈 갈 곳: 글자 단추 "받은 목록 넣기"로 받은 링크를 붙여 넣으면 ${taken.length}곳이 날짜와 함께 담긴다(검정 단추는 "${blank.blacks.join(' · ')}" 하나)`);
 
   console.log(JSON.stringify(checks.map((c) => `${c.ok ? '됨' : '안 됨'} | ${c.what}`), null, 1));

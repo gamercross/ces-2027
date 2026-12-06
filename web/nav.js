@@ -35,12 +35,13 @@ export function geoMeters(lat1, lng1, lat2, lng2) {
 // from: [x, z] 내 자리(지도 좌표) · to: [x, z] 목적지 · opt: { campusFrom, campusTo(캠퍼스 자료), coarse(GPS가 캠퍼스까지만 맞았나) }
 // 돌려주는 것: { meters, minutes, word, sameCampus, arrived, coarse }
 export function estimate(from, to, opt = {}) {
-  const { campusFrom, campusTo, coarse = false } = opt;
+  const { campusFrom, campusTo, coarse = false, along = null } = opt;
   const dx = to[0] - from[0], dz = to[1] - from[1];
   const sameCampus = !campusFrom || !campusTo || campusFrom.k === campusTo.k;
   const meters = Math.hypot(dx, dz) * mPerUnit(campusTo || campusFrom);
   // 곧게 가는 거리보다 길을 돌아가니 조금 더 센다.
-  const walk = meters * 1.25;
+  // 실제 길을 따라 잰 거리(along, 지도의 길 안내)가 있으면 그 거리를 그대로 쓴다.
+  const walk = Number.isFinite(along) && along > 0 ? along * mPerUnit(campusTo || campusFrom) : meters * 1.25;
   return { meters: walk, minutes: Math.max(1, Math.round(walk / WALK_M_PER_MIN)), word: bearingWord(dx, dz), deg: bearingDeg(dx, dz), sameCampus, arrived: sameCampus && walk <= ARRIVED_M && !coarse, coarse };
 }
 

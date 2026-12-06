@@ -138,8 +138,7 @@ export async function render({ rest = [] } = {}) {
   draw();
   return el('div', { class: 'page' },
     el('section', { class: 'head' },
-      el('h1', { text: '강연 일정' }),
-      el('p', { class: 'lead', text: '넣으면 갈 곳과 지도에도 보인다. 시각은 라스베이거스 기준이다.' })),
+      el('h1', { text: '강연 일정' })),
     el('div', { class: 'page' }, box, tabs, chips, picker, status),
     recBox,
     el('section', { class: 'panel' }, count, list),

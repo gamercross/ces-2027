@@ -85,8 +85,8 @@ async (page) => {
 
   // 5. 설정의 내보내기: 파일에 대화가 든다
   await page.goto(`${URL}#/settings`);
-  await page.getByRole('button', { name: '일기 · 대화 전부 파일로' }).waitFor();
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '일기 · 대화 전부 파일로' }).click()]);
+  await page.getByRole('button', { name: '일기 · 대화 · 사진 전부 파일로' }).waitFor();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: '일기 · 대화 · 사진 전부 파일로' }).click()]);
   const chunks = [];
   for await (const chunk of await download.createReadStream()) chunks.push(chunk);
   const file = JSON.parse(Buffer.concat(chunks).toString('utf8'));

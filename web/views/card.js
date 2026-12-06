@@ -28,18 +28,13 @@ export function paperPanel(showFrom) {
       el('div', { class: 'segs', role: 'group', 'aria-label': '종이 명함이 있나요' },
         el('button', { class: 'seg', type: 'button', text: '있다', 'aria-pressed': paper.has === true ? 'true' : 'false', onclick: () => answer(true) }),
         el('button', { class: 'seg', type: 'button', text: '없다', 'aria-pressed': paper.has === false ? 'true' : 'false', onclick: () => answer(false) })),
-      paper.has === true ? el('p', { class: 'note', text: '부스마다 한 장, 만나는 사람 몫도 넉넉히.' }) : null,
       paper.has === false ? el('div', { class: 'block' },
         el('h3', { text: 'QR 명함으로 대신' }),
         el('ul', { class: 'dots' },
-          el('li', { text: '"보여 주기"의 QR을 상대가 찍으면 내 명함이 열린다. 나는 인터넷이 없어도 된다.' }),
           el('li', { text: '통에 넣는 응모는 QR로 안 된다. 종이 명함이 필요하다.' }))) : null,
       paper.has === false ? el('div', { class: 'block' },
         el('h3', { text: '종이 명함 만들기' }),
-        el('ul', { class: 'dots' },
-          el('li', { text: '이름 · 하는 일 한 줄(영문) · 이메일이나 깃허브. 뒷면에 QR을 넣어도 된다.' }),
-          el('li', { text: '통에 넣으면 남이 본다. 공개돼도 되는 연락처만.' }),
-          el('li', { text: '명함 화면의 "내려받기"에 인쇄용 PDF가 있다. 인쇄는 며칠 걸린다. 출발 한 주 전까지 맡긴다.' }))) : null,
+        el('p', { class: 'note', text: '통에 넣으면 남이 본다. 공개돼도 되는 연락처만.' })) : null,
       el('label', { class: 'field' }, el('span', { class: 'label', text: '출발 전에 다시 물을 날' }), remind),
       el('p', { class: 'note', text: '이 폰에만 남는다.' }),
     ].filter(Boolean));
@@ -215,7 +210,6 @@ function form(profile, done, go, moved = null) {
       el('h2', { text: '걸어온 길 (선택)' }), hint, rowsBox, more),
     el('div', { class: 'panel nc-fields', 'data-face': 'back' },
       el('h2', { text: '연락처 (선택)' }),
-      el('p', { class: 'hint', text: '적은 것만 명함에 보인다.' }),
       ...links.map((l) => l.node), seen));
 
   // 적고 있는 칸이 있는 면을 보인다.
@@ -250,10 +244,10 @@ function openFiles(shell, profile, from) {
     const button = el('button', { class: 'pick', type: 'button', text: label, 'aria-label': `${title} ${label}`, disabled: true });
     return { button, node: el('li', { class: 'setrow' }, el('div', { class: 'setrow-main' }, el('b', { text: title }), el('span', { class: 'setrow-state', text: sub })), button) };
   };
-  const png = row('그림', '앞 · 뒤 두 장 (PNG)', '받기');
-  const pdf = row('인쇄용 PDF', '두 쪽 · 90 × 50mm에 바깥 3mm · 600dpi', '받기');
-  const vcf = row('연락처 파일', '열면 연락처에 들어간다 (.vcf)', '받기');
-  const link = row('보내기', '링크를 열면 이 명함이 보인다', '보내기');
+  const png = row('그림', '', '받기');
+  const pdf = row('인쇄용 PDF', '', '받기');
+  const vcf = row('연락처 파일', '', '받기');
+  const link = row('보내기', '', '보내기');
   const move = row('다른 폰으로 옮기기', card.phone ? '전화번호까지 다 들어 있다. 내 폰에만 보낸다' : '적은 것이 다 들어 있다. 내 폰에만 보낸다', '보내기');
   const manual = el('input', { class: 'nc-url', readonly: true, hidden: true, 'aria-label': '명함 링크', onfocus: (ev) => ev.target.select() });
   shell.open([

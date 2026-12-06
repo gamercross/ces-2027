@@ -1,9 +1,10 @@
-// 설정: 맨 위에 글자 크기(네 단계) · 화면 색, 아래는 "이름 왼쪽 · 상태나 단추 오른쪽" 한 줄 목록. 설명 문단은 상태가 문제일 때만 한 줄.
+// 설정: 맨 위에 글자 크기(네 단계) · 화면 색, 아래는 줄 목록. 줄은 홈과 같은 꼴이다(web/rows.js): ›는 열린다(줄 전체가 눌린다), 밑줄 글자는 그 자리에서 한다.
+// 글자 크기 · 화면 색 · 알림은 홈에도 있고 코드는 한 벌이다(web/setrows.js). 이름만으로 아는 줄에는 설명을 붙이지 않는다(R77). 지금 값과 누른 결과만 보인다.
 // 명함 · 알림 · 인터넷 없이 · 저장 공간 · 내보내기 · 자료. 폰 안에서만 일어나고 밖으로 보내지 않는다.
 
 import { el, num, out } from '../dom.js';
 import { getExhibitors, getInfo, getMeta, getPlaces } from '../data.js';
-import { clearMine, getDiary, getInterests, getProfile, getTalks, getTextSize, getTheme, setTextSize, setTheme, tagKo } from '../store.js';
+import { clearMine, getDiary, getInterests, getProfile, getTalks, tagKo } from '../store.js';
 import { getGoal, getPeople, setGoal } from '../people-store.js';
 import { readGoal } from '../people.js';
 import { dropAllAudio } from '../audio-store.js';
@@ -11,101 +12,23 @@ import { bundle, fileName, talksFor } from '../diary.js';
 import { officialLinks } from '../share.js';
 import { handFile } from '../handoff.js';
 import { askInstall, offline, reopen, savedState } from '../offline.js';
-import { alerts, askPermission, checkAlerts, getPaper, getReview, setReviewDay } from '../notify.js';
+import { getPaper, getReview, setReviewDay } from '../notify.js';
 import { readReviewDay, reviewWindow, shortDay } from '../alerts.js';
 import { paperPanel } from './card.js';
 import { fileRows } from './settings-files.js';
 import { createCardShell } from '../plancard.js';
-
-const THEMES = [
-  { k: 'auto', ko: '자동' },
-  { k: 'light', ko: '밝게' },
-  { k: 'dark', ko: '어둡게' },
-];
-const SIZES = [
-  { n: 1, ko: '기본' },
-  { n: 2, ko: '크게' },
-  { n: 3, ko: '더 크게' },
-  { n: 4, ko: '가장 크게' },
-];
-
-// 한 줄: 왼쪽에 이름(+ 상태 한 줄), 오른쪽에 글자 단추 하나. 줄 높이 56px 이상.
-function row(label, state, action) {
-  return el('li', { class: 'setrow' },
-    el('div', { class: 'setrow-main' }, el('b', { text: label }), state ? el('span', { class: 'setrow-state', text: state }) : null),
-    action || null);
-}
-const rowState = (label) => { const s = el('span', { class: 'setrow-state' }); return { s, main: el('div', { class: 'setrow-main' }, el('b', { text: label }), s) }; };
-
-// ---- 맨 위: 글자 크기 + 화면 색
-function sizeBox() {
-  const buttons = SIZES.map((s) => el('button', { class: 'seg', type: 'button', 'data-text-pick': String(s.n), text: s.ko, onclick: () => {
-    setTextSize(s.n);
-    window.cesText?.apply();
-    paint();
-  } }));
-  function paint() {
-    const now = getTextSize();
-    for (const b of buttons) b.setAttribute('aria-pressed', b.dataset.textPick === String(now) ? 'true' : 'false');
-  }
-  paint();
-  return el('section', { class: 'panel' },
-    el('h2', { text: '글자 크기' }),
-    el('div', { class: 'segs textsegs', role: 'group', 'aria-label': '글자 크기' }, buttons),
-    // 고르면 바로 바뀌는 보기: 줄 하나와 같은 꼴
-    el('div', { class: 'stop preview', 'aria-label': '글자 크기 보기' },
-      el('div', { class: 'stop-open' },
-        el('span', { class: 'no', text: '1' }),
-        el('span', { class: 'stop-main' },
-          el('span', { class: 'name', text: '1NCE' }),
-          el('span', { class: 'where', text: 'LVCC 노스 홀 · 부스 14731' })))));
-}
-
-function themeBox() {
-  const buttons = THEMES.map((t) => el('button', { class: 'seg', type: 'button', 'data-theme-pick': t.k, text: t.ko, onclick: () => {
-    setTheme(t.k);
-    window.cesTheme?.apply();
-    paint();
-    // 지도 색은 불러올 때 읽는다. 다시 열어 같은 색으로 맞춘다.
-    location.reload();
-  } }));
-  function paint() {
-    const now = getTheme();
-    for (const b of buttons) b.setAttribute('aria-pressed', b.dataset.themePick === now ? 'true' : 'false');
-  }
-  paint();
-  return el('div', { class: 'setgroup' },
-    el('p', { class: 'label', text: '화면 색' }),
-    el('div', { class: 'segs', role: 'group', 'aria-label': '화면 색' }, buttons));
-}
+import { goRow, row, rowState } from '../rows.js';
+import { notifyRow, sizeGroup, themeGroup } from '../setrows.js';
 
 // ---- 줄들
 function cardRow() {
   const profile = getProfile();
-  if (!profile) return [row('명함', '아직 없다', el('a', { class: 'pick', href: '#/card', text: '명함 만들기' }))];
+  if (!profile) return [goRow('명함', '아직 없다', { href: '#/card', say: '명함 만들기', name: '명함 만들기' })];
   return [
-    row('명함', `${profile.nick} · ${tagKo(profile.tag)}`, el('a', { class: 'pick', href: '#/card/show', text: '보여 주기' })),
-    row('명함 내용', '이름 · 한 줄 · 걸어온 길 · 연락처', el('a', { class: 'pick', href: '#/card/edit', text: '명함 고치기' })),
-    row('명함 파일', '그림 · 인쇄용 PDF · 연락처 파일', el('a', { class: 'pick', href: '#/card', text: '내려받기' })),
+    goRow('명함', `${profile.nick} · ${tagKo(profile.tag)}`, { href: '#/card/show', say: '보여 주기' }),
+    goRow('명함 고치기', '', { href: '#/card/edit', say: '명함 고치기', name: '명함 고치기' }),
+    goRow('명함 내려받기', '', { href: '#/card', say: '내려받기', name: '명함 내려받기' }),
   ];
-}
-
-function notifyRow() {
-  const { s, main } = rowState('알림');
-  const hint = el('p', { class: 'setrow-hint', role: 'status' });
-  const button = el('button', { class: 'pick', type: 'button', text: '켜기', hidden: true, onclick: async () => { await askPermission(); checkAlerts(); } });
-  function paint() {
-    s.textContent = { granted: '켜져 있다', default: '꺼져 있다', denied: '막혀 있다', unsupported: '쓸 수 없다' }[alerts.state] || '';
-    // 상태가 문제일 때만 한 줄: 왜 안 되고 어디서 켜는가
-    hint.textContent = alerts.state === 'denied' ? '알림이 막혀 있다. 브라우저 주소창 옆 사이트 설정에서 알림을 허용한다. 막혀 있어도 갈 곳 탭 위에 띠로 보인다.'
-      : alerts.state === 'unsupported' ? '이 브라우저는 알림을 못 쓴다(아이폰은 홈 화면에 추가한 뒤에 켤 수 있다). 대신 갈 곳 탭 위에 띠로 보인다.'
-      : alerts.error || '';
-    hint.hidden = !hint.textContent;
-    button.hidden = alerts.state !== 'default';
-  }
-  paint();
-  window.addEventListener('ces-alerts', paint);
-  return [el('li', { class: 'setrow' }, main, button), el('li', { class: 'setrow-more' }, hint)];
 }
 
 function offlineRow() {
@@ -184,7 +107,7 @@ function exportRow() {
     status.textContent = how === 'cancel' ? '내보내지 않았다.' : `일기 ${count}개와 폰에 있는 대화${photos ? ` · 사진 ${photos}장` : ''}를 ${how === 'shared' ? '건넸다' : '파일로 내보냈다'}. 녹음은 안 간다.`;
     status.hidden = false;
   } });
-  const collect = row('모은 일기 열기', '받은 일기 파일 여러 개를 한 장으로', el('a', { class: 'pick', href: '#/collect', text: '열기' }));
+  const collect = goRow('모은 일기 열기', '', { href: '#/collect', say: '열기', name: '모은 일기 열기' });
   return [row('내보내기', ready.length ? `일기 ${ready.length}개 · 대화 ${getTalks().length}개${ready.some((e) => e.photo) ? ` · 사진 ${ready.filter((e) => e.photo).length}장` : ''}` : '내보낼 일기가 아직 없다', button), el('li', { class: 'setrow-more' }, status), collect];
 }
 
@@ -244,8 +167,8 @@ function mineRow(shell) {
       el('div', { class: 'actions' }, go, el('button', { class: 'btn ghost', type: 'button', text: '그만두기', onclick: () => shell.close() })),
     ]);
   };
-  return row('이 폰의 내 자료', parts.length ? parts.join(' · ') : c.profile ? '명함만 있다' : '아직 없다',
-    el('button', { class: 'pick', type: 'button', id: 'mine-open', text: '지우기', 'aria-label': '이 폰의 내 자료 지우기', onclick: (ev) => { shell.open([], ev.currentTarget); first(); } }));
+  return goRow('이 폰의 내 자료', parts.length ? parts.join(' · ') : c.profile ? '명함만 있다' : '아직 없다',
+    { id: 'mine-open', say: '지우기', name: '이 폰의 내 자료 지우기', onclick: (ev) => { shell.open([], ev.currentTarget); first(); } });
 }
 
 // 회사 링크(R48): 관심 회사의 공식 주소: 줄마다 "회사 이름 — 주소"를 글로 복사하거나 파일로 내려받는다. 로그인하지 않고 폰 안에서만 만든다.
@@ -273,32 +196,32 @@ function linksRow() {
       say(`${r.count}곳의 링크를 파일로 내보냈다.`);
     } catch { say('링크를 만들지 못했다. 전시사 자료가 폰에 없을 수 있다.'); }
   } });
-  return [row('회사 링크', n ? `관심 회사 ${n}곳의 공식 주소` : '관심 회사가 아직 없다', el('span', { class: 'setrow-btns' }, copy, file)), el('li', { class: 'setrow-more' }, status)];
+  return [row('회사 링크', n ? `관심 회사 ${n}곳` : '관심 회사가 아직 없다', el('span', { class: 'setrow-btns' }, copy, file)), el('li', { class: 'setrow-more' }, status)];
 }
 
 // 종이 명함: 있는지 · 없으면 QR 명함으로 대신. 묻는 곳은 여기 한 곳뿐이다(갈 곳 탭의 띠와 QR 화면에는 두지 않는다).
 function paperRow(shell, showFrom) {
-  const { s, main } = rowState('종이 명함');
-  const paint = () => { const p = getPaper(); s.textContent = p?.has === true ? '있다' : p?.has === false ? '없다 · QR 명함으로 대신' : '아직 안 정했다'; };
-  paint();
-  window.addEventListener('ces-alerts', paint);
+  let li = null;
+  const paint = () => { const p = getPaper(); li.state.textContent = p?.has === true ? '있다' : p?.has === false ? '없다 · QR 명함으로 대신' : '아직 안 정했다'; };
   const open = (ev) => shell.open([
     el('div', { class: 'pcard-top' }, el('h2', { class: 'pcard-tools-title', text: '종이 명함' }), el('button', { class: 'btn ghost pcard-close', type: 'button', text: '닫기', onclick: () => { shell.close(); paint(); } })),
     paperPanel(showFrom),
   ], ev.currentTarget);
-  return el('li', { class: 'setrow' }, main, el('button', { class: 'pick', type: 'button', text: '바꾸기', onclick: open }));
+  li = goRow('종이 명함', '', { say: '바꾸기', onclick: open });
+  paint();
+  window.addEventListener('ces-alerts', paint);
+  return li;
 }
 
 // 목표(R63): "대화 몇 명 · 링크드인 몇 명". 정하면 일기 탭 맨 위에 지금 / 목표 한 줄이 보인다. 숫자만 0 ~ 99, 비우면 목표 없음.
 // 이 폰에만 남고(ces2027.goal.v1) "이 폰의 내 자료 지우기"에 같이 지워진다. 일기 내보내기에는 없다.
 function goalRow(shell) {
-  const { s, main } = rowState('목표');
+  let li = null;
   const paint = () => {
     const g = getGoal();
     const parts = [g.talk != null && `대화 ${g.talk}명`, g.linkedin != null && `링크드인 ${g.linkedin}명`].filter(Boolean);
-    s.textContent = parts.length ? parts.join(' · ') : '정하지 않았다';
+    li.state.textContent = parts.length ? parts.join(' · ') : '정하지 않았다';
   };
-  paint();
   const open = (ev) => {
     const g = getGoal();
     const box = (name, value) => el('input', { name, type: 'text', inputmode: 'numeric', pattern: '[0-9]*', maxlength: 2, autocomplete: 'off', placeholder: '없음', value: value == null ? '' : String(value) });
@@ -322,22 +245,22 @@ function goalRow(shell) {
     };
     shell.open([
       el('div', { class: 'pcard-top' }, el('h2', { class: 'pcard-tools-title', text: '목표' }), el('button', { class: 'btn ghost pcard-close', type: 'button', text: '닫기', onclick: () => shell.close() })),
-      el('p', { class: 'note', text: '정하면 일기 탭 맨 위에 지금 / 목표가 보인다. 비워 두면 목표 없음.' }),
       field('대화 (만난 사람)', talk, talkBad),
       field('링크드인 (팔로우함)', linkedin, linkedinBad),
       el('div', { class: 'actions' }, el('button', { class: 'btn', type: 'button', text: '저장', onclick: save })),
     ], ev.currentTarget);
   };
-  return el('li', { class: 'setrow' }, main, el('button', { class: 'pick', type: 'button', text: '정하기', onclick: open }));
+  li = goRow('목표', '', { say: '정하기', onclick: open });
+  paint();
+  return li;
 }
 
 // 후기(R65): 마지막 날 다음 날부터 7일 동안 탭 위에 "후기를 쓸 때" 띠가 뜬다. 마지막 날은 CES 마지막 전시일(자료의 show.to)이고 여기서 하루를 바꿀 수 있다(비우면 기본값).
 // 바꾼 날은 이 폰에만 남고(ces2027.review.v1) "이 폰의 내 자료 지우기"에 같이 지워진다. 우리 연수 일정은 앱 · 레포 어디에도 넣지 않는다.
 function reviewRow(shell, showTo) {
-  const { s, main } = rowState('후기');
+  let li = null;
   const span = (last) => { const w = reviewWindow(last || showTo); return w ? `${shortDay(w.from)} ~ ${shortDay(w.to)}에 알린다` : ''; };
-  const paint = () => { s.textContent = span(getReview().last); };
-  paint();
+  const paint = () => { li.state.textContent = span(getReview().last); };
   const open = (ev) => {
     const day = el('input', { name: 'review-last', type: 'date', value: getReview().last || '' });
     const bad = el('p', { class: 'field-error', role: 'status', hidden: true, text: '날짜를 고른다.' });
@@ -355,7 +278,6 @@ function reviewRow(shell, showTo) {
     };
     shell.open([
       el('div', { class: 'pcard-top' }, el('h2', { class: 'pcard-tools-title', text: '후기' }), el('button', { class: 'btn ghost pcard-close', type: 'button', text: '닫기', onclick: () => shell.close() })),
-      el('p', { class: 'note', text: '마지막 날 다음 날부터 7일 동안 "후기를 쓸 때"를 알린다.' }),
       el('label', { class: 'field' }, el('span', { class: 'label', text: '마지막 날' }), day, el('span', { class: 'hint', text: `비우면 CES 마지막 날 ${shortDay(showTo)}` }), bad),
       when,
       el('div', { class: 'actions' },
@@ -363,7 +285,9 @@ function reviewRow(shell, showTo) {
         el('button', { class: 'btn ghost', type: 'button', text: '비우기', onclick: () => { day.value = ''; bad.hidden = true; show(); } })),
     ], ev.currentTarget);
   };
-  return el('li', { class: 'setrow' }, main, el('button', { class: 'pick', type: 'button', text: '바꾸기', 'aria-label': '후기 알리는 날 바꾸기', onclick: open }));
+  li = goRow('후기', '', { say: '바꾸기', name: '후기 알리는 날 바꾸기', onclick: open });
+  paint();
+  return li;
 }
 
 // 권한: 막혀 있는 것만 한 줄(왜 안 되고 어디서 켜는가). 물어볼 수 없는 브라우저에서는 줄이 안 보인다.
@@ -398,7 +322,7 @@ async function dataRow(shell) {
     el('p', { class: 'note', text: '이 앱은 사용 기록을 보내지 않는다. 명함 · 일기 · 갈 곳은 이 폰에만 남는다.' }),
   ], ev.currentTarget);
   const when = meta ? `${md(meta.v)} 받음` : '받지 못했다';
-  return row('자료', `${when} · CES 공식`, el('button', { class: 'pick', type: 'button', text: '출처', onclick: open }));
+  return goRow('자료', `${when} · CES 공식`, { say: '출처', name: '자료 출처', onclick: open });
 }
 
 export async function render() {
@@ -412,7 +336,7 @@ export async function render() {
     ...cardRow(), paperRow(shell, showFrom), goalRow(shell), ...notifyRow(), offlineRow(), ...storageRow(), ...exportRow(), reviewRow(shell, showTo), ...fileRows(), ...linksRow(), mineRow(shell), permissionRows(), await dataRow(shell));
   return el('div', { class: 'page listpage settingspage' },
     el('section', { class: 'head' }, el('h1', { text: '설정' })),
-    sizeBox(),
-    el('section', { class: 'panel' }, themeBox(), list),
+    el('section', { class: 'panel setpanel' }, sizeGroup(), themeGroup()),
+    el('section', { class: 'panel' }, list),
     shell.node);
 }

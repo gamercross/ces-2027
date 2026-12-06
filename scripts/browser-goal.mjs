@@ -47,7 +47,8 @@ async (page) => {
 
   // 설정의 "목표" 줄
   await page.goto(`${URL}#/settings`);
-  await page.locator('.setlist').waitFor();
+  // R77(12/6): 홈에도 줄 목록(.setlist)이 둘 생겼다. 설정 화면은 맨 위 묶음(.setpanel) 아래의 목록으로 기다린다.
+  await page.locator('.setpanel ~ .panel .setlist').waitFor();
   await settle();
   const row = page.locator('.setrow', { has: page.locator('b', { hasText: /^목표$/ }) });
   check((await row.locator('.setrow-state').textContent()) === '정하지 않았다', '설정에 "목표" 줄이 있고 처음에는 "정하지 않았다"');
@@ -93,7 +94,7 @@ async (page) => {
   check(top.text === '링크드인 5 / 3', `목표를 하나만 정하면 그것만: "${top.text}"`);
   // 비우면 목표 없음
   await page.goto(`${URL}#/settings`);
-  await page.locator('.setlist').waitFor();
+  await page.locator('.setpanel ~ .panel .setlist').waitFor();
   await row.getByRole('button', { name: '정하기' }).click();
   await page.locator('.pcard input[name=goal-linkedin]').fill('');
   await page.getByRole('button', { name: '저장', exact: true }).click();
@@ -104,7 +105,8 @@ async (page) => {
   await page.goto('about:blank');
   await page.goto(`${URL}#/home`);
   await page.locator('.glance').waitFor();
-  const homeRow = await page.locator('.glance a[href="#/people"] span').textContent();
+  // R77(12/6): 한눈에 보기 줄은 설정과 같은 줄 한 꼴(web/rows.js)이다. 지금 값은 줄의 .setrow-state에 있다.
+  const homeRow = await page.locator('.glance .setrow.go').filter({ has: page.locator('a.rowgo[href="#/people"]') }).locator('.setrow-state').textContent();
   check(homeRow === '11명', `홈 한눈에 보기의 만난 사람 줄은 그대로: "${homeRow}"`);
   // 지우기 · 내보내기
   const left = await page.evaluate(async () => { const { clearMine } = await import('./store.js'); clearMine(); return localStorage.getItem('ces2027.goal.v1'); });
@@ -129,7 +131,7 @@ async (page) => {
     await noSideScroll(`360px · 글자 ${text}단계 · ${theme} 일기`);
     if (text === 4) await shot(theme === 'light' ? '5-후-360-가장큰글자-일기.png' : '7-후-360-가장큰글자-일기-어둡게.png');
     await page.goto(`${URL}#/settings`);
-    await page.locator('.setlist').waitFor();
+    await page.locator('.setpanel ~ .panel .setlist').waitFor();
     await row.getByRole('button', { name: '정하기' }).click();
     await page.locator('.pcard input[name=goal-talk]').waitFor();
     await settle(300);

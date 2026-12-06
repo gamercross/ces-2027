@@ -27,8 +27,20 @@ async (page) => {
   let text = await bar();
   check(text.startsWith(`→ ${row.name}`) && /\d+m|km/.test(text) && /걸어서 \d+분/.test(text) && /(북|동|남|서)(북|동|남|서)?쪽/.test(text) && text.includes('끝내기'), `길 안내를 시작하면 아래 띠에 목적지 · 남은 거리 · 걷는 시간 · 방향 · 끝내기가 나온다 (${text.replace(/\n/g, ' · ')})`);
   check((await page.locator('.sheet').getAttribute('data-state')) === 'closed', '안내 중에는 카드가 접히고 지도가 넓게 보인다');
-  const lines = await page.evaluate(() => document.querySelectorAll('#me-layer polyline').length);
+  // R77(12/6): 길 안내 선은 내 위치 층(맨 위)이 아니라 차례 선과 같은 높이(.route-nav, 번호 핀 · 글자 아래)에 그린다. 맨 위(#me-layer)에는 내 자리 점과 도착 핀만 있다.
+  const lines = await page.evaluate(() => document.querySelectorAll('.route-nav polyline').length);
   check(lines >= 2, `내 위치에서 목적지까지 선이 그어진다 (${lines}줄)`);
+  const under = await page.evaluate(() => {
+    const world = document.querySelector('svg.map .world');
+    const kids = [...world.children];
+    const navAt = kids.indexOf(world.querySelector('.route-nav'));
+    const meAt = kids.indexOf(world.querySelector('#me-layer'));
+    const textAt = kids.findIndex((g) => g.getAttribute('font-weight') === '700');
+    const ws = [...world.querySelectorAll('.route-nav polyline')].map((n) => Number(n.getAttribute('stroke-width')));
+    return { navAt, meAt, textAt, onTop: world.querySelectorAll('#me-layer polyline').length, pin: world.querySelectorAll('#me-layer [data-endpin]').length, start: world.querySelectorAll('.route-nav [data-start]').length, max: Math.max(...ws), min: Math.min(...ws) };
+  });
+  check(under.navAt > 0 && under.navAt < under.textAt && under.textAt < under.meAt && under.onTop === 0 && under.pin === 1 && under.start === 1 && under.max <= 6.5 && under.min >= 2,
+    `길 안내 선은 글자 · 핀 아래에 있고(층 ${under.navAt} < 글자 ${under.textAt} < 내 자리 ${under.meAt}) 굵기는 2 ~ 4.5px + 흰 테 2px(${under.min} ~ ${under.max}px), 시작 흰 점 하나 · 끝 핀 하나`);
   const fits = await api((m) => { const t = m.nav.spot; const v = m.view; return t.x > v[0] && t.x < v[2] && t.z > v[1] && t.z < v[3]; });
   check(fits, '내 자리와 목적지가 한 화면에 들어온다');
   const noScroll = await page.evaluate(() => document.documentElement.scrollWidth <= 360);
@@ -131,7 +143,7 @@ async (page) => {
   await page.locator('.navbar input').press('Enter');
   await page.waitForFunction(() => /걸어서 \d+분/.test(document.querySelector('.navbar .nav-sub')?.textContent || ''), null, { timeout: 15000 });
   p = await panel();
-  const fitted = await page.evaluate(() => ({ by: JSON.parse(localStorage.getItem('ces2027.where.v1') || 'null')?.by, lines: document.querySelectorAll('#me-layer polyline').length }));
+  const fitted = await page.evaluate(() => ({ by: JSON.parse(localStorage.getItem('ces2027.where.v1') || 'null')?.by, lines: document.querySelectorAll('.route-nav polyline').length }));
   check(!p.form && p.inputs === 1 && fitted.by === 'booth' && fitted.lines >= 2 && p.acts.join(' · ') === '끝내기', `번호를 적고 맞추면(누른 수 2, 굴리지 않는다) 판이 거리 · 분으로 바뀌고 선이 그어진다 (${p.sub})`);
   await page.waitForTimeout(900);
   await page.screenshot({ path: `${SHOTS}203-guide-fitted-360.png` });

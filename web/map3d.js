@@ -8,6 +8,7 @@
 
 import { T, DAY_COLORS, rgbOf, withAlpha } from './tokens.js';
 import { MIN_FONT, clip, layoutLabels, levelOf, nearPlaces } from './mapmath.js';
+import { routeWidth } from './routepath.js';
 import { shortName } from './hallgroups.js';
 import { attachFeel } from './mapfeel.js';
 
@@ -560,24 +561,55 @@ export function create(L, places, on = {}) {
     canvas.dataset.indoorMarks = String(drawnMarks);
 
     // 선: 그 날 차례 · 길 안내 (2D와 같은 색 · 굵기 · 점선). 점마다 그 자리의 꼭대기 높이에 놓는다.
+    // 길(rk가 있는 줄)의 굵기는 2D와 같은 규칙이다: 멀리 보면 가늘고 가까이 보면 조금 굵다(routeWidth, 1px이 몇 m인가 = 1 / k) + 흰 테(add).
     const lines = [];
+    const roadW = routeWidth(1 / k);
+    canvas.dataset.routeW = String(roadW);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     for (const l of scene.lines) {
       if (l.pts.length < 2) continue;
       const at = l.pts.map(([x, z, pk]) => project(x, topAt(x, z, pk), z));
+      const core = l.rk != null ? roadW * l.rk : l.width;
+      const width = l.rk != null ? core + (l.add || 0) : l.width;
+      const dash = l.style === 'dots' ? [0.01, core * 2.1] : l.style === 'dash' ? [core * 2.6, core * 2.4] : l.dash ? String(l.dash).split(' ').map(Number) : [];
       ctx.globalAlpha = l.alpha ?? 1;
       ctx.strokeStyle = l.color;
-      ctx.lineWidth = l.width;
-      ctx.setLineDash(l.dash ? String(l.dash).split(' ').map(Number) : []);
+      ctx.lineWidth = width;
+      ctx.setLineDash(dash);
       ctx.beginPath();
       at.forEach(([sx, sy], i) => (i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy)));
       ctx.stroke();
-      lines.push({ color: l.color, width: l.width, dash: l.dash || null, alpha: l.alpha ?? 1, today: !!l.today, pts: at.map(([sx, sy]) => [sx, sy]) });
+      lines.push({ color: l.color, width, dash: l.style && l.style !== 'solid' ? l.style : l.dash || null, alpha: l.alpha ?? 1, today: !!l.today, case: !!l.case, nav: !!l.nav, stopIdx: l.stopIdx || null, pts: at.map(([sx, sy]) => [sx, sy]) });
     }
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
     // 점: 내 자리 · 가는 곳 (2D와 같은 크기).
     for (const d of scene.dots) {
       const [sx, sy] = project(d.x, topAt(d.x, d.z, d.k), d.z);
+      if (d.pin) {
+        // 길 안내의 끝: 작은 핀 하나(2D와 같은 모양 · 크기). 끝이 부스 자리를 짚는다.
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.scale(SCALE, SCALE);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.bezierCurveTo(-2.4, -5.6, -7.5, -8.8, -7.5, -14.5);
+        ctx.arc(0, -14.5, 7.5, Math.PI, 0);
+        ctx.bezierCurveTo(7.5, -8.8, 2.4, -5.6, 0, 0);
+        ctx.closePath();
+        ctx.fillStyle = d.fill;
+        ctx.fill();
+        ctx.strokeStyle = d.stroke;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, -14.5, 2.8, 0, Math.PI * 2);
+        ctx.fillStyle = d.stroke;
+        ctx.fill();
+        ctx.restore();
+        continue;
+      }
       ctx.beginPath();
       ctx.arc(sx, sy, d.r * SCALE, 0, Math.PI * 2);
       if (d.fill) { ctx.fillStyle = d.fill; ctx.fill(); }

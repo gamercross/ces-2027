@@ -584,21 +584,23 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
     // 다시 짓기 6단계 일기 + 만난 사람: 일기 첫 묶음이 만난 사람(최근 세 명 + 명함 받기), 맨 위 회색 단추 셋 없음, 읽자마자 저장, 일기는 본 것 한 칸이면 된다.
     // 일기 쓰기 줄이기(편의성 점검 6절 3번): 첫 화면은 본 것 + 폰에 남기기, 나머지 칸은 "더 적기"(details) 안에 있다. 다녀옴 띠가 있는 동안 아래 여백을 늘린다.
     {
-      const moreAt = diaryV.indexOf("el('details', { class: 'more', open: filled }");
-      const formAt = diaryV.indexOf("el('form', { class: 'panel form'");
-      const inMore = ["field('회사', pick)", "field('날짜', date)", "field('누구의 어떤 문제를 푸나 (선택)', problem)", "field('느낀 점', felt)", 'photo-field', '누구에게 (여럿 가능)', 'talkRow'].every((w) => { const i = diaryV.indexOf(w, moreAt); return i > moreAt && i < formAt; });
+      // R77(12/6 이재엽 "일기도 간단하게 사진이랑 이게 뭐였는지만"): 쓰는 칸은 사진 + "이게 뭐였나" 둘뿐이고 "더 적기"가 없다.
+      // 옛 칸(회사 · 날짜 · 푸는 문제 · 느낀 점 · 누구에게 · 들은 글 · 대화)은 쓰는 화면에 없지만 고칠 때 그대로 남긴다(...keep).
+      const formFn = diaryV.slice(diaryV.indexOf('function form('), diaryV.indexOf('// 일기 탭: 맨 위가 "만난 사람"'));
       const css = await readFile(join(dist, 'app.css'), 'utf8');
-      check(moreAt > 0 && formAt > moreAt && inMore && /field\('본 것', saw\),\s+more,/.test(diaryV.slice(formAt)) && diaryV.includes('more.open = true') && diaryV.includes("class: 'note diary-who'")
-        && /\.planpage \{ padding-bottom: var\(--toast-h, 0px\); \}/.test(css) && /details\.more > summary \{ min-height: var\(--tap\)/.test(css),
-        '일기 쓰기 첫 화면: "본 것" 칸 + "폰에 남기기"뿐이고 회사 · 날짜 · 누구의 어떤 문제를 푸나(R64) · 느낀 점 · 사진 · 누구에게 · 대화는 "더 적기" 아래 접는다 · 적힌 칸이 있으면 펴 두고 접힌 칸이 틀리면 편다 · 어느 회사 일기인지 제목 아래 한 줄 · 다녀옴 띠가 있는 동안 아래 여백을 띠 높이만큼 늘린다');
+      const inputs = (formFn.match(/el\('(textarea|select)'|el\('input', \{ type: '(?!file)/g) || []).length;
+      check(formFn.includes("class: 'field photo-field'") && formFn.includes("text: '이게 뭐였나'") && inputs === 1 && !formFn.includes("el('details'") && !/field\('(회사|날짜|느낀 점|본 것)'/.test(formFn) && !formFn.includes('누구에게 (여럿 가능)')
+        && formFn.includes("const { draft, photo, sent, ...keep } = entry") && formFn.includes("!what.value.trim() && !hasPhoto") && formFn.includes("text: '폰에 남기기'") && diaryV.includes("class: 'note diary-who'")
+        && /\.planpage \{ padding-bottom: var\(--toast-h, 0px\); \}/.test(css) && /\.photo-pick \{[^}]*min-height: 168px/.test(css),
+        '일기 쓰기(R77): 쓰는 칸은 사진 + "이게 뭐였나" 둘과 "폰에 남기기"뿐이고 "더 적기"가 없다 · 사진만 있어도 글만 있어도 남는다 · 고칠 때 옛 칸(회사 · 날짜 · 푸는 문제 · 느낀 점 · 누구에게 · 들은 글 · 대화)은 그대로 남긴다 · 어느 회사 일기인지 제목 아래 한 줄 · 다녀옴 띠가 있는 동안 아래 여백을 띠 높이만큼 늘린다');
     }
     const peopleV = await readFile(join(dist, 'views/people.js'), 'utf8');
     const peopleUiV = await readFile(join(dist, 'people-ui.js'), 'utf8');
     check(diaryV.includes("class: 'panel met'") && diaryV.includes('slice(0, 3)') && diaryV.includes('#/people/new') && !diaryV.includes("class: 'segs'")
-      && diaryV.includes("class: 'dock solo'") && diaryV.includes('본 것을 한 줄 적는다') && diaryV.includes('diaryDraft.v1') && diaryV.includes('#/listen') && diaryV.includes('#/talk')
+      && diaryV.includes("class: 'dock solo'") && diaryV.includes('사진을 넣거나 한 줄 적는다') && diaryV.includes('diaryDraft.v1') && diaryV.includes('#/listen') && diaryV.includes('#/talk')
       && peopleV.includes("rest[0] === 'new'") && peopleV.includes('result.merged > 0') && peopleV.includes('talkLine(result.person') && peopleUiV.includes("name: 'talk'") && peopleUiV.includes('withTalk(') && peopleUiV.includes('maxlength: NICK_MAX') && peopleUiV.includes('maxlength: NOTE_MAX') && peopleUiV.includes("text: '넘기기'") && /camBtn\.disabled = !can\.ok|disabled: !can\.ok/.test(peopleV) && !peopleV.includes("el('h2', { text: '카메라로 읽기' })")
       && peopleUiV.includes('safeHref') && peopleUiV.includes('removePerson'),
-      '일기 + 만난 사람: 일기 첫 묶음이 "만난 사람"(최근 세 명 · 명함 받기 · 전체), 맨 위 회색 단추 셋이 없고, 검정 단추는 "일기 쓰기" 하나 · 명함을 읽으면(또는 붙여 넣으면) 바로 저장하고 같은 사람은 새 줄을 만들지 않는다 · 새 사람은 받자마자 "무슨 대화를 했나" 두 칸(대화 한 줄 · 이름, 넘기기 · 적으면 저장, 고치기와 같은 한도)이 뜬다(R61) · 일기는 본 것 한 칸이면 저장되고 적던 글이 남는다 · 듣기 · 대화는 일기 쓰기 안에 있다');
+      '일기 + 만난 사람: 일기 첫 묶음이 "만난 사람"(최근 세 명 · 명함 받기 · 전체), 맨 위 회색 단추 셋이 없고, 검정 단추는 "일기 쓰기" 하나 · 명함을 읽으면(또는 붙여 넣으면) 바로 저장하고 같은 사람은 새 줄을 만들지 않는다 · 새 사람은 받자마자 "무슨 대화를 했나" 두 칸(대화 한 줄 · 이름, 넘기기 · 적으면 저장, 고치기와 같은 한도)이 뜬다(R61) · 일기는 사진이나 글 하나면 저장되고 적던 글이 남는다 · 듣기 · 대화는 일기 탭 아래 줄에 있다(R77)');
     // 서비스 워커: 지운 영한 번역 모델이 폰에 남긴 것만 비우고 받아쓰기 모델 파일은 건드리지 않는다.
     const { default: vm } = await import('node:vm');
     const handlers = {};
@@ -644,7 +646,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
     const settingsV = await readFile(join(dist, 'views/settings.js'), 'utf8');
     const cssV = await readFile(join(dist, 'card.css'), 'utf8'); // 명함 만들기의 모양(R75에 app.css에서 옮겼다)
     const required = (cardV.match(/return fail\('[^']*'/g) || []).filter((m) => /별명을 적는다|나를 하나 고른다/.test(m)).length;
-    check(/class: 'welcome'/.test(cardV) && cardV.includes('환영한다') && required === 2 && cardV.includes("text: '더 적기 (선택)'") && ["field('한 줄', line)", "linkField('링크드인'", "linkField('깃허브'", "linkField('디스코드'"].every((w) => cardV.includes(w)) && !/\(선택\)', (line|github|discord|linkedin)/.test(cardV) && cardV.includes("href: '#/map', text: '지도로'") && /rest\[0\] === 'edit'/.test(cardV) && settingsV.includes("href: '#/card/show', text: '보여 주기'") && (await readFile(join(dist, 'views/home.js'), 'utf8')).includes("text: '보여 주기' }), '#/card/show'") && settingsV.includes("href: '#/card/edit'") && /const intro = name === 'card' && !getProfile\(\)/.test(app) && /\.form\.big \.choices \{ grid-template-columns: 1fr 1fr/.test(cssV) && /\.form\.big \.field input \{ font-size: calc\(18px \* var\(--scale\)\)/.test(cssV),
+    check(/class: 'welcome'/.test(cardV) && cardV.includes('환영한다') && required === 2 && cardV.includes("text: '더 적기 (선택)'") && ["field('한 줄', line)", "linkField('링크드인'", "linkField('깃허브'", "linkField('디스코드'"].every((w) => cardV.includes(w)) && !/\(선택\)', (line|github|discord|linkedin)/.test(cardV) && cardV.includes("href: '#/map', text: '지도로'") && /rest\[0\] === 'edit'/.test(cardV) && settingsV.includes("{ href: '#/card/show', say: '보여 주기' }") && (await readFile(join(dist, 'views/home.js'), 'utf8')).includes("goRow('내 명함', '', { href: '#/card/show', say: '보여 주기' })") && settingsV.includes("href: '#/card/edit'") && /const intro = name === 'card' && !getProfile\(\)/.test(app) && /\.form\.big \.choices \{ grid-template-columns: 1fr 1fr/.test(cssV) && /\.form\.big \.field input \{ font-size: calc\(18px \* var\(--scale\)\)/.test(cssV),
       '처음 들어오면 명함: 환영 한 줄과 한 화면(이름 · 나만 꼭 필요하고 한 줄 · 링크드인 · 깃허브 · 디스코드는 "더 적기 (선택)" 아래), 만든 뒤 "보여 주기"와 "지도로", 홈과 설정의 "보여 주기" · "명함 고치기", 큰 글씨(18px, 글자 크기 단계를 따른다)와 2 × 2 고르기');
     // 링크드인 칸(11/24, R56 안): 주소 전체 · 아이디 둘 다 받고, 적으면 QR이 맨 앞에 서고, 옛 꼴의 명함 · QR · 일기 파일은 그대로 읽힌다.
     {
@@ -777,8 +779,15 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
           '3D 보기: 위 찾기 칸 · 아래 띠 · 오른쪽 단추를 뺀 보이는 칸에 상자가 다 들어오게 맞추고(돌려 놓아도), 한계(150 ~ 7000) 안이다');
         const m3Src = await readFile(join(dist, 'map3d.js'), 'utf8');
         const mapSrc3 = await readFile(join(dist, 'views/map.js'), 'utf8');
-        check(/^import [^;]*from '\.\/(tokens|mapmath|hallgroups|mapfeel)\.js';$/gm.test(m3Src) && (m3Src.match(/^import /gm) || []).length === 4 && !/https?:\/\//.test(m3Src) && mapSrc3.includes('three.set(') && mapSrc3.includes('over.routes = routes') && /line3\(points, T\.accent, 4\.5, dash\)/.test(mapSrc3),
-          '3D 지도는 바깥 엔진 없이 이미 받은 조각 넷(색 · 지도 셈 · 홀 이름 · 2D와 같이 쓰는 손짓 — R74에 더함)만 쓰고, 2D가 그리는 차례 선 · 길 안내 선을 그대로 넘겨받아 그린다');
+        // R77: 길의 굵기 셈(routepath.js)을 2D와 3D가 같이 쓴다. 길 안내 선은 흰 테 + 색 줄(way3)로 넘긴다.
+        const rp = await import('../web/routepath.js');
+        const grid = rp.roadGraph({ roads: [[3, null, [0, 0, 100, 0]], [3, null, [50, -50, 50, 50]], [3, null, [100, 0, 100, 80]]], corridors: [] });
+        const way = rp.roadPath(grid, [0, 5], [100, 85]);
+        const far = rp.roadPath(grid, [0, 5], [900, 900]);
+        check(/^import [^;]*from '\.\/(tokens|mapmath|hallgroups|mapfeel|routepath)\.js';$/gm.test(m3Src) && (m3Src.match(/^import /gm) || []).length === 5 && !/https?:\/\//.test(m3Src) && mapSrc3.includes('three.set(') && mapSrc3.includes('over.routes = routes') && mapSrc3.includes('const way3 = (points, style)') && m3Src.includes('routeWidth(1 / k)')
+          && rp.routeWidth(12) === 2 && rp.routeWidth(6) === 2 && rp.routeWidth(0.5) === 4.5 && rp.routeWidth(0.1) === 4.5 && rp.routeWidth(2) > 2 && rp.routeWidth(2) < rp.routeWidth(1) && rp.ROUTE_CASE === 2
+          && grid.xs.length === 6 && !!way && Math.abs(way.roadMeters - 180) < 1 && way.road.length === 4 && far === null && rp.roadPath(null, [0, 0], [1, 1]) === null,
+          '3D 지도는 바깥 엔진 없이 이미 받은 조각 다섯(색 · 지도 셈 · 홀 이름 · 2D와 같이 쓰는 손짓 · 길 셈 — R77에 더함)만 쓰고, 2D가 그리는 차례 선 · 길 안내 선을 그대로 넘겨받아 그린다 · 길의 굵기는 멀리 2px → 가까이 4.5px + 흰 테 2px(2D · 3D 같은 셈) · 길 그물은 엇갈리는 곳에서 이어지고 가장 짧은 길을 찾으며, 길이 없으면 null(곧은 점선으로)');
       }
       // 길 안내의 셈 (web/nav.js)
       const nv = await import('../web/nav.js');
@@ -914,6 +923,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   // 테마와 짧은 화면 (design.md "테마" · "글과 길이"): 밝게 · 어둡게 · 자동, 탭마다 강조색, 첫 화면은 지금 할 일만.
   const tokCss = await readFile(join(dist, 'tokens.css'), 'utf8');
   const themeJs = await readFile(join(dist, 'theme.js'), 'utf8');
+  const setrowsJs = await readFile(join(dist, 'setrows.js'), 'utf8'); // 홈과 설정이 같이 쓰는 설정 조각(R77)
   const settingsJs = await readFile(join(dist, 'views/settings.js'), 'utf8');
   const mapV2 = await readFile(join(dist, 'views/map.js'), 'utf8');
   const appCss = await readFile(join(dist, 'app.css'), 'utf8');
@@ -984,19 +994,19 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   }
   // 다시 짓기 7단계: 글자 크기 네 단계(기본 100 · 크게 115 · 더 크게 130 · 가장 크게 150%). 첫 그림 전에 걸리고, 제목은 상한, 지도 글자는 130%까지.
   {
+    const homeJs = await readFile(join(dist, 'views/home.js'), 'utf8');
     const scales = ['2', '3', '4'].map((n) => tokCss.match(new RegExp(':root\\[data-text="' + n + '"\\] \\{([^}]*)\\}'))?.[1] || '');
     const val = (block, name) => Number((block.match(new RegExp('--' + name + ': ([0-9.]+)')) || [])[1]);
     const body = [1, ...scales.map((b) => val(b, 'scale'))];
     const head = [1, ...scales.map((b) => val(b, 'scale-head'))];
     const mapS = [1, ...scales.map((b) => val(b, 'scale-map'))];
     const fsVars = ['title', 'now', 'h2', 'body', 'small', 'note', 'fine'].every((k) => new RegExp('--fs-' + k + ': calc\\(\\d+px \\* var\\(--scale(-head)?\\)\\)').test(tokCss));
-    const sizeBox = settingsJs.slice(settingsJs.indexOf('function sizeBox'), settingsJs.indexOf('function themeBox'));
     check(JSON.stringify(body) === '[1,1.15,1.3,1.5]' && head.every((h, k) => h <= body[k] && h <= 1.25) && Math.max(...mapS) === 1.3 && fsVars
       && themeJs.includes("'ces2027.text.v1'") && themeJs.includes('data-text') && themeJs.includes('window.cesText')
       && (await readFile(join(dist, 'index.html'), 'utf8')).indexOf('theme.js') < (await readFile(join(dist, 'index.html'), 'utf8')).indexOf('<body')
-      && ['기본', '크게', '더 크게', '가장 크게'].every((k) => sizeBox.includes("ko: '" + k + "'") || settingsJs.includes("ko: '" + k + "'")) && settingsJs.indexOf('sizeBox(),') > 0 && settingsJs.indexOf('sizeBox(),') < settingsJs.lastIndexOf('themeBox()')
+      && ['기본', '크게', '더 크게', '가장 크게'].every((k) => setrowsJs.includes("ko: '" + k + "'")) && settingsJs.indexOf('sizeGroup(),') > 0 && settingsJs.indexOf('sizeGroup(),') < settingsJs.lastIndexOf('themeGroup()') && homeJs.includes('sizeGroup()') && homeJs.includes('themeGroup()') && !/const (SIZES|THEMES) =/.test(settingsJs + homeJs)
       && mapV2.includes('mapScale()') && !/\bMIN_FONT\b.*size:/.test(mapV2.replace(/import .*\n/, '')),
-      `글자 크기: 네 단계(배율 ${body.join(' · ')}, 제목은 ${head.join(' · ')}까지만, 지도 글자는 ${Math.max(...mapS)}배까지)를 첫 그림 전에 걸고 설정 맨 위에서 고른다`);
+      `글자 크기: 네 단계(배율 ${body.join(' · ')}, 제목은 ${head.join(' · ')}까지만, 지도 글자는 ${Math.max(...mapS)}배까지)를 첫 그림 전에 걸고 설정 맨 위와 홈의 "설정"에서 고른다(코드는 setrows.js 한 벌)`);
   }
   // 무채색 테마(11/22): 회색 단계 + 강조색 하나. 탭마다 다른 강조색 · 파스텔 면이 없다. 회색이 아닌 값은 강조색 계열 · 상태색 · 고를 때만 쓰는 분야 칠하기, 그리고 명함 한 장의 색(nc-, R75. card.css와 명함 그림만 쓴다)뿐이다.
   const lightCss = tokCss.split(':root[data-theme="dark"]')[0];
@@ -1009,8 +1019,8 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   check(!/--tab-/.test(tokCss) && !/body\[data-tab=/.test(tokCss) && !/--tab:/.test(appCss) && strayChroma.length === 0 && ['accent', 'accent-soft', 'mint', 'map-korea', 'map-best', 'map-honoree', 'day-1', 'day-2', 'day-3', 'day-4', 'day-5'].every((n) => accentHue(tokVal(lightCss, n))) && tokCss.includes('--btn:') && tokCss.includes('--on-btn:') && app.includes('document.body.dataset.tab'),
     `무채색 테마: 탭마다 다른 강조색이 없고, 회색이 아닌 색은 강조색 하나의 계열 · 상태색 · 분야 칠하기(고를 때만)뿐이다 (그 밖의 색 ${strayChroma.join(' ') || '없음'}), 단추는 검정 칠한 단추 + 글자 단추`);
   const headPos = (needle) => html.indexOf(needle);
-  check(headPos('src="theme.js"') > 0 && headPos('src="theme.js"') < headPos('href="tokens.css"') + 1000 && /prefers-color-scheme: dark/.test(themeJs) && /'light'/.test(themeJs) && /'dark'/.test(themeJs) && ['자동', '밝게', '어둡게'].every((w) => settingsJs.includes(w)) && /ces2027\.theme\.v1/.test(themeJs) && settingsJs.includes('setTheme') && /settings: \(\) => import/.test(app) && html.includes('href="#/settings"'), '테마: 설정에서 자동 · 밝게 · 어둡게를 고르고, theme.js가 첫 그림 전에 폰 설정(prefers-color-scheme)을 읽어 정한다');
-  check(!/askPermission|offline\.install/.test(mapV2) && /askPermission/.test(settingsJs) && ['명함', '알림', '인터넷 없이', '내보내기'].every((w) => settingsJs.includes(w)), '명함 · 알림 · 인터넷 없이 · 내보내기는 설정 탭에 있다');
+  check(headPos('src="theme.js"') > 0 && headPos('src="theme.js"') < headPos('href="tokens.css"') + 1000 && /prefers-color-scheme: dark/.test(themeJs) && /'light'/.test(themeJs) && /'dark'/.test(themeJs) && ['자동', '밝게', '어둡게'].every((w) => setrowsJs.includes(w)) && /ces2027\.theme\.v1/.test(themeJs) && setrowsJs.includes('setTheme') && settingsJs.includes('themeGroup()') && !/location\.reload/.test(setrowsJs) && /settings: \(\) => import/.test(app) && html.includes('href="#/settings"'), '테마: 설정과 홈에서 자동 · 밝게 · 어둡게를 고르고(쪽을 다시 열지 않는다), theme.js가 첫 그림 전에 폰 설정(prefers-color-scheme)을 읽어 정한다');
+  check(!/askPermission|offline\.install/.test(mapV2) && /askPermission/.test(setrowsJs) && settingsJs.includes('notifyRow()') && ['명함', '인터넷 없이', '내보내기'].every((w) => settingsJs.includes(w)), '명함 · 알림 · 인터넷 없이 · 내보내기는 설정 탭에 있다(알림 줄은 홈과 같이 쓰는 setrows.js)');
   const tabN = (html.match(/<a href="#\/[a-z]+" data-tab=/g) || []).length;
   check(tabN === 5 && ['map', 'plan', 'home', 'diary', 'settings'].every((k) => html.includes(`data-tab="${k}"`)) && /\.segs \{[^}]*overflow-x: auto/.test(appCss), `아래 탭은 다섯(지도 · 갈 곳 · 홈 · 일기 · 설정, ${tabN}개)이고, 칩 줄은 한 줄 가로 스크롤이다`);
 }
@@ -1036,7 +1046,7 @@ check(missing.length === 0 && gone.length === 0, `서비스 워커가 담아 둘
   const guideWords = ['홈 화면에 추가', '비행기 모드', '켜기', '폰 안에서만', '폰의 음성 인식 서비스', '명함 QR', '기본 카메라', '첫 화면', '안드로이드 크롬', '아이폰 사파리', '이름과 연락처는 적지 않는다', '일정은 바뀔 수 있', 'data-copy'];
   check(guideWords.every((w) => guide.includes(w)) && !/<input|<form|type="email"|type="tel"/.test(guide) && guide.includes('href="../app.css"'), `테스터 안내가 /testers/에 있다: 확인할 것 여덟 · 폰 둘 · 복사할 글, 이름과 연락처를 받는 칸이 없다`);
   // 안내에 적은 단추 · 글귀가 앱에 그대로 있는지 (앱의 글이 바뀌면 안내도 고친다).
-  const appText = (await Promise.all(['views/settings.js', 'views/card.js', 'cardstage.js', 'views/map.js', 'views/listen.js', 'views/diary.js', 'views/talk.js', 'talk-ui.js', 'app.js', 'offline.js', 'index.html'].map((f) => readFile(join(dist, f), 'utf8')))).join('\n');
+  const appText = (await Promise.all(['views/settings.js', 'setrows.js', 'views/card.js', 'cardstage.js', 'views/map.js', 'views/listen.js', 'views/diary.js', 'views/talk.js', 'talk-ui.js', 'app.js', 'offline.js', 'index.html'].map((f) => readFile(join(dist, f), 'utf8')))).join('\n');
   const labels = ['명함부터 만든다', '명함 만들기', '명함 고치기 끝', '지도로', '보여 주기', 'QR만 크게', '내려받기', '명함 고치기', '인터넷 없이', '다 담았다', '켜기', '켜져 있다', '이벤트 있음으로 표시', '가까운 부스 번호', '맞추기', '가까이에 명함 넣는 이벤트 부스', '크게 띄우기', '읽어 주기', '이 폰에서 되는 것', '이 폰에서는 안 됨', '받아쓰기를 어디서 하나', '알겠다 · 이 길로 한다', '그만둔다', '상대에게 알렸다 · 듣기 시작', '알렸다 · 듣기 시작', '손으로 적기', '줄 넣기', '멈추고 일기 초안 만들기', '적은 것으로 초안 만들기', '일기 초안 다듬기', '나누기', '말한 사람 바꾸기', '초안 만들기', '폰에 남기기', '녹음 듣기', '새 판이 있다'];
   const missingLabels = labels.filter((l) => !appText.includes(l) || !guide.includes(l.replace(/&/g, '&amp;')));
   check(missingLabels.length === 0, `테스터 안내에 적은 단추와 글귀 ${labels.length}개가 앱과 안내에 그대로 있다 (없는 것: ${missingLabels.join(' / ') || '없음'})`);
@@ -1525,7 +1535,7 @@ if (await exists('data/meta.json')) {
   check(withTalk.talks.length === 1 && withTalk.talks[0].id === 't1' && withTalk.talks[0].pairs.length === 4 && !('talks' in plain) && allTalks.talks.length === 2 && !JSON.stringify(withTalk).includes('audio') && !Object.keys(withTalk.entries[0]).some((k) => ['heard', 'audio', 'talkId'].includes(k)),
     '내보내기 파일: 파일로 내려받을 때만 일기와 이어진 대화가 들어가고(전부 파일로는 폰의 대화 전부), 모으는 곳 주소로 보내는 묶음에는 대화가 없고, 녹음은 어느 때도 없다');
   const diaryT = await readFile(join(dist, 'views/diary.js'), 'utf8');
-  check(/bundle\(unsent, getProfile\(\)\);\s*\n\s*if \(sendTo\)/.test(diaryT) && diaryT.includes('talksFor(unsent, getTalks())') && diaryT.includes('...(entry?.talkId ? { talkId: entry.talkId } : {})'), '일기 화면: 모으는 곳 주소로는 대화 없이 보내고, 파일로 내려받을 때만 대화를 넣고, 다듬어 남겨도 대화 이음이 남는다');
+  check(/bundle\(unsent, getProfile\(\)\);\s*\n\s*if \(sendTo\)/.test(diaryT) && diaryT.includes('talksFor(unsent, getTalks())') && diaryT.includes('const { draft, photo, sent, ...keep } = entry'), '일기 화면: 모으는 곳 주소로는 대화 없이 보내고, 파일로 내려받을 때만 대화를 넣고, 다듬어 남겨도 대화 이음이 남는다');
 
   // 화면과 첫 화면
   const read = (f) => readFile(join(dist, f), 'utf8');

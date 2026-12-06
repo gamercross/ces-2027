@@ -124,7 +124,7 @@ export async function render({ rest = [] } = {}) {
     drawList();
     holder.append(
       el('section', { class: 'head' }, el('h1', { text: '링크드인 팔로우' })),
-      el('section', { class: 'panel' }, countText, el('p', { class: 'note', text: '만난 지 이틀이 지났다. 카드에서 "링크드인 팔로우함"을 누르면 빠진다.' }), note, listBox),
+      el('section', { class: 'panel' }, countText, note, listBox),
       el('div', { class: 'row-actions' }, el('a', { href: '#/people', text: '만난 사람 전체 보기' })),
       shell.node);
   } else {
