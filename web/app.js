@@ -113,6 +113,12 @@ async function show() {
     replaceTo(mode !== 'off' ? '#/home' : !getProfile() && !sessionStorage.getItem('ces2027.introLater') ? '#/card' : '#/map');
     return;
   }
+  // 화면 색을 바꾼 뒤(R77부터는 쪽을 다시 열지 않고 그 자리에서 바뀐다) 지도 · QR이 읽어 둔 옛 색이 남아 있으면, 다른 화면으로 갈 때 한 번만 다시 연다.
+  // 인터넷도 없고 담아 둔 것도 없으면 다시 열지 않는다(열리지 않을 수 있다).
+  if (window.cesColorsStale && name !== 'home' && name !== 'settings') {
+    window.cesColorsStale = false;
+    if (navigator.onLine !== false || navigator.serviceWorker?.controller) { location.reload(); return; }
+  }
   stamp();
   frameFor(lost ? 'lost' : name, lost ? [] : rest);
   const first = !view.dataset.shown;

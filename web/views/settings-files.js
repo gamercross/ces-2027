@@ -3,6 +3,7 @@
 // 폰 안에서만 만든다. 전시사 자료는 첫 화면에 싣지 않으므로 단추를 누를 때 받는다.
 
 import { el } from '../dom.js';
+import { row } from '../rows.js';
 import { getExhibitors, getInfo, getMeta, getPlaces } from '../data.js';
 import { getEvents, getHours, getInterests, getPace, setEvents, setHours, setPace } from '../store.js';
 import { placeTable, splitBooth } from '../route.js';
@@ -24,9 +25,8 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-const line = (label, state, ...buttons) => el('li', { class: 'setrow' },
-  el('div', { class: 'setrow-main' }, el('b', { text: label }), el('span', { class: 'setrow-state', text: state })),
-  el('span', { class: 'setrow-btns' }, buttons));
+// 줄은 홈 · 설정과 같은 꼴이다(web/rows.js). 그 자리에서 하는 일이라 끝은 글자 단추다.
+const line = (label, state, ...buttons) => row(label, state, el('span', { class: 'setrow-btns' }, buttons));
 
 // 갈 곳 목록: 날마다 회사 · 부스 · 장소를 문서(마크다운)나 표(CSV) 파일로.
 function planRows() {
@@ -64,7 +64,7 @@ function planRows() {
     } catch { say('목록을 만들지 못했다. 전시사 자료가 폰에 없을 수 있다.'); }
   };
   return [
-    line('갈 곳 목록', n ? `${n}곳 · 날마다 회사와 부스` : '관심 회사가 아직 없다',
+    line('갈 곳 목록', n ? `${n}곳` : '관심 회사가 아직 없다',
       el('button', { class: 'pick', type: 'button', text: '문서로', 'aria-label': '갈 곳 목록을 문서 파일(마크다운)로', disabled: n === 0, onclick: () => make('md') }),
       el('button', { class: 'pick', type: 'button', text: '표로', 'aria-label': '갈 곳 목록을 표 파일(CSV)로', disabled: n === 0, onclick: () => make('csv') }),
       el('button', { class: 'pick', type: 'button', text: '달력으로', 'aria-label': '갈 곳을 달력 파일(ics)로', disabled: n === 0, onclick: () => make('ics') })),
@@ -97,7 +97,7 @@ function dayRows() {
     pick.click();
   };
   return [
-    line('시간 · 일정 파일', '팀이 올린 파일을 불러오거나 내 것을 내보낸다',
+    line('시간 · 일정 파일', '',
       el('button', { class: 'pick', type: 'button', text: '불러오기', 'aria-label': '시간 · 일정 파일 불러오기', onclick: choose }),
       el('button', { class: 'pick', type: 'button', text: '내보내기', 'aria-label': '내 시간 · 일정을 파일로 내보내기', onclick: () => {
         download(`ces2027-시간과일정-${today()}.json`, JSON.stringify(makeFile(getHours(), getEvents(), getPace(), getMarks()), null, 2), 'application/json;charset=utf-8');

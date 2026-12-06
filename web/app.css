@@ -317,6 +317,16 @@ details.more[open] > summary { margin-bottom: var(--s2); }
 body.pcard-open { overflow: hidden; }
 .pcard-back { position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-end; justify-content: center; background: rgba(17, 17, 17, 0.5); }
 .pcard-back[hidden] { display: none; }
+/* 창은 지도 탭의 판과 같은 빠르기 · 굽이로 올라오고 내려간다(R77). transform과 opacity만 움직인다. "움직임 줄이기"면 바로. */
+@media (prefers-reduced-motion: no-preference) {
+  .pcard-back { animation: pcard-fade 0.2s ease-out; }
+  .pcard { animation: pcard-up 0.26s ease-out; }
+  .pcard-back.closing { animation: pcard-fade 0.2s ease-in reverse forwards; pointer-events: none; }
+  .pcard-back.closing .pcard { animation: pcard-down 0.2s ease-in forwards; }
+}
+@keyframes pcard-fade { from { opacity: 0; } }
+@keyframes pcard-up { from { transform: translateY(100%); } }
+@keyframes pcard-down { to { transform: translateY(100%); } }
 .pcard { width: 100%; max-width: var(--column); max-height: 90vh; max-height: 90dvh; display: flex; flex-direction: column; background: var(--panel); border-radius: var(--radius-big) var(--radius-big) 0 0; outline: none; }
 .pcard-body { overflow-y: auto; align-content: start; grid-auto-rows: max-content; overscroll-behavior: contain; display: grid; gap: var(--s3); padding: var(--s3) var(--s4) calc(var(--s5) + env(safe-area-inset-bottom)); }
 .pcard-top { display: flex; align-items: center; gap: var(--s3); }
@@ -644,6 +654,18 @@ a.link-text { display: inline-flex; align-items: center; min-height: var(--tap-m
 .setrow-main b { font-size: var(--fs-body); }
 .setrow-state { font-size: var(--fs-small); color: var(--ink-2); overflow-wrap: anywhere; }
 .setrow > .pick, .setrow > a { flex: none; max-width: 52%; white-space: normal; text-align: center; }
+/* 줄 한 꼴(R77, web/rows.js): 홈의 한눈에 보기와 설정이 같이 쓴다. 끝이 ›인 줄(.go)은 줄 전체가 눌린다(단추의 눌리는 자리를 줄만큼 넓힌다). */
+.setrow.go { position: relative; }
+.rowgo { flex: none; display: flex; align-items: center; justify-content: flex-end; min-width: var(--tap-min); min-height: var(--tap-min); padding: 0; border: 0; background: transparent; color: var(--ink-2); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rowgo::after { content: ""; position: absolute; inset: 0 calc(-1 * var(--s2)); border-radius: var(--radius-ctl); background: var(--ink); opacity: 0; }
+.rowgo:active::after { opacity: 0.07; }
+.rowgo:focus-visible { outline: none; }
+.rowgo:focus-visible::after { opacity: 1; background: transparent; outline: 3px solid var(--ink); outline-offset: -3px; }
+.rowgo svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.setrow-state:empty { display: none; }
+.setpanel, .home-set { display: grid; gap: var(--s3); }
+.home-set h2 { font-size: var(--fs-body); color: var(--ink-2); }
+.home-set .setlist { margin-top: 0; }
 .setrow-more { padding: 0 0 var(--s2); }
 .setrow-more[hidden] { display: none; }
 .setrow-hint { font-size: var(--fs-small); color: var(--warn); font-weight: 700; overflow-wrap: anywhere; }
@@ -651,8 +673,6 @@ a.link-text { display: inline-flex; align-items: center; min-height: var(--tap-m
 .setrow-hint:empty { display: none; }
 .setgroup { display: grid; gap: var(--s2); }
 .setgroup .label { margin: 0; }
-.stop.preview { grid-template-columns: 1fr; padding: 0; }
-.stop.preview .stop-open { cursor: default; }
 /* 글자가 커지면 글자 크기 칩 넷은 2 × 2로 접는다(이 칩만). 다른 칩 줄은 한 줄 가로 스크롤을 지킨다 */
 :root[data-text="3"] .textsegs, :root[data-text="4"] .textsegs { flex-wrap: wrap; overflow: visible; }
 :root[data-text="3"] .textsegs .seg, :root[data-text="4"] .textsegs .seg { flex: 1 1 calc(50% - var(--s2)); }
@@ -708,15 +728,14 @@ a.link-text { display: inline-flex; align-items: center; min-height: var(--tap-m
 .homepage .home-now h2 { font-size: var(--fs-now); }
 .homepage .home-card p { color: var(--ink-2); word-break: keep-all; overflow-wrap: break-word; }
 .homepage .home-card .actions { margin-top: var(--s1); }
-/* 한눈에 보기(명함을 만든 뒤): 다른 탭을 한 줄씩. 줄 전체가 눌리고 그 탭으로 간다. 검정 단추는 맨 위 할 일 하나뿐이라 줄은 글자와 꺾쇠만 쓴다. */
+/* 한눈에 보기(명함을 만든 뒤): 다른 탭을 한 줄씩. 줄은 설정과 같은 꼴(.setrow.go)이다: 줄 전체가 눌리고 그 탭으로 간다. 검정 단추는 맨 위 할 일 하나뿐이다. */
 .glance { padding-top: var(--s2); padding-bottom: var(--s2); }
 .glance h2 { font-size: var(--fs-body); color: var(--ink-2); }
-.glance ul { list-style: none; margin: 0; padding: 0; }
-.glance a { display: flex; align-items: center; gap: var(--s3); min-height: 56px; padding: var(--s2) 0; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; }
-.glance li:first-child a { border-top: 0; }
-.glance a b { flex: none; min-width: 4.5em; font-size: var(--fs-body); }
-.glance a span { flex: 1 1 auto; min-width: 0; font-size: var(--fs-small); color: var(--ink-2); overflow-wrap: anywhere; word-break: keep-all; }
-.glance a svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.glance .setlist { margin-top: 0; }
+.glance.goal a { display: flex; align-items: center; gap: var(--s3); min-height: 56px; padding: var(--s2) 0; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+.glance.goal a b { flex: none; min-width: 4.5em; font-size: var(--fs-body); }
+.glance.goal a span { flex: 1 1 auto; min-width: 0; font-size: var(--fs-small); color: var(--ink-2); overflow-wrap: anywhere; word-break: keep-all; }
+.glance.goal a svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* 일기 탭 맨 위의 목표 줄 (R63): 한눈에 보기 줄과 같은 꼴 한 줄. 목표에 닿은 숫자만 강조색 */
 .glance.goal { padding-top: 0; padding-bottom: 0; }
 .glance.goal a { border-top: 0; }

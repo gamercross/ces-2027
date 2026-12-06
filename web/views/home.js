@@ -1,11 +1,13 @@
 // 홈: 앱을 열면 처음 보이는 화면. 아래 탭 다섯의 가운데이고(11/26), 머리의 앱 이름을 눌러도 온다.
-// 놓는 것은 넷뿐이다: ⓞ 제목 아래 담김 한 줄(인터넷 없이 열릴 준비가 됐나. 설정의 "인터넷 없이" 줄과 같은 낱말, web/offline.js의 savedState)
+// 놓는 것은 다섯이다(R77에서 "설정"을 더했다: 글자 크기 · 화면 색 · 알림을 홈에서 바로 바꾼다. 조각은 설정 탭과 한 벌, web/setrows.js): ⓞ 제목 아래 담김 한 줄(인터넷 없이 열릴 준비가 됐나. 설정의 "인터넷 없이" 줄과 같은 낱말, web/offline.js의 savedState)
 //   ① "홈 화면에 추가" 안내 칸(아이폰 · 안드로이드의 브라우저 탭과 앱 안 창에서만, 닫을 수 있다. web/tips.js)
 //   ② 지금 할 일 하나(명함이 없으면 명함 만들기, 있으면 갈 곳) ③ 자료 파일(data/home.json)에 적힌 안내 칸들.
 // 할 일 아래에 "한눈에 보기"(11/26 이재엽이 고름): 다른 탭을 한 줄씩(갈 곳 · 일기 · 만난 사람 · 내 명함). 명함을 만든 뒤에만 보인다.
 // 첫 화면이라 가볍게 둔다: 전시사 자료는 읽지 않는다(갈 곳은 폰에 담아 둔 수만 센다).
 
-import { chevron, el, out } from '../dom.js';
+import { el, out } from '../dom.js';
+import { goRow } from '../rows.js';
+import { notifyRow, sizeGroup, themeGroup } from '../setrows.js';
 import { getDiary, getInterests, getProfile } from '../store.js';
 import { getExhibitors, getHome, getInfo } from '../data.js';
 import { getPeople } from '../people-store.js';
@@ -29,10 +31,11 @@ export function cleanCards(data) {
 
 // 지금 할 일 하나. 명함이 없으면 명함부터, 있으면 갈 곳(담은 곳이 없으면 지도에서 고르기).
 export function oneThing(profile, interests) {
-  if (!profile) return { title: '명함부터 만든다', text: '이름과 나만 있으면 된다. 이 폰에만 남는다.', label: '명함 만들기', href: '#/card' };
+  // 설명 한 줄은 두지 않는다(R77). 제목과 단추 이름으로 안다. 명함을 만들기 전에만 "이 폰에만 남는다"를 남긴다(무엇이 어디에 남는지는 꼭 알려야 한다).
+  if (!profile) return { title: '명함부터 만든다', text: '이 폰에만 남는다.', label: '명함 만들기', href: '#/card' };
   const left = interests.filter((it) => !it.seen).length;
-  if (!interests.length) return { title: '갈 곳을 고른다', text: '지도에서 회사를 찾아 담는다.', label: '지도 열기', href: '#/map' };
-  return { title: left ? `갈 곳 ${left}곳` : '담은 곳을 다 다녀왔다', text: left ? '다음에 갈 곳과 길 안내가 있다.' : '지도에서 더 고를 수 있다.', label: left ? '갈 곳 열기' : '지도 열기', href: left ? '#/plan' : '#/map' };
+  if (!interests.length) return { title: '갈 곳을 고른다', text: '', label: '지도 열기', href: '#/map' };
+  return { title: left ? `갈 곳 ${left}곳` : '담은 곳을 다 다녀왔다', text: '', label: left ? '갈 곳 열기' : '지도 열기', href: left ? '#/plan' : '#/map' };
 }
 
 const todayStr = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -78,18 +81,26 @@ export function savedLine() {
 }
 
 function glance(info) {
-  const rows = [];
+  // 줄은 설정과 같은 꼴이다(web/rows.js의 goRow): 이름 위 · 지금 값 아래 · 끝에 ›, 줄 전체가 눌린다.
   const plan = planLine(getInterests(), info);
-  const planText = el('span', { text: plan.text });
-  rows.push(['갈 곳', planText, '#/plan']);
-  rows.push(['일기', el('span', { text: diaryLine(getDiary()) }), '#/diary']);
+  const planRow = goRow('갈 곳', plan.text, { href: '#/plan', say: '열기' });
   const met = getPeople().length;
-  rows.push(['만난 사람', el('span', { text: met ? `${met}명` : '아직 없다' }), '#/people']);
-  rows.push(['내 명함', el('span', { text: '보여 주기' }), '#/card/show']);
+  const rows = [
+    planRow,
+    goRow('일기', diaryLine(getDiary()), { href: '#/diary', say: '열기' }),
+    goRow('만난 사람', met ? `${met}명` : '아직 없다', { href: '#/people', say: '열기' }),
+    goRow('내 명함', '', { href: '#/card/show', say: '보여 주기' }),
+  ];
   // 다음 곳의 이름: 전시사 자료는 첫 화면을 그린 뒤에 읽는다(첫 화면 2초).
-  if (plan.nextId) getExhibitors().then((d) => { const row = d?.ex?.find((r) => r[0] === plan.nextId); if (row) planText.textContent = `${plan.text} · 다음 ${row[1]}`; }).catch(() => {});
-  return el('section', { class: 'panel glance' }, el('h2', { text: '한눈에 보기' }),
-    el('ul', {}, ...rows.map(([name, text, href]) => el('li', {}, el('a', { href }, el('b', { text: name }), text, chevron())))));
+  if (plan.nextId) getExhibitors().then((d) => { const row = d?.ex?.find((r) => r[0] === plan.nextId); if (row) planRow.state.textContent = `${plan.text} · 다음 ${row[1]}`; }).catch(() => {});
+  return el('section', { class: 'panel glance' }, el('h2', { text: '한눈에 보기' }), el('ul', { class: 'setlist' }, rows));
+}
+
+// 홈에서 설정한다(R77): 글자 크기 · 화면 색 · 알림. 설정 탭과 같은 조각이다(web/setrows.js). 나머지는 "설정 모두 보기"로 간다.
+function quickSettings() {
+  return el('section', { class: 'panel home-set' }, el('h2', { text: '설정' }),
+    sizeGroup(), themeGroup(),
+    el('ul', { class: 'setlist' }, ...notifyRow(), goRow('설정 모두 보기', '', { href: '#/settings', say: '열기', name: '설정 모두 보기' })));
 }
 
 function cardNode(c) {
@@ -106,8 +117,9 @@ export async function render() {
   if (box) page.append(box);
   // 지금 할 일 하나.
   const now = oneThing(profile, getInterests());
-  page.append(el('section', { class: 'panel home-now' }, el('h2', { text: now.title }), el('p', { class: 'lead', text: now.text }), el('a', { class: 'btn wide', href: now.href, text: now.label })));
+  page.append(el('section', { class: 'panel home-now' }, el('h2', { text: now.title }), now.text ? el('p', { class: 'lead', text: now.text }) : null, el('a', { class: 'btn wide', href: now.href, text: now.label })));
   if (profile) page.append(glance(info));
+  page.append(quickSettings());
   for (const c of cleanCards(home)) page.append(cardNode(c));
   return page;
 }
