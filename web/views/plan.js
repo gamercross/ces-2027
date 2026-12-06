@@ -251,6 +251,7 @@ export async function render() {
     const inShow = events.some((e) => showDates.has(e.date));
     if (!list.length) {
       sections.push(el('section', { class: 'panel' },
+        el('p', { text: '아직 담은 곳이 없다.' }),
         // 갈 곳이 비어 있어도 카톡으로 받은 글 · 링크를 넣을 길이 있어야 한다(R74 덧: 전에는 이 칸이 "목록 고치기" 안에만 있어 빈 화면에서는 안 보였다). 검정 단추는 그대로 하나다.
         el('div', { class: 'actions' }, el('a', { class: 'btn', href: '#/map', text: '지도에서 회사 찾기' }),
           el('button', { class: 'btn ghost', type: 'button', text: '받은 목록 넣기', onclick: (ev) => {

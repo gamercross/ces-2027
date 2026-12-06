@@ -406,24 +406,28 @@ await step('세션', '끊겼을 때 세션 목록 맨 위에 "구글맵 · 공�
 
 // ================= 8. 일기 =================
 const png = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 1600; c.height = 1200; const x = c.getContext('2d'); for (let i = 0; i < 40; i++) { x.fillStyle = `hsl(${i * 9} 70% 55%)`; x.fillRect(i * 40, (i * 31) % 1200, 120, 90); } return c.toDataURL('image/png').split(',')[1]; });
-await step('일기', '일기 쓰기: 회사 · 본 것 · 누구의 어떤 문제를 푸나 · 느낀 점 · 누구에게를 적고 "폰에 남기기"', async () => {
+// R77(12/6 이재엽 "일기도 간단하게 사진이랑 이게 뭐였는지만"): 쓰는 칸은 사진 + "이게 뭐였나" 둘뿐이다.
+// 옛 칸(회사 · 푸는 문제 · 느낀 점 · 누구에게)은 쓰는 화면에 없지만 옛 일기에는 그대로 남아 카드 · 내보내기 · 모은 일기 한 장에 나온다. 그래서 옛 꼴 일기 하나를 심어 두고 본다.
+const OLD_ENTRY = { id: 'old-offline', date: '2027-01-06', exId: '', company: '시험 회사', booth: '', saw: '옛 일기: 로봇 시연을 봤다.', felt: '해 볼 것: 명함 먼저 건네기.', problem: '물류 창고 직원 · 무거운 짐 나르기', for: ['stu'], sent: null };
+await step('일기', '일기 쓰기(R77): 쓰는 칸은 사진 + "이게 뭐였나" 둘뿐이고, 한 줄만 적어도 "폰에 남기기"로 남는다. 옛 일기는 그대로다', async () => {
+  await go('#/diary', '일기 심기');
+  await page.evaluate((e) => localStorage.setItem('ces2027.diary.v1', JSON.stringify([e])), OLD_ENTRY);
   await go('#/diary/new', '일기 쓰기');
+  const fields = await page.evaluate(() => { const f = document.querySelector('form.diary-form'); return { inputs: [...f.querySelectorAll('textarea, select, input:not([type=file])')].map((n) => n.name), more: !!f.querySelector('details'), photo: !!f.querySelector('button.photo-pick'), label: f.querySelector('label.field .label')?.textContent }; });
+  // 비우고 누르면 막힌다(사진도 글도 없을 때만)
+  await page.getByRole('button', { name: '폰에 남기기' }).click();
+  await sleep(300);
+  const blocked = await page.locator('.error:not([hidden])').textContent().catch(() => '');
   await page.locator('textarea[name=saw]').fill('오프라인 시험: 로봇 시연을 봤다.');
-  await page.locator('details.more > summary').click(); // 나머지 칸은 "더 적기" 아래 접혀 있다
-  await page.locator('textarea[name=felt]').fill('해 볼 것: 명함 먼저 건네기.');
-  await page.locator('textarea[name=problem]').fill('물류 창고 직원 · 무거운 짐 나르기'); // R64
-  await page.locator('input[name=other]').fill('시험 회사');
-  await page.locator('input[name=for]').first().check({ force: true });
   await page.getByRole('button', { name: '폰에 남기기' }).click();
   await sleep(700);
   const list = await store('diary.v1');
-  return { status: list?.length === 1 && list[0].problem === '물류 창고 직원 · 무거운 짐 나르기' ? '됨' : '안 됨', note: `일기 ${list?.length || 0}개 · 푸는 문제 "${list?.[0]?.problem || ''}"` };
+  const old = list?.find((e) => e.id === 'old-offline');
+  const ok = fields.inputs.join() === 'saw' && !fields.more && fields.photo && fields.label === '이게 뭐였나' && /사진을 넣거나 한 줄 적는다/.test(blocked) && list?.length === 2 && old?.problem === OLD_ENTRY.problem && old?.felt === OLD_ENTRY.felt;
+  return { status: ok ? '됨' : '안 됨', note: `쓰는 칸 [${fields.inputs.join()}] · 더 적기 ${fields.more} · 막힘 "${blocked}" · 일기 ${list?.length || 0}개 · 옛 일기의 푸는 문제 "${old?.problem || ''}"` };
 });
-await step('일기', '일기 사진 한 장: 폰에서 150KB 안으로 줄여 IndexedDB에 둔다', async () => {
+await step('일기', '일기 사진 한 장: 글 없이 사진만으로도 남고, 폰에서 150KB 안으로 줄여 IndexedDB에 둔다', async () => {
   await go('#/diary/new', '일기 사진');
-  await page.locator('details.more > summary').click(); // 나머지 칸은 "더 적기" 아래 접혀 있다
-  await page.locator('input[name=other]').fill('사진 회사');
-  await page.locator('textarea[name=saw]').fill('사진 시험');
   await page.locator('input[type=file]').setInputFiles({ name: 'p.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
   await page.waitForFunction(() => /로 줄였다/.test(document.querySelector('#view')?.innerText || ''), null, { timeout: 15000 }); // 줄이는 동안은 남기지 않는다
   await page.getByRole('button', { name: '폰에 남기기' }).click();
@@ -435,28 +439,31 @@ await step('일기', '일기 사진 한 장: 폰에서 150KB 안으로 줄여 In
     const db = await new Promise((res, rej) => { const r = indexedDB.open('ces2027', 2); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
     const blob = await new Promise((res) => { const q = db.transaction('photo').objectStore('photo').get(e.id); q.onsuccess = () => res(q.result); });
     db.close();
-    return blob ? { size: blob.size, type: blob.type, meta: e.photo } : null;
+    return blob ? { size: blob.size, type: blob.type, meta: e.photo, saw: e.saw } : null;
   });
   fact('일기 사진 한 장(1600x1200 그림) 줄인 뒤 크기', info ? `${(info.size / 1024).toFixed(0)}KB ${info.type}` : '없음');
-  return { status: info && info.size <= 150 * 1024 ? '됨' : '안 됨', note: info ? `${(info.size / 1024).toFixed(0)}KB` : '사진이 안 남았다' };
+  return { status: info && info.size <= 150 * 1024 && info.saw === '' ? '됨' : '안 됨', note: info ? `${(info.size / 1024).toFixed(0)}KB · 글 "${info.saw}"` : '사진이 안 남았다' };
 }, blobOk ? '됨' : '안 됨');
-await step('일기', '일기 목록 → 카드 열기 → 고치기 → 다시 남기기(사진 그대로)', async () => {
+await step('일기', '일기 목록 → 옛 일기 카드 열기(푸는 문제 · 느낀 점이 보인다) → 고치기 → 다시 남기기: 글만 바뀌고 옛 칸은 그대로 남는다', async () => {
   await go('#/diary', '일기 목록');
   await sleep(500);
-  await page.getByRole('button', { name: /시험 회사|사진 회사/ }).first().click().catch(async () => { await page.locator('.stop-open').first().click(); });
+  await page.getByRole('button', { name: /시험 회사/ }).first().click();
   await sleep(500);
+  const card = await page.locator('.pcard').innerText();
   await page.getByRole('link', { name: /고치기|다듬기/ }).first().click();
-  await page.locator('textarea[name=felt]').fill('고쳤다.');
+  await page.locator('textarea[name=saw]').fill('고쳤다.');
   await page.getByRole('button', { name: '폰에 남기기' }).click();
   await sleep(700);
-  return (await store('diary.v1')).some((e) => e.felt === '고쳤다.');
+  const e = (await store('diary.v1')).find((x) => x.id === 'old-offline');
+  const ok = card.includes('푸는 문제') && card.includes(OLD_ENTRY.problem) && card.includes(OLD_ENTRY.felt) && e?.saw === '고쳤다.' && e.felt === OLD_ENTRY.felt && e.problem === OLD_ENTRY.problem && e.company === '시험 회사' && e.date === OLD_ENTRY.date && e.for?.[0] === 'stu';
+  return { status: ok ? '됨' : '안 됨', note: `본 것 "${e?.saw || ''}" · 느낀 점 "${e?.felt || ''}" · 푸는 문제 "${e?.problem || ''}" · ${e?.company || ''} ${e?.date || ''}` };
 });
 await step('일기', '앱을 껐다 켜도(새로 열기) 일기 · 사진이 그대로 있다', async () => {
   await go('', '다시 열기');
   await page.waitForFunction(() => location.hash === '#/home', null, { timeout: 8000 });
   const list = await store('diary.v1');
   const photo = await page.evaluate(async () => { const db = await new Promise((res) => { const r = indexedDB.open('ces2027', 2); r.onsuccess = () => res(r.result); }); const n = await new Promise((res) => { const q = db.transaction('photo').objectStore('photo').count(); q.onsuccess = () => res(q.result); }); db.close(); return n; });
-  return { status: list?.length === 2 && photo === 1 ? '됨' : '안 됨', note: `일기 ${list?.length} · 사진 ${photo}` };
+  return { status: list?.length === 3 && photo === 1 ? '됨' : '안 됨', note: `일기 ${list?.length} · 사진 ${photo}` };
 }, blobOk ? '됨' : '안 됨');
 
 // ================= 9. 만난 사람 · 명함 받기 =================
@@ -904,8 +911,10 @@ await step('홈', '홈 화면 앱으로 열었거나 컴퓨터면 "홈 화면에
   const tab = await page.locator('.tabs a[data-tab="home"]').evaluate((a) => { const r = a.getBoundingClientRect(); return { h: Math.round(r.height), w: Math.round(r.width) }; });
   await page.locator('.tabs a[data-tab="home"]').click();
   await page.locator('.homepage .glance').waitFor({ timeout: 8000 });
-  const rows = await page.evaluate(() => [...document.querySelectorAll('.glance a b')].map((b) => b.textContent).join(' '));
-  await page.locator('.glance a[href="#/people"]').click();
+  // R77: 한눈에 보기 줄은 설정과 같은 줄 한 꼴(web/rows.js)이다. 이름은 .setrow-main b, 줄 전체가 a.rowgo로 눌린다(줄 가운데를 눌러 본다).
+  const rows = await page.evaluate(() => [...document.querySelectorAll('.glance .setrow.go .setrow-main b')].map((b) => b.textContent).join(' '));
+  const pb = await page.locator('.glance .setrow.go').filter({ has: page.locator('a.rowgo[href="#/people"]') }).boundingBox();
+  await page.mouse.click(pb.x + pb.width / 2, pb.y + pb.height / 2);
   await sleep(800);
   const went = await page.evaluate(() => location.hash);
   const ok = inApp === '' && other === '' && brand.h >= 44 && brand.w >= 44 && brand.label === '홈으로' && brand.href === '#/home' && back.hash === '#/home' && back.now === '지도 열기'

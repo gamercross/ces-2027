@@ -142,7 +142,7 @@ function form(entry, preset, companies, done) {
       showPhoto(r.blob, r.w, r.h);
       error.hidden = true;
       what.removeAttribute('aria-invalid');
-      photoNote.textContent = '이 폰에만 남는다.';
+      photoNote.textContent = `${r.w} × ${r.h} · ${Math.max(1, Math.round(r.blob.size / 1024))}KB로 줄였다. 이 폰에만 남는다.`;
     } catch { photoNote.textContent = '이 사진을 읽지 못했다. 다른 사진을 고른다.'; }
   });
   photoDrop.addEventListener('click', () => { photoNew = null; photoGone = true; showPhoto(null); photoNote.textContent = ''; });

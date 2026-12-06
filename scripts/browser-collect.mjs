@@ -53,13 +53,15 @@ async (page) => {
 
   // 1. 설정에서 "모은 일기 열기" 줄을 눌러 들어간다
   await page.goto(`${URL}#/settings`);
-  await page.locator('.setlist').waitFor();
+  // R77(12/6): 홈에도 줄 목록(.setlist)이 둘 생겼다. 설정 화면은 맨 위 묶음(.setpanel) 아래의 목록으로 기다린다.
+  await page.locator('.setpanel ~ .panel .setlist').waitFor();
   await settle();
   const row = page.locator('.setrow', { hasText: '모은 일기 열기' });
-  check((await row.count()) === 1 && (await row.locator('a.pick').textContent()).trim() === '열기', '설정의 내보내기 묶음에 "모은 일기 열기" 줄이 있다');
+  // R77(12/6): 열리는 줄은 줄 전체가 눌리는 a.rowgo다(눈에는 ›, 화면 읽개에는 "열기").
+  check((await row.count()) === 1 && (await row.locator('a.rowgo').textContent()).trim() === '열기' && (await row.locator('a.rowgo').getAttribute('href')) === '#/collect', '설정의 내보내기 묶음에 "모은 일기 열기" 줄이 있다');
   check((await page.locator('.setrow').allTextContents()).findIndex((t) => t.includes('내보내기')) + 1 === (await page.locator('.setrow').allTextContents()).findIndex((t) => t.includes('모은 일기 열기')), '"모은 일기 열기"가 "내보내기" 바로 아래에 있다');
   await shot('130-collect-settings.png');
-  await row.locator('a.pick').click();
+  await row.locator('a.rowgo').click();
   await page.locator('.collectpage').waitFor();
   await settle();
   check((await page.locator('h1').textContent()) === '모은 일기' && (await page.locator('.back').isVisible()) && (await page.locator('.tabs a[data-tab="settings"]').getAttribute('aria-current')) === 'page', '"모은 일기" 화면이 설정 탭 아래에서 열리고 "뒤로"가 있다');

@@ -29,7 +29,8 @@ async (page) => {
   await seed([]);
   await page.goto('about:blank');
   await page.goto(`${URL}#/settings`);
-  await page.locator('.setlist').waitFor();
+  // R77(12/6): 홈에도 줄 목록(.setlist)이 둘 생겼다. 설정 화면은 맨 위 묶음(.setpanel) 아래의 목록으로 기다린다.
+  await page.locator('.setpanel ~ .panel .setlist').waitFor();
   await settle();
   const row0 = page.locator('.setrow', { hasText: '회사 링크' });
   check((await row0.count()) === 1 && (await row0.textContent()).includes('관심 회사가 아직 없다') && (await row0.locator('button:disabled').count()) === 2, '관심 회사가 없으면 줄에 "관심 회사가 아직 없다"가 있고 두 단추는 눌리지 않는다');
@@ -41,10 +42,11 @@ async (page) => {
   requests.length = 0;
   await page.goto('about:blank');
   await page.goto(`${URL}#/settings`);
-  await page.locator('.setlist').waitFor();
+  await page.locator('.setpanel ~ .panel .setlist').waitFor();
   await settle();
   const row = page.locator('.setrow', { hasText: '회사 링크' });
-  check((await row.textContent()).includes('관심 회사 4곳의 공식 주소') && (await row.locator('button').allTextContents()).join() === '복사,파일로', `줄에 "관심 회사 4곳의 공식 주소"과 글자 단추 둘(복사 · 파일로)이 있다`);
+  // R77(12/6): 줄에는 설명 대신 지금 값만 남긴다("관심 회사 4곳"). "의 공식 주소"는 뺐다(줄 이름 "회사 링크"가 말한다).
+  check((await row.locator('.setrow-state').textContent()) === '관심 회사 4곳' && (await row.locator('button').allTextContents()).join() === '복사,파일로', `줄에 "관심 회사 4곳"과 글자 단추 둘(복사 · 파일로)이 있다`);
   check(!requests.some((u) => /exhibitors\.json|data\/halls/.test(u)), '설정 화면을 열 때는 전시사 자료를 받지 않는다(누를 때만)');
   await row.scrollIntoViewIfNeeded();
   await shot('181-links-row.png');
@@ -79,7 +81,7 @@ async (page) => {
       await page.evaluate((s) => localStorage.setItem('ces2027.text.v1', JSON.stringify(s)), n);
       await page.goto('about:blank');
       await page.goto(`${URL}#/settings`);
-      await page.locator('.setlist').waitFor();
+      await page.locator('.setpanel ~ .panel .setlist').waitFor();
       await settle(300);
       const a = await page.evaluate((w) => {
         const r = [...document.querySelectorAll('.setrow')].find((x) => x.textContent.includes('회사 링크'));

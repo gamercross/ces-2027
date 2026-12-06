@@ -580,7 +580,7 @@ export function create(L, places, on = {}) {
       ctx.beginPath();
       at.forEach(([sx, sy], i) => (i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy)));
       ctx.stroke();
-      lines.push({ color: l.color, width, dash: l.style && l.style !== 'solid' ? l.style : l.dash || null, alpha: l.alpha ?? 1, today: !!l.today, case: !!l.case, nav: !!l.nav, stops: l.stops || 0, pts: at.map(([sx, sy]) => [sx, sy]) });
+      lines.push({ color: l.color, width, dash: l.style && l.style !== 'solid' ? l.style : l.dash || null, alpha: l.alpha ?? 1, today: !!l.today, case: !!l.case, nav: !!l.nav, stopIdx: l.stopIdx || null, pts: at.map(([sx, sy]) => [sx, sy]) });
     }
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;

@@ -46,12 +46,20 @@ async (page) => {
   }, [what, W]);
 
   // 1. 일기 쓰기: 사진 칸이 있고, 사진이 아닌 파일은 거절한다
-  await page.goto(`${URL}#/diary/new`);
+  // R77(12/6): 일기 쓰기는 사진 + "이게 뭐였나" 두 칸. 회사를 적는 칸이 없어 회사는 주소(#/diary/new/n:<이름>)로 싣는다
+  const CO = 'Alpha Robotics (지어낸 회사)';
+  await page.goto(`${URL}#/diary/new/n:${encodeURIComponent(CO)}`);
   await page.locator('form.form').waitFor();
-  await page.locator('details.more > summary').click(); // 나머지 칸은 "더 적기" 아래 접혀 있다
   await settle();
   const field = page.locator('.photo-field');
-  check((await field.count()) === 1 && (await field.locator('.label').textContent()).includes('사진 (한 장, 선택)') && (await field.locator('.pick', { hasText: '사진 넣기' }).count()) === 1 && (await field.locator('.pick', { hasText: '사진 빼기' }).isHidden()), '쓰기 칸에 "사진 (한 장, 선택)"과 "사진 넣기"가 있고 "사진 빼기"는 숨어 있다');
+  // R77(12/6): 사진 칸은 "더 적기" 안이 아니라 첫 화면 맨 위의 큰 칸(button.photo-pick)이다. 칸 이름 글자 대신 묶음 이름 "사진"과 단추 이름 "사진 넣기"
+  const pick = field.locator('button.photo-pick');
+  const first = await page.evaluate(() => { const f = document.querySelector('.photo-field'); const b = f.querySelector('button.photo-pick').getBoundingClientRect(); const t = document.querySelector('textarea[name=saw]').getBoundingClientRect(); return { more: document.querySelectorAll('form.form details').length, group: document.getElementById(f.getAttribute('aria-labelledby'))?.textContent, above: b.bottom <= t.top, w: Math.round(b.width), h: Math.round(b.height), who: document.querySelector('.diary-who')?.textContent }; });
+  check((await field.count()) === 1 && first.more === 0 && first.group === '사진' && (await pick.getAttribute('aria-label')) === '사진 넣기' && (await pick.locator('.photo-ask').textContent()) === '사진 넣기' && first.above && first.h >= 44 && (await field.locator('.pick', { hasText: '사진 빼기' }).isHidden()), `쓰기 화면 맨 위에 큰 "사진 넣기" 칸(${first.w} × ${first.h})이 "이게 뭐였나" 위에 있고 "더 적기"는 없고 "사진 빼기"는 숨어 있다`);
+  check(first.who === CO, `주소로 온 회사 이름이 제목 아래 한 줄로 보인다(${first.who})`);
+  // 누르면 숨긴 파일 칸이 열린다
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), pick.click()]);
+  check(!chooser.isMultiple() && (await chooser.element().getAttribute('accept')) === 'image/*', '"사진 넣기"를 누르면 사진 한 장을 고르는 창이 열린다(image/*)');
   await field.scrollIntoViewIfNeeded();
   await shot('160-photo-form-empty.png');
   await field.locator('.file-hidden').setInputFiles([NOT_IMAGE]);
@@ -63,13 +71,14 @@ async (page) => {
   await field.locator('img.photo').waitFor({ state: 'visible', timeout: 30000 });
   const note = await field.locator('.note').textContent();
   const m = note.match(/(\d+) × (\d+) · (\d+)KB로 줄였다/);
-  check(m && Math.max(+m[1], +m[2]) <= 1024 && +m[3] <= 150 && +m[1] / +m[2] > 1.4 && +m[1] / +m[2] < 1.6, `큰 사진(2400x1600, ${(BIG.buffer.length / 1048576).toFixed(1)}MB)이 폰에서 줄었다: ${note}`);
-  check((await field.locator('.pick', { hasText: '사진 바꾸기' }).count()) === 1 && (await field.locator('.pick', { hasText: '사진 빼기' }).isVisible()), '고른 뒤 "사진 바꾸기"와 "사진 빼기"가 보인다');
+  // R77(12/6): 상태 글은 "W × H · NKB로 줄였다. 이 폰에만 남는다."이다("(긴 변 1024px · 150KB 안)"은 뺐다). 줄인 크기는 전과 같이 숫자로 본다
+  check(m && Math.max(+m[1], +m[2]) <= 1024 && +m[3] <= 150 && +m[1] / +m[2] > 1.4 && +m[1] / +m[2] < 1.6 && note.endsWith('KB로 줄였다. 이 폰에만 남는다.') && !note.includes('긴 변'), `큰 사진(2400x1600, ${(BIG.buffer.length / 1048576).toFixed(1)}MB)이 폰에서 줄었다: ${note}`);
+  // R77(12/6): 고른 사진은 큰 칸 안에 보이고 그 칸의 이름이 "사진 바꾸기"로 바뀐다(글자 단추 "사진 바꾸기"는 없다)
+  check((await pick.getAttribute('aria-label')) === '사진 바꾸기' && (await pick.locator('img.photo').isVisible()) && (await pick.locator('.photo-ask').isHidden()) && (await field.locator('.pick', { hasText: '사진 빼기' }).isVisible()), '고른 뒤 사진이 큰 칸 안에 보이고 칸 이름이 "사진 바꾸기"가 되고 "사진 빼기"가 보인다');
   check((await idbGet('none')) === null, '남기기 전에는 폰에 담지 않았다');
   await field.scrollIntoViewIfNeeded();
   await shot('161-photo-form-picked.png');
   await page.locator('textarea[name=saw]').fill('로봇 팔이 컵을 집어 옮긴다 (시험용 지어낸 글)');
-  await page.locator('input[name=other]').fill('Alpha Robotics (지어낸 회사)');
 
   // 3. 저장 공간이 모자랄 때: 한 줄로 알리고 글도 남기지 않는다. 사진을 빼면 글만 남길 수 있다
   await page.evaluate(() => { const real = IDBObjectStore.prototype.put; window.__realPut = real; IDBObjectStore.prototype.put = function () { throw new DOMException('꾸민 저장 공간 모자람', 'QuotaExceededError'); }; });
@@ -87,6 +96,8 @@ async (page) => {
   await settle();
   const saved = await diaryEntries();
   check(saved.length === 1 && saved[0].photo && saved[0].photo.bytes <= 150 * 1024 && saved[0].photo.w <= 1024 && !JSON.stringify(saved).includes('data:image'), '글에는 사진 표시(크기)만 있고 사진 자체는 글 저장소(localStorage)에 없다');
+  // R77(12/6): 회사는 적지 않고 주소로 온 이름이 그대로 남는다
+  check(saved[0].company === CO && saved[0].exId === '', `주소로 온 회사 이름으로 남았다(${saved[0].company})`);
   const stored = await idbGet(saved[0].id);
   check(stored && stored.type === 'image/jpeg' && stored.size === saved[0].photo.bytes, `사진은 이 폰의 IndexedDB에 JPEG ${Math.round(stored.size / 1024)}KB로 담겼다`);
   await page.locator('.stop-open').first().click();
@@ -124,13 +135,17 @@ async (page) => {
   // 8. 고치기: 사진이 나오고, 빼면 폰에서도 지워진다
   await page.goto(`${URL}#/diary/edit/${saved[0].id}`);
   await page.locator('.photo-field img.photo').waitFor({ state: 'visible' });
-  check((await page.locator('.photo-field .pick', { hasText: '사진 바꾸기' }).count()) === 1, '고치기에서 담아 둔 사진이 미리 보인다');
+  // R77(12/6): 담아 둔 사진은 큰 칸 안에 보이고 칸 이름이 "사진 바꾸기"다
+  check((await page.locator('.photo-field button.photo-pick').getAttribute('aria-label')) === '사진 바꾸기' && (await page.locator('.photo-field .note').textContent()) === '', '고치기에서 담아 둔 사진이 큰 칸에 미리 보인다');
   await page.locator('.photo-field .pick', { hasText: '사진 빼기' }).click();
-  check((await page.locator('.photo-field img.photo').isHidden()) && (await idbGet(saved[0].id)) !== null, '"사진 빼기"는 남기기를 누르기 전에는 폰의 사진을 지우지 않는다');
+  // R77(12/6): 사진을 빼면 큰 칸이 "사진 넣기"로 돌아가고 상태 글은 빈다
+  check((await page.locator('.photo-field img.photo').isHidden()) && (await page.locator('.photo-field button.photo-pick').getAttribute('aria-label')) === '사진 넣기' && (await page.locator('.photo-field .note').textContent()) === '' && (await idbGet(saved[0].id)) !== null, '"사진 빼기"를 누르면 칸이 "사진 넣기"로 돌아가고 상태 글이 비지만, 남기기를 누르기 전에는 폰의 사진을 지우지 않는다');
   await page.getByRole('button', { name: '폰에 남기기' }).click();
   await page.locator('.stops .stop').first().waitFor();
   await settle();
   check(!(await diaryEntries())[0].photo && (await idbGet(saved[0].id)) === null, '남기면 글에서 사진 표시도, 폰의 사진도 지워진다');
+  // R77(12/6): 고칠 때 옛 칸은 그대로 두고 글과 사진만 바꾼다
+  check((await diaryEntries())[0].company === CO && (await diaryEntries())[0].date === saved[0].date && (await diaryEntries())[0].for.join(',') === saved[0].for.join(','), '사진만 빼고 남겨도 회사 · 날짜 · 누구에게는 그대로다');
 
   // 9. 다시 넣고 일기를 지우면 사진도 같이 지워진다
   await page.goto(`${URL}#/diary/edit/${saved[0].id}`);
@@ -146,6 +161,28 @@ async (page) => {
   await page.locator('.pcard .warn-btn').click();
   await settle(800);
   check((await diaryEntries()).length === 0 && (await idbGet(saved[0].id)) === null, '일기를 지우면 폰의 사진도 같이 지워진다');
+
+  // 9-1. R77(12/6): 사진만 있어도 남는다(글 없이). 그런 일기의 제목은 "사진"이고 줄 앞 번호 자리에 작은 그림이 든다
+  await page.goto(`${URL}#/diary/new`);
+  await page.locator('form.form').waitFor();
+  check((await page.locator('.diary-who').count()) === 0, '회사 없이 연 일기 쓰기에는 회사 줄이 없다');
+  await page.getByRole('button', { name: '폰에 남기기' }).click();
+  check((await page.locator('.error:not([hidden])').textContent()) === '사진을 넣거나 한 줄 적는다.', '사진도 글도 없으면 "사진을 넣거나 한 줄 적는다."로 막힌다');
+  await page.locator('.photo-field .file-hidden').setInputFiles([MID]);
+  await page.locator('.photo-field img.photo').waitFor({ state: 'visible', timeout: 30000 });
+  check((await page.locator('.error').isHidden()), '사진을 고르면 막힌 글이 사라진다');
+  await page.getByRole('button', { name: '폰에 남기기' }).click();
+  await page.locator('.stops .stop').first().waitFor();
+  await page.locator('.stops .av.has-photo img.av-photo').waitFor();
+  const only = await diaryEntries();
+  check(only.length === 1 && only[0].saw === '' && only[0].photo && only[0].company === '' && (await idbGet(only[0].id)) !== null && (await page.locator('.stops .stop .name').textContent()) === '사진', '글 없이 사진만으로 남고, 목록에 제목 "사진"과 작은 그림으로 보인다');
+  await page.locator('.stop-open').first().click();
+  await page.locator('.pcard .photo-box img.photo').waitFor();
+  check((await page.locator('.pcard-name').textContent()) === '사진', '사진만 있는 일기의 카드 제목은 "사진"이고 사진이 보인다');
+  await page.locator('.pcard .warn-btn').click();
+  await page.locator('.pcard .warn-btn').click();
+  await settle(800);
+  check((await diaryEntries()).length === 0 && (await idbGet(only[0].id)) === null, '사진만 있는 일기를 지우면 폰의 사진도 지워진다');
 
   // 10. 사진 없는 옛 일기는 그대로 쓰인다 (기존 꼴)
   await page.evaluate(() => localStorage.setItem('ces2027.diary.v1', JSON.stringify([{ id: 'old1', date: '2027-01-06', exId: '', company: '옛 일기', booth: '', saw: '사진 없는 일기', felt: '', for: ['stu'], sent: null }])));
@@ -167,13 +204,15 @@ async (page) => {
       await page.goto('about:blank');
       await page.goto(`${URL}#/diary/new`);
       await page.locator('form.form').waitFor();
-      await page.locator('details.more > summary').click(); // 나머지 칸은 "더 적기" 아래 접혀 있다
+      // R77(12/6): 펴야 할 "더 적기"가 없다. 사진 칸은 첫 화면 맨 위에 있다
       console.log(`  … ${W}px 글자 ${n}단계 사진 고르기`);
       await page.locator('.photo-field .file-hidden').setInputFiles([MID]);
       await page.locator('.photo-field img.photo').waitFor({ state: 'visible', timeout: 30000 });
       const a = await audit(`${W}px · 글자 ${n}단계 · 쓰기`, W);
       results.push(a);
-      check(!a.side && a.small.length === 0 && a.tiny === 0 && !a.wide, `${a.label}: 가로 넘침 없음 · 누르는 곳 44px 이상 · 12px 글자 없음 · 사진이 칸 안에 든다 (${JSON.stringify(a)})`);
+      // R77(12/6): 사진이 든 큰 칸 아래에 "이게 뭐였나"와 "폰에 남기기"가 그대로 있다(사진이 밀어내 화면 밖 옆으로 나가지 않는다)
+      const under = await page.evaluate(() => { const p = document.querySelector('button.photo-pick').getBoundingClientRect(); const t = document.querySelector('textarea[name=saw]').getBoundingClientRect(); const s = document.querySelector('form.form button[type=submit]').getBoundingClientRect(); return p.bottom <= t.top + 0.5 && t.bottom <= s.top + 0.5 && p.right <= innerWidth && s.right <= innerWidth; });
+      check(!a.side && a.small.length === 0 && a.tiny === 0 && !a.wide && under, `${a.label}: 가로 넘침 없음 · 누르는 곳 44px 이상 · 12px 글자 없음 · 사진이 칸 안에 들고 그 아래에 글 칸 · 남기기가 차례로 있다 (${JSON.stringify(a)})`);
       if (W === 360 && n === 4) { await page.locator('.photo-field').scrollIntoViewIfNeeded(); await shot('165-photo-form-text4.png'); }
     }
   }

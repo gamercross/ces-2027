@@ -127,7 +127,8 @@ async (page) => {
 
   // 7. 설정의 "후기" 한 줄: 모은 일기 열기 바로 아래, 기본값은 CES 마지막 전시일(1/9) → "1/10 ~ 1/16에 알린다"
   await openAt('2027-01-05T10:00:00', '#/settings');
-  await page.locator('.setlist').waitFor();
+  // R77(12/6): 홈에도 줄 목록(.setlist)이 둘 생겼다. 설정 화면은 맨 위 묶음(.setpanel) 아래의 목록으로 기다린다.
+  await page.locator('.setpanel ~ .panel .setlist').waitFor();
   const rows = await page.locator('.setrow').evaluateAll((ns) => ns.map((n) => n.querySelector('b')?.textContent || ''));
   const row = page.locator('.setrow', { has: page.locator('b', { hasText: /^후기$/ }) });
   check(rows.indexOf('후기') === rows.indexOf('모은 일기 열기') + 1 && (await row.locator('.setrow-state').textContent()) === '1/10 ~ 1/16에 알린다' && (await row.locator('button').textContent()) === '바꾸기', '설정 목록의 "모은 일기 열기" 바로 아래에 "후기 · 1/10 ~ 1/16에 알린다 · 바꾸기" 한 줄이 있다');
@@ -162,7 +163,7 @@ async (page) => {
   check(!(await bands()).notice, '1/20부터는 안 뜬다');
   // 열어 둔 채 날짜를 바꾸면 띠가 바로 따라 바뀐다(앱을 다시 열지 않아도)
   await openAt('2027-01-13T09:00:00', '#/settings');
-  await page.locator('.setlist').waitFor();
+  await page.locator('.setpanel ~ .panel .setlist').waitFor();
   check(isReview(await bands()), '설정 화면에서도 띠가 보인다(1/13)');
   await row.locator('button').click();
   await page.locator('.pcard input[name=review-last]').waitFor();
@@ -197,7 +198,7 @@ async (page) => {
   // 11. "이 폰의 내 자료 지우기": 바꾼 날 · 닫은 날이 같이 지워진다
   await page.evaluate(() => localStorage.setItem('ces2027.review.v1', JSON.stringify({ last: '2027-01-12', closed: '2027-01-13' })));
   await openAt('2027-01-11T10:00:00', '#/settings');
-  await page.locator('.setlist').waitFor();
+  await page.locator('.setpanel ~ .panel .setlist').waitFor();
   await page.locator('#mine-open').click();
   await page.locator('#mine-next').click();
   await page.locator('#mine-wipe').click();
@@ -228,7 +229,7 @@ async (page) => {
     check(isReview(b) && m.small === 0 && m.inside && !m.side && m.covered <= 0 && !m.cut && m.lines === 1, `${look}: 띠가 화면 안에 있고(높이 ${m.h}px) 글은 한 줄(자리가 모자라면 단추가 아랫줄로) · 단추 44px 이상 · 옆으로 안 밀림 · 끝까지 내리면 마지막 칸이 띠에 가리지 않는다`);
     if (big) await shot(theme === 'light' ? '6-후-360-가장큰글자-홈-띠.png' : '8-후-360-가장큰글자-홈-띠-어둡게.png');
     await page.evaluate(() => { location.hash = '#/settings'; });
-    await page.locator('.setlist').waitFor();
+    await page.locator('.setpanel ~ .panel .setlist').waitFor();
     await settle(300);
     const r2 = page.locator('.setrow', { has: page.locator('b', { hasText: /^후기$/ }) });
     await r2.locator('button').click();

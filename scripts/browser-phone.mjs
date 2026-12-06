@@ -4,8 +4,9 @@
 //           playwright-cli run-code "$(cat scripts/browser-phone.mjs)"
 // The app must be served from a stamped dist at http://127.0.0.1:47571/ (자료가 있는 지은 것, 세션 일정 data/sessions.json 포함).
 // 안 된 것을 모두 모은 뒤 한 번에 알린다(고치기 전에 무엇이 실패하는지 보려고).
-// 주의: 날짜 칸이 튀어나오는 것은 iOS Safari만의 일이다(iOS가 날짜 칸을 content-box로 바꾼다). Mac의 WebKit · Chromium에서는 고치기 전에도 칸이 맞는다.
-//       그래서 폭을 재는 것과 함께 "날짜 칸의 appearance가 none"(iOS가 손대지 않게 하는 값)도 본다.
+// R77(12/6): 일기 쓰기는 사진 + "이게 뭐였나" 두 칸이 되어 날짜 칸(1번)과 회사 칸의 입력 안내 글(8번)이 없어졌다.
+//       그 자리에서는 "튀어나올 날짜 칸이 없다"와 남은 두 칸(사진 넣기 · 이게 뭐였나)이 카드 안쪽 끝을 넘지 않고 칸 이름이 잘리지 않는지를 본다.
+//       (날짜 칸이 튀어나오던 것은 iOS Safari만의 일이었다: iOS가 날짜 칸을 content-box로 바꾼다.)
 async (page) => {
   const URL = 'http://127.0.0.1:47571/';
   const SHOTS = '';
@@ -30,36 +31,40 @@ async (page) => {
       localStorage.setItem('ces2027.profile.v1', JSON.stringify({ nick: '시험', tag: 'stu', line: '', github: '', discord: '' }));
     });
 
-    // ---- 일기 쓰기: 날짜 칸(1번) · 입력 안내 글(8번) ----
+    // ---- 일기 쓰기: 칸이 카드 밖으로 튀어나오지 않는다(1번) · 칸 이름이 잘리지 않는다(8번) ----
+    // R77(12/6): 일기 쓰기는 사진 + "이게 뭐였나" 두 칸. 날짜 칸 · 회사 칸은 없다(날짜는 오늘로 채운다)
     for (const theme of ['light', 'dark']) for (const text of [1, 4]) {
       const tag = `${W}px ${theme === 'light' ? '밝게' : '어둡게'} 글자 ${text}`;
       await open('#/diary/new', { theme, text });
       await page.locator('textarea[name="saw"]').waitFor();
-      await page.locator('details.more > summary').click(); // 나머지 칸은 "더 적기" 아래 접혀 있다
-      await page.locator('input[name="date"]').waitFor();
+      await page.locator('button.photo-pick').waitFor();
       await settle(300);
       check((await page.evaluate(() => document.documentElement.dataset.theme)) === theme, `${tag} 일기 쓰기: 화면 색이 고른 대로 걸렸다(시험이 다른 색으로 재지 않게)`);
       const m = await page.evaluate(() => {
-        const date = document.querySelector('input[name="date"]');
-        const other = document.querySelector('input[name="other"]');
-        const panel = date.closest('.panel');
+        const f = document.querySelector('form.form');
+        const saw = f.querySelector('textarea[name="saw"]');
+        const pick = f.querySelector('button.photo-pick');
+        const panel = saw.closest('.panel');
         const ps = getComputedStyle(panel);
         const inner = panel.getBoundingClientRect().right - parseFloat(ps.paddingRight);
-        const cs = getComputedStyle(date);
-        const os = getComputedStyle(other);
-        const cv = document.createElement('canvas').getContext('2d');
-        cv.font = `${os.fontWeight} ${os.fontSize} ${os.fontFamily}`;
-        const room = other.clientWidth - parseFloat(os.paddingLeft) - parseFloat(os.paddingRight);
+        const innerLeft = panel.getBoundingClientRect().left + parseFloat(ps.paddingLeft);
+        const label = saw.closest('label').querySelector('.label');
         return {
-          dateRight: date.getBoundingClientRect().right, otherRight: other.getBoundingClientRect().right, inner,
-          dateW: date.getBoundingClientRect().width, otherW: other.getBoundingClientRect().width,
-          appearance: cs.appearance || cs.webkitAppearance, boxSizing: cs.boxSizing, minWidth: cs.minWidth,
-          hint: other.placeholder, hintW: cv.measureText(other.placeholder).width, room,
+          dates: f.querySelectorAll('input[type="date"], input[name="date"], input[name="other"], details').length,
+          sawRight: saw.getBoundingClientRect().right, pickRight: pick.getBoundingClientRect().right, inner,
+          sawLeft: saw.getBoundingClientRect().left, pickLeft: pick.getBoundingClientRect().left, innerLeft,
+          sawW: saw.getBoundingClientRect().width, pickW: pick.getBoundingClientRect().width,
+          boxSizing: getComputedStyle(saw).boxSizing, pickBox: getComputedStyle(pick).boxSizing,
+          name: label.textContent, nameFits: label.scrollWidth <= label.clientWidth + 1 && label.getBoundingClientRect().height > 0,
+          ask: pick.querySelector('.photo-ask').textContent, askFits: pick.scrollWidth <= pick.clientWidth + 1,
         };
       });
-      check(m.dateRight <= m.inner + 0.5 && Math.abs(m.dateW - m.otherW) <= 0.5, `${tag} 일기 쓰기: 날짜 칸의 오른쪽 끝(${m.dateRight.toFixed(1)})이 카드 안쪽 끝(${m.inner.toFixed(1)})을 넘지 않고 폭이 다른 칸과 같다(${m.dateW.toFixed(1)} · ${m.otherW.toFixed(1)})`);
-      check(m.appearance === 'none' && m.boxSizing === 'border-box', `${tag} 일기 쓰기: 날짜 칸은 appearance none · border-box다(iOS가 칸 폭을 바꾸지 않게) — 지금 ${m.appearance} · ${m.boxSizing}`);
-      check(m.hintW <= m.room, `${tag} 일기 쓰기: 입력 안내 글 "${m.hint}"(${Math.round(m.hintW)}px)이 칸(${Math.round(m.room)}px) 안에서 잘리지 않는다`);
+      // R77(12/6): 튀어나오던 날짜 칸 자체가 없다. 남은 두 칸은 카드 안쪽 끝을 넘지 않고 폭이 서로 같다
+      check(m.dates === 0, `${tag} 일기 쓰기: 날짜 칸 · 회사 칸 · "더 적기"가 없다(남은 것 ${m.dates}개)`);
+      check(m.sawRight <= m.inner + 0.5 && m.pickRight <= m.inner + 0.5 && m.sawLeft >= m.innerLeft - 0.5 && m.pickLeft >= m.innerLeft - 0.5 && Math.abs(m.sawW - m.pickW) <= 0.5, `${tag} 일기 쓰기: 사진 칸 · 글 칸의 오른쪽 끝(${m.pickRight.toFixed(1)} · ${m.sawRight.toFixed(1)})이 카드 안쪽 끝(${m.inner.toFixed(1)})을 넘지 않고 폭이 서로 같다(${m.pickW.toFixed(1)} · ${m.sawW.toFixed(1)})`);
+      check(m.boxSizing === 'border-box' && m.pickBox === 'border-box', `${tag} 일기 쓰기: 두 칸은 border-box다(안쪽 여백이 폭을 넘기지 않게) — 지금 ${m.pickBox} · ${m.boxSizing}`);
+      // R77(12/6): 입력 안내 글(회사 칸의 예시 글)이 없어졌다. 칸 이름 "이게 뭐였나"와 큰 칸의 "사진 넣기"가 잘리지 않는지 본다
+      check(m.name === '이게 뭐였나' && m.nameFits && m.ask === '사진 넣기' && m.askFits, `${tag} 일기 쓰기: 칸 이름 "${m.name}"과 "${m.ask}"가 잘리지 않는다`);
       await noSideScroll(`${tag} 일기 쓰기`);
       if (W === 360) await shot(`폰확인-${theme === 'light' ? '밝게' : '어둡게'}-${text}-일기쓰기.png`);
     }
@@ -72,7 +77,9 @@ async (page) => {
       await settle(300);
       const s = await page.evaluate(() => {
         // 줄이 바뀌는 자리마다 앞 글자가 띄어쓰기인지 본다
-        const p = document.querySelector('.head .lead');
+        // R77(12/6): 제목 아래 한 줄 설명(.head .lead)을 뺐다. 시각 안내("라스베이거스 시각 · 바뀔 수 있다 · … 받음")는 맨 아래 줄(.foot p)에만 남아 그 글로 본다
+        const lead = document.querySelectorAll('.head .lead').length;
+        const p = document.querySelector('.foot p');
         const node = p.firstChild; const str = node.textContent; const r = document.createRange();
         const top = (i) => { r.setStart(node, i); r.setEnd(node, i + 1); const b = r.getClientRects()[0]; return b ? Math.round(b.top) : null; };
         const bad = [];
@@ -82,9 +89,10 @@ async (page) => {
         const row = [...document.querySelectorAll('.session .row-actions')].find((x) => x.children.length === 4) || document.querySelector('.session .row-actions');
         const bs = [...row.children].map((b) => { const q = b.getBoundingClientRect(); return { t: b.textContent, x: q.left, r: q.right, y: Math.round(q.top), w: q.width, h: q.height }; });
         const gaps = bs.slice(1).map((b, i) => (b.y === bs[i].y ? b.x - bs[i].r : null)).filter((g) => g !== null);
-        return { bad, bs, gaps };
+        return { bad, bs, gaps, lead, str };
       });
-      check(s.bad.length === 0, `${tag} 세션 일정: 안내 글이 낱말 가운데서 줄이 바뀌지 않는다${s.bad.length ? ` — ${s.bad.join(' , ')}` : ''}`);
+      check(s.lead === 0 && s.str.includes('라스베이거스 시각'), `${tag} 세션 일정: 제목 아래 한 줄 설명이 없고 시각 안내는 맨 아래 줄에 있다("${s.str.trim()}")`);
+      check(s.bad.length === 0, `${tag} 세션 일정: 맨 아래 안내 글이 낱말 가운데서 줄이 바뀌지 않는다${s.bad.length ? ` — ${s.bad.join(' , ')}` : ''}`);
       check(s.bs.length >= 3 && s.bs.every((b) => b.w >= 44 && b.h >= 44), `${tag} 세션 줄의 단추 ${s.bs.map((b) => `${b.t} ${Math.round(b.w)}×${Math.round(b.h)}`).join(' · ')}: 누르는 곳이 44px 이상이다`);
       check(s.gaps.every((g) => g >= 8), `${tag} 세션 줄의 단추 사이가 8px 이상 떨어진다(${s.gaps.map((g) => Math.round(g)).join(' · ')})`);
       await noSideScroll(`${tag} 세션 일정`);

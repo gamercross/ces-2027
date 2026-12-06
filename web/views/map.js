@@ -554,19 +554,21 @@ export async function render({ rest = [] } = {}) {
     const byDay = new Map();
     for (const p of pins) if (p.day) { if (!byDay.has(p.day)) byDay.set(p.day, []); byDay.get(p.day).push(p); }
     // 홀이 다른 두 곳 사이는 실제 길을 따라 잇는다(건물 · 도시를 곧게 가로지르지 않는다). 같은 홀 안은 곧게.
-    const along = (list) => {
+    // stops에는 길의 점들 가운데 회사가 있는 점의 차례를 적는다(3D와 시험이 "몇 번째 점이 회사인가"를 안다).
+    const along = (list, stops) => {
       const out = [];
       list.forEach((p, i) => {
         const k = splitBooth(p.booth).place;
         const q = list[i - 1];
         const way = q && splitBooth(q.booth).place !== k ? roadBetween([q.x, q.z], [p.x, p.z]) : null;
         if (way) out.push(...way.road.map(([x, z]) => [x, z]));
+        stops.push(out.length);
         out.push([p.x, p.z, k]);
       });
       return out;
     };
     // 그 날 차례는 실선 + 흰 테, 다른 날은 더 가늘고 흐린 끊은 선(테 없음).
-    const routes = [...byDay].filter(([, list]) => list.length > 1).map(([day, list]) => ({ pts: along(list), stops: list.length, color: T.accent, today: day === today, rk: day === today ? 1 : 0.6, cased: day === today, style: day === today ? 'solid' : 'dash', alpha: day === today ? 0.95 : dayFocus != null ? 0.15 : 0.45 }));
+    const routes = [...byDay].filter(([, list]) => list.length > 1).map(([day, list]) => { const stopIdx = []; return { pts: along(list, stopIdx), stopIdx, color: T.accent, today: day === today, rk: day === today ? 1 : 0.6, cased: day === today, style: day === today ? 'solid' : 'dash', alpha: day === today ? 0.95 : dayFocus != null ? 0.15 : 0.45 }; });
     routeLayer.replaceChildren(...routes.flatMap((r) => routeNodes(r.pts, { color: r.color, k: r.rk, cased: r.cased, style: r.style, alpha: r.alpha, today: r.today })));
     over.routes = routes.flatMap((r) => (r.cased ? [{ ...r, color: T.panel, add: ROUTE_CASE, today: false, case: true }, r] : [r]));
     routeSized = 0;

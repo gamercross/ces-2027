@@ -288,7 +288,8 @@ async function run(name, browser) {
   const s = await open();
   await put(s, FULL);
   await go(s, '#/home');
-  await s.locator('.glance a', { hasText: '내 명함' }).tap();
+  // R77(12/6): 한눈에 보기 줄은 줄 전체가 눌린다(줄 가운데를 누른다).
+  await s.locator('.glance .setrow.go', { hasText: '내 명함' }).tap();
   await s.locator('.show').waitFor();
   await s.waitForTimeout(200);
   const big = await s.evaluate(() => { const r = document.querySelector('.show-card').getBoundingClientRect(); const cover = document.elementFromPoint(40, innerHeight - 10)?.closest('.show'); return { w: Math.round(r.width), h: Math.round(r.height), cover: !!cover, inert: document.querySelector('.tabs').inert, focus: !!document.activeElement.closest('.show') }; });
