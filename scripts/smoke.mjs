@@ -547,7 +547,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
     const tabOf = Object.fromEntries([...(app.match(/const TAB_OF = \{([^}]*)\}/)?.[1] || '').matchAll(/(\w+): '(\w+)'/g)].map((m) => [m[1], m[2]]));
     const want = { map: 'map', list: 'map', transit: 'map', plan: 'plan', rec: 'plan', days: 'plan', sessions: 'plan', diary: 'diary', listen: 'diary', talk: 'diary', people: 'diary', got: 'diary', settings: 'settings', card: 'settings', collect: 'settings' };
     // 홈(11/25 정함 → 11/26 안): 앱을 열면 홈이 먼저이고 아래 탭은 다섯, 홈이 가운데다. 설정 home이 off면 예전처럼 열면 지도(홈 탭을 뺀다).
-    const homeOn = (await json('data/settings.json').catch(() => ({}))).home === 'on' && tabOf.home === 'home' && views.includes('home') && /const homeMode = getSettings\(\)\.then\(\(s\) => \(s\?\.home === 'off' \? 'off' : 'on'\)\);/.test(app) && /data-tab="plan"[\s\S]*?data-tab="home"[\s\S]*?data-tab="diary"/.test(html) && /a\[data-tab="home"\]'\)\?\.remove\(\)/.test(app) && html.includes('<a class="brand" href="#/home" aria-label="홈으로">');
+    const homeOn = (await json('data/settings.json').catch(() => ({}))).home === 'on' && tabOf.home === 'home' && views.includes('home') && /const homeMode = getSettings\(\)\.then\(\(s\) => \(s\?\.home === 'off' \? 'off' : 'on'\)\);/.test(app) && /data-tab="plan"[\s\S]*?data-tab="home"[\s\S]*?data-tab="diary"/.test(html) && /a\[data-tab="home"\]'\)\?\.remove\(\)/.test(app) && html.includes('<a class="brand" href="#/home">') && html.includes('<span class="sr-only" id="brand-go">홈으로</span>');
     const gone = ['views/find.js', 'views/topics.js', 'views/askall.js', 'views/apply.js', 'views/onsite.js', 'views/info.js', 'askall.js', 'onsite.js', 'separate.js', 'topics.js', 'data/separate.json', 'data/onsite.json', 'data/topics.json', 'data/faq.json'];
     const stillThere = [];
     for (const f of gone) if (await exists(f)) stillThere.push(f);
@@ -1007,6 +1007,20 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       && ['기본', '크게', '더 크게', '가장 크게'].every((k) => setrowsJs.includes("ko: '" + k + "'")) && settingsJs.indexOf('sizeGroup(),') > 0 && settingsJs.indexOf('sizeGroup(),') < settingsJs.lastIndexOf('themeGroup()') && homeJs.includes('sizeGroup()') && homeJs.includes('themeGroup()') && !/const (SIZES|THEMES) =/.test(settingsJs + homeJs)
       && mapV2.includes('mapScale()') && !/\bMIN_FONT\b.*size:/.test(mapV2.replace(/import .*\n/, '')),
       `글자 크기: 네 단계(배율 ${body.join(' · ')}, 제목은 ${head.join(' · ')}까지만, 지도 글자는 ${Math.max(...mapS)}배까지)를 첫 그림 전에 걸고 설정 맨 위와 홈의 "설정"에서 고른다(코드는 setrows.js 한 벌)`);
+  }
+  // 보안 머리글(CSP, 12/8): index.html의 meta 한 줄. 안의 <script> 줄마다 sha256이 CSP에 있어야 돈다. 바깥은 받아쓰기 모델(huggingface)과 공식 로고(exhibitors.ces.tech)뿐이다.
+  {
+    const { createHash } = await import('node:crypto');
+    const page = await readFile(join(dist, 'index.html'), 'utf8');
+    const csp = (page.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/) || [])[1] || '';
+    const inline = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
+    const dir = (k) => (csp.split(';').map((s) => s.trim()).find((s) => s.startsWith(`${k} `)) || '').split(/\s+/).slice(1);
+    const script = dir('script-src');
+    const hosts = [...csp.matchAll(/https:\/\/[^\s;]+/g)].map((m) => m[0]);
+    check(csp && page.indexOf('Content-Security-Policy') < page.indexOf('<script') && inline.length >= 1 && inline.every((h) => script.includes(h))
+      && !script.includes("'unsafe-inline'") && !script.includes("'unsafe-eval'") && script.includes("'wasm-unsafe-eval'") && dir('default-src').join(' ') === "'self'" && dir('object-src').join(' ') === "'none'"
+      && hosts.every((h) => /^https:\/\/(\*\.)?(huggingface\.co|hf\.co|exhibitors\.ces\.tech)$/.test(h)) && dir('img-src').includes('https://exhibitors.ces.tech') && dir('connect-src').includes('https://huggingface.co'),
+      `보안 머리글(CSP): 스크립트는 이 주소의 파일과 안에 적은 ${inline.length}줄(sha256)만, 바깥은 ${[...new Set(hosts)].join(' · ')}뿐`);
   }
   // 무채색 테마(11/22): 회색 단계 + 강조색 하나. 탭마다 다른 강조색 · 파스텔 면이 없다. 회색이 아닌 값은 강조색 계열 · 상태색 · 고를 때만 쓰는 분야 칠하기, 그리고 명함 한 장의 색(nc-, R75. card.css와 명함 그림만 쓴다)뿐이다.
   const lightCss = tokCss.split(':root[data-theme="dark"]')[0];

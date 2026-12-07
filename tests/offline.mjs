@@ -892,7 +892,7 @@ await step('홈', '홈 화면 앱으로 열었거나 컴퓨터면 "홈 화면에
   await page.evaluate(() => localStorage.setItem('ces2027.profile.v1', JSON.stringify({ nick: '시험', tag: 'student', line: '', github: '', discord: '' })));
   await page.goto('about:blank'); await page.goto(`${ORIGIN}/#/plan`);
   await sleep(800);
-  const brand = await page.locator('.brand').evaluate((a) => { const r = a.getBoundingClientRect(); return { h: Math.round(r.height), w: Math.round(r.width), label: a.getAttribute('aria-label'), href: a.getAttribute('href') }; });
+  const brand = await page.locator('.brand').evaluate((a) => { const r = a.getBoundingClientRect(); return { h: Math.round(r.height), w: Math.round(r.width), label: a.getAttribute('aria-label') || '', go: a.querySelector('#brand-go')?.textContent || '', text: a.textContent.replace(/\s+/g, ' ').trim(), href: a.getAttribute('href') }; });
   await page.locator('.brand').click();
   await page.locator('.homepage .home-now').waitFor({ timeout: 8000 });
   const back = await page.evaluate(() => ({ hash: location.hash, now: document.querySelector('.home-now a')?.textContent }));
@@ -908,9 +908,9 @@ await step('홈', '홈 화면 앱으로 열었거나 컴퓨터면 "홈 화면에
   await page.mouse.click(pb.x + pb.width / 2, pb.y + pb.height / 2);
   await sleep(800);
   const went = await page.evaluate(() => location.hash);
-  const ok = inApp === '' && other === '' && brand.h >= 44 && brand.w >= 44 && brand.label === '홈으로' && brand.href === '#/home' && back.hash === '#/home' && back.now === '지도 열기'
+  const ok = inApp === '' && other === '' && brand.h >= 44 && brand.w >= 44 && brand.label === '' && brand.go === '홈으로' && brand.text.startsWith('글로벌 어학연수 비공식') && brand.href === '#/home' && back.hash === '#/home' && back.now === '지도 열기'
     && tab.h >= 44 && tab.w >= 44 && rows === '갈 곳 일기 만난 사람 내 명함' && went === '#/people';
-  return { status: ok ? '됨' : '안 됨', note: `앱 이름 ${brand.w}x${brand.h} "${brand.label}" → ${back.hash} · 명함이 있고 담은 곳이 없으면 "${back.now}" · 아래 홈 칸 ${tab.w}x${tab.h} · 한눈에 보기 "${rows}" → ${went}` };
+  return { status: ok ? '됨' : '안 됨', note: `앱 이름 ${brand.w}x${brand.h} "${brand.text}" → ${back.hash} · 명함이 있고 담은 곳이 없으면 "${back.now}" · 아래 홈 칸 ${tab.w}x${tab.h} · 한눈에 보기 "${rows}" → ${went}` };
 });
 // 12/4: 안드로이드에서도 말한다(단톡방 링크는 대개 카카오톡 안에서 열린다). 홈 제목 아래에 담김 한 줄.
 const ANDROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
