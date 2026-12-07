@@ -172,7 +172,7 @@ export async function render({ rest = [] } = {}) {
   if (rest[0] === 'new') {
     holder.append(
       el('section', { class: 'head' }, el('h1', { text: '남의 명함 받기' })),
-      el('section', { class: 'panel' }, camNote, camBtn, scanNote, pasteBtn, pasteForm),
+      el('section', { class: 'panel' }, camNote, el('div', { class: 'scan-acts' }, camBtn, pasteBtn), scanNote, pasteForm),
       camSheet,
       el('div', { class: 'row-actions' }, el('a', { href: '#/people', text: '만난 사람 보기' })),
       shell.node);

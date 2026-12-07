@@ -648,6 +648,7 @@ a.link-text { display: inline-flex; align-items: center; min-height: var(--tap-m
 /* 명함 QR 찍기(12/8): 화면 가득 카메라 · 가운데 네모 · 아래 한 줄과 "닫기". 바탕은 판 색(검정 면을 쓰지 않는다). */
 .scan-sheet { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; background: var(--bg); padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
 .scan-sheet[hidden] { display: none; }
+.scan-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
 body.scan-open { overflow: hidden; }
 .scan-view { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; background: var(--panel-2); }
 .scan-sheet .scan-video { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; aspect-ratio: auto; border-radius: 0; object-fit: cover; }

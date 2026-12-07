@@ -482,7 +482,7 @@ await step('만난 사람', '명함 받기(주소 붙여넣기): 주소를 적�
 const canScan = await page.evaluate(() => 'BarcodeDetector' in window).catch(() => false);
 await step('만난 사람', '명함 받기(카메라 QR): 이 화면에서 카메라로 읽을 수 있나(인터넷과는 상관없다)', async () => {
   await go('#/people/new', '명함 받기 카메라');
-  const off = await page.locator('button', { hasText: '카메라 켜기' }).evaluate((b) => b.disabled || b.hidden);
+  const off = await page.locator('button', { hasText: 'QR 찍기' }).evaluate((b) => b.disabled || b.hidden);
   const note = (await page.locator('.note').first().innerText().catch(() => '')).slice(0, 80);
   return { status: off ? '일부' : '됨', note: off ? `이 브라우저는 못 읽는다: ${note}` : '단추가 켜져 있다(실제 읽기는 폰 카메라로 봐야 한다)' };
 }, canScan ? '됨' : '일부');
