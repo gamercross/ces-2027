@@ -645,8 +645,18 @@ a.link-text { display: inline-flex; align-items: center; min-height: var(--tap-m
 .session .row-actions { margin-top: 0; gap: var(--s2); }
 .session .row-actions .linkish, .session .row-actions a { justify-content: center; }
 .session .row-actions .pick { min-height: var(--tap-min); }
-.scan-video { display: block; width: 100%; max-height: 48vh; object-fit: cover; border-radius: var(--radius-ctl); background: var(--panel-2); }
-.scan-video[hidden] { display: none; }
+/* 명함 QR 찍기(12/8): 화면 가득 카메라 · 가운데 네모 · 아래 한 줄과 "닫기". 바탕은 판 색(검정 면을 쓰지 않는다). */
+.scan-sheet { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; background: var(--bg); padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+.scan-sheet[hidden] { display: none; }
+body.scan-open { overflow: hidden; }
+.scan-view { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; background: var(--panel-2); }
+.scan-sheet .scan-video { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; aspect-ratio: auto; border-radius: 0; object-fit: cover; }
+.scan-box { position: absolute; left: 50%; top: 50%; width: min(68vw, 46vh, 320px); aspect-ratio: 1; transform: translate(-50%, -50%); border: 3px solid var(--accent); border-radius: var(--radius-big); }
+.scan-sheet.failed .scan-box, .scan-sheet.failed .scan-video { display: none; }
+.scan-foot { display: grid; gap: var(--s2); padding: var(--s3) var(--s4) calc(var(--s3) + env(safe-area-inset-bottom)); background: var(--panel); }
+.scan-say { margin: 0; font-weight: 700; color: var(--ink); text-align: center; text-wrap: balance; }
+.scan-sheet.failed .scan-say { color: var(--warn); }
+.scan-close { width: 100%; min-height: var(--tap); }
 
 /* ---- 설정: 한 줄 목록(이름 왼쪽 · 상태나 단추 오른쪽, 56px 이상) + 맨 위 글자 크기 ---- */
 .setlist { display: grid; gap: 0; padding: 0; margin: var(--s2) 0 0; list-style: none; }

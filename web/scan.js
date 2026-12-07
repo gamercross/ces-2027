@@ -26,14 +26,29 @@ export function explainCameraError(err) {
   return '카메라를 켜지 못했다.';
 }
 
+// QR 글을 읽는 길은 이 함수 한 곳이다. 그림(video · canvas · img) 한 장을 받아 글 하나나 null을 돌려주는 함수를 만든다.
+// 지금은 브라우저가 가진 BarcodeDetector(크롬 · 안드로이드)만 쓴다. 아이폰 사파리는 이 기능이 기본으로 꺼져 있다
+// (MDN browser-compat-data: Safari 17부터 "Shape Detection API" 설정 뒤에만, iOS도 같음 — 12/8 확인).
+// 아이폰용 읽기 라이브러리를 들이기로 정하면, BarcodeDetector가 없을 때 여기서 그것을 불러와 같은 꼴의 함수를 돌려준다.
+export async function makeReader(w = globalThis) {
+  if (typeof w.BarcodeDetector !== 'function') return null;
+  let detector;
+  try { detector = new w.BarcodeDetector({ formats: ['qr_code'] }); } catch { return null; }
+  return async (source) => {
+    const found = await detector.detect(source);
+    const text = found?.[0]?.rawValue;
+    return typeof text === 'string' && text ? text : null;
+  };
+}
+
 // video 위에 카메라를 켜고 QR을 찾는다. onText(글)가 읽을 때마다 불린다(같은 QR은 2초 안에 다시 부르지 않는다).
 // 돌려주는 것: { ok: true, stop } 또는 { ok: false, why }
 export async function startScan(video, onText, w = globalThis) {
   const env = envOf(w);
   const can = cameraSupport(env);
   if (!can.ok) return { ok: false, why: can.why };
-  let detector;
-  try { detector = new w.BarcodeDetector({ formats: ['qr_code'] }); } catch { return { ok: false, why: '이 브라우저는 QR 읽기를 지원한다고 하지만 쓸 수 없다.' }; }
+  const read = await makeReader(w);
+  if (!read) return { ok: false, why: '이 브라우저는 QR 읽기를 지원한다고 하지만 쓸 수 없다.' };
   let stream;
   try {
     stream = await w.navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
@@ -66,9 +81,8 @@ export async function startScan(video, onText, w = globalThis) {
     // 화면에서 사라졌으면(다른 화면으로 바뀜) 끈다.
     if (!video.isConnected) { stop(); return; }
     try {
-      const found = await detector.detect(video);
-      const text = found?.[0]?.rawValue;
-      if (typeof text === 'string' && text && alive) {
+      const text = await read(video);
+      if (text && alive) {
         const now = Date.now();
         if (text !== last.text || now - last.at > 2000) { last.text = text; last.at = now; onText(text); }
       }

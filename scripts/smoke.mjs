@@ -1394,6 +1394,46 @@ if (await exists('data/meta.json')) {
   await new Promise((res) => setTimeout(res, 600));
   check(r4.ok && tr2.stopped === 1, '화면을 떠나 카메라 화면이 사라지면 저절로 카메라를 끈다');
 
+  // 명함 QR 글 읽기(12/8, 항목 137): vCard · MECARD · 주소 · 그 밖의 글을 만난 사람 칸으로. 사람 · 회사 · 주소는 모두 지어낸 것이다.
+  {
+    const R = await import('../web/cardread.js');
+    const C = await import('../web/cardcode.js');
+    const Q = await import('../web/qr.js');
+    const B = '\x5c';
+    const v3 = ['BEGIN:VCARD', 'VERSION:3.0', 'N:Kim;Robo;;;', 'FN:Robo Kim', `ORG:Fake Robotics${B}, Inc.;R&D`, 'TITLE:Head of', '  Sensors', 'TEL;TYPE=CELL:+1 555 0100', 'ADR:;;1 Fake St;;;;',
+      'EMAIL;TYPE=INTERNET:robo@example.com', 'item1.URL:http://fake-robotics.example/team', 'URL;TYPE=LinkedIn:https://www.linkedin.com/in/robo-kim', `NOTE:Met at booth 1234${B}nLiDAR`, 'END:VCARD'].join('\r\n');
+    const a = R.readCardText(v3);
+    check(a.kind === 'vcard' && a.fields.nick === 'Robo Kim' && a.fields.company === 'Fake Robotics, Inc.' && a.fields.title === 'Head of Sensors' && a.fields.email === 'robo@example.com'
+      && a.fields.links.map((l) => l.kind + ':' + l.url).join(' ') === 'web:https://fake-robotics.example/team linkedin:https://www.linkedin.com/in/robo-kim'
+      && a.fields.note === 'Met at booth 1234 LiDAR' && a.dropped.join() === '전화,주소' && !JSON.stringify(a.fields).includes('555'),
+      'QR 글 읽기(vCard 3.0): 이름 · 회사 · 직함(접힌 줄) · 메일 · 링크(http는 https로) · 메모로 나누고, 전화 · 주소는 넣지 않고 넣지 않았다고 알린다');
+    const qp = R.readCardText('BEGIN:VCARD\nVERSION:2.1\nN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=EC=9D=B4;=EB=A1=9C=EB=B4=87\nORG;CHARSET=UTF-8:가짜회사\nEND:VCARD');
+    check(qp.kind === 'vcard' && qp.fields.nick === '이로봇' && qp.fields.company === '가짜회사', 'QR 글 읽기(vCard 2.1): quoted-printable 한글 이름을 풀고 성 · 이름을 붙여 쓴다');
+    const me = R.readCardText(`MECARD:N:Kim,Robo;ORG:Fake Robotics;TITLE:CTO;TEL:5550100;EMAIL:robo@example.com;URL:https://github.com/robo;NOTE:booth 1234${B};LVCC;;`);
+    check(me.kind === 'mecard' && me.fields.nick === 'Robo Kim' && me.fields.company === 'Fake Robotics' && me.fields.title === 'CTO' && me.fields.email === 'robo@example.com'
+      && me.fields.links[0]?.key === 'github:robo' && me.fields.note === 'booth 1234;LVCC' && me.dropped.join() === '전화',
+      'QR 글 읽기(MECARD): 이름(성,이름) · 회사 · 직함 · 메일 · 링크 · 메모(이스케이프한 쌍반점), 전화는 넣지 않는다');
+    const li = R.readCardText('https://www.linkedin.com/in/booth-lee'), txt = R.readCardText('Hello from booth 5'), tel = R.readCardText('tel:+15550100'), wifi = R.readCardText('WIFI:T:WPA;S:fake;P:secret;;'), mail = R.readCardText('mailto:robo@example.com?subject=hi');
+    check(li.kind === 'link' && li.fields.links[0].kind === 'linkedin' && txt.kind === 'text' && txt.fields.note === 'Hello from booth 5' && R.hasAny(txt.fields)
+      && !R.hasAny(tel.fields) && tel.dropped.join() === '전화' && !R.hasAny(wifi.fields) && !JSON.stringify(wifi).includes('secret') && mail.fields.email === 'robo@example.com' && R.readCardText('  ').kind === 'empty',
+      'QR 글 읽기(그 밖): 주소는 링크 칸, 아무 글은 메모, 전화 · 와이파이(비밀번호)는 넣지 않고, mailto는 메일 칸');
+    // 우리 앱이 내려 주는 연락처 파일(cardcode.js vcard)도 읽힌다. 명함 주소가 들어 있으면 그 명함으로 통째로 받는다.
+    const card = C.cleanCard({ nick: '시험', nameEn: 'Test Kim', tag: 'stu', mail: 'test@example.com', github: 'https://github.com/octocat', lang: 'en', phone: '010-0000-0000' });
+    const enc = C.encodeCard(card, Q.versionFor);
+    const own = R.readCardText(C.vcard(card)), ownCard = R.readCardText(C.vcard(card, enc.code));
+    check(own.kind === 'vcard' && own.fields.email === 'test@example.com' && own.fields.links[0]?.key === 'github:octocat' && /시험/.test(own.fields.nick) && !own.dropped.includes('전화')
+      && ownCard.kind === 'app-card' && C.codeIn(ownCard.text) === enc.code && C.decodeCard(enc.code)?.nick === '시험',
+      'QR 글 읽기(우리 앱 연락처 파일): 영어판에는 전화가 없어 전화 줄도 없고, 명함 주소가 들어 있으면 그 명함(#card=)으로 받는다');
+    const mp = P.makePerson({ nick: 'x', title: '  CTO  ', email: 'robo@example.com' }), bad = P.makePerson({ email: 'not-mail', title: 'a'.repeat(99) });
+    const merged = P.upsert([P.makePerson({ id: 'a', links: [li.fields.links[0]] })], { links: [li.fields.links[0]], title: 'CTO', email: 'robo@example.com' });
+    check(mp.title === 'CTO' && mp.email === 'robo@example.com' && bad.email === '' && bad.title.length === 60 && merged.list.length === 1 && merged.person.title === 'CTO' && merged.person.email === 'robo@example.com',
+      '만난 사람에 직함 · 메일 칸: 꼴이 틀린 메일은 남기지 않고, 같은 사람을 합칠 때 빈 칸을 채운다');
+    const sr = (await import('../web/scan.js'));
+    const rd = await sr.makeReader(fakeWin({ BarcodeDetector: class { async detect(src) { return src === 'img' ? [{ rawValue: v3 }] : []; } } }));
+    check(typeof rd === 'function' && (await rd('img')) === v3 && (await rd('blank')) === null && (await sr.makeReader(fakeWin({}))) === null,
+      'QR 읽는 길은 한 곳(scan.js makeReader): 그림 한 장 → 글 하나나 null, 읽는 기능이 없는 브라우저면 null');
+  }
+
   // 지키는 선: 첫 화면 조각은 새 화면을 미리 읽지 않고, 일기 보내기 묶음에는 만난 사람이 없다.
   const first = ['app.js', 'store.js', 'data.js', 'offline.js', 'notify.js', 'alerts.js', 'dom.js', 'views/map.js', 'views/card.js'];
   const bad = [];
