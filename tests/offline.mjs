@@ -478,15 +478,15 @@ await step('만난 사람', '명함 받기(주소 붙여넣기): 주소를 적�
   const talk = (await page.locator('input[name=talk]').isVisible()) && (await page.locator('.pcard input[name=nick]').isVisible());
   return { status: list?.length === 1 && talk ? '됨' : '안 됨', note: `두 칸 ${talk ? '뜸' : '안 뜸'} · 만난 사람 ${list?.length || 0}명 (key: ${await page.evaluate(() => Object.keys(localStorage).filter((k) => /people|met/.test(k)).join(','))})` };
 });
-// 카메라로 QR을 읽는 기능(BarcodeDetector)은 브라우저마다 다르다: Mac의 Chromium에는 있고, 리눅스(CI)의 Chromium과 WebKit에는 없다. 있는 곳에서만 "됨"을 기대한다.
+// 카메라로 QR을 읽는 기능(BarcodeDetector)은 브라우저마다 다르다: Mac의 Chromium에는 있고, 리눅스(CI)의 Chromium과 WebKit에는 없다. 없는 곳은 jsQR(vendor/jsqr/, 12/8)로 읽으므로 어디서나 "됨"을 기대한다.
 const canScan = await page.evaluate(() => 'BarcodeDetector' in window).catch(() => false);
 await step('만난 사람', '명함 받기(카메라 QR): 이 화면에서 카메라로 읽을 수 있나(인터넷과는 상관없다)', async () => {
   await go('#/people/new', '명함 받기 카메라');
   const off = await page.locator('button', { hasText: 'QR 찍기' }).evaluate((b) => b.disabled || b.hidden);
   const note = (await page.locator('.note').first().innerText().catch(() => '')).slice(0, 80);
-  return { status: off ? '일부' : '됨', note: off ? `이 브라우저는 못 읽는다: ${note}` : '단추가 켜져 있다(실제 읽기는 폰 카메라로 봐야 한다)' };
-}, canScan ? '됨' : '일부');
-await step('만난 사람', '앱 안 카메라가 안 되는 폰에서만 "기본 카메라로 비추고 주소를 복사해 붙여 넣는다" 한 줄이 보이고 붙여 넣는 칸이 펴져 있다. 되는 폰에서는 안 보인다', async () => {
+  return { status: off ? '일부' : '됨', note: off ? `이 브라우저는 못 읽는다: ${note}` : `단추가 켜져 있다(${canScan ? 'BarcodeDetector' : 'jsQR'}로 읽는다. 실제 읽기는 폰 카메라로 봐야 한다)` };
+});
+await step('만난 사람', 'BarcodeDetector가 있는 폰도 없는 폰(아이폰 사파리)도 "QR 찍기"가 보이고, "기본 카메라로 비추고 붙여 넣는다" 한 줄은 없으며 붙여 넣는 칸은 접혀 있다(없는 폰은 jsQR, 12/8)', async () => {
   const look = () => page.evaluate(() => ({ note: document.querySelector('#view .panel .note')?.innerText || '', cam: !document.querySelector('#view .panel button.btn')?.hidden, paste: !document.querySelector('form.paste')?.hidden }));
   const here = await look();
   // 다른 쪽 폰을 흉내 낸다: 읽는 기능이 있으면 지우고, 없으면 있는 척한다(단추와 글만 본다. 카메라는 켜지 않는다).
@@ -497,7 +497,7 @@ await step('만난 사람', '앱 안 카메라가 안 되는 폰에서만 "기�
   await sleep(700);
   const other = await look();
   const [none, can] = canScan ? [other, here] : [here, other];
-  const ok = /기본 카메라/.test(none.note) && !/BarcodeDetector|브라우저/.test(none.note) && !none.cam && none.paste && !/기본 카메라/.test(can.note) && can.cam && !can.paste;
+  const ok = [none, can].every((x) => !/기본 카메라/.test(x.note) && x.cam && !x.paste);
   return { status: ok ? '됨' : '안 됨', note: none.note };
 });
 await step('만난 사람', '만난 사람 목록 · 찾기', async () => {
@@ -610,7 +610,7 @@ await step('듣기 · 대화', '듣기(녹음) · 대화 칸 화면이 열린다
 });
 await step('듣기 · 대화', '폰 안 받아쓰기 모델(약 15MB 실행기 + 모델): 미리 받지 않았으면 인터넷 없이는 못 쓴다', async () => {
   const lazy = await page.evaluate(async () => { const c = await caches.keys(); return { keys: c }; });
-  const has = listed.some((f) => f.startsWith('vendor/'));
+  const has = listed.some((f) => f.startsWith('vendor/speech/'));
   return { status: has ? '됨' : '안 됨', note: '미리 담는 목록에 없다(누를 때 받는다). 받아 두지 않았다면 현장에서 못 쓴다' };
 }, '안 됨');
 await step('회사 줄', '"로고 보기"(설정 companyImage 켬): 로고 자료(logos.json)는 미리 담지 않고 로고 그림은 공식 사이트다', async () => {

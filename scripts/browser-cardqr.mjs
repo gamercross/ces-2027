@@ -3,7 +3,8 @@
 //   이 스크립트가 dist를 127.0.0.1에 연다(scripts/serve-lan.mjs와 같은 규칙, 인터넷 없이). Playwright는 playwright-cli(전역)의 것을 쓴다.
 // 크롬: 가짜 카메라(--use-file-for-fake-video-capture)에 QR이 든 영상(y4m)을 물려 진짜로 찍는다. 영상은 web/qr.js로 이 자리에서 만든다.
 //   ① 연락처 명함(vCard) ② MECARD ③ 우리 앱 명함(영어판 · 전화 있음) ④ 허락 거절 ⑤ 카메라 없음 ⑥ QR 없는 화면(어둡거나 멀다) — 모두 인터넷을 끊은 채, 한 번 연 뒤 다시 열어(서비스 워커) 본다.
-// WebKit: 브라우저에 QR 읽기가 없어(아이폰 사파리와 같음) 붙여넣기 길(MECARD · 여러 줄 vCard)을 본다.
+// WebKit: BarcodeDetector가 없어(아이폰 사파리와 같음) jsQR로 읽는다. 카메라는 QR을 그린 캔버스 영상으로 흉내 내고, 누르기 전에는 jsQR을 받지 않는지 본다.
+// 그림 길: 카메라 대신 QR 그림을 읽는 길(scan.js makeReader)에 넣는다 — 크롬은 BarcodeDetector와 jsQR 둘 다.
 // 사람 · 회사 · 주소는 모두 지어낸 것이다. 화면 오류 · 콘솔 오류(CSP 포함) · 앱 밖으로 나간 요청이 0이어야 한다.
 
 import { createRequire } from 'node:module';
@@ -190,37 +191,103 @@ console.log('# 크롬 (가짜 카메라 · 인터넷 끊음)');
   await s.browser.close();
 }
 
-console.log('\n# 사파리 엔진 (WebKit, QR 읽기 없음 → 붙여넣기 길)');
+// 그림 길: 카메라 대신 QR 그림(캔버스)을 읽는 길(scan.js makeReader)에 넣는다. prefer: 'jsqr'이면 BarcodeDetector가 있어도 jsQR로.
+const PICS = { vCard: VCARD, MECARD, 링크: 'https://www.linkedin.com/in/robo-kim-sample' };
+async function readPictures(page, prefer) {
+  return page.evaluate(async ([pics, prefer]) => {
+    const { qrCells } = await import('./qr.js');
+    const { makeReader } = await import('./scan.js');
+    const { readCardText } = await import('./cardread.js');
+    const read = await makeReader(window, { prefer });
+    const out = {};
+    for (const [k, text] of Object.entries(pics)) {
+      let cells; try { cells = qrCells(text); } catch { cells = qrCells(text, undefined, 'L'); }
+      const n = cells.length, u = 6, q = 4, c = document.createElement('canvas');
+      c.width = c.height = (n + 2 * q) * u;
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000';
+      for (let r = 0; r < n; r++) for (let x = 0; x < n; x++) if (cells[r][x]) g.fillRect((x + q) * u, (r + q) * u, u, u);
+      const got = await read(c);
+      const f = readCardText(got || '').fields;
+      out[k] = { same: got === text, nick: f.nick, company: f.company, link: f.links[0]?.key || '' };
+    }
+    return out;
+  }, [PICS, prefer]);
+}
+const picsOk = (r) => r.vCard?.same && r.vCard.company === 'Fake Robotics' && r.MECARD?.same && r.MECARD.nick === 'Lidar Park' && r.링크?.same && r.링크.link === 'linkedin:robo-kim-sample';
+
+// 카메라를 흉내 낸다(WebKit에는 가짜 카메라가 없다): QR을 그린 캔버스의 영상을 getUserMedia 자리에 넣는다.
+const fakeCamera = (page, text) => page.evaluate(async (text) => {
+  const { qrCells } = await import('./qr.js');
+  let cells; try { cells = qrCells(text); } catch { cells = qrCells(text, undefined, 'L'); }
+  const n = cells.length, c = document.createElement('canvas'); c.width = 640; c.height = 480;
+  const g = c.getContext('2d'), u = Math.floor(400 / (n + 8)), x0 = (640 - u * n) / 2, y0 = (480 - u * n) / 2;
+  const draw = () => { g.fillStyle = '#fff'; g.fillRect(0, 0, 640, 480); g.fillStyle = '#000'; for (let r = 0; r < n; r++) for (let x = 0; x < n; x++) if (cells[r][x]) g.fillRect(x0 + x * u, y0 + r * u, u, u); };
+  draw(); setInterval(draw, 100);
+  // WebKit은 navigator.mediaDevices 쪽에 바로 덮으면 가끔 진짜 카메라를 부른다. 원형(prototype)에 덮는다.
+  const cam = c.captureStream(10);
+  Object.defineProperty(MediaDevices.prototype, "getUserMedia", { configurable: true, writable: true, value: async () => cam });
+}, text);
+
+console.log('\n# 그림 길 (크롬: BarcodeDetector와 jsQR 둘 다)');
+{
+  const browser = await pw.chromium.launch({ channel: 'chrome' });
+  const page = await (await browser.newContext()).newPage();
+  await page.goto(`${URL0}version.json`);
+  const bd = await readPictures(page), jq = await readPictures(page, 'jsqr');
+  ok(picsOk(bd), '크롬 BarcodeDetector: vCard · MECARD · 링크 그림을 읽어 칸으로', JSON.stringify(bd));
+  ok(picsOk(jq), '크롬 jsQR: 같은 그림을 jsQR로도 읽는다', JSON.stringify(jq));
+  await browser.close();
+}
+
+console.log('\n# 사파리 엔진 (WebKit, BarcodeDetector 없음 → jsQR)');
 {
   const wk = await pw.webkit.launch().catch(() => null);
   if (!wk) ok(false, 'WebKit을 열지 못했다');
   else {
+    // ① 누르기 전에는 jsQR을 받지 않는다(서비스 워커를 막아 화면이 직접 받는 것만 센다).
+    {
+      const ctx = await wk.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', locale: 'ko-KR' });
+      const page = await ctx.newPage();
+      const asked = [];
+      page.on('request', (r) => asked.push(r.url()));
+      await page.goto(`${URL0}version.json`);
+      await page.evaluate((p) => { localStorage.clear(); localStorage.setItem('ces2027.profile.v1', JSON.stringify(p)); }, PROFILE);
+      await page.goto(`${URL0}#/people/new`);
+      await page.locator('h1', { hasText: '남의 명함 받기' }).waitFor();
+      await page.waitForTimeout(1500);
+      const before = asked.filter((u) => /jsQR\.js/.test(u)).length;
+      await fakeCamera(page, MECARD);
+      await page.getByRole('button', { name: 'QR 찍기', exact: true }).click();
+      await page.locator('.pcard-back:not([hidden]) .pcard-tools-title', { hasText: '읽은 명함' }).waitFor({ timeout: 15000 });
+      const after = asked.filter((u) => /jsQR\.js/.test(u)).length;
+      ok(before === 0 && after === 1, '"QR 찍기"를 누르기 전에는 jsQR.js를 받지 않고, 누르면 한 번 받는다', `누르기 전 ${before} · 뒤 ${after}`);
+      await ctx.close();
+    }
+    // ② 인터넷을 끊고 다시 연 앱(서비스 워커)에서 카메라 → jsQR → 읽은 명함 칸
     const s = await openOffline(wk);
     const { page } = s;
-    ok(!(await page.getByRole('button', { name: 'QR 찍기', exact: true }).isVisible()) && await page.locator('.paste input[name=addr]').isVisible() && /기본 카메라/.test(await page.locator('#view').innerText()),
-      'QR 읽기가 없는 브라우저: 안 눌리는 단추는 숨기고 기본 카메라 + 붙여넣기 길을 보인다');
-    await shot(page, '6-사파리엔진-붙여넣기');
+    ok(await page.getByRole('button', { name: 'QR 찍기', exact: true }).isVisible() && !(await page.locator('.paste input[name=addr]').isVisible()), 'WebKit(아이폰 사파리와 같은 엔진)에서도 "QR 찍기"가 보인다');
+    await shot(page, '6-사파리엔진-QR찍기-단추');
+    await fakeCamera(page, VCARD);
+    await page.getByRole('button', { name: 'QR 찍기', exact: true }).click();
+    await page.locator('.pcard-back:not([hidden]) .pcard-tools-title', { hasText: '읽은 명함' }).waitFor({ timeout: 15000 }).catch(async (e) => { console.log('  (WebKit 오프라인) ', JSON.stringify(await page.evaluate(async () => ({ say: document.querySelector('.scan-say').textContent, open: !document.querySelector('.scan-sheet').hidden, jsqr: typeof window.jsQR, w: document.querySelector('.scan-sheet video').videoWidth }))), s.errors.join(' / ')); throw e; });
+    let v = await reviewValues(page);
+    ok(!(await sheetOpen(page)) && v.nick === 'Robo Kim' && v.company === 'Fake Robotics' && v.title === 'Head of Sensors' && v.email === 'robo@example.com', '인터넷을 끊은 채 jsQR로 vCard를 읽어 칸이 차고 카메라 창은 닫힌다', JSON.stringify(v));
+    await page.waitForTimeout(500);
+    await shot(page, '7-사파리엔진-읽은뒤-칸');
+    await page.getByRole('button', { name: '저장', exact: true }).click();
+    await page.locator('.pcard-name').waitFor();
+    ok((await people(page)).length === 1, 'WebKit: 저장하면 폰에 남는다');
+    await page.getByRole('button', { name: '닫기', exact: true }).first().click();
+    // 그림 길: vCard · MECARD · 링크
+    ok(picsOk(await readPictures(page)), 'WebKit 그림 길(jsQR): vCard · MECARD · 링크 그림을 읽어 칸으로');
+    // 붙여넣기 길도 그대로(MECARD)
+    await page.getByRole('button', { name: '주소 붙여넣기', exact: true }).click();
     await page.locator('.paste input[name=addr]').fill(MECARD);
     await page.locator('.paste button[type=submit]').click();
     await page.locator('.pcard-back:not([hidden]) .pcard-tools-title', { hasText: '읽은 명함' }).waitFor();
-    const v = await reviewValues(page);
-    ok(v.nick === 'Lidar Park' && v.title === 'CTO' && v.email === 'lidar@example.com', 'MECARD를 붙여 넣으면 같은 "읽은 명함" 칸', JSON.stringify(v));
-    await page.getByRole('button', { name: '저장', exact: true }).click();
-    await page.locator('.pcard-name').waitFor();
-    ok((await people(page)).length === 1, '저장하면 폰에 남는다(인터넷 끊음)');
-    await page.getByRole('button', { name: '닫기', exact: true }).first().click();
-    // 여러 줄 vCard 붙여넣기: 한 줄 칸이 줄바꿈을 지우기 전에 읽는다.
-    const pasted = await page.evaluate((text) => {
-      const dt = new DataTransfer(); dt.setData('text/plain', text);
-      const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
-      if (!ev.clipboardData) return 'no-clipboard';
-      document.querySelector('.paste input[name=addr]').dispatchEvent(ev);
-      return 'ok';
-    }, VCARD);
-    if (pasted === 'ok') {
-      await page.locator('.pcard-back:not([hidden]) .pcard-tools-title', { hasText: '읽은 명함' }).waitFor();
-      ok((await reviewValues(page)).company === 'Fake Robotics', '여러 줄 vCard를 붙여 넣어도 칸으로 나뉜다');
-    } else console.log('주의 | 이 WebKit은 꾸민 붙여넣기 글을 받지 않아 여러 줄 vCard는 크롬 쪽 시험(smoke)만 봤다.');
+    v = await reviewValues(page);
+    ok(v.nick === 'Lidar Park' && v.title === 'CTO', '붙여넣기 길(MECARD)도 같은 칸', JSON.stringify(v));
     ok(s.errors.length === 0 && s.outside.length === 0, 'WebKit: 오류 0 (CSP 포함) · 밖 요청 0', s.errors.concat(s.outside).slice(0, 3).join(' / '));
     await wk.close();
   }

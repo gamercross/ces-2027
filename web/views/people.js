@@ -99,7 +99,7 @@ export async function render({ rest = [] } = {}) {
   }
 
   const can = cameraSupport(envOf(window));
-  // 앱 안 카메라가 안 되는 폰(QR을 읽는 기능이 없는 아이폰 등): 안 눌리는 단추는 감추고, 폰의 기본 카메라로 읽어 붙여 넣는 길을 한두 줄로 알린다. 붙여 넣는 칸은 펴 둔다.
+  // 앱 안 카메라가 안 되는 폰(그림을 읽을 길이 없는 브라우저. 아이폰 사파리는 12/8부터 jsQR로 읽어 여기에 들지 않는다): 안 눌리는 단추는 감추고, 폰의 기본 카메라로 읽어 붙여 넣는 길을 한두 줄로 알린다. 붙여 넣는 칸은 펴 둔다.
   const noReader = can.kind === 'no-reader';
   const PHONE_CAMERA = '폰의 기본 카메라로 QR을 비추고, 뜨는 주소를 길게 눌러 복사한 뒤 아래에 붙여 넣는다.';
   const camBtn = el('button', { class: 'btn', type: 'button', text: 'QR 찍기', disabled: !can.ok, hidden: noReader });

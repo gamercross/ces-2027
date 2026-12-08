@@ -1432,6 +1432,22 @@ if (await exists('data/meta.json')) {
     const rd = await sr.makeReader(fakeWin({ BarcodeDetector: class { async detect(src) { return src === 'img' ? [{ rawValue: v3 }] : []; } } }));
     check(typeof rd === 'function' && (await rd('img')) === v3 && (await rd('blank')) === null && (await sr.makeReader(fakeWin({}))) === null,
       'QR 읽는 길은 한 곳(scan.js makeReader): 그림 한 장 → 글 하나나 null, 읽는 기능이 없는 브라우저면 null');
+    // 아이폰 길(jsQR 1.4.0, 12/8 이재엽 "A 넣어"): 못 박은 한 파일 · 라이선스 · 인터넷 없이 쓰게 미리 담음 · 첫 화면에는 없음 · QR 그림을 실제로 읽는다.
+    const { createHash } = await import('node:crypto');
+    const { createRequire } = await import('node:module');
+    const jsqrSrc = await readFile(join(dist, 'vendor/jsqr/jsQR.js'));
+    const jsqrSha = createHash('sha256').update(jsqrSrc).digest('hex');
+    const swNow = await readFile(join(dist, 'sw.js'), 'utf8');
+    const firstHtml = await readFile(join(dist, 'index.html'), 'utf8');
+    const firstJs = (await Promise.all(['app.js', 'store.js', 'data.js', 'offline.js', 'views/home.js', 'views/people.js', 'people-ui.js', 'cardread.js'].map((f) => readFile(join(dist, f), 'utf8')))).join('\n');
+    const jsQR = createRequire(import.meta.url)((await import('node:path')).resolve(dist, 'vendor/jsqr/jsQR.js'));
+    const pic = (text) => { const cells = Q.qrCells(text); const n = cells.length, u = 4, q = 4, W = (n + 2 * q) * u; const px = new Uint8ClampedArray(W * W * 4).fill(255); for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (cells[r][c]) for (let y = 0; y < u; y++) for (let x = 0; x < u; x++) { const i = (((r + q) * u + y) * W + (c + q) * u + x) * 4; px[i] = px[i + 1] = px[i + 2] = 0; } return { px, W }; };
+    const readPic = (text) => { const { px, W } = pic(text); return jsQR(px, W, W)?.data; };
+    const short = 'MECARD:N:Kim,Robo;ORG:Fake Robotics;EMAIL:robo@example.com;;';
+    check(jsqrSha === 'bc40c8a15196236b2314db0856f72ca0b49980cd5413b8c852a7349f5fee0859' && (await exists('vendor/jsqr/LICENSE')) && /Apache License/.test(await readFile(join(dist, 'vendor/jsqr/LICENSE'), 'utf8'))
+      && swNow.includes('"vendor/jsqr/jsQR.js"') && !swNow.includes('"vendor/speech/') && !/jsQR|vendor\/jsqr/.test(firstHtml) && !/jsQR\.js|vendor\/jsqr/.test(firstJs)
+      && readPic(short) === short && readPic('https://www.linkedin.com/in/robo-kim') === 'https://www.linkedin.com/in/robo-kim' && R.readCardText(readPic(short)).fields.company === 'Fake Robotics',
+      `아이폰 길(jsQR 1.4.0 한 파일, sha256 ${jsqrSha.slice(0, 12)}…, Apache-2.0 전문 함께): 인터넷 없이 쓰게 미리 담고, 첫 화면 · 만난 사람 화면은 불러오지 않으며(누를 때 scan.js가 부른다), QR 그림(MECARD · 링크)을 읽어 칸으로 나뉜다`);
   }
 
   // 지키는 선: 첫 화면 조각은 새 화면을 미리 읽지 않고, 일기 보내기 묶음에는 만난 사람이 없다.
