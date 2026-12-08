@@ -545,14 +545,14 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   {
     const views = [...app.matchAll(/^  (\w+): \(\) => import\('\.\/views\/(\w+)\.js'\),$/gm)].map((m) => m[1]);
     const tabOf = Object.fromEntries([...(app.match(/const TAB_OF = \{([^}]*)\}/)?.[1] || '').matchAll(/(\w+): '(\w+)'/g)].map((m) => [m[1], m[2]]));
-    const want = { map: 'map', list: 'map', transit: 'map', plan: 'plan', rec: 'plan', days: 'plan', sessions: 'plan', diary: 'diary', listen: 'diary', talk: 'diary', people: 'diary', got: 'diary', settings: 'settings', card: 'settings', collect: 'settings' };
+    const want = { map: 'map', list: 'map', transit: 'map', plan: 'plan', rec: 'plan', days: 'plan', sessions: 'plan', diary: 'diary', listen: 'diary', talk: 'diary', people: 'diary', got: 'diary', settings: 'settings', card: 'home', collect: 'diary' };
     // 홈(11/25 정함 → 11/26 안): 앱을 열면 홈이 먼저이고 아래 탭은 다섯, 홈이 가운데다. 설정 home이 off면 예전처럼 열면 지도(홈 탭을 뺀다).
     const homeOn = (await json('data/settings.json').catch(() => ({}))).home === 'on' && tabOf.home === 'home' && views.includes('home') && /const homeMode = getSettings\(\)\.then\(\(s\) => \(s\?\.home === 'off' \? 'off' : 'on'\)\);/.test(app) && /data-tab="plan"[\s\S]*?data-tab="home"[\s\S]*?data-tab="diary"/.test(html) && /a\[data-tab="home"\]'\)\?\.remove\(\)/.test(app) && html.includes('<a class="brand" href="#/home">') && html.includes('<span class="sr-only" id="brand-go">홈으로</span>');
     const gone = ['views/find.js', 'views/topics.js', 'views/askall.js', 'views/apply.js', 'views/onsite.js', 'views/info.js', 'askall.js', 'onsite.js', 'separate.js', 'topics.js', 'data/separate.json', 'data/onsite.json', 'data/topics.json', 'data/faq.json'];
     const stillThere = [];
     for (const f of gone) if (await exists(f)) stillThere.push(f);
     check(Object.entries(want).every(([k, v]) => tabOf[k] === v) && views.length === Object.keys(want).length + 1 && homeOn && /replaceTo\(mode !== 'off' \? '#\/home' : !getProfile\(\) && !sessionStorage\.getItem\('ces2027\.introLater'\) \? '#\/card' : '#\/map'\)/.test(app) && /new Set\(\['home', 'map', 'plan', 'diary', 'settings'\]\)/.test(app) && stillThere.length === 0,
-      `탭 틀: 앱을 열면 홈(설정으로 끄면 예전처럼 지도, 명함이 없으면 명함부터), 아래 탭은 다섯이고 홈이 가운데이며 머리의 앱 이름도 홈으로 간다. 화면 ${views.length - 1}개가 지도 · 갈 곳 · 일기 · 설정 아래에 서고, 회사 · 주제 판 · 알아둘 것 · 따로 신청 · 현장 안내 · 물어보기의 코드와 자료는 지은 것에 없다 (남은 것 ${stillThere.join(' ') || '없음'})`);
+      `탭 틀: 앱을 열면 홈(설정으로 끄면 예전처럼 지도, 명함이 없으면 명함부터), 아래 탭은 다섯이고 홈이 가운데이며 머리의 앱 이름도 홈으로 간다. 화면 ${views.length - 1}개가 홈 · 지도 · 갈 곳 · 일기 · 설정 아래에 서고(명함은 홈, 모은 일기는 일기 아래), 회사 · 주제 판 · 알아둘 것 · 따로 신청 · 현장 안내 · 물어보기의 코드와 자료는 지은 것에 없다 (남은 것 ${stillThere.join(' ') || '없음'})`);
     const planV = await readFile(join(dist, 'views/plan.js'), 'utf8');
     const diaryV = await readFile(join(dist, 'views/diary.js'), 'utf8');
     const transitV = await readFile(join(dist, 'views/transit.js'), 'utf8');
@@ -646,8 +646,8 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
     const settingsV = await readFile(join(dist, 'views/settings.js'), 'utf8');
     const cssV = await readFile(join(dist, 'card.css'), 'utf8'); // 명함 만들기의 모양(R75에 app.css에서 옮겼다)
     const required = (cardV.match(/return fail\('[^']*'/g) || []).filter((m) => /별명을 적는다|나를 하나 고른다/.test(m)).length;
-    check(/class: 'welcome'/.test(cardV) && cardV.includes('환영한다') && required === 2 && cardV.includes("text: '더 적기 (선택)'") && ["field('한 줄', line)", "linkField('링크드인'", "linkField('깃허브'", "linkField('디스코드'"].every((w) => cardV.includes(w)) && !/\(선택\)', (line|github|discord|linkedin)/.test(cardV) && cardV.includes("href: '#/map', text: '지도로'") && /rest\[0\] === 'edit'/.test(cardV) && settingsV.includes("{ href: '#/card/show', say: '보여 주기' }") && (await readFile(join(dist, 'views/home.js'), 'utf8')).includes("goRow('내 명함', '', { href: '#/card/show', say: '보여 주기' })") && settingsV.includes("href: '#/card/edit'") && /const intro = name === 'card' && !getProfile\(\)/.test(app) && /\.form\.big \.choices \{ grid-template-columns: 1fr 1fr/.test(cssV) && /\.form\.big \.field input \{ font-size: calc\(18px \* var\(--scale\)\)/.test(cssV),
-      '처음 들어오면 명함: 환영 한 줄과 한 화면(이름 · 나만 꼭 필요하고 한 줄 · 링크드인 · 깃허브 · 디스코드는 "더 적기 (선택)" 아래), 만든 뒤 "보여 주기"와 "지도로", 홈과 설정의 "보여 주기" · "명함 고치기", 큰 글씨(18px, 글자 크기 단계를 따른다)와 2 × 2 고르기');
+    check(/class: 'welcome'/.test(cardV) && cardV.includes('환영한다') && required === 2 && cardV.includes("text: '더 적기 (선택)'") && ["field('한 줄', line)", "linkField('링크드인'", "linkField('깃허브'", "linkField('디스코드'"].every((w) => cardV.includes(w)) && !/\(선택\)', (line|github|discord|linkedin)/.test(cardV) && cardV.includes("href: '#/map', text: '지도로'") && /rest\[0\] === 'edit'/.test(cardV) && !settingsV.includes("'#/card") && (await readFile(join(dist, 'views/home.js'), 'utf8')).includes("goRow('내 명함', '', { href: '#/card', say: '열기' })") && cardV.includes("text: '명함 고치기', onclick: edit") && cardV.includes("text: '내려받기', onclick: (ev) => openFiles") && /const intro = name === 'card' && !getProfile\(\)/.test(app) && /\.form\.big \.choices \{ grid-template-columns: 1fr 1fr/.test(cssV) && /\.form\.big \.field input \{ font-size: calc\(18px \* var\(--scale\)\)/.test(cssV),
+      '처음 들어오면 명함: 환영 한 줄과 한 화면(이름 · 나만 꼭 필요하고 한 줄 · 링크드인 · 깃허브 · 디스코드는 "더 적기 (선택)" 아래), 만든 뒤 "보여 주기"와 "지도로", 홈의 "내 명함"이 명함 화면(보여 주기 · 내려받기 · 명함 고치기)으로 가고 설정에는 명함 줄이 없다(12/8), 큰 글씨(18px, 글자 크기 단계를 따른다)와 2 × 2 고르기');
     // 링크드인 칸(11/24, R56 안): 주소 전체 · 아이디 둘 다 받고, 적으면 QR이 맨 앞에 서고, 옛 꼴의 명함 · QR · 일기 파일은 그대로 읽힌다.
     {
       const C = await import('../web/cardcode.js');
@@ -1341,16 +1341,17 @@ if (await exists('data/meta.json')) {
       '후기 띠: 닫은 날에는 안 뜨고 다음 날 다시 뜬다. 설정에 적은 날은 비우면 기본값, 날짜 꼴이 아니면 받지 않는다. 폰에 남은 값이 망가져 있어도 걸러 낸다');
     {
       const notifyT = await readFile(join(dist, 'notify.js'), 'utf8');
-      const setT = await readFile(join(dist, 'views/settings.js'), 'utf8');
+      const setT = await readFile(join(dist, 'views/diary.js'), 'utf8');
+      const setOnly = await readFile(join(dist, 'views/settings.js'), 'utf8');
       const cssT = await readFile(join(dist, 'app.css'), 'utf8');
       const order5 = ['const newer', 'const near = !newer', 'const diary = !newer && !near', 'const follow = !newer && !near && !diary', 'const review = !newer && !near && !diary && !follow'].map((k) => appT.indexOf(k));
       const reviewPart = notifyT.slice(notifyT.indexOf('// 후기 1주일(R65): 마지막 날 다음 날부터 7일 동안.'), notifyT.indexOf('for (const e of alerts.soon)'));
       const placesJ = await readFile('data/info.json', 'utf8');
       check(order5.every((n, i) => n > 0 && (i === 0 || n > order5[i - 1])) && appT.includes("review ? '#/collect'") && appT.includes('closeReviewBand') && appT.includes("startsWith('#/collect')") && appT.includes('모은 일기 열기') && appT.includes('후기를 쓸 때')
         && reviewPart.includes('(await getInfo()).show.to') && reviewPart.includes('getProfile()') && !/notify\(|fetch\(|showNotification/.test(reviewPart) && notifyT.includes("'review.v1'")
-        && setT.includes('reviewRow(shell, showTo)') && setT.indexOf('...exportRow(), reviewRow(shell, showTo)') > 0 && setT.includes("type: 'date'") && /\.notice-bar\.roomy \{ flex-wrap: wrap/.test(cssT)
+        && setT.includes('reviewRow(shell, showTo)') && setT.indexOf("goRow('모은 일기 열기'") < setT.lastIndexOf('reviewRow(shell, showTo)') && setT.includes("type: 'date'") && !setOnly.includes('reviewRow') && /\.notice-bar\.roomy \{ flex-wrap: wrap/.test(cssT)
         && JSON.parse(placesJ).show.to === '2027-01-09' && !/2027-01-/.test(reviewPart + appT),
-        '탭 위 띠 차례: 새 판 > 명함 이벤트 부스 > 보내지 않은 일기 > 링크드인 이틀 > 후기 1주일. 후기 띠는 모은 일기 화면으로 가고 닫을 수 있다. 기본 날짜는 자료의 CES 마지막 전시일(1/9)에서 읽고 코드에 날짜를 적어 두지 않는다. 알림 · 밖으로 보내는 코드가 없다. 설정의 "모은 일기 열기" 아래에 "후기" 줄(날짜 칸), 값은 이 폰(ces2027.review.v1)에만 있다');
+        '탭 위 띠 차례: 새 판 > 명함 이벤트 부스 > 보내지 않은 일기 > 링크드인 이틀 > 후기 1주일. 후기 띠는 모은 일기 화면으로 가고 닫을 수 있다. 기본 날짜는 자료의 CES 마지막 전시일(1/9)에서 읽고 코드에 날짜를 적어 두지 않는다. 알림 · 밖으로 보내는 코드가 없다. 일기 탭의 "모은 일기 열기" 아래에 "후기" 줄(날짜 칸, 12/8 설정에서 옮김), 값은 이 폰(ces2027.review.v1)에만 있다');
     }
     // R63 목표 숫자는 2026-12-06에 뺐다(항목 137): 설정의 "목표" 줄과 일기 탭 맨 위 목표 줄이 없다. 옛 값(ces2027.goal.v1)은 읽지 않고 내 자료 지우기에 같이 지워진다.
     const diaryT = await readFile(join(dist, 'views/diary.js'), 'utf8');
@@ -1641,8 +1642,8 @@ if (await exists('data/meta.json')) {
       '모은 일기 코어: problem 칸이 회사 줄 아래 "푸는 문제"로 나오고 화면이 그 칸을 읽는다 · 칸 없는 옛 파일의 한 장에는 그 줄이 없다 (R64)');
     dcore.reset();
   }
-  check(appJs.includes("collect: () => import('./views/collect.js')") && /collect: 'settings'/.test(appJs) && settingsJs.includes("href: '#/collect'") && settingsJs.includes('모은 일기 열기'),
-    '설정의 내보내기 묶음에 "모은 일기 열기"가 있고 누르면 모은 일기 화면(설정 탭 아래)이 열린다');
+  check(appJs.includes("collect: () => import('./views/collect.js')") && /collect: 'diary'/.test(appJs) && !settingsJs.includes("href: '#/collect'") && (await read('views/diary.js')).includes("goRow('모은 일기 열기', '', { href: '#/collect'"),
+    '일기 탭 아래 줄에 "모은 일기 열기"가 있고 누르면 모은 일기 화면(일기 탭 아래)이 열린다. 설정에는 없다(12/8 항목 137)');
   const first = (await Promise.all(['app.js', 'store.js', 'data.js', 'offline.js', 'notify.js', 'alerts.js', 'dom.js', 'views/map.js', 'views/card.js'].map(read))).join('\n');
   check(!/diarycore|diary\.wasm|views\/collect/.test(first.replace("collect: () => import('./views/collect.js'),", '')) && !/diarycore|diary\.wasm|collect\.js/.test(html) && !preloads.some((p) => /collect|diarycore|diary\.wasm/.test(p)),
     '모은 일기 코드와 diary.wasm은 첫 화면에 싣지 않는다(그 화면을 열 때만 받는다)');

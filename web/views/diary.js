@@ -7,7 +7,9 @@
 
 import { chevron, el } from '../dom.js';
 import { goRow } from '../rows.js';
-import { getExhibitors, getSettings } from '../data.js';
+import { getExhibitors, getInfo, getSettings } from '../data.js';
+import { getReview, setReviewDay } from '../notify.js';
+import { readReviewDay, reviewWindow, shortDay } from '../alerts.js';
 import { getDiary, getInterests, getProfile, getTalks, load, save, setDiary, tagKo } from '../store.js';
 import { asText, bundle, collectorUrl, fileName, talksFor } from '../diary.js';
 import { handFile } from '../handoff.js';
@@ -212,10 +214,48 @@ function form(entry, preset, companies, done) {
   return node;
 }
 
+// 후기(R65): 마지막 날 다음 날부터 7일 동안 탭 위에 "후기를 쓸 때" 띠가 뜨고 띠는 모은 일기로 간다. 마지막 날은 CES 마지막 전시일(자료의 show.to)이고 여기서 하루를 바꿀 수 있다(비우면 기본값).
+// 바꾼 날은 이 폰에만 남고(ces2027.review.v1) "이 폰의 내 자료 지우기"에 같이 지워진다. 우리 연수 일정은 앱 · 레포 어디에도 넣지 않는다.
+// 12/8(항목 137)에 설정에서 일기 탭 아래 줄로 옮겼다: 연수 날짜를 다루는 것이고, 띠가 여는 "모은 일기"가 바로 위 줄에 있다.
+function reviewRow(shell, showTo) {
+  let li = null;
+  const span = (last) => { const w = reviewWindow(last || showTo); return w ? `${shortDay(w.from)} ~ ${shortDay(w.to)}에 알린다` : ''; };
+  const paint = () => { li.state.textContent = span(getReview().last); };
+  const open = (ev) => {
+    const day = el('input', { name: 'review-last', type: 'date', value: getReview().last || '', 'aria-describedby': 'review-bad' });
+    const bad = el('p', { class: 'field-error', id: 'review-bad', role: 'status', hidden: true, text: '날짜를 고른다.' });
+    const when = el('p', { class: 'note', role: 'status' });
+    const show = () => { const r = readReviewDay(day.value); when.textContent = r.bad ? '' : span(r.value); };
+    day.addEventListener('input', () => { bad.hidden = true; day.removeAttribute('aria-invalid'); show(); });
+    show();
+    const save = () => {
+      const r = readReviewDay(day.value);
+      bad.hidden = !r.bad;
+      if (r.bad) day.setAttribute('aria-invalid', 'true'); else day.removeAttribute('aria-invalid');
+      if (r.bad) { day.focus(); return; }
+      setReviewDay(r.value);
+      paint();
+      shell.close();
+    };
+    shell.open([
+      el('div', { class: 'pcard-top' }, el('h2', { class: 'pcard-tools-title', text: '후기' }), el('button', { class: 'btn ghost pcard-close', type: 'button', text: '닫기', onclick: () => shell.close() })),
+      el('label', { class: 'field' }, el('span', { class: 'label', text: '마지막 날' }), day, el('span', { class: 'hint', text: `비우면 CES 마지막 날 ${shortDay(showTo)}` }), bad),
+      when,
+      el('div', { class: 'actions' },
+        el('button', { class: 'btn', type: 'button', text: '저장', onclick: save }),
+        el('button', { class: 'btn ghost', type: 'button', text: '비우기', onclick: () => { day.value = ''; bad.hidden = true; show(); } })),
+    ], ev.currentTarget);
+  };
+  li = goRow('후기', '', { say: '바꾸기', name: '후기 알리는 날 바꾸기', onclick: open });
+  paint();
+  return li;
+}
+
 // 일기 탭: 맨 위가 "만난 사람"(최근 세 명 + 전체 + 명함 받기), 그 아래 날짜별 회사 일기, 보내기는 한 줄 띠, 검정 단추는 "일기 쓰기" 하나.
 export async function render({ rest, go }) {
   document.body.classList.remove('pcard-open');
-  const [data, settings] = await Promise.all([getExhibitors().catch(() => null), getSettings()]);
+  const [data, settings, info] = await Promise.all([getExhibitors().catch(() => null), getSettings(), getInfo().catch(() => null)]);
+  const showTo = info?.show?.to || '2027-01-09';
   const byId = new Map((data?.ex || []).map((r) => [r[0], r]));
   const companies = getInterests().map((it) => byId.get(it.id)).filter(Boolean).map((r) => ({ id: r[0], name: r[1], booth: r[7][0] || '' }));
   const holder = el('div');
@@ -357,9 +397,12 @@ export async function render({ rest, go }) {
       ...(all.length ? days.map((d) => el('section', { class: 'panel' }, el('h2', { text: d.date }), el('ul', { class: 'stops' }, d.items.map(row)))) : []),
       sendBand,
       // 듣기 · 대화 붙여넣기(R77): 쓰는 화면에서 뺀 대신 일기 탭 아래에 줄 한 꼴로 둔다. 만든 초안은 위 목록에 일기로 들어온다.
+      // 모은 일기 열기 · 후기(12/8 항목 137): 설정에서 옮겨 왔다. 모은 일기 화면에서도 아래 탭은 "일기"다(app.js TAB_OF).
       el('section', { class: 'panel' }, el('ul', { class: 'setlist' },
         goRow('듣기', '', { href: '#/listen', say: '열기' }),
-        goRow('대화 붙여넣기', '', { href: '#/talk', say: '열기' }))),
+        goRow('대화 붙여넣기', '', { href: '#/talk', say: '열기' }),
+        goRow('모은 일기 열기', '', { href: '#/collect', say: '열기', name: '모은 일기 열기' }),
+        reviewRow(shell, showTo))),
       shell.node,
       // 한 손으로 닿게 탭 바로 위에 하나.
       el('div', { class: 'dock solo' }, el('a', { class: 'btn', href: '#/diary/new', text: '일기 쓰기' }))));

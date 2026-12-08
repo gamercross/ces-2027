@@ -1,33 +1,24 @@
 // 설정: 맨 위에 글자 크기(네 단계) · 화면 색, 아래는 줄 목록. 줄은 홈과 같은 꼴이다(web/rows.js): ›는 열린다(줄 전체가 눌린다), 밑줄 글자는 그 자리에서 한다.
 // 글자 크기 · 화면 색 · 알림은 홈에도 있고 코드는 한 벌이다(web/setrows.js). 이름만으로 아는 줄에는 설명을 붙이지 않는다(R77). 지금 값과 누른 결과만 보인다.
-// 명함 · 알림 · 인터넷 없이 · 저장 공간 · 내보내기 · 자료. 폰 안에서만 일어나고 밖으로 보내지 않는다.
+// 알림 · 인터넷 없이 · 받아 둔 모델 · 내보내기 · 내 자료 지우기 · 자료 출처. 폰 안에서만 일어나고 밖으로 보내지 않는다.
+// 설정은 기본 설정만 둔다(12/8 항목 137 "설정은 기본적인 설정을 하는곳"): 앱이 어떻게 보이고 움직이는가 · 자료 백업 · 앱 정보.
+// 옮긴 것(지우지 않았다): 명함 · 명함 고치기 · 내려받기 → 홈 "내 명함"(#/card 화면 안에 보여 주기 · 내려받기 · 고치기),
+// 모은 일기 열기 · 후기(마지막 날) → 일기 탭 아래 줄(web/views/diary.js). 옛 주소(#/card · #/card/show · #/card/edit · #/collect)는 그대로 열린다.
 
 import { el, num, out } from '../dom.js';
 import { getInfo, getMeta, getPlaces } from '../data.js';
-import { clearMine, getDiary, getInterests, getProfile, getTalks, tagKo } from '../store.js';
+import { clearMine, getDiary, getInterests, getProfile, getTalks } from '../store.js';
 import { getPeople } from '../people-store.js';
 import { dropAllAudio } from '../audio-store.js';
 import { bundle, fileName, talksFor } from '../diary.js';
 import { handFile } from '../handoff.js';
 import { askInstall, offline, reopen, savedState } from '../offline.js';
-import { getReview, setReviewDay } from '../notify.js';
-import { readReviewDay, reviewWindow, shortDay } from '../alerts.js';
 import { fileRows } from './settings-files.js';
 import { createCardShell } from '../plancard.js';
 import { goRow, row, rowState } from '../rows.js';
 import { notifyRow, sizeGroup, themeGroup } from '../setrows.js';
 
 // ---- 줄들
-function cardRow() {
-  const profile = getProfile();
-  if (!profile) return [goRow('명함', '아직 없다', { href: '#/card', say: '명함 만들기', name: '명함 만들기' })];
-  return [
-    goRow('명함', `${profile.nick} · ${tagKo(profile.tag)}`, { href: '#/card/show', say: '보여 주기' }),
-    goRow('명함 고치기', '', { href: '#/card/edit', say: '명함 고치기', name: '명함 고치기' }),
-    goRow('명함 내려받기', '', { href: '#/card', say: '내려받기', name: '명함 내려받기' }),
-  ];
-}
-
 function offlineRow() {
   const { s, main } = rowState('인터넷 없이');
   const button = el('button', { class: 'pick', type: 'button', text: '홈 화면에 추가', hidden: true, onclick: askInstall });
@@ -104,8 +95,7 @@ function exportRow() {
     status.textContent = how === 'cancel' ? '내보내지 않았다.' : `일기 ${count}개와 폰에 있는 대화${photos ? ` · 사진 ${photos}장` : ''}를 ${how === 'shared' ? '건넸다' : '파일로 내보냈다'}. 녹음은 안 간다.`;
     status.hidden = false;
   } });
-  const collect = goRow('모은 일기 열기', '', { href: '#/collect', say: '열기', name: '모은 일기 열기' });
-  return [row('내보내기', ready.length ? `일기 ${ready.length}개 · 대화 ${getTalks().length}개${ready.some((e) => e.photo) ? ` · 사진 ${ready.filter((e) => e.photo).length}장` : ''}` : '내보낼 일기가 아직 없다', button), el('li', { class: 'setrow-more' }, status), collect];
+  return [row('내보내기', ready.length ? `일기 ${ready.length}개 · 대화 ${getTalks().length}개${ready.some((e) => e.photo) ? ` · 사진 ${ready.filter((e) => e.photo).length}장` : ''}` : '내보낼 일기가 아직 없다', button), el('li', { class: 'setrow-more' }, status)];
 }
 
 // 이 폰의 내 자료 지우기: 두 번 확인한다. 첫 확인에서 먼저 내보내기를 권하고, 둘째 확인 뒤에 지운다.
@@ -168,41 +158,6 @@ function mineRow(shell) {
     { id: 'mine-open', say: '지우기', name: '이 폰의 내 자료 지우기', onclick: (ev) => { shell.open([], ev.currentTarget); first(); } });
 }
 
-// 후기(R65): 마지막 날 다음 날부터 7일 동안 탭 위에 "후기를 쓸 때" 띠가 뜬다. 마지막 날은 CES 마지막 전시일(자료의 show.to)이고 여기서 하루를 바꿀 수 있다(비우면 기본값).
-// 바꾼 날은 이 폰에만 남고(ces2027.review.v1) "이 폰의 내 자료 지우기"에 같이 지워진다. 우리 연수 일정은 앱 · 레포 어디에도 넣지 않는다.
-function reviewRow(shell, showTo) {
-  let li = null;
-  const span = (last) => { const w = reviewWindow(last || showTo); return w ? `${shortDay(w.from)} ~ ${shortDay(w.to)}에 알린다` : ''; };
-  const paint = () => { li.state.textContent = span(getReview().last); };
-  const open = (ev) => {
-    const day = el('input', { name: 'review-last', type: 'date', value: getReview().last || '' });
-    const bad = el('p', { class: 'field-error', role: 'status', hidden: true, text: '날짜를 고른다.' });
-    const when = el('p', { class: 'note', role: 'status' });
-    const show = () => { const r = readReviewDay(day.value); when.textContent = r.bad ? '' : span(r.value); };
-    day.addEventListener('input', () => { bad.hidden = true; show(); });
-    show();
-    const save = () => {
-      const r = readReviewDay(day.value);
-      bad.hidden = !r.bad;
-      if (r.bad) { day.focus(); return; }
-      setReviewDay(r.value);
-      paint();
-      shell.close();
-    };
-    shell.open([
-      el('div', { class: 'pcard-top' }, el('h2', { class: 'pcard-tools-title', text: '후기' }), el('button', { class: 'btn ghost pcard-close', type: 'button', text: '닫기', onclick: () => shell.close() })),
-      el('label', { class: 'field' }, el('span', { class: 'label', text: '마지막 날' }), day, el('span', { class: 'hint', text: `비우면 CES 마지막 날 ${shortDay(showTo)}` }), bad),
-      when,
-      el('div', { class: 'actions' },
-        el('button', { class: 'btn', type: 'button', text: '저장', onclick: save }),
-        el('button', { class: 'btn ghost', type: 'button', text: '비우기', onclick: () => { day.value = ''; bad.hidden = true; show(); } })),
-    ], ev.currentTarget);
-  };
-  li = goRow('후기', '', { say: '바꾸기', name: '후기 알리는 날 바꾸기', onclick: open });
-  paint();
-  return li;
-}
-
 // 권한: 막혀 있는 것만 한 줄(왜 안 되고 어디서 켜는가). 물어볼 수 없는 브라우저에서는 줄이 안 보인다.
 function permissionRows() {
   const box = el('li', { class: 'setrow-more', hidden: true });
@@ -242,10 +197,8 @@ export async function render() {
   document.body.classList.remove('pcard-open');
   const shell = createCardShell();
   window.addEventListener('hashchange', () => shell.close(), { once: true });
-  const show = (await getInfo().catch(() => null))?.show;
-  const showTo = show?.to || '2027-01-09';
   const list = el('ul', { class: 'setlist' },
-    ...cardRow(), ...notifyRow(), offlineRow(), ...storageRow(), ...exportRow(), reviewRow(shell, showTo), ...fileRows(), mineRow(shell), permissionRows(), await dataRow(shell));
+    ...notifyRow(), offlineRow(), ...storageRow(), ...exportRow(), ...fileRows(), mineRow(shell), permissionRows(), await dataRow(shell));
   return el('div', { class: 'page listpage settingspage' },
     el('section', { class: 'head' }, el('h1', { text: '설정' })),
     el('section', { class: 'panel setpanel' }, sizeGroup(), themeGroup()),

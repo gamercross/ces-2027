@@ -290,6 +290,8 @@ async function run(name, browser) {
   await go(s, '#/home');
   // R77(12/6): 한눈에 보기 줄은 줄 전체가 눌린다(줄 가운데를 누른다).
   await s.locator('.glance .setrow.go', { hasText: '내 명함' }).tap();
+  // 12/8(항목 137): 홈 "내 명함"은 명함 화면(#/card)으로 가고, 화면 가득은 "보여 주기"로 연다.
+  await s.getByRole('button', { name: '보여 주기', exact: true }).tap();
   await s.locator('.show').waitFor();
   await s.waitForTimeout(200);
   const big = await s.evaluate(() => { const r = document.querySelector('.show-card').getBoundingClientRect(); const cover = document.elementFromPoint(40, innerHeight - 10)?.closest('.show'); return { w: Math.round(r.width), h: Math.round(r.height), cover: !!cover, inert: document.querySelector('.tabs').inert, focus: !!document.activeElement.closest('.show') }; });
@@ -315,15 +317,15 @@ async function run(name, browser) {
   ok((await s.locator('.show-name').innerText()) === 'Seal Kim', '보여 주는 중에 단추 하나로 영어판이 된다');
   await s.getByRole('button', { name: 'Close' }).tap();
   await s.waitForTimeout(400);
-  ok((await s.evaluate(() => location.hash)) === '#/home' && !(await s.evaluate(() => document.querySelector('.tabs').inert || document.body.classList.contains('nc-open'))), '닫으면 온 곳(홈)으로 돌아가고 탭이 다시 눌린다');
-  await go(s, '#/settings');
-  await s.getByRole('link', { name: '보여 주기' }).tap();
+  ok((await s.evaluate(() => location.hash)) === '#/card' && (await s.evaluate(() => document.querySelector('.tabs a[aria-current="page"]')?.dataset.tab)) === 'home' && !(await s.evaluate(() => document.querySelector('.tabs').inert || document.body.classList.contains('nc-open'))), '닫으면 온 곳(명함 화면, 아래 탭 홈)으로 돌아가고 탭이 다시 눌린다');
+  // 12/8(항목 137): 설정에는 명함 줄이 없다. 명함 화면에서 다시 연다.
+  await s.getByRole('button', { name: '보여 주기', exact: true }).tap();
   await s.locator('.show').waitFor();
   await s.waitForTimeout(200);
-  ok((await s.locator('.show .nc-btn-on').innerText()) === 'Big QR', '설정에서도 한 번에 열리고, 두 번째에도 지난번에 고른 말로 열린다');
+  ok((await s.locator('.show .nc-btn-on').innerText()) === 'Big QR', '두 번째로 열어도 지난번에 고른 말로 열린다');
   await s.keyboard.press('Escape');
   await s.waitForTimeout(300);
-  ok((await s.evaluate(() => location.hash)) === '#/settings', 'Esc로도 닫힌다');
+  ok((await s.evaluate(() => location.hash)) === '#/card', 'Esc로도 닫힌다');
   const still = await open({ reducedMotion: 'reduce' });
   await put(still, FULL);
   await go(still, '#/card/show');

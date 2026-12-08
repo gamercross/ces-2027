@@ -136,7 +136,7 @@ async function rowsPart(t, tag) {
   ok(same(home.seg, set.seg) && home.seg.h >= 44, `${tag} · 칸 단추의 크기 · 글자 · 모서리가 홈과 설정에서 같다`, `홈 ${JSON.stringify(home.seg)} · 설정 ${JSON.stringify(set.seg)}`);
   ok(same(home.row, set.row), `${tag} · 줄의 이름 · 값 글자 크기와 높이 · 안쪽 여백이 홈과 설정에서 같다`, `홈 ${JSON.stringify(home.row)} · 설정 ${JSON.stringify(set.row)}`);
   const allGo = [...home.hits, ...set.hits];
-  ok(allGo.length >= 8 && allGo.every((h) => h.whole && h.chev && h.named && h.h >= 56), `${tag} · 열리는 줄(›) ${allGo.length}개는 홈에서도 설정에서도 줄 가운데를 누르면 눌리고, 끝에 ›가 있고, 56px 이상이다`, allGo.filter((h) => !(h.whole && h.chev && h.named && h.h >= 56)).map((h) => `${h.name} ${h.h}px 줄 전체 ${h.whole}`).join(', ') || `홈 ${home.hits.length}줄 · 설정 ${set.hits.length}줄`);
+  ok(allGo.length >= 7 && allGo.every((h) => h.whole && h.chev && h.named && h.h >= 56), `${tag} · 열리는 줄(›) ${allGo.length}개는 홈에서도 설정에서도 줄 가운데를 누르면 눌리고, 끝에 ›가 있고, 56px 이상이다`, allGo.filter((h) => !(h.whole && h.chev && h.named && h.h >= 56)).map((h) => `${h.name} ${h.h}px 줄 전체 ${h.whole}`).join(', ') || `홈 ${home.hits.length}줄 · 설정 ${set.hits.length}줄`);
   const allPick = [...home.picks, ...set.picks];
   ok(allPick.length >= 3 && allPick.every((p) => /underline/.test(p.line) && p.h >= 44), `${tag} · 그 자리에서 하는 일(${allPick.length}개)은 홈에서도 설정에서도 밑줄 글자 단추이고 44px 이상이다`, allPick.filter((p) => !/underline/.test(p.line) || p.h < 44).map((p) => `${p.text} ${p.h}px ${p.line}`).join(', ') || [...new Set(allPick.map((p) => p.text))].join(' · '));
   ok(home.alarm !== '' && home.alarm === set.alarm, `${tag} · 알림 줄이 홈과 설정에서 같은 값을 보인다`, `"${home.alarm}"`);
@@ -170,7 +170,7 @@ async function rowsPart(t, tag) {
   await page.waitForTimeout(200);
 
   // 창: 아래에서 올라오고(0.26초), Esc로 닫히면 누른 줄로 초점이 돌아온다.
-  await go('#/settings', '.setpanel .seg');
+  await go('#/diary', '#view .setrow.go'); // 12/8: "후기" 줄은 일기 탭 아래로 옮겼다(항목 137)
   const goal = page.locator('.setrow.go', { has: page.locator('b', { hasText: /^후기$/ }) }).locator('.rowgo'); // 12/6: "목표" 줄을 빼서 "후기" 줄의 창으로 본다
   await goal.scrollIntoViewIfNeeded();
   await goal.click();

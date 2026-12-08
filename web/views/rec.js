@@ -39,7 +39,7 @@ export async function render() {
             li.prepend(el('div', { class: 'why', text: r.why.join(' · ') }));
             return li;
           }))
-          : el('p', { class: 'note', text: chip === 'mine' ? '내 분야가 없다. 설정의 명함에서 태그를 고른다.' : '추천할 곳이 없다.' }),
+          : el('p', { class: 'note', text: chip === 'mine' ? '내 분야가 없다. 홈의 내 명함에서 태그를 고른다.' : '추천할 곳이 없다.' }),
         more));
   }
   function paintChips() {

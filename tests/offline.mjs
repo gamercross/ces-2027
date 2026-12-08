@@ -516,7 +516,7 @@ await step('내보내기', '설정 "내보내기 — 파일로": 일기 · 대�
   fact('내보내기 파일 이름', dl.suggestedFilename());
   fact('내보내기 파일 크기(일기 2 · 사진 1)', `${((await stat(path)).size / 1024).toFixed(0)}KB`);
   return { status: (exported.entries || []).length >= 2 ? '됨' : '일부', note: `${dl.suggestedFilename()} · 일기 ${(exported.entries || []).length}개` };
-}, blobOk ? '됨' : '일부');
+}); // 일기 수만 본다: 사진을 못 담는 브라우저(시험용 WebKit)에서도 일기 둘은 파일에 들어간다
 await step('내보내기', '일기 탭 "보내기"(모으는 곳 주소가 없으면 파일로)와 "글로 복사"', async () => {
   await go('#/diary', '일기 보내기');
   await sleep(400);
