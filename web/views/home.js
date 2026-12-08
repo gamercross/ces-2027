@@ -89,7 +89,8 @@ function glance(info) {
     planRow,
     goRow('일기', diaryLine(getDiary()), { href: '#/diary', say: '열기' }),
     goRow('만난 사람', met ? `${met}명` : '아직 없다', { href: '#/people', say: '열기' }),
-    goRow('내 명함', '', { href: '#/card/show', say: '보여 주기' }),
+    // 내 명함 화면(#/card)에 보여 주기 · 내려받기 · 명함 고치기가 다 있다. 12/8(항목 137) 설정의 명함 줄 셋을 빼며 여기가 들어가는 길이 됐다.
+    goRow('내 명함', '', { href: '#/card', say: '열기' }),
   ];
   // 다음 곳의 이름: 전시사 자료는 첫 화면을 그린 뒤에 읽는다(첫 화면 2초).
   if (plan.nextId) getExhibitors().then((d) => { const row = d?.ex?.find((r) => r[0] === plan.nextId); if (row) planRow.state.textContent = `${plan.text} · 다음 ${row[1]}`; }).catch(() => {});

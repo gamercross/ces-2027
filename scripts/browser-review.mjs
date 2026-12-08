@@ -1,4 +1,4 @@
-// Playwright CLI test for R65: 후기 1주일 — 마지막 날 다음 날부터 7일 동안 탭 위 띠 "후기를 쓸 때 · 1/16까지 · 모은 일기 열기 · 닫기" + 설정의 "후기" 한 줄.
+// Playwright CLI test for R65: 후기 1주일 — 마지막 날 다음 날부터 7일 동안 탭 위 띠 "후기를 쓸 때 · 1/16까지 · 모은 일기 열기 · 닫기" + 일기 탭의 "후기" 한 줄(12/8 설정에서 옮김).
 // Run with: playwright-cli open about:blank
 //           playwright-cli run-code "$(cat scripts/browser-review.mjs)"
 // The app must be served from a stamped dist at http://127.0.0.1:47571/ (자료가 있는 지은 것).
@@ -125,13 +125,12 @@ async (page) => {
   check(b.notice && b.text.startsWith('보내지 않은 일기') && !b.close, `전시 날 저녁에 보내지 않은 일기가 있으면 그 띠가 먼저다: "${b.text}"`);
   await page.evaluate(() => { localStorage.removeItem('ces2027.diary.v1'); localStorage.removeItem('ces2027.review.v1'); });
 
-  // 7. 설정의 "후기" 한 줄: 모은 일기 열기 바로 아래, 기본값은 CES 마지막 전시일(1/9) → "1/10 ~ 1/16에 알린다"
-  await openAt('2027-01-05T10:00:00', '#/settings');
-  // R77(12/6): 홈에도 줄 목록(.setlist)이 둘 생겼다. 설정 화면은 맨 위 묶음(.setpanel) 아래의 목록으로 기다린다.
-  await page.locator('.setpanel ~ .panel .setlist').waitFor();
+  // 7. 일기 탭의 "후기" 한 줄(12/8 설정에서 옮김): 모은 일기 열기 바로 아래, 기본값은 CES 마지막 전시일(1/9) → "1/10 ~ 1/16에 알린다"
+  await openAt('2027-01-05T10:00:00', '#/diary');
+  await page.locator('#view .setrow', { hasText: '모은 일기 열기' }).waitFor();
   const rows = await page.locator('.setrow').evaluateAll((ns) => ns.map((n) => n.querySelector('b')?.textContent || ''));
   const row = page.locator('.setrow', { has: page.locator('b', { hasText: /^후기$/ }) });
-  check(rows.indexOf('후기') === rows.indexOf('모은 일기 열기') + 1 && (await row.locator('.setrow-state').textContent()) === '1/10 ~ 1/16에 알린다' && (await row.locator('button').textContent()) === '바꾸기', '설정 목록의 "모은 일기 열기" 바로 아래에 "후기 · 1/10 ~ 1/16에 알린다 · 바꾸기" 한 줄이 있다');
+  check(rows.indexOf('후기') === rows.indexOf('모은 일기 열기') + 1 && (await row.locator('.setrow-state').textContent()) === '1/10 ~ 1/16에 알린다' && (await row.locator('button').textContent()) === '바꾸기', '일기 탭 아래 줄의 "모은 일기 열기" 바로 아래에 "후기 · 1/10 ~ 1/16에 알린다 · 바꾸기" 한 줄이 있다');
   check(!(await bands()).notice, '1/5(가기 전)에는 띠가 없다');
   await row.scrollIntoViewIfNeeded();
   await tallShot('1-후-설정-후기줄-390.png', 390);
@@ -162,8 +161,8 @@ async (page) => {
   await openAt('2027-01-20T09:00:00');
   check(!(await bands()).notice, '1/20부터는 안 뜬다');
   // 열어 둔 채 날짜를 바꾸면 띠가 바로 따라 바뀐다(앱을 다시 열지 않아도)
-  await openAt('2027-01-13T09:00:00', '#/settings');
-  await page.locator('.setpanel ~ .panel .setlist').waitFor();
+  await openAt('2027-01-13T09:00:00', '#/diary');
+  await page.locator('#view .setrow', { hasText: '모은 일기 열기' }).waitFor();
   check(isReview(await bands()), '설정 화면에서도 띠가 보인다(1/13)');
   await row.locator('button').click();
   await page.locator('.pcard input[name=review-last]').waitFor();
@@ -228,8 +227,8 @@ async (page) => {
     });
     check(isReview(b) && m.small === 0 && m.inside && !m.side && m.covered <= 0 && !m.cut && m.lines === 1, `${look}: 띠가 화면 안에 있고(높이 ${m.h}px) 글은 한 줄(자리가 모자라면 단추가 아랫줄로) · 단추 44px 이상 · 옆으로 안 밀림 · 끝까지 내리면 마지막 칸이 띠에 가리지 않는다`);
     if (big) await shot(theme === 'light' ? '6-후-360-가장큰글자-홈-띠.png' : '8-후-360-가장큰글자-홈-띠-어둡게.png');
-    await page.evaluate(() => { location.hash = '#/settings'; });
-    await page.locator('.setpanel ~ .panel .setlist').waitFor();
+    await page.evaluate(() => { location.hash = '#/diary'; });
+    await page.locator('#view .setrow', { hasText: '모은 일기 열기' }).waitFor();
     await settle(300);
     const r2 = page.locator('.setrow', { has: page.locator('b', { hasText: /^후기$/ }) });
     await r2.locator('button').click();

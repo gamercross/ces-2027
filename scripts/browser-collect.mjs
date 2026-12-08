@@ -1,4 +1,4 @@
-// Playwright CLI test for R46: 설정 > 모은 일기 열기. 360 · 390px 폰 크기, 밝게, 글자 크기 네 단계.
+// Playwright CLI test for R46: 일기 탭 > 모은 일기 열기(12/8 설정에서 옮김). 360 · 390px 폰 크기, 밝게, 글자 크기 네 단계.
 // Run with: playwright-cli open about:blank
 //           playwright-cli run-code "$(cat scripts/browser-collect.mjs)"
 // The app must be served from a stamped dist at http://127.0.0.1:47571/ (자료가 있는 지은 것).
@@ -51,20 +51,19 @@ async (page) => {
   await settle(1200);
   check(!requested.some((u) => /diary\.wasm|collect/.test(u)), `지도(첫 화면)에서는 모은 일기 코드와 diary.wasm을 받지 않는다 (${requested.join(' ') || '받은 것 없음'})`);
 
-  // 1. 설정에서 "모은 일기 열기" 줄을 눌러 들어간다
-  await page.goto(`${URL}#/settings`);
-  // R77(12/6): 홈에도 줄 목록(.setlist)이 둘 생겼다. 설정 화면은 맨 위 묶음(.setpanel) 아래의 목록으로 기다린다.
-  await page.locator('.setpanel ~ .panel .setlist').waitFor();
+  // 1. 일기 탭 아래 줄에서 "모은 일기 열기"를 눌러 들어간다(12/8, 항목 137: 설정에는 기본 설정만)
+  await page.goto(`${URL}#/diary`);
+  await page.locator('#view .setlist').last().waitFor();
   await settle();
   const row = page.locator('.setrow', { hasText: '모은 일기 열기' });
   // R77(12/6): 열리는 줄은 줄 전체가 눌리는 a.rowgo다(눈에는 ›, 화면 읽개에는 "열기").
-  check((await row.count()) === 1 && (await row.locator('a.rowgo').textContent()).trim() === '열기' && (await row.locator('a.rowgo').getAttribute('href')) === '#/collect', '설정의 내보내기 묶음에 "모은 일기 열기" 줄이 있다');
-  check((await page.locator('.setrow').allTextContents()).findIndex((t) => t.includes('내보내기')) + 1 === (await page.locator('.setrow').allTextContents()).findIndex((t) => t.includes('모은 일기 열기')), '"모은 일기 열기"가 "내보내기" 바로 아래에 있다');
+  check((await row.count()) === 1 && (await row.locator('a.rowgo').textContent()).trim() === '열기' && (await row.locator('a.rowgo').getAttribute('href')) === '#/collect', '일기 탭 아래 줄에 "모은 일기 열기" 줄이 있다');
+  check((await page.locator('.setrow').allTextContents()).findIndex((t) => t.includes('대화 붙여넣기')) + 1 === (await page.locator('.setrow').allTextContents()).findIndex((t) => t.includes('모은 일기 열기')), '"모은 일기 열기"가 "대화 붙여넣기" 바로 아래에 있다');
   await shot('130-collect-settings.png');
   await row.locator('a.rowgo').click();
   await page.locator('.collectpage').waitFor();
   await settle();
-  check((await page.locator('h1').textContent()) === '모은 일기' && (await page.locator('.back').isVisible()) && (await page.locator('.tabs a[data-tab="settings"]').getAttribute('aria-current')) === 'page', '"모은 일기" 화면이 설정 탭 아래에서 열리고 "뒤로"가 있다');
+  check((await page.locator('h1').textContent()) === '모은 일기' && (await page.locator('.back').isVisible()) && (await page.locator('.tabs a[data-tab="diary"]').getAttribute('aria-current')) === 'page', '"모은 일기" 화면이 일기 탭 아래에서 열리고 "뒤로"가 있다');
   check(requested.some((u) => /views\/collect/.test(u)) && !requested.some((u) => /diary\.wasm/.test(u)), '화면 코드는 이때 받고, diary.wasm은 파일을 고를 때 받는다');
   check((await page.locator('#view .btn:visible').count()) === 1 && (await page.locator('#view .btn:visible').textContent()) === '파일 고르기', '처음에는 검정 단추가 "파일 고르기" 하나다');
   await shot('131-collect-empty.png');
