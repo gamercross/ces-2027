@@ -2,6 +2,10 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<!-- 보안 머리글(CSP). 깃허브 페이지는 머리글을 못 넣어서 meta로 넣는다. 스크립트는 이 주소의 파일과 아래 두 줄(sha256)만 돈다.
+     wasm-unsafe-eval: 찾기 코어 · 모은 일기 정리 코어 · 받아쓰기 실행기의 WASM. 바깥으로 닿는 곳은 둘뿐: 받아쓰기 모델(huggingface.co, 넘겨주는 *.hf.co) · 공식 로고 그림(exhibitors.ces.tech).
+     아래 인라인 스크립트 두 줄을 고치면 해시가 바뀐다 — scripts/smoke.mjs가 맞는지 본다. 설정 collectorUrl에 주소를 넣으면 그 주소를 connect-src에 더한다. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-yBq90FUhjQ0YZeggrPxfC4mf/iBpWo7ZJkn21oiwtg4=' 'sha256-LlkWh1y72rJHK0pN+8bPVz5Czu2Z3sOnB2WSv7E2DyQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://exhibitors.ces.tech; media-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f2f2f2">
 <meta name="color-scheme" content="light dark">
@@ -40,10 +44,11 @@
 <body>
 <header class="bar">
   <button class="back" id="back" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg><span>뒤로</span></button>
-  <a class="brand" href="#/home" aria-label="홈으로">
+  <a class="brand" href="#/home">
     <span class="brand-icon" id="brand-icon" hidden></span>
     <span class="brand-name">글로벌 어학연수</span>
     <span class="tag">비공식</span>
+    <span class="sr-only" id="brand-go">홈으로</span>
   </a>
   <p class="net" id="net" role="status" hidden>인터넷 없음 · 담아 둔 화면은 그대로 열린다</p>
 </header>

@@ -547,7 +547,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
     const tabOf = Object.fromEntries([...(app.match(/const TAB_OF = \{([^}]*)\}/)?.[1] || '').matchAll(/(\w+): '(\w+)'/g)].map((m) => [m[1], m[2]]));
     const want = { map: 'map', list: 'map', transit: 'map', plan: 'plan', rec: 'plan', days: 'plan', sessions: 'plan', diary: 'diary', listen: 'diary', talk: 'diary', people: 'diary', got: 'diary', settings: 'settings', card: 'settings', collect: 'settings' };
     // 홈(11/25 정함 → 11/26 안): 앱을 열면 홈이 먼저이고 아래 탭은 다섯, 홈이 가운데다. 설정 home이 off면 예전처럼 열면 지도(홈 탭을 뺀다).
-    const homeOn = (await json('data/settings.json').catch(() => ({}))).home === 'on' && tabOf.home === 'home' && views.includes('home') && /const homeMode = getSettings\(\)\.then\(\(s\) => \(s\?\.home === 'off' \? 'off' : 'on'\)\);/.test(app) && /data-tab="plan"[\s\S]*?data-tab="home"[\s\S]*?data-tab="diary"/.test(html) && /a\[data-tab="home"\]'\)\?\.remove\(\)/.test(app) && html.includes('<a class="brand" href="#/home" aria-label="홈으로">');
+    const homeOn = (await json('data/settings.json').catch(() => ({}))).home === 'on' && tabOf.home === 'home' && views.includes('home') && /const homeMode = getSettings\(\)\.then\(\(s\) => \(s\?\.home === 'off' \? 'off' : 'on'\)\);/.test(app) && /data-tab="plan"[\s\S]*?data-tab="home"[\s\S]*?data-tab="diary"/.test(html) && /a\[data-tab="home"\]'\)\?\.remove\(\)/.test(app) && html.includes('<a class="brand" href="#/home">') && html.includes('<span class="sr-only" id="brand-go">홈으로</span>');
     const gone = ['views/find.js', 'views/topics.js', 'views/askall.js', 'views/apply.js', 'views/onsite.js', 'views/info.js', 'askall.js', 'onsite.js', 'separate.js', 'topics.js', 'data/separate.json', 'data/onsite.json', 'data/topics.json', 'data/faq.json'];
     const stillThere = [];
     for (const f of gone) if (await exists(f)) stillThere.push(f);
@@ -1008,6 +1008,20 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       && mapV2.includes('mapScale()') && !/\bMIN_FONT\b.*size:/.test(mapV2.replace(/import .*\n/, '')),
       `글자 크기: 네 단계(배율 ${body.join(' · ')}, 제목은 ${head.join(' · ')}까지만, 지도 글자는 ${Math.max(...mapS)}배까지)를 첫 그림 전에 걸고 설정 맨 위와 홈의 "설정"에서 고른다(코드는 setrows.js 한 벌)`);
   }
+  // 보안 머리글(CSP, 12/8): index.html의 meta 한 줄. 안의 <script> 줄마다 sha256이 CSP에 있어야 돈다. 바깥은 받아쓰기 모델(huggingface)과 공식 로고(exhibitors.ces.tech)뿐이다.
+  {
+    const { createHash } = await import('node:crypto');
+    const page = await readFile(join(dist, 'index.html'), 'utf8');
+    const csp = (page.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)">/) || [])[1] || '';
+    const inline = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
+    const dir = (k) => (csp.split(';').map((s) => s.trim()).find((s) => s.startsWith(`${k} `)) || '').split(/\s+/).slice(1);
+    const script = dir('script-src');
+    const hosts = [...csp.matchAll(/https:\/\/[^\s;]+/g)].map((m) => m[0]);
+    check(csp && page.indexOf('Content-Security-Policy') < page.indexOf('<script') && inline.length >= 1 && inline.every((h) => script.includes(h))
+      && !script.includes("'unsafe-inline'") && !script.includes("'unsafe-eval'") && script.includes("'wasm-unsafe-eval'") && dir('default-src').join(' ') === "'self'" && dir('object-src').join(' ') === "'none'"
+      && hosts.every((h) => /^https:\/\/(\*\.)?(huggingface\.co|hf\.co|exhibitors\.ces\.tech)$/.test(h)) && dir('img-src').includes('https://exhibitors.ces.tech') && dir('connect-src').includes('https://huggingface.co'),
+      `보안 머리글(CSP): 스크립트는 이 주소의 파일과 안에 적은 ${inline.length}줄(sha256)만, 바깥은 ${[...new Set(hosts)].join(' · ')}뿐`);
+  }
   // 무채색 테마(11/22): 회색 단계 + 강조색 하나. 탭마다 다른 강조색 · 파스텔 면이 없다. 회색이 아닌 값은 강조색 계열 · 상태색 · 고를 때만 쓰는 분야 칠하기, 그리고 명함 한 장의 색(nc-, R75. card.css와 명함 그림만 쓴다)뿐이다.
   const lightCss = tokCss.split(':root[data-theme="dark"]')[0];
   const tokVal = (css, n) => (css.match(new RegExp(`--${n}:\\s*(#[0-9a-fA-F]{6});`)) || [])[1];
@@ -1379,6 +1393,62 @@ if (await exists('data/meta.json')) {
   gone.isConnected = false;
   await new Promise((res) => setTimeout(res, 600));
   check(r4.ok && tr2.stopped === 1, '화면을 떠나 카메라 화면이 사라지면 저절로 카메라를 끈다');
+
+  // 명함 QR 글 읽기(12/8, 항목 137): vCard · MECARD · 주소 · 그 밖의 글을 만난 사람 칸으로. 사람 · 회사 · 주소는 모두 지어낸 것이다.
+  {
+    const R = await import('../web/cardread.js');
+    const C = await import('../web/cardcode.js');
+    const Q = await import('../web/qr.js');
+    const B = '\x5c';
+    const v3 = ['BEGIN:VCARD', 'VERSION:3.0', 'N:Kim;Robo;;;', 'FN:Robo Kim', `ORG:Fake Robotics${B}, Inc.;R&D`, 'TITLE:Head of', '  Sensors', 'TEL;TYPE=CELL:+1 555 0100', 'ADR:;;1 Fake St;;;;',
+      'EMAIL;TYPE=INTERNET:robo@example.com', 'item1.URL:http://fake-robotics.example/team', 'URL;TYPE=LinkedIn:https://www.linkedin.com/in/robo-kim', `NOTE:Met at booth 1234${B}nLiDAR`, 'END:VCARD'].join('\r\n');
+    const a = R.readCardText(v3);
+    check(a.kind === 'vcard' && a.fields.nick === 'Robo Kim' && a.fields.company === 'Fake Robotics, Inc.' && a.fields.title === 'Head of Sensors' && a.fields.email === 'robo@example.com'
+      && a.fields.links.map((l) => l.kind + ':' + l.url).join(' ') === 'web:https://fake-robotics.example/team linkedin:https://www.linkedin.com/in/robo-kim'
+      && a.fields.note === 'Met at booth 1234 LiDAR' && a.dropped.join() === '전화,주소' && !JSON.stringify(a.fields).includes('555'),
+      'QR 글 읽기(vCard 3.0): 이름 · 회사 · 직함(접힌 줄) · 메일 · 링크(http는 https로) · 메모로 나누고, 전화 · 주소는 넣지 않고 넣지 않았다고 알린다');
+    const qp = R.readCardText('BEGIN:VCARD\nVERSION:2.1\nN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=EC=9D=B4;=EB=A1=9C=EB=B4=87\nORG;CHARSET=UTF-8:가짜회사\nEND:VCARD');
+    check(qp.kind === 'vcard' && qp.fields.nick === '이로봇' && qp.fields.company === '가짜회사', 'QR 글 읽기(vCard 2.1): quoted-printable 한글 이름을 풀고 성 · 이름을 붙여 쓴다');
+    const me = R.readCardText(`MECARD:N:Kim,Robo;ORG:Fake Robotics;TITLE:CTO;TEL:5550100;EMAIL:robo@example.com;URL:https://github.com/robo;NOTE:booth 1234${B};LVCC;;`);
+    check(me.kind === 'mecard' && me.fields.nick === 'Robo Kim' && me.fields.company === 'Fake Robotics' && me.fields.title === 'CTO' && me.fields.email === 'robo@example.com'
+      && me.fields.links[0]?.key === 'github:robo' && me.fields.note === 'booth 1234;LVCC' && me.dropped.join() === '전화',
+      'QR 글 읽기(MECARD): 이름(성,이름) · 회사 · 직함 · 메일 · 링크 · 메모(이스케이프한 쌍반점), 전화는 넣지 않는다');
+    const li = R.readCardText('https://www.linkedin.com/in/booth-lee'), txt = R.readCardText('Hello from booth 5'), tel = R.readCardText('tel:+15550100'), wifi = R.readCardText('WIFI:T:WPA;S:fake;P:secret;;'), mail = R.readCardText('mailto:robo@example.com?subject=hi');
+    check(li.kind === 'link' && li.fields.links[0].kind === 'linkedin' && txt.kind === 'text' && txt.fields.note === 'Hello from booth 5' && R.hasAny(txt.fields)
+      && !R.hasAny(tel.fields) && tel.dropped.join() === '전화' && !R.hasAny(wifi.fields) && !JSON.stringify(wifi).includes('secret') && mail.fields.email === 'robo@example.com' && R.readCardText('  ').kind === 'empty',
+      'QR 글 읽기(그 밖): 주소는 링크 칸, 아무 글은 메모, 전화 · 와이파이(비밀번호)는 넣지 않고, mailto는 메일 칸');
+    // 우리 앱이 내려 주는 연락처 파일(cardcode.js vcard)도 읽힌다. 명함 주소가 들어 있으면 그 명함으로 통째로 받는다.
+    const card = C.cleanCard({ nick: '시험', nameEn: 'Test Kim', tag: 'stu', mail: 'test@example.com', github: 'https://github.com/octocat', lang: 'en', phone: '010-0000-0000' });
+    const enc = C.encodeCard(card, Q.versionFor);
+    const own = R.readCardText(C.vcard(card)), ownCard = R.readCardText(C.vcard(card, enc.code));
+    check(own.kind === 'vcard' && own.fields.email === 'test@example.com' && own.fields.links[0]?.key === 'github:octocat' && /시험/.test(own.fields.nick) && !own.dropped.includes('전화')
+      && ownCard.kind === 'app-card' && C.codeIn(ownCard.text) === enc.code && C.decodeCard(enc.code)?.nick === '시험',
+      'QR 글 읽기(우리 앱 연락처 파일): 영어판에는 전화가 없어 전화 줄도 없고, 명함 주소가 들어 있으면 그 명함(#card=)으로 받는다');
+    const mp = P.makePerson({ nick: 'x', title: '  CTO  ', email: 'robo@example.com' }), bad = P.makePerson({ email: 'not-mail', title: 'a'.repeat(99) });
+    const merged = P.upsert([P.makePerson({ id: 'a', links: [li.fields.links[0]] })], { links: [li.fields.links[0]], title: 'CTO', email: 'robo@example.com' });
+    check(mp.title === 'CTO' && mp.email === 'robo@example.com' && bad.email === '' && bad.title.length === 60 && merged.list.length === 1 && merged.person.title === 'CTO' && merged.person.email === 'robo@example.com',
+      '만난 사람에 직함 · 메일 칸: 꼴이 틀린 메일은 남기지 않고, 같은 사람을 합칠 때 빈 칸을 채운다');
+    const sr = (await import('../web/scan.js'));
+    const rd = await sr.makeReader(fakeWin({ BarcodeDetector: class { async detect(src) { return src === 'img' ? [{ rawValue: v3 }] : []; } } }));
+    check(typeof rd === 'function' && (await rd('img')) === v3 && (await rd('blank')) === null && (await sr.makeReader(fakeWin({}))) === null,
+      'QR 읽는 길은 한 곳(scan.js makeReader): 그림 한 장 → 글 하나나 null, 읽는 기능이 없는 브라우저면 null');
+    // 아이폰 길(jsQR 1.4.0, 12/8 이재엽 "A 넣어"): 못 박은 한 파일 · 라이선스 · 인터넷 없이 쓰게 미리 담음 · 첫 화면에는 없음 · QR 그림을 실제로 읽는다.
+    const { createHash } = await import('node:crypto');
+    const { createRequire } = await import('node:module');
+    const jsqrSrc = await readFile(join(dist, 'vendor/jsqr/jsQR.js'));
+    const jsqrSha = createHash('sha256').update(jsqrSrc).digest('hex');
+    const swNow = await readFile(join(dist, 'sw.js'), 'utf8');
+    const firstHtml = await readFile(join(dist, 'index.html'), 'utf8');
+    const firstJs = (await Promise.all(['app.js', 'store.js', 'data.js', 'offline.js', 'views/home.js', 'views/people.js', 'people-ui.js', 'cardread.js'].map((f) => readFile(join(dist, f), 'utf8')))).join('\n');
+    const jsQR = createRequire(import.meta.url)((await import('node:path')).resolve(dist, 'vendor/jsqr/jsQR.js'));
+    const pic = (text) => { const cells = Q.qrCells(text); const n = cells.length, u = 4, q = 4, W = (n + 2 * q) * u; const px = new Uint8ClampedArray(W * W * 4).fill(255); for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (cells[r][c]) for (let y = 0; y < u; y++) for (let x = 0; x < u; x++) { const i = (((r + q) * u + y) * W + (c + q) * u + x) * 4; px[i] = px[i + 1] = px[i + 2] = 0; } return { px, W }; };
+    const readPic = (text) => { const { px, W } = pic(text); return jsQR(px, W, W)?.data; };
+    const short = 'MECARD:N:Kim,Robo;ORG:Fake Robotics;EMAIL:robo@example.com;;';
+    check(jsqrSha === 'bc40c8a15196236b2314db0856f72ca0b49980cd5413b8c852a7349f5fee0859' && (await exists('vendor/jsqr/LICENSE')) && /Apache License/.test(await readFile(join(dist, 'vendor/jsqr/LICENSE'), 'utf8'))
+      && swNow.includes('"vendor/jsqr/jsQR.js"') && !swNow.includes('"vendor/speech/') && !/jsQR|vendor\/jsqr/.test(firstHtml) && !/jsQR\.js|vendor\/jsqr/.test(firstJs)
+      && readPic(short) === short && readPic('https://www.linkedin.com/in/robo-kim') === 'https://www.linkedin.com/in/robo-kim' && R.readCardText(readPic(short)).fields.company === 'Fake Robotics',
+      `아이폰 길(jsQR 1.4.0 한 파일, sha256 ${jsqrSha.slice(0, 12)}…, Apache-2.0 전문 함께): 인터넷 없이 쓰게 미리 담고, 첫 화면 · 만난 사람 화면은 불러오지 않으며(누를 때 scan.js가 부른다), QR 그림(MECARD · 링크)을 읽어 칸으로 나뉜다`);
+  }
 
   // 지키는 선: 첫 화면 조각은 새 화면을 미리 읽지 않고, 일기 보내기 묶음에는 만난 사람이 없다.
   const first = ['app.js', 'store.js', 'data.js', 'offline.js', 'notify.js', 'alerts.js', 'dom.js', 'views/map.js', 'views/card.js'];
