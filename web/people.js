@@ -99,6 +99,9 @@ export function makePerson(p) {
     links: (Array.isArray(p.links) ? p.links : []).filter((l) => l && l.key && (l.kind === 'discord' || (l.kind === 'card' ? cardHref(l) : safeHref(l.url)))).map((l) => ({ kind: l.kind, url: l.url || '', label: clip(l.label, 120), key: clip(l.key, 400) })),
     met: isDate(p.met) ? p.met : '',
     company: clip(p.company, 80),
+    // 명함 QR(vCard · MECARD)에서 읽은 직함 · 메일 (12/8). 손으로도 고친다. 메일은 꼴이 맞을 때만 남긴다.
+    title: clip(p.title, 60),
+    email: typeof p.email === 'string' && /^[^\s@<>"(),;:]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(p.email.trim()) ? p.email.trim().slice(0, 120) : '',
     exId: clip(p.exId, 40),
     booth: clip(p.booth, 40),
     note: clip(p.note, NOTE_MAX),
@@ -122,7 +125,7 @@ function mergeTwo(winner, other) {
   const links = [...winner.links, ...other.links.filter((l) => !seen.has(l.key))];
   const pick = (a, b) => a || b;
   const met = winner.met && other.met ? (winner.met < other.met ? winner.met : other.met) : pick(winner.met, other.met);
-  return { ...winner, links, met, nick: pick(winner.nick, other.nick), note: pick(winner.note, other.note), followed: pick(winner.followed, other.followed), metAt: winner.metAt && other.metAt ? Math.min(winner.metAt, other.metAt) : pick(winner.metAt, other.metAt), company: pick(winner.company, other.company), exId: winner.company ? winner.exId : other.exId, booth: winner.company ? winner.booth : other.booth };
+  return { ...winner, links, met, nick: pick(winner.nick, other.nick), note: pick(winner.note, other.note), followed: pick(winner.followed, other.followed), metAt: winner.metAt && other.metAt ? Math.min(winner.metAt, other.metAt) : pick(winner.metAt, other.metAt), company: pick(winner.company, other.company), title: pick(winner.title, other.title), email: pick(winner.email, other.email), exId: winner.company ? winner.exId : other.exId, booth: winner.company ? winner.booth : other.booth };
 }
 
 // 사람 하나를 목록에 넣는다. 같은 주소를 가진 사람이 이미 있으면 한 사람으로 합친다.

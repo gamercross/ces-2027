@@ -43,7 +43,8 @@ homeMode.then((mode) => {
   document.querySelector('.tabs a[data-tab="home"]')?.remove();
   const brand = document.querySelector('.brand');
   brand.setAttribute('href', '#/map');
-  brand.setAttribute('aria-label', '지도');
+  // 읽어 주는 이름은 보이는 글(글로벌 어학연수 비공식)에 숨긴 한 마디를 붙인 것이다(Lighthouse label-content-name-mismatch).
+  document.getElementById('brand-go').textContent = '지도로';
 });
 for (const k of Object.keys(VIEWS)) frame.views.add(k);
 

@@ -30,7 +30,7 @@ async (page) => {
       small: [...p.querySelectorAll('button, a, input')].filter(seen).map((b) => b.getBoundingClientRect()).filter((r) => r.height < 44 || r.width < 44).length,
     };
   });
-  // 처음부터: 명함은 있고 만난 사람은 없다. noReader면 QR 읽기가 없는 폰(아이폰)처럼 연다.
+  // 처음부터: 명함은 있고 만난 사람은 없다. noReader면 BarcodeDetector가 없는 폰(아이폰, jsQR로 읽음)처럼 연다.
   const fresh = async ({ width = 390, height = 844, text = 1, theme = 'light', noReader = false } = {}) => {
     await page.setViewportSize({ width, height });
     await page.goto(URL);
@@ -62,7 +62,8 @@ async (page) => {
 
   // ---- ② 붙여넣기 길 (아이폰: 앱 안 카메라가 없다) ----
   await fresh({ noReader: true });
-  check(await page.locator('.paste').isVisible(), '아이폰: 붙여 넣는 칸이 처음부터 펴져 있다');
+  // 12/8부터 아이폰(BarcodeDetector 없음)도 jsQR로 "QR 찍기"가 되고, 붙여 넣는 칸은 "주소 붙여넣기"를 눌러 편다.
+  check(await page.getByRole('button', { name: 'QR 찍기', exact: true }).isVisible() && !(await page.locator('.paste').isVisible()), '아이폰: "QR 찍기"가 보이고 붙여 넣는 칸은 접혀 있다(jsQR)');
   await paste('https://github.com/robot-arm-kim');
   let s = await sheet();
   check(s.title === '무슨 대화를 했나', '붙여넣기: 사람이 남자마자 "무슨 대화를 했나" 창이 뜬다');
@@ -173,18 +174,20 @@ async (page) => {
   });
   await settle();
   await page.evaluate(() => { location.hash = '#/people/new'; });
-  await page.getByRole('button', { name: '카메라 켜기' }).waitFor();
+  await page.getByRole('button', { name: 'QR 찍기' }).waitFor();
   await settle();
-  check(await page.getByRole('button', { name: '카메라 켜기' }).isEnabled(), '카메라가 되는 폰: "카메라 켜기"가 눌린다');
-  await page.getByRole('button', { name: '카메라 켜기' }).click();
-  await page.getByRole('button', { name: '그만 읽기' }).waitFor();
+  check(await page.getByRole('button', { name: 'QR 찍기' }).isEnabled(), '카메라가 되는 폰: "QR 찍기"가 눌린다');
+  await page.getByRole('button', { name: 'QR 찍기' }).click();
+  await page.locator('.scan-sheet:not([hidden])').waitFor();
+  await page.waitForFunction(() => /네모/.test(document.querySelector('.scan-say').textContent));
   await page.evaluate(() => { window.__qr = 'https://www.linkedin.com/in/booth-lee'; });
   await page.locator('.pcard-back:not([hidden])').waitFor();
   await settle(300);
   s = await sheet();
   check(s.title === '무슨 대화를 했나' && s.inputs === 2 && s.buttons.join(',') === '넘기기', '카메라: QR을 읽자마자 같은 두 칸 창이 뜬다');
   check((await people()).length === 1, '카메라: 적기 전에 이미 폰에 남았다');
-  check(await page.evaluate(() => !document.querySelector('video.scan-video').srcObject), '카메라: 읽으면 카메라는 꺼진다');
+  check(await page.evaluate(() => !document.querySelector('video.scan-video').srcObject), '카메라: 읽으면 카메라는 꺼지고 창이 닫힌다');
+  check(await page.evaluate(() => document.querySelector('.scan-sheet').hidden), '카메라: 카메라 창은 닫혔다');
   await shot('6-두칸-카메라-390.png');
   await page.locator('input[name=talk]').fill('자율주행 센서 · 링크드인 팔로우');
   await page.locator('.pcard input[name=nick]').fill('이부스');

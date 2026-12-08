@@ -1,0 +1,6 @@
+jsQR 1.4.0 — QR 읽기 (아이폰 사파리처럼 브라우저에 BarcodeDetector가 없을 때만 쓴다)
+출처: npm 꾸러미 jsqr@1.4.0 (https://www.npmjs.com/package/jsqr/v/1.4.0), 저장소 https://github.com/cozmo/jsQR (gitHead 49a9633931fb8030ac2fc9cecc121d6e5a19f9a3)
+라이선스: Apache License 2.0 — 전문은 같은 폴더의 LICENSE. 고치지 않고 dist/jsQR.js 한 파일을 그대로 옮겼다.
+꾸러미 확인값(npm integrity): sha512-dxLob7q65Xg2DvstYkRpkYtmKm2sPJ9oFhrhmudT1dZvNFFTlroai3AWSpLey/w5vMcLBXRgOJsbXpdN9HzU/A==
+jsQR.js sha256: bc40c8a15196236b2314db0856f72ca0b49980cd5413b8c852a7349f5fee0859
+받은 날: 2026-12-08 · 바깥 코드 관문 노랑 → 이재엽 "A 넣어"(항목 137)

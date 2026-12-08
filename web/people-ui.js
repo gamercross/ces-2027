@@ -7,6 +7,7 @@ import { cardHref, kindKo, NICK_MAX, NOTE_MAX, parseScan, removePerson, safeHref
 import { dateOf } from './alerts.js';
 import { checkAlerts } from './notify.js';
 import { getPeople, setPeople } from './people-store.js';
+import { cleanEmail, TITLE_MAX } from './cardread.js';
 
 export const nameOf = (p) => p.nick || p.links[0]?.label || '이름 없음';
 const initialOf = (p) => [...nameOf(p)][0] || '?';
@@ -35,6 +36,9 @@ function linkLine(l) {
     el('b', { text: kindKo(l.kind) }),
     href ? out(href, ` ${l.label}`, 'link-text') : el('span', { class: 'link-text', text: ` ${l.label}` }));
 }
+
+// 메일 한 줄: 누르면 폰의 메일 앱이 열린다(앱이 보내지 않는다).
+const emailLine = (m) => el('li', { class: 'contact' }, el('b', { text: '메일' }), el('a', { href: `mailto:${m}`, class: 'link-text', text: ` ${m}` }));
 
 // 링크드인 팔로우함(R62): 카드 안 한 줄. 누르면 켜지고(그 날을 남긴다) 다시 누르면 꺼진다. 링크드인 주소가 있으면 옆에 "링크드인 열기".
 // 만난 지 이틀이 지났는데 꺼져 있으면 탭 위 띠가 챙긴다(app.js · notify.js). 폰에만 남는다.
@@ -75,8 +79,8 @@ export function personCard(p, ctx) {
       el('span', { class: 'pcard-sub', text: p.met ? `${p.met} 만남` : '만난 날 모름' }),
       el('button', { class: 'btn ghost pcard-close', type: 'button', text: '닫기', onclick: () => shell.close() })),
     el('h2', { class: 'pcard-name', text: nameOf(p) }),
-    whereOf(p) ? el('p', { class: 'pcard-where', text: [p.company, p.booth && `부스 ${p.booth.split('@')[0]}`].filter(Boolean).join(' · ') || ' ' }) : null,
-    p.links.length ? el('ul', { class: 'contacts' }, p.links.map(linkLine)) : null,
+    whereOf(p) || p.title ? el('p', { class: 'pcard-where', text: [p.company, p.title, p.booth && `부스 ${p.booth.split('@')[0]}`].filter(Boolean).join(' · ') || ' ' }) : null,
+    p.links.length || p.email ? el('ul', { class: 'contacts' }, p.links.map(linkLine), p.email ? emailLine(p.email) : null) : null,
     p.note ? el('p', { class: 'pcard-note', text: p.note }) : null,
     followRow(p, ctx),
     el('div', { class: 'actions' },
@@ -127,6 +131,8 @@ export function personEdit(p, ctx) {
     !known && p.exId ? el('option', { value: p.exId, selected: true, text: p.company || p.exId }) : null,
     companies.map((c) => el('option', { value: c.id, selected: c.id === p.exId, text: c.name })));
   const other = el('input', { name: 'other', maxlength: 80, placeholder: '목록에 없으면 회사 이름', value: p.exId ? '' : p.company });
+  const title = el('input', { name: 'title', maxlength: TITLE_MAX, autocomplete: 'off', placeholder: '직함 (비워도 된다)', value: p.title || '' });
+  const email = el('input', { name: 'email', type: 'email', maxlength: 120, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', inputmode: 'email', placeholder: '메일 (비워도 된다)', value: p.email || '' });
   const note = el('textarea', { name: 'note', rows: 2, maxlength: NOTE_MAX, placeholder: '한 줄 메모 (무슨 이야기를 했나)' });
   note.value = p.note || '';
   const status = el('p', { class: 'note', role: 'status' });
@@ -147,6 +153,7 @@ export function personEdit(p, ctx) {
   };
   const save = () => {
     if (!addLink()) return;
+    if (email.value.trim() && !cleanEmail(email.value)) { status.textContent = '메일 꼴이 맞지 않다. 예: name@example.com'; return; }
     const chosen = companies.find((c) => c.id === pick.value);
     const keep = !chosen && pick.value && pick.value === p.exId;
     const company = chosen ? chosen.name : keep ? p.company : other.value.trim();
@@ -154,6 +161,7 @@ export function personEdit(p, ctx) {
       id: p.id, nick: nick.value, links, met: p.met, company,
       exId: chosen ? chosen.id : keep ? p.exId : '',
       booth: chosen ? chosen.booth : keep ? p.booth : '',
+      title: title.value, email: email.value.trim(),
       note: note.value, followed: p.followed, metAt: p.metAt,
     });
     if (!setPeople(result.list)) { status.textContent = '이 폰에 저장하지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다.'; return; }
@@ -166,9 +174,59 @@ export function personEdit(p, ctx) {
       el('h2', { class: 'pcard-tools-title', text: '만난 사람 고치기' }),
       el('button', { class: 'btn ghost pcard-close', type: 'button', text: '닫기', onclick: () => shell.update(personCard(p, ctx)) })),
     field('이름', nick), field('어디서', pick), el('label', { class: 'field' }, other),
+    field('직함', title), field('메일', email),
     field('메모', note),
     linkBox, el('label', { class: 'field' }, addr),
     status,
     el('div', { class: 'actions' }, el('button', { class: 'btn', type: 'button', text: '저장', onclick: save })),
+  ];
+}
+
+// 명함 QR(vCard · MECARD · 그 밖의 글)을 읽은 뒤, 남기기 전에 보고 고치는 칸(12/8, 항목 137).
+// read: cardread.js의 readCardText 결과. 아직 폰에 남지 않았다 — "저장"을 눌러야 이 폰에만 남는다.
+// 전화 · 집 주소처럼 넣지 않은 것이 있으면 한 줄로 알린다. onRetry가 있으면 "다시 찍기"를 둔다.
+export function personReview(read, ctx, { onRetry } = {}) {
+  const { shell, companies = [] } = ctx;
+  const f = read.fields;
+  const links = [...f.links];
+  const box = (name, value, max, extra = {}) => el('input', { name, maxlength: max, autocomplete: 'off', value: value || '', ...extra });
+  const nick = box('nick', f.nick, NICK_MAX, { placeholder: '이름' });
+  const company = box('company', f.company, 80, { placeholder: '회사' });
+  const title = box('title', f.title, TITLE_MAX, { placeholder: '직함' });
+  const email = box('email', f.email, 120, { type: 'email', inputmode: 'email', autocapitalize: 'off', spellcheck: 'false', placeholder: '메일' });
+  const note = el('textarea', { name: 'note', rows: 2, maxlength: NOTE_MAX, placeholder: '메모 (무슨 이야기를 했나)' });
+  note.value = f.note || '';
+  const status = el('p', { class: 'note', role: 'status' });
+  const linkBox = el('ul', { class: 'contacts' });
+  const drawLinks = () => linkBox.replaceChildren(...links.map((l, i) => el('li', { class: 'contact' },
+    el('b', { text: kindKo(l.kind) }), el('span', { class: 'link-text', text: ` ${l.label}` }),
+    el('button', { class: 'linkish', type: 'button', text: '빼기', 'aria-label': `${l.label} 빼기`, onclick: () => { links.splice(i, 1); drawLinks(); } }))));
+  drawLinks();
+  const field = (label, input) => el('label', { class: 'field' }, el('span', { class: 'label', text: label }), input);
+  const save = () => {
+    if (email.value.trim() && !cleanEmail(email.value)) { status.textContent = '메일 꼴이 맞지 않다. 예: name@example.com'; email.focus(); return; }
+    const name = company.value.trim();
+    const known = name && companies.find((c) => c.name.trim().toLowerCase() === name.toLowerCase());
+    const draft = { nick: nick.value, company: name, title: title.value, email: email.value.trim(), links, note: note.value };
+    if (!(draft.nick.trim() || draft.company || draft.title.trim() || draft.email || links.length || draft.note.trim())) { status.textContent = '넣을 것이 없다. 한 칸이라도 적는다.'; nick.focus(); return; }
+    const result = upsert(getPeople(), { ...draft, exId: known ? known.id : '', booth: known ? known.booth : '', met: dateOf(new Date()), metAt: Date.now() });
+    if (!setPeople(result.list)) { status.textContent = '이 폰에 저장하지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다.'; return; }
+    ctx.after(result.merged ? `이미 있던 ${nameOf(result.person)} 님에 합쳤다.` : `폰에 남겼다: ${nameOf(result.person)}`);
+    shell.update(personCard(result.person, ctx));
+  };
+  const readKo = { vcard: '연락처 명함을 읽었다.', mecard: '연락처 명함을 읽었다.', link: '주소를 읽었다.' }[read.kind] || '글을 읽었다.';
+  return [
+    el('div', { class: 'pcard-top' },
+      el('h2', { class: 'pcard-tools-title', text: '읽은 명함' }),
+      el('button', { class: 'btn ghost pcard-close', type: 'button', text: '닫기', onclick: () => shell.close() })),
+    el('p', { class: 'pcard-sub', text: `${readKo} 고친 뒤 저장한다.` }),
+    read.dropped?.length ? el('p', { class: 'note', text: `넣지 않은 것: ${read.dropped.join(' · ')}` }) : null,
+    field('이름', nick), field('회사', company), field('직함', title), field('메일', email),
+    links.length ? el('div', { class: 'field' }, el('span', { class: 'label', text: '링크' }), linkBox) : null,
+    field('메모', note),
+    status,
+    el('div', { class: 'actions' },
+      el('button', { class: 'btn', type: 'button', text: '저장', onclick: save }),
+      onRetry ? el('button', { class: 'btn ghost', type: 'button', text: '다시 찍기', onclick: onRetry }) : null),
   ];
 }
