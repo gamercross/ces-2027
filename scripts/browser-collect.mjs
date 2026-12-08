@@ -97,7 +97,9 @@ async (page) => {
 
   // 3. 내려받기: 한장.md
   const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('.btn', { hasText: '한장.md 내려받기' }).click()]);
-  check(dl.suggestedFilename() === '한장.md', `내려받는 파일 이름은 한장.md (${dl.suggestedFilename()})`);
+  // 웹킷은 파일 이름을 NFD로 준다. NFC로 맞춰 견준다.
+  const dlName = dl.suggestedFilename().normalize('NFC');
+  check(dlName === '한장.md', `내려받는 파일 이름은 한장.md (${dlName})`);
   const md = await (async () => { const s = await dl.createReadStream(); const chunks = []; for await (const c of s) chunks.push(c); return Buffer.concat(chunks).toString('utf8'); })();
   check(md.startsWith('# CES 2027 일기를 네 태그로 나눈 한 장 (초안)\n') && md.includes('- 일기 4개 · 쓴 사람 2명 · 회사 3곳 · 2027-01-06 ~ 2027-01-08') && ['## 학생 (일기 1개 · 회사 1곳)', '## 취준생 (일기 2개 · 회사 1곳)', '## 정년 (일기 1개 · 회사 1곳)', '## 장년 (일기 1개 · 회사 1곳)', '## 누구에게인지 고르지 않은 것 (일기 1개 · 회사 1곳)'].every((h) => md.includes(h)), '내려받은 한 장의 머리 · 일기 수 · 네 태그 칸 · 미정 칸이 맞다');
   check(!/notes\.json|hello/.test(md), '건너뛴 파일의 내용은 한 장에 없다');

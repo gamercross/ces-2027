@@ -67,7 +67,8 @@ for (const engine of ['chromium', 'webkit']) {
     page.setDefaultTimeout(BEFORE ? 2500 : 30000);
     const act = (p) => (BEFORE ? p.catch(() => {}) : p);
     const errors = [];
-    page.on('pageerror', (e) => errors.push(e.message.slice(0, 120)));
+    // 웹킷은 페이지가 바뀌는 순간 끊긴 fetch를 "…due to access control checks."로 알린다. 그 오류만 거르고 나머지는 실패로 둔다.
+    page.on('pageerror', (e) => { if (engine === 'webkit' && /due to access control checks\.?$/.test(e.message)) return; errors.push(e.message.slice(0, 120)); });
     const tab = () => page.evaluate(() => ({ tab: document.body.dataset.tab, current: document.querySelector('.tabs a[aria-current="page"]')?.dataset.tab || '', hash: location.hash }));
     const go = async (hash, wait = 900) => { await page.goto(URL0 + hash); await page.waitForTimeout(wait); };
     const shot = async (name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}-${ko}-${width}.png`), fullPage: true }); };
