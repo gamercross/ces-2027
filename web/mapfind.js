@@ -3,7 +3,7 @@
 // 찾기 자료(코어 · 색인 · 전시사 · 세션)는 글자를 칠 때 불러온다. 첫 화면에는 싣지 않는다.
 
 import { cross, el } from './dom.js';
-import { getFinder, getMeta, getSessions } from './data.js';
+import { getFinder, getMeta } from './data.js';
 import { splitBooth } from './route.js';
 
 const SHOW = 8;
@@ -30,7 +30,7 @@ export function hallOfNumber(q, ranges) {
 
 // onShow(box) · onHide(): 찾은 결과(와 알림 한 줄)를 맡긴 쪽이 담을 곳에 놓게 한다(지도는 아래 판에 담는다). 없으면 찾기 칸 바로 아래에 뜬다.
 export function findBox({ places, ranges = [], onCompany, onPlace, onType, onShow, onHide }) {
-  const input = el('input', { type: 'search', inputmode: 'search', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search', placeholder: '회사 · 부스 번호 · 홀 찾기', 'aria-label': '회사 이름 · 부스 번호 · 분야 · 홀 · 강연 찾기' });
+  const input = el('input', { type: 'search', inputmode: 'search', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search', placeholder: '회사 · 부스 번호 · 홀 찾기', 'aria-label': '회사 이름 · 부스 번호 · 분야 · 홀 찾기' });
   const list = el('ul', { class: 'results', role: 'listbox', 'aria-label': '찾은 것', hidden: true });
   const note = el('p', { class: 'results-note', role: 'status', hidden: true });
   // 지우기(×): 글자가 있을 때만 보인다(app.css의 :placeholder-shown). 누르면 칸이 비고 결과 줄이 닫힌다.
@@ -69,10 +69,8 @@ export function findBox({ places, ranges = [], onCompany, onPlace, onType, onSho
     const hallHits = places.filter((p) => p.ko.toLowerCase().includes(lower) || p.en?.toLowerCase().includes(lower)).slice(0, 2)
       .map((p) => ({ place: p, title: p.ko, sub: '홀 · 장소' }));
     if (hallHits.length) show(hallHits);
-    // 세션은 회사와 같이 받는다(영어 낱말일 때만). 못 받아도 회사 찾기는 그대로 된다.
-    const sessionsP = q.length >= 3 && !/[ㄱ-힝]/.test(q)
-      ? Promise.all([getSessions(), import('./sessions.js')]).then(([doc, mod]) => sessionHits(doc.items, q, mod.search)).catch(() => [])
-      : Promise.resolve([]);
+    // 강연(세션) 일정 화면은 뺐다(앱은 지도 + 명함). 그래서 찾기 결과에도 강연은 넣지 않는다. 고르는 곳이 없는 줄을 보이지 않으려고.
+    const sessionsP = Promise.resolve([]);
     let finder;
     try {
       if (!(await getMeta())) { if (!hallHits.length) say('전시사 자료를 아직 받지 못했다.'); return; }

@@ -17,18 +17,16 @@ import { findBooth, fixProblem, nearBooth, nearestArea, nearestCampus } from '..
 import { nextStop, splitBooth } from '../route.js';
 import { dayByKey, dayKeyOf, dayList, dayRank } from '../days.js';
 import { attachImage } from '../company-image.js';
-import { boothLines, sessionBlock } from '../company-extra.js';
+import { boothLines } from '../company-extra.js';
 import { farText, guideTo } from '../guide.js';
 import { HALL_GROUPS, shortName } from '../hallgroups.js';
-import { markLabel, toggleMark } from '../alerts.js';
-import { getMarks, setMarks } from '../notify.js';
+import { getMarks } from '../notify.js';
 import { getEvents } from '../store.js';
 import { routeThroughAisle } from '../indoor-path.js';
 import { ROUTE_CASE, roadGraph, roadPath, routeWidth } from '../routepath.js';
 import { T, mapScale, withAlpha } from '../tokens.js';
 import { findBox } from '../mapfind.js';
 import { createSheet } from '../mapsheet.js';
-import { companyText } from '../share.js';
 import { attachFeel, groundAt } from '../mapfeel.js';
 import { estimate, fmtDistance } from '../nav.js';
 import { BOOTH_BOXES, BOOTH_DOTS, MAX_W, MIN_FONT, MIN_W, clip, layoutLabels, levelOf, nearPlaces, widthOf } from '../mapmath.js';
@@ -774,8 +772,6 @@ export async function render({ rest = [] } = {}) {
   const wrapBox = (list) => { const b = bbox(list.flatMap((p) => p.world)); return pad(b, 28); };
 
   // 회사 한 곳의 카드
-  // 회사를 넣을 수 있는 날: 전시 나흘. 1/5는 전시장이 안 여는 날이라 뺀다(내 일정만).
-  const infoDays = () => (info ? dayList(info) : []).filter((d) => !d.pre).map((d) => ({ key: d.key, ko: d.ko.split(' ')[0] }));
   async function openCompany(row, key) {
     if (!row) return;
     const id = row[0];
@@ -802,26 +798,14 @@ export async function render({ rest = [] } = {}) {
     const korea = meta?.countries?.indexOf('South Korea');
     const catKo = cats && meta ? cats.split('.').map((c) => meta.catsKo[c] || meta.cats[c]).filter(Boolean).slice(0, 3).join(' · ') : '';
     const box = el('div', { class: 'card' });
-    const shareSaid = el('p', { class: 'note', role: 'status' });
     const interestBtn = el('button', { class: 'btn', type: 'button' });
+    // 고름(★): 지도 탭 첫 화면의 "내가 고른 회사"에 든다. 고른 것은 폰에만 남는다.
     const paint = () => {
       const on = hasInterest(id);
-      interestBtn.textContent = on ? '관심 중 · 빼기' : '관심 담기';
+      interestBtn.textContent = on ? '★ 고름 · 빼기' : '☆ 고르기';
       interestBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
       interestBtn.classList.toggle('ghost', on);
-      dayRow.replaceChildren(...infoDays().map((d) => {
-        const cur = getInterests().find((it) => it.id === id)?.day || 0;
-        return el('button', { class: 'seg', type: 'button', text: d.ko, 'aria-pressed': cur === d.key ? 'true' : 'false', 'aria-label': `${d.ko}의 갈 곳에 넣기`, onclick: () => {
-          const list = getInterests();
-          const at = list.findIndex((it) => it.id === id);
-          if (at >= 0) list[at] = { ...list[at], day: d.key }; else list.push({ id, day: d.key });
-          setInterests(list);
-          afterInterests();
-          paint();
-        } });
-      }));
     };
-    const dayRow = el('div', { class: 'segs', role: 'group', 'aria-label': '갈 곳에 넣기' });
     interestBtn.addEventListener('click', () => { toggleInterest(id); afterInterests(); paint(); });
     const guide = bk ? guideBlock(bk, place, spot, row) : null;
     const logoBox = el('div', { class: 'card-logo' });
@@ -838,42 +822,14 @@ export async function render({ rest = [] } = {}) {
       catKo ? el('p', { class: 'note', text: catKo }) : null);
     paint();
     box.append(head,
-      el('div', { class: 'card-actions' }, interestBtn, el('p', { class: 'label', text: '갈 곳에 넣기' }), dayRow),
+      el('div', { class: 'card-actions' }, interestBtn),
       guide || '', // 부스가 없는 회사는 길 안내 칸이 없다 (null을 그대로 붙이면 "null" 글자가 보인다)
-      sessionBlock(name),
-      el('div', { class: 'row-actions' }, meta?.link ? out(meta.link.replace('{id}', encodeURIComponent(id)), '공식 링크') : null, el('a', { href: `#/talk/${encodeURIComponent(id)}`, text: '대화' }), shareBtn(row, shareSaid), markBlock(bk)),
-      shareSaid,
+      el('div', { class: 'row-actions' }, meta?.link ? out(meta.link.replace('{id}', encodeURIComponent(id)), '공식 링크') : null),
       logoBox,
       el('p', { class: 'note card-src', text: `비공식 앱 · 공식 정보는 CES에서 확인${meta?.v ? ` (전시사 목록 ${meta.v} 받음)` : ''}` }));
     return box;
   }
-  // 회사 하나를 글로 건넨다: 폰의 공유 창, 없으면 복사. 인터넷 없이도 된다(글만 만든다).
-  function shareBtn(row, shareSaid) {
-    return el('button', { class: 'linkish', type: 'button', text: '보내기', 'aria-label': `${row[1]} 정보 보내기`, onclick: async () => {
-      const text = companyText(row, new Map([...placeBy].map(([k, p]) => [k, shortName(p.ko)])), meta?.link, meta?.v);
-      try {
-        if (navigator.share) {
-          try { await navigator.share({ title: row[1], text }); shareSaid.textContent = ''; return; } catch (e) { if (e?.name === 'AbortError') return; } // 공유 창이 안 되면 복사로
-        }
-        await navigator.clipboard.writeText(text);
-        shareSaid.textContent = '회사 정보를 복사했다. 단톡방에 붙여 넣는다.';
-      } catch (e) { if (e?.name !== 'AbortError') shareSaid.textContent = '보내지 못했다. 다시 누른다.'; }
-    } });
-  }
   const afterInterests = () => { pins = interestPins(rows, spots); drawPins(); drawBooths(); relayout(); drawMe(); };
-  // 명함 넣는 이벤트가 있는 부스인지 사람이 표시한다. 공식 자료에는 없다.
-  function markBlock(key) {
-    if (!key) return null;
-    const mark = getMarks()[key];
-    return el('button', { class: 'linkish', type: 'button', text: mark ? `명함 이벤트 있음 (${markLabel(mark)})` : '명함 이벤트 있음으로 표시', 'aria-pressed': mark ? 'true' : 'false', onclick: () => {
-      setMarks(toggleMark(getMarks(), key));
-      drawBooths();
-      relayout();
-      three?.redraw();
-      const row = (boothEx.get(key) || [])[0];
-      if (row) openCompany(row, key);
-    } });
-  }
   // 여기서 가는 길: 같은 홀이면 짐작 길(홀 입구나 내 자리에서), 다른 캠퍼스면 구글맵.
   function guideBlock(key, place, spot, row) {
     const bar = key.indexOf('|');
@@ -1111,7 +1067,7 @@ export async function render({ rest = [] } = {}) {
     // 맨 앞: 전시사 목록(공식 앱의 전시사 A–Z 목록 + 거르기). 홀 칩이 아니라 다른 화면으로 가는 칩이다.
     const listIcon = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' });
     listIcon.append(svg('path', { d: 'M4 6h16M4 12h16M4 18h10' }));
-    const listChip = el('a', { class: 'chip-go chip-list', href: '#/list', 'aria-label': '전시사 목록 (이름순 · 거르기)' }, listIcon, '목록');
+    const listChip = el('a', { class: 'chip-go chip-list', href: '#/find', 'aria-label': '고른 회사 목록으로' }, listIcon, '목록');
     chips.replaceChildren(listChip, ...chipBoxes.map((d) => d.node));
     paintChips();
   }
@@ -1200,8 +1156,7 @@ export async function render({ rest = [] } = {}) {
       el('p', { class: 'note', text: booth ? `${place ? place.ko : '장소 모름'} · 부스 ${booth.slice(0, booth.lastIndexOf('@'))} (자리는 짐작)` : '부스 미정' }),
       el('div', { class: 'actions' },
         route && navMaps !== next.id ? out(route, '구글맵 길찾기', 'btn') : null,
-        nextPin ? el('button', { class: 'btn ghost', type: 'button', text: '지도에서 보기', onclick: () => { if (in3d()) mode(false); goBox([nextPin.x - 110, nextPin.z - 110, nextPin.x + 110, nextPin.z + 110]); } }) : null,
-        el('a', { class: 'btn ghost', href: '#/plan', text: '갈 곳에서 보기' })));
+        nextPin ? el('button', { class: 'btn ghost', type: 'button', text: '지도에서 보기', onclick: () => { if (in3d()) mode(false); goBox([nextPin.x - 110, nextPin.z - 110, nextPin.x + 110, nextPin.z + 110]); } }) : null));
   }
   board.addEventListener('viewchange', drawMe);
 
@@ -1513,7 +1468,6 @@ export async function render({ rest = [] } = {}) {
       kind === 'next' ? el('button', { class: 'btn', type: 'button', text: '길 안내', onclick: () => startNav(rows.get(target.id), target.key) }) : null,
       kind === 'nav' && outside ? el('button', { class: 'btn ghost', type: 'button', text: '다시 잡기', onclick: () => findMe() }) : null,
       farRoute ? out(farRoute, far ? '구글맵으로 가기' : '구글맵', 'btn') : null,
-      far ? el('a', { class: 'btn ghost', href: '#/transit', text: '셔틀 보기' }) : null,
       kind === 'nav' && est?.arrived ? el('button', { class: 'btn', type: 'button', text: '다녀왔다', onclick: seen }) : null,
       kind === 'nav' ? el('button', { class: 'btn ghost', type: 'button', text: '끝내기', onclick: endNav }) : null].filter(Boolean));
     navbar.dataset.kind = kind;
@@ -1621,7 +1575,6 @@ export async function render({ rest = [] } = {}) {
       el('div', { class: 'segs', role: 'group', 'aria-label': '부스 점 칠하기' }, colorButtons),
       legendBox,
       finePointer ? null : zoomRow,
-      el('div', { class: 'actions' }, el('a', { class: 'btn ghost', href: '#/transit', text: '셔틀 · 오가는 법' })),
       el('p', { class: 'note', text: `부스 자리는 짐작이다 (${places.edition}판, 정식 배치도 전). 붉은 테두리는 명함 넣는 부스.` }),
       el('p', { class: 'note', text: `건물 · 길 모양: © OpenStreetMap 기여자 (ODbL, ${osmDay()} 받음). 홀 이름 · 번호는 CES 공식 지도를 우리 말로.` }),
       ind.rooms?.length ? el('p', { class: 'note indoor-key' },

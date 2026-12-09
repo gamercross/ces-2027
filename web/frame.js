@@ -32,7 +32,7 @@ export function failed({ retry, home = true } = {}) {
     el('p', { text: online() ? '잠깐 망이 끊겼을 수 있다. 다시 열어 본다.' : '인터넷이 없다. 한 번 열어 둔 화면은 인터넷 없이 열린다. 이 화면은 아직 폰에 담기지 않았다.' }),
     el('div', { class: 'actions' },
       retry ? el('button', { class: 'btn', type: 'button', text: '다시 열기', onclick: retry }) : null,
-      home ? el('a', { class: 'btn ghost', href: '#/map', text: '지도로' }) : null));
+      home ? el('a', { class: 'btn ghost', href: '#/find', text: '지도로' }) : null));
 }
 
 // 없는 화면: 주소가 틀렸거나 없어진 화면. 말없이 지도로 보내지 않는다.
@@ -40,5 +40,5 @@ export function missing(name) {
   return el('section', { class: 'panel' },
     el('h1', { text: '없는 화면이다' }),
     el('p', { text: `"${name}" 화면은 이 판에 없다. 새 판에서 생길 수 있다.` }),
-    el('div', { class: 'actions' }, el('a', { class: 'btn', href: '#/map', text: '지도로' })));
+    el('div', { class: 'actions' }, el('a', { class: 'btn', href: '#/find', text: '지도로' })));
 }

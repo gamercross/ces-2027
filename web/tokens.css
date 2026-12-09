@@ -2,9 +2,9 @@
    화면(app.css · views)은 이 이름만 쓴다. 지도를 캔버스 · SVG로 그리는 코드는 tokens.js로 같은 값을 읽는다.
    값을 바꾸면 tokens.js의 기본값과 design.md의 색 표도 같이 고친다(scripts/smoke.mjs가 맞춰 본다). */
 :root {
-  /* 색: 무채색(회색 단계) + 강조색 하나. 바탕은 순백보다 낮은 회색, 카드는 흰색, 글씨는 거의 검정 */
+  /* 색: 무채색(회색 단계) + 강조색 하나. 바탕은 순백보다 낮은 회색, 카드도 순백보다 한 톤 낮은 흰색, 글씨는 거의 검정 */
   --bg: #f2f2f2;
-  --panel: #ffffff;
+  --panel: #fafafa;
   --panel-2: #ebebeb;
   --ink: #111111;
   --ink-2: #5c5c5c;
