@@ -172,6 +172,21 @@ svg.layer{overflow:visible;pointer-events:none}
 .panel .pk{font-size:12px;color:var(--mute);letter-spacing:.03em}
 .panel h2{margin:4px 0 0;font-size:19px;line-height:1.3;text-wrap:balance}
 .panel .x{border:0;background:var(--soft);border-radius:8px;width:30px;height:30px;cursor:pointer;flex:none;font-size:16px}
+/* 지나온 길 — 옆 칸 머리 맨 위 한 줄: ← 뒤로 · 처음 자리 › … › 바로 앞 둘. 글은 kicker보다 작지 않게, 누르는 자리는 24px 이상(손가락으로는 아래 44px) */
+.ptr{display:flex;align-items:flex-start;gap:6px;margin:-4px 0 6px -6px;min-width:0}
+.ptr[hidden]{display:none}
+.panel .ptr ol{display:flex;align-items:center;flex-wrap:wrap;gap:0;margin:0;padding:3px 0 0;list-style:none;min-width:0}
+.panel .ptr li{display:flex;align-items:center;min-width:0;flex:0 1 auto}
+.panel .ptr li + li::before{content:'›';content:'›' / '';color:var(--mute);padding:0 3px;flex:none}
+.ptr button{border:0;background:none;color:var(--ink2);font:inherit;font-size:12px;cursor:pointer;border-radius:6px}
+.ptr .ptr-b{flex:none;display:grid;place-items:center;width:30px;height:30px;background:var(--soft);color:var(--ink)}
+.ptr .ptr-b svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ptr .ptr-c{display:block;line-height:20px;padding:2px 4px;text-align:start;text-wrap:balance;text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px}
+.ptr .ptr-gap{text-decoration:none}
+.ptr button:hover{background:var(--soft);color:var(--ink)}
+.ptr button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+@media (pointer:coarse),(max-width:720px){.ptr .ptr-b{width:44px;height:44px}.ptr .ptr-c{padding:12px 4px}.ptr{margin:-10px 0 -4px -6px}.panel .ptr ol{padding-top:0}}
+@media (max-width:720px){.panel .ptr li.ptr-far{display:none}} /* 폰에서는 처음 자리 · … · 바로 앞 하나만 */
 .panel .pb{padding:12px 18px 20px;overflow:auto;display:grid;gap:12px;align-content:start;font-size:13.5px;line-height:1.6}
 .panel p{margin:0}
 .panel h3{margin:6px 0 0;font-size:12px;letter-spacing:.06em;color:var(--mute);font-weight:600}
@@ -1061,8 +1076,8 @@ window.BOARD = {
   sub: '우리 팀이 CES에서 정보와 위치를 헷갈리지 않게 · 만드는 중 · 세션 1 ~ 6 + 깊게 1 ~ 7 (11/21 main) + 대화 칸 (11/22) · 번역 지움 (11/22)',
   start: 'v_big',
   frames: [
-    {id: 'v_big', kicker: '처음 보는 사람에게', title: '준비 지도는 이렇게 돈다', layout: 'view', w: 2300, cols: 6, weight: 5, rows: {'3': '쓰는 차례'}, sub: '이게 뭐고, 누구를 돕나', desc: '위에서 아래로 읽는다: 누가 쓰나 → 받는 도움 → 쓰는 차례 → 앱이 하는 일 → 앱 → 남는 것 → 바탕. 실선은 코드에 있는 것, 점선은 아직이다. 깊게 4 ~ 7(시간과 일정 · 추천 · 부스 길 안내 · 명함 알림 · 묻고 듣기)이 들어 있다. 11/22부터 아래 탭은 지도 · 갈 곳 · 일기 · 설정 넷이다(둘째 탭의 이름은 11/23에 "동선"에서 "갈 곳"으로 바꿨다). 홀 안 길은 공식 배치도 전이라 입구와 큰 통로를 짐작으로 보인다. 영어 받아쓰기 모델은 확인 뒤 받는다. 번역은 하지 않는다.'},
-    {id: 'v_flow', kicker: '처음 보는 사람에게', title: '한 번 쓰는 길', layout: 'view', w: 2300, cols: 6, weight: 4, sub: '어떤 차례로 쓰나', desc: '연수에 가기로 한 날부터: 온라인 명함(진행표 한 장 · QR로 건네기)을 만들고, 분야와 회사를 고르고(추천), 날마다 쓸 시간과 내 일정에 맞춰 갈 곳을 날마다 나누고, 현장에서 내 위치와 짐작 길 · 명함 알림을 보고, 부스에서 영어로 묻고 들은 말을 받아 적어 회사마다 일기를 쓴다. 영어 받아쓰기 모델은 확인 뒤 받는다. 번역은 하지 않는다.'},
+    {id: 'v_big', kicker: '처음 보는 사람에게', title: '준비 지도는 이렇게 돈다', layout: 'view', w: 2300, cols: 6, weight: 5, rows: {'3': '쓰는 차례'}, sub: '이게 뭐고, 누구를 돕나', desc: '위에서 아래로 읽는다: 누가 쓰나 → 받는 도움 → 쓰는 차례 → 앱이 하는 일 → 앱 → 남는 것 → 바탕. 실선은 코드에 있는 것, 점선은 아직이다. 깊게 4 ~ 7(시간과 일정 · 추천 · 부스 길 안내 · 명함 알림 · 묻고 듣기)이 들어 있다. 12/9부터 아래 탭은 지도 · 명함 둘이다(R79): 앱을 열면 고른 회사(홀마다 부스 번호 크게), 줄을 누르면 그 홀 지도의 부스 자리. 갈 곳 · 일기 · 설정 화면은 뺐다(폰에 남은 자료는 그대로). 홀 안 길은 공식 배치도 전이라 입구와 큰 통로를 짐작으로 보인다. 영어 받아쓰기 모델은 확인 뒤 받는다. 번역은 하지 않는다.'},
+    {id: 'v_flow', kicker: '처음 보는 사람에게', title: '한 번 쓰는 길', layout: 'view', w: 2300, cols: 6, weight: 4, sub: '어떤 차례로 쓰나', desc: '12/9부터(R79): 가기 전에 갈 회사를 ★로 고르고(?pick=로 한 번에도), 현장에서는 지도 탭의 고른 회사에서 몇 홀 몇 번인지 읽고 구글맵으로 그 홀까지 간 뒤 홀 지도에서 부스 자리를 본다. 명함 QR은 명함 탭. 아래는 옛 판의 길: 연수에 가기로 한 날부터: 온라인 명함(진행표 한 장 · QR로 건네기)을 만들고, 분야와 회사를 고르고(추천), 날마다 쓸 시간과 내 일정에 맞춰 갈 곳을 날마다 나누고, 현장에서 내 위치와 짐작 길 · 명함 알림을 보고, 부스에서 영어로 묻고 들은 말을 받아 적어 회사마다 일기를 쓴다. 영어 받아쓰기 모델은 확인 뒤 받는다. 번역은 하지 않는다.'},
     {id: 'v_data', kicker: '처음 보는 사람에게', title: '내 것은 어디로 가나', layout: 'view', w: 1800, cols: 4, weight: 3, sub: '폰에 남는 것과 모이는 것', desc: '명함 · 관심 · 갈 곳 · 시간과 일정 · 표시 · 일기 · 들은 글 · 녹음은 내 폰에만 남는다. 시간과 일정 · 이벤트 부스는 파일로 폰에서 폰으로만 건넨다. 보내기를 누른 일기만 한곳에 모여 네 태그(학생 · 취준생 · 정년 · 장년)로 정리된다. 들은 글(대화)은 일기를 파일로 내려받을 때만 그 파일에 든 일기와 이어진 것이 들어가고, 녹음은 나가지 않는다.'},
     {id: 'plan', kicker: '만드는 사람에게', title: '만드는 순서', layout: 'time', w: 2400, weight: 4, button: '만드는 순서', sub: '이정표 다섯 · 이슈 차례는 ROADMAP.md', desc: '프리 프로토타입(기능)을 12/6에 닫고, 12/16까지 팀이 써 보는 프로토타입, 12/31 공개 판, 1/6 ~ 1/9 현장, 그 뒤 정리하고 비공개로 돌린다.'},
     {id: 'data', kicker: '만드는 사람에게', title: '데이터 지도', layout: 'datamap', w: 1500, weight: 3, sub: '무엇이 어디에 놓이고 언제 사라지나', desc: '폰에 남는 것, 웹 주소에 놓이는 것, 모으는 곳에 모이는 것. 쓰는 곳과 읽는 곳은 객체 지도의 부품이다.'},
@@ -1177,6 +1192,7 @@ window.BOARD = {
     {f: 'req', id: 'rq_76', t: 'requirement', n: '회사 이름이 드는 기능 넷', s: 'done', no: 'R76', kind: 'func', accept: '목록에서 "관심 n · 다녀옴 n"으로 거르고, 찾는 말이 없을 때 자주 찾는 회사 열 곳을 눌러 지도 카드를 연다. 회사 카드의 "보내기"는 이름 · 부스 · 공식 주소 · 비공식 한 줄을 공유 창(안 되면 복사)으로. 설정 "달력으로"는 날짜를 정한 회사마다 일정 한 건(.ics). 넷 다 인터넷 없이, 자료는 11/30 목록 그대로.', verify: 'test', tests: ['scripts/browser-company.mjs', 'scripts/smoke.mjs']},
     {f: 'req', id: 'rq_77', t: 'requirement', n: '홈과 설정 한 꼴 · 일기 두 칸 · 지도 길', s: 'part', no: 'R77', kind: 'func', accept: '홈과 설정에서 같은 일은 같은 꼴이다(› 줄 = 열린다 · 밑줄 글자 = 그 자리에서). 홈에서 글자 크기 · 화면 색 · 알림을 바로 바꾼다. 일기 쓰기는 사진과 "이게 뭐였나" 두 칸이고 옛 일기의 칸은 그대로 남는다. 지도 길은 2 ~ 4.5px + 흰 테로 핀과 글자 아래를 지나고, 받아 둔 길을 따라 잇는다(짐작은 점선). 화면에 null · undefined · NaN이 없다.', verify: 'test', tests: ['scripts/browser-uxhome.mjs', 'scripts/browser-diary.mjs', 'scripts/browser-nav.mjs', 'scripts/browser-map3d.mjs', 'scripts/smoke.mjs'], ch: '12/6 · 이재엽 "설정이랑 홈화면에서 작업하는게 너무 다른데 … 표시해주는 길이 너무 커서 가려 … 일기도 간단하게 사진이랑 이게 뭐였는지만". 실제 폰에서 보는 것과 지울 기능 고르기가 남았다'},
     {f: 'req', id: 'rq_78', t: 'requirement', n: '설정에는 기본 설정만', s: 'done', no: 'R78', kind: 'func', accept: '설정에는 글자 · 색 · 알림 · 인터넷 없이 · 모델 · 내보내기 · 지우기 · 출처만. 명함은 홈 "내 명함", 모은 일기 · 후기는 일기 탭. 옛 주소는 그대로.', verify: 'test', tests: ['scripts/browser-settings.mjs', 'scripts/smoke.mjs'], ch: '12/8 · 이재엽 "설정은 기본적인 설정을 하는곳이지 다른것들을 하는곳이 아님"(항목 137). 기능은 지우지 않고 옮겼다'},
+    {f: 'req', id: 'rq_79', t: 'requirement', n: '앱 줄이기: 지도 + 명함 QR만', s: 'done', no: 'R79', kind: 'func', accept: '아래 탭은 지도 · 명함 둘. 앱을 열면 고른 회사(홀마다, 부스 번호가 가장 크게), 줄을 누르면 그 홀 지도의 부스 자리. ★는 폰에만, ?pick=로 한 번에. 홀 다섯마다 구글맵 길 찾기, 인터넷이 없으면 "오프라인 지도를 미리 받아 두세요". 폰에 남은 일기 · 후기는 지우지 않는다. 두 탭 모두 인터넷 없이 열린다.', verify: 'test', tests: ['tests/offline.mjs', 'scripts/smoke.mjs'], ch: '12/9 · 써 본 뒤 줄였다(항목 137)'},
     {f: 'req', id: 'rq_57', t: 'requirement', n: '갈 곳: 캠퍼스 사이 이동 시간', s: 'done', no: 'R57', kind: 'func', accept: '캠퍼스가 바뀌는 자리에만 "LVCC에서 베네시안까지 걸어서 약 29분 또는 셔틀" 한 줄(줄 사이 · 다음에 갈 곳 카드). 분은 길 안내 띠의 어림 그대로. 같은 캠퍼스 안에는 없다.', verify: 'test', tests: ['scripts/browser-plan.mjs', 'scripts/smoke.mjs'], ch: '11/25 · 강연 메모 "LVCC 베네시안 거리 멂, 미리 동선 시간 파악". 때 어림은 R58에서 셈한다'},
     {f: 'req', id: 'rq_58', t: 'requirement', n: '갈 곳: 때 어림이 이동 시간을 셈한다', s: 'done', no: 'R58', kind: 'func', accept: '캠퍼스가 바뀌는 곳과 그 뒤의 때가 걷는 만큼 밀린다(10:30쯤 → 11:30쯤). 분은 R57의 어림을 5분 단위로 올린 것. 하루에 볼 수 있는 수 · 날마다 나누기도 같은 셈.', verify: 'test', tests: ['scripts/browser-plan.mjs', 'scripts/smoke.mjs'], ch: '11/25 · 이재엽 "때 어림이 이동 시간을 셈하게". 새 칸 · 단추 없이 숫자만 바뀐다'},
     {f: 'req', id: 'rq_59', t: 'requirement', n: '첫 화면 홈', s: 'done', no: 'R59', kind: 'func', accept: '앱을 열면 홈(아래 탭 다섯의 가운데, 늘 강조색). 홈에는 홈 화면에 추가 안내 칸 · 지금 할 일 하나 · 한눈에 보기 · 자료 파일의 칸들. 인터넷 없이 2초 안에 열린다.', verify: 'test', tests: ['tests/offline.mjs', 'scripts/smoke.mjs'], ch: '11/26 · 그림을 보고 정함: 가운데 홈 탭(강조색) · 한눈에 보기 · 11/25 · 이재엽이 그림 둘 안을 보고 정함(열면 홈 · 탭 넷)'},
@@ -1197,18 +1213,19 @@ window.BOARD = {
     {f: 'parts', id: 'ba_me', t: 'bactor', n: '나 (연수에 가는 사람)', s: 'todo', d: '폰 하나로 준비하고 현장에서 쓴다'},
     {f: 'parts', id: 'ba_peer', t: 'bactor', n: '부스의 상대', s: 'todo', d: '영어로 묻고 듣는 상대. 녹음은 먼저 알린다'},
     {f: 'parts', id: 'ba_lead', t: 'bactor', n: '정리하는 사람', s: 'todo', d: '모인 일기를 네 태그로 나눈다'},
-    {f: 'parts', id: 'ai_settings', t: 'aiface', n: '설정', s: 'done', c: 'web/views/settings.js · web/setrows.js · web/rows.js · web/theme.js', d: '기본 설정만: 글자 크기 · 화면 색 · 알림 · 인터넷 없이 · 모델 · 내보내기 · 지우기 · 출처', ch: '12/8 · 기본 설정만 남김(항목 137): 명함 줄 셋은 홈 "내 명함", 모은 일기 열기 · 후기는 일기 탭으로 옮겼다(지우지 않음). 12/6 · 종이 명함 · 목표 · 시간 · 일정 파일 · 회사 링크 줄을 뺐다(항목 137). 12/6 · 줄 한 꼴(› = 열린다 · 밑줄 글자 = 그 자리에서), 글자 크기 · 화면 색 · 알림은 홈과 한 벌, 화면 색은 다시 열지 않고 바뀐다(R77). 12/1 · "후기" 줄(마지막 날 바꾸기, R65). 11/26 · 목표 숫자(대화 · 링크드인, R63). 11/22 · 다시 짓기 7단계: 글자 크기를 맨 위에 두고 설정을 한 줄 목록으로'},
-    {f: 'parts', id: 'ai_home', t: 'aiface', n: '홈 (첫 화면)', s: 'done', c: 'web/views/home.js · web/rows.js · web/setrows.js · web/tips.js · data/home.json', d: '담김 한 줄 · 홈 화면에 추가 안내 칸 · 지금 할 일 하나 · 한눈에 보기 · 설정(글자 크기 · 화면 색 · 알림) · 자료 파일의 안내 칸들', ch: '12/8 · 한눈에 보기의 "내 명함"이 명함 화면(보여 주기 · 내려받기 · 고치기)으로 가고, 명함 화면의 아래 탭은 홈(항목 137). 12/6 · 홈에서 설정한다: 글자 크기 · 화면 색 · 알림 + 설정 모두 보기(R77). 12/4 · 제목 아래 담김 한 줄(R73) · 안드로이드에도 안내(R72) · 11/26 · 아래 탭 가운데 홈(강조색) · 한눈에 보기 · 11/25 · 앱을 열면 홈이 먼저. 홈 화면에 추가 안내는 홈에만'},
-    {f: 'parts', id: 'ai_card', t: 'aiface', n: '명함 화면', s: 'done', c: 'web/views/card.js · web/views/got.js · web/cardface.js', d: '만들기(적는 대로 바뀌는 명함) · 화면 가득 · QR 고르기 · 내려받기 · 다른 폰으로 옮기기 · 만든 명함 가져오기 · 받은 명함', ch: '12/5 · 진행표 명함(R75). 11/24 · 링크드인 칸과 QR(R56): 적은 것만, 많으면 셋. 홀수 개면 맨 앞 것이 크게'},
-    {f: 'parts', id: 'ai_find', t: 'aiface', n: '찾기 칸 · 추천', s: 'done', c: 'web/mapfind.js · web/views/rec.js', d: '지도 위 찾기 칸(회사 · 홀 · 강연 두 줄) · 갈 곳 아래 추천 회사', ch: '11/23 · 영어 낱말이면 세션 줄 둘'},
-    {f: 'parts', id: 'ai_list', t: 'aiface', n: '전시사 목록', s: 'done', c: 'web/views/list.js · web/exlist.js · web/hallgroups.js', d: '이름순 · 부스순 · 거르기(관심 · 다녀옴 포함) · 자주 찾는 회사 · 분야 기사 · 관심 담기', ch: ' 12/5 · "관심 · 다녀옴" 칩과 자주 찾는 회사 열 곳(R76). 11/26 · 분야를 고르면 공식 토픽 기사 한 줄(R71). 11/23 · 새로 (공식 앱의 전시사 A–Z 목록)'},
-    {f: 'parts', id: 'ai_plan', t: 'aiface', n: '갈 곳 · 시간과 일정', s: 'done', c: 'web/views/plan.js · web/halfday.js · web/nav.js · web/plancard.js · web/views/days.js · web/views/sessions.js · web/bands.js', d: '날짜 한 줄 · 반나절 나누기 · 다음 한 곳 크게 · 그다음 곳들 · 다녀온 곳 접기 · 카드 · 목록 고치기', ch: '11/26 · 반나절에 캠퍼스 하나(R69, web/halfday.js). 11/25 · 때 어림이 캠퍼스 사이 이동 시간을 셈한다(R58) · 캠퍼스가 바뀌는 자리에 이동 시간 한 줄(R57). 11/24 · 안 1(다음 한 곳 크게)로 다시 지었다. 탭 이름은 "갈 곳"'},
-    {f: 'parts', id: 'ai_map', t: 'aiface', n: '지도 (2D · 3D)', s: 'part', c: 'web/views/map.js · web/mapfeel.js · web/mapmath.js · web/mapsheet.js · web/map3d.js · web/routepath.js · web/boothgrid.js', d: '화면을 채우는 지도 · 같은 손짓 · 홀 칩 · 찾기 칸 · 아래 판 하나 · 내 위치 · 길 안내', ch: '12/6 · 글자는 번호 · 내 자리 · 끝 핀 · 실내 표시 위에 놓지 않는다(걸리면 숨는다), 끝 핀은 번호 위에 선다, 한 건물의 같은 회사 이름은 한 번(항목 137). 12/6 · 길을 얇게(2 ~ 4.5px + 흰 테) · 핀과 글자 아래 · 받아 둔 길을 따라 잇고 짐작은 점선 · 길 전체 맞춤 · 시작 점과 끝 핀(R77). 12/5 · 한 손가락 = 옮기기 · 관성 · 돌리기 · 기울이기, 지도가 화면을 채우고 아래는 판 하나(R74)'},
-    {f: 'parts', id: 'ai_talk', t: 'aiface', n: '듣기', s: 'part', c: 'web/views/listen.js', d: '받아 적어 초안'},
-    {f: 'parts', id: 'ai_diary', t: 'aiface', n: '일기', s: 'done', c: 'web/views/diary.js · web/people-ui.js', d: '만난 사람 · 날짜별 일기 · 보내기 띠 · 쓰기 · 아래 줄(듣기 · 대화 · 모은 일기 · 후기)', ch: '12/8 · 설정에서 모은 일기 열기 · 후기(마지막 날) 줄을 옮겨 왔다. 모은 일기 화면의 아래 탭은 일기(항목 137). 12/6 · 맨 위 목표 줄을 뺐다(항목 137). 12/6 · 쓰기를 사진과 "이게 뭐였나" 두 칸으로. 옛 일기의 칸은 카드 · 내보내기에 그대로(R77). 12/1 · 더 적기에 "누구의 어떤 문제를 푸나" 칸, 카드에 "푸는 문제" 한 줄(R64). 11/26 · 맨 위 목표 한 줄(대화 · 링크드인, R63). 11/24 · 일기 쓰기 첫 화면을 본 것 + 폰에 남기기로 줄이고 나머지 칸은 "더 적기" 아래 접었다 · 11/25 보내기가 폰의 공유 창으로 건넨다'},
-    {f: 'parts', id: 'ai_talkbox', t: 'aiface', n: '대화 칸', s: 'part', c: 'web/views/talk.js', d: '듣기 · 붙여넣기 · 손으로', ch: '11/22'},
-    {f: 'parts', id: 'ai_people', t: 'aiface', n: '남의 명함 받기', s: 'part', c: 'web/views/people.js · web/people-ui.js · web/cardread.js', d: 'QR 찍기 · 붙여넣기 · 연락처 명함은 보고 고쳐 저장 · 대화 한 줄 · 링크드인 팔로우함', ch: '12/8 · QR 찍기: vCard · MECARD를 이름 · 회사 · 직함 · 메일 · 링크 · 메모로, 남기기 전에 "읽은 명함" 칸(전화 · 주소는 넣지 않음), 읽으면 카메라가 저절로 닫힘. 아이폰은 jsQR(누를 때만 불러옴)'},
-    {f: 'parts', id: 'ai_transit', t: 'aiface', n: '공식 셔틀', s: 'part', c: 'web/views/transit.js', d: '노선 · 시간 · 출처 · 확인 필요'},
+    {f: 'parts', id: 'ai_picks', t: 'aiface', n: '고른 회사 (지도 탭 첫 화면)', s: 'done', c: 'web/views/find.js · web/picks.js', d: '홀마다 묶은 고른 회사(이름 · 부스 번호 크게 · 홀) · ★ 고르기 · ?pick= 한 번에 넣기 · 홀 다섯의 구글맵 길 찾기 · 오프라인 한 줄 · 찾기 칸과 전체 목록', ch: '12/9 · 앱 줄이기(R79, 항목 137): 아래 탭은 지도 · 명함 둘 — 새 화면.'},
+    {f: 'parts', id: 'ai_settings', t: 'aiface', n: '설정', s: 'gone', c: 'web/views/settings.js · web/setrows.js · web/rows.js · web/theme.js', d: '기본 설정만: 글자 크기 · 화면 색 · 알림 · 인터넷 없이 · 모델 · 내보내기 · 지우기 · 출처', ch: '12/9 · 앱 줄이기(R79, 항목 137): 아래 탭은 지도 · 명함 둘 — 설정 탭을 뺐다. 글자 크기만 명함 화면 맨 아래에 남았다. 화면 파일은 web/views/에 남고 길만 끊었다. 12/8 · 기본 설정만 남김(항목 137): 명함 줄 셋은 홈 "내 명함", 모은 일기 열기 · 후기는 일기 탭으로 옮겼다(지우지 않음). 12/6 · 종이 명함 · 목표 · 시간 · 일정 파일 · 회사 링크 줄을 뺐다(항목 137). 12/6 · 줄 한 꼴(› = 열린다 · 밑줄 글자 = 그 자리에서), 글자 크기 · 화면 색 · 알림은 홈과 한 벌, 화면 색은 다시 열지 않고 바뀐다(R77). 12/1 · "후기" 줄(마지막 날 바꾸기, R65). 11/26 · 목표 숫자(대화 · 링크드인, R63). 11/22 · 다시 짓기 7단계: 글자 크기를 맨 위에 두고 설정을 한 줄 목록으로'},
+    {f: 'parts', id: 'ai_home', t: 'aiface', n: '홈 (첫 화면)', s: 'gone', c: 'web/views/home.js · web/rows.js · web/setrows.js · web/tips.js · data/home.json', d: '담김 한 줄 · 홈 화면에 추가 안내 칸 · 지금 할 일 하나 · 한눈에 보기 · 설정(글자 크기 · 화면 색 · 알림) · 자료 파일의 안내 칸들', ch: '12/9 · 앱 줄이기(R79, 항목 137): 아래 탭은 지도 · 명함 둘 — 홈 탭을 뺐다. 화면 파일은 web/views/에 남고 길만 끊었다. 12/8 · 한눈에 보기의 "내 명함"이 명함 화면(보여 주기 · 내려받기 · 고치기)으로 가고, 명함 화면의 아래 탭은 홈(항목 137). 12/6 · 홈에서 설정한다: 글자 크기 · 화면 색 · 알림 + 설정 모두 보기(R77). 12/4 · 제목 아래 담김 한 줄(R73) · 안드로이드에도 안내(R72) · 11/26 · 아래 탭 가운데 홈(강조색) · 한눈에 보기 · 11/25 · 앱을 열면 홈이 먼저. 홈 화면에 추가 안내는 홈에만'},
+    {f: 'parts', id: 'ai_card', t: 'aiface', n: '명함 화면', s: 'done', c: 'web/views/card.js · web/views/got.js · web/cardface.js', d: '만들기(적는 대로 바뀌는 명함) · 화면 가득 · QR 고르기 · 내려받기 · 다른 폰으로 옮기기 · 만든 명함 가져오기 · 받은 명함', ch: '12/9 · 앱 줄이기(R79, 항목 137): 아래 탭은 지도 · 명함 둘 — 명함 탭. 전화번호는 한국어판에만(영어판 켜기를 없앴다), 글자 크기는 명함 화면 맨 아래. 12/5 · 진행표 명함(R75). 11/24 · 링크드인 칸과 QR(R56): 적은 것만, 많으면 셋. 홀수 개면 맨 앞 것이 크게'},
+    {f: 'parts', id: 'ai_find', t: 'aiface', n: '찾기 칸 · 추천', s: 'done', c: 'web/mapfind.js · web/views/rec.js', d: '지도 위 찾기 칸(회사 · 홀 · 강연 두 줄) · 갈 곳 아래 추천 회사', ch: '12/9 · 앱 줄이기(R79, 항목 137): 아래 탭은 지도 · 명함 둘 — 지도 안 찾기 칸에서 강연 줄을 뺐다. 11/23 · 영어 낱말이면 세션 줄 둘'},
+    {f: 'parts', id: 'ai_list', t: 'aiface', n: '전시사 목록', s: 'gone', c: 'web/views/list.js · web/exlist.js · web/hallgroups.js', d: '이름순 · 부스순 · 거르기(관심 · 다녀옴 포함) · 자주 찾는 회사 · 분야 기사 · 관심 담기', ch: '12/9 · 앱 줄이기(R79, 항목 137): 아래 탭은 지도 · 명함 둘 — 전시사 목록 화면을 뺐다. 지도 탭 첫 화면의 찾기 칸 + 전체 목록이 대신한다. 화면 파일은 web/views/에 남고 길만 끊었다. 12/5 · "관심 · 다녀옴" 칩과 자주 찾는 회사 열 곳(R76). 11/26 · 분야를 고르면 공식 토픽 기사 한 줄(R71). 11/23 · 새로 (공식 앱의 전시사 A–Z 목록)'},
+    {f: 'parts', id: 'ai_plan', t: 'aiface', n: '갈 곳 · 시간과 일정', s: 'gone', c: 'web/views/plan.js · web/halfday.js · web/nav.js · web/plancard.js · web/views/days.js · web/views/sessions.js · web/bands.js', d: '날짜 한 줄 · 반나절 나누기 · 다음 한 곳 크게 · 그다음 곳들 · 다녀온 곳 접기 · 카드 · 목록 고치기', ch: '12/9 · 앱 줄이기(R79, 항목 137): 아래 탭은 지도 · 명함 둘 — 갈 곳 탭을 뺐다. 고른 회사는 지도 탭 첫 화면이 홀마다 걷는 차례로 보인다. 화면 파일은 web/views/에 남고 길만 끊었다. 11/26 · 반나절에 캠퍼스 하나(R69, web/halfday.js). 11/25 · 때 어림이 캠퍼스 사이 이동 시간을 셈한다(R58) · 캠퍼스가 바뀌는 자리에 이동 시간 한 줄(R57). 11/24 · 안 1(다음 한 곳 크게)로 다시 지었다. 탭 이름은 "갈 곳"'},
+    {f: 'parts', id: 'ai_map', t: 'aiface', n: '지도 (2D · 3D)', s: 'part', c: 'web/views/map.js · web/mapfeel.js · web/mapmath.js · web/mapsheet.js · web/map3d.js · web/routepath.js · web/boothgrid.js', d: '화면을 채우는 지도 · 같은 손짓 · 홀 칩 · 찾기 칸 · 아래 판 하나 · 내 위치 · 길 안내', ch: '12/9 · 앱 줄이기(R79, 항목 137): 아래 탭은 지도 · 명함 둘 — 지도는 지도 탭 아래 화면이다: 전체 지도(#/map)와 회사 부스 자리(#/map/at/…). 회사 카드는 "☆ 고르기" · 길 안내 · 공식 링크만 남겼다. 12/6 · 글자는 번호 · 내 자리 · 끝 핀 · 실내 표시 위에 놓지 않는다(걸리면 숨는다), 끝 핀은 번호 위에 선다, 한 건물의 같은 회사 이름은 한 번(항목 137). 12/6 · 길을 얇게(2 ~ 4.5px + 흰 테) · 핀과 글자 아래 · 받아 둔 길을 따라 잇고 짐작은 점선 · 길 전체 맞춤 · 시작 점과 끝 핀(R77). 12/5 · 한 손가락 = 옮기기 · 관성 · 돌리기 · 기울이기, 지도가 화면을 채우고 아래는 판 하나(R74)'},
+    {f: 'parts', id: 'ai_talk', t: 'aiface', n: '듣기', s: 'gone', c: 'web/views/listen.js', d: '받아 적어 초안', ch: '12/9 · 앱 줄이기(R79, 항목 137): 아래 탭은 지도 · 명함 둘 — 듣기 화면을 뺐다. 화면 파일은 web/views/에 남고 길만 끊었다.'},
+    {f: 'parts', id: 'ai_diary', t: 'aiface', n: '일기', s: 'gone', c: 'web/views/diary.js · web/people-ui.js', d: '만난 사람 · 날짜별 일기 · 보내기 띠 · 쓰기 · 아래 줄(듣기 · 대화 · 모은 일기 · 후기)', ch: '12/9 · 앱 줄이기(R79, 항목 137): 아래 탭은 지도 · 명함 둘 — 일기 탭을 뺐다. 폰에 남은 일기 · 후기는 지우지 않는다. 화면 파일은 web/views/에 남고 길만 끊었다. 12/8 · 설정에서 모은 일기 열기 · 후기(마지막 날) 줄을 옮겨 왔다. 모은 일기 화면의 아래 탭은 일기(항목 137). 12/6 · 맨 위 목표 줄을 뺐다(항목 137). 12/6 · 쓰기를 사진과 "이게 뭐였나" 두 칸으로. 옛 일기의 칸은 카드 · 내보내기에 그대로(R77). 12/1 · 더 적기에 "누구의 어떤 문제를 푸나" 칸, 카드에 "푸는 문제" 한 줄(R64). 11/26 · 맨 위 목표 한 줄(대화 · 링크드인, R63). 11/24 · 일기 쓰기 첫 화면을 본 것 + 폰에 남기기로 줄이고 나머지 칸은 "더 적기" 아래 접었다 · 11/25 보내기가 폰의 공유 창으로 건넨다'},
+    {f: 'parts', id: 'ai_talkbox', t: 'aiface', n: '대화 칸', s: 'gone', c: 'web/views/talk.js', d: '듣기 · 붙여넣기 · 손으로', ch: '12/9 · 앱 줄이기(R79, 항목 137): 아래 탭은 지도 · 명함 둘 — 대화 칸 화면을 뺐다. 화면 파일은 web/views/에 남고 길만 끊었다. 11/22'},
+    {f: 'parts', id: 'ai_people', t: 'aiface', n: '남의 명함 받기', s: 'gone', c: 'web/views/people.js · web/people-ui.js · web/cardread.js', d: 'QR 찍기 · 붙여넣기 · 연락처 명함은 보고 고쳐 저장 · 대화 한 줄 · 링크드인 팔로우함', ch: '12/9 · 앱 줄이기(R79, 항목 137): 아래 탭은 지도 · 명함 둘 — 만난 사람 화면을 뺐다. 받은 명함(#card=…)은 명함 탭에서 열리고 폰에 남는다. 화면 파일은 web/views/에 남고 길만 끊었다. 12/8 · QR 찍기: vCard · MECARD를 이름 · 회사 · 직함 · 메일 · 링크 · 메모로, 남기기 전에 "읽은 명함" 칸(전화 · 주소는 넣지 않음), 읽으면 카메라가 저절로 닫힘. 아이폰은 jsQR(누를 때만 불러옴)'},
+    {f: 'parts', id: 'ai_transit', t: 'aiface', n: '공식 셔틀', s: 'gone', c: 'web/views/transit.js', d: '노선 · 시간 · 출처 · 확인 필요', ch: '12/9 · 앱 줄이기(R79, 항목 137): 아래 탭은 지도 · 명함 둘 — 셔틀 화면을 뺐다. 홀까지는 구글맵 길 찾기. 화면 파일은 web/views/에 남고 길만 끊었다.'},
     {f: 'parts', id: 'ac_route', t: 'acomp', n: '걷는 차례 · 날 나누기', s: 'done', c: 'web/route.js · web/days.js', d: '시간과 일정 안에 갈 곳을 넣는다', ch: '11/25 · "몇 시쯤"과 하루에 볼 수 있는 수가 캠퍼스 사이 걷는 시간을 셈한다(R58)'},
     {f: 'parts', id: 'ac_rec', t: 'acomp', n: '추천', s: 'done', c: 'web/recommend.js', d: '혁신상 · 한국 · 내 분야와 까닭'},
     {f: 'parts', id: 'ac_guide', t: 'acomp', n: '위치 · 길 안내', s: 'part', c: 'web/locate.js · web/guide.js · web/spots.js', d: 'GPS는 홀 근처까지, 홀 안은 부스 번호. 전시장 밖이면 그렇다고 말한다', ch: '11/24 · 길 판 안에 다음에 누를 것: 위치를 못 쓰면 부스 번호 칸 · 맞추기, 다른 캠퍼스면 구글맵으로 가기 · 셔틀 보기'},
@@ -1220,7 +1237,7 @@ window.BOARD = {
     {f: 'parts', id: 'ac_diary', t: 'acomp', n: '일기 정리 코어 (WASM)', s: 'done', c: 'crates/ces-diary · web/diarycore.js · web/views/collect.js', d: '받은 일기 파일을 합쳐 네 태그 × 회사 한 장으로. 그 화면을 열 때만 받는다', ch: '12/1 · 회사 줄 아래 "푸는 문제"(R64), 칸 없는 옛 파일도 그대로 읽는다. 11/22 · R46'},
     {f: 'parts', id: 'ac_photo', t: 'acomp', n: '일기 사진 줄이기 · 담기', s: 'done', c: 'web/photo.js · web/photo-store.js · web/idb.js', d: '긴 변 1024px · 150KB 안으로 줄여 이 폰(IndexedDB)에만 둔다', ch: '11/22 · R49'},
     {f: 'parts', id: 'ts_store', t: 'tservice', n: '폰 저장', s: 'done', c: 'web/store.js', d: 'localStorage · IndexedDB'},
-    {f: 'parts', id: 'ts_sw', t: 'tservice', n: '서비스 워커', s: 'done', c: 'web/sw.js · web/offline.js', d: '오프라인 · 새 판 안내 · 알림 누르기', ch: '11/24 · 못 담았으면 사실대로 말한다 · 끊겼을 때 밖으로 나가는 링크에 한 줄 · 지우지 말라고 부탁 · 새 판은 "다시 열기"를 누를 때만 · 11/25 띠에 닫기 · 12/8 index.html에 보안 머리글(CSP meta): 스크립트는 같은 주소 + 인라인 두 줄 해시, 바깥은 받아쓰기 모델 · 공식 로고만'},
+    {f: 'parts', id: 'ts_sw', t: 'tservice', n: '서비스 워커', s: 'done', c: 'web/sw.js · web/offline.js', d: '오프라인 · 새 판 안내 · 알림 누르기', ch: '12/9 · 앱 줄이기(R79, 항목 137): 아래 탭은 지도 · 명함 둘 — 새 판 "다시 열기"는 지도 탭 첫 화면 제목 아래에도 남는다(설정 탭이 없어져서). 11/24 · 못 담았으면 사실대로 말한다 · 끊겼을 때 밖으로 나가는 링크에 한 줄 · 지우지 말라고 부탁 · 새 판은 "다시 열기"를 누를 때만 · 11/25 띠에 닫기 · 12/8 index.html에 보안 머리글(CSP meta): 스크립트는 같은 주소 + 인라인 두 줄 해시, 바깥은 받아쓰기 모델 · 공식 로고만'},
     {f: 'parts', id: 'ts_phone', t: 'tservice', n: '폰이 가진 기능', s: 'part', d: '알림 · GPS · 말 · 녹음. 폰마다 다르다'},
     {f: 'parts', id: 'ts_pages', t: 'tservice', n: 'GitHub Pages · Actions', s: 'done', c: '.github/workflows/pages.yml · links.yml', d: '짓고 배포하고 링크를 살핀다'},
     {f: 'parts', id: 'ts_maps', t: 'tservice', n: '구글맵 링크', s: 'done', c: 'web/maps.js', d: 'Maps URLs만, 키 없음'}
@@ -1279,6 +1296,9 @@ window.BOARD = {
     ['ai_settings', 'rq_76', 'realization'],
     ['ai_home', 'rq_77', 'realization'],
     ['ai_settings', 'rq_77', 'realization'],
+    ['ai_picks', 'rq_79', 'realization'],
+    ['ai_map', 'rq_79', 'realization'],
+    ['ai_card', 'rq_79', 'realization'],
     ['ai_settings', 'rq_78', 'realization'],
     ['ai_home', 'rq_78', 'realization'],
     ['ai_diary', 'rq_78', 'realization'],
@@ -1552,6 +1572,8 @@ window.BOARD = {
  * 1.8: 위 띠를 없애고 네 귀퉁이로 — 보드가 화면을 다 쓴다. 왼쪽 위 이름 · 오른쪽 위 더 보기 · 왼쪽 아래 작은 지도(누르면 창 고르기: 보드의 실제 자리 지도 + 번호가 같은 목록) · 오른쪽 아래 전체 보기 · 확대 · 흐름 따라가기.
  *      창 칩 줄 · 가운데 단추 줄 · 아래 안내 배너는 없어졌다(하는 일은 그대로: 발표 모드 · 읽는 법 · 판단 · 순서 · 보는 쪽은 더 보기에, 안내는 한 번만 뜨는 말풍선으로). Shift + ← → · PageUp · PageDown으로 앞 · 다음 창.
  *      사이트가 제 것을 싣는 칸 ArchiBoard.slot('brand' | 'menu-top' | 'menu-end') · closeMenu() · step(±1). 보드 내용 파일은 고칠 것이 없다.
+ *      지나온 길 — 상자 · 창 · 객체 · 데이터 · 영향 보기를 누르면 브라우저 기록에 한 칸씩 남아 뒤로 · 앞으로(Alt + ← → · ⌫ · 옆 칸 머리의 ←)로 오간다. 확대 · 자리 · 보는 쪽도 함께 돌아온다.
+ *      주소의 #(#go=상자 · #fr=창 · #obj=객체 …)로 새로 고치거나 보낸 주소에서도 그 자리가 열리고, 더 보기의 '처음 자리로'는 처음 열었을 때 보던 곳으로 한 번에 간다.
  * 데이터는 window.BOARD (board-data.js)에서 읽는다. 형식: https://github.com/gamercross/archi-board/blob/main/skills/archi-board/references/data-format.md
  * MIT License */
 (() => {
@@ -1598,6 +1620,12 @@ const TEXT_EN = {
   '더 보기': 'More',
   '작업 보드. 끌어서 움직이고, Ctrl 또는 ⌘와 휠로 확대합니다.': 'Board. Drag to move, Ctrl or ⌘ + wheel to zoom.',
   '창 고르기': 'Frames',
+  '지나온 길': 'Your path',
+  '처음 자리': 'Start',
+  '처음 자리로': 'Back to start',
+  '처음 열었을 때 보던 곳으로': 'Where you were when the board opened',
+  '뒤로 · {}': 'Back · {0}',
+  '지나온 길 모두 보기 · {}칸 더': 'Show your whole path · {0} more',
   '전체 보기': 'Fit all',
   '축소': 'Zoom out',
   '확대': 'Zoom in',
@@ -2069,7 +2097,7 @@ const wantLang = () => {
   return has(q) || has(m) || (n && has(/^ko\b/i.test(n) ? 'ko' : 'en')) || BASE;
 };
 // 말을 바꾼 뒤 다시 열렸을 때 이어 볼 자리 — 저장이 막힌 브라우저에서도 되게 방문 기록 칸(history.state)에 둔다
-const KEPT = (() => { try { const v = history.state && history.state.abView; if (v) history.replaceState(null, ''); return v || null; } catch (e) { return null; } })();
+const KEPT = (() => { try { const v = history.state && history.state.abView; if (v) history.replaceState(history.state.abNav ? {abNav: history.state.abNav} : null, ''); return v || null; } catch (e) { return null; } })(); // 지나온 길 칸(abNav)은 남긴다
 
 // 표를 주면 tr을 만든다 — tr`상자 ${n}개` · tr('상자'). 표가 없거나 줄이 없으면 적힌 그대로
 const words = T => (s, ...v) => {
@@ -2358,7 +2386,7 @@ const SHELL = `<div class="app" id="app" data-mode="${AUDM}"${EN ? ' lang="en"' 
     </div>
     <!-- 옆 칸 · 따라가기 · 읽는 법은 보드 내용보다 앞에 둔다 — 귀퉁이 단추에서 Tab 몇 번이면 닿게 -->
     <aside class="panel" id="panel" hidden>
-      <header><div class="ph"><div class="pk" id="pK"></div><h2 id="pT"></h2></div><button class="x" id="pX" type="button" aria-label="${tr`닫기`}">✕</button></header>
+      <header><div class="ph"><nav class="ptr" id="pTr" hidden aria-label="${tr`지나온 길`}"></nav><div class="pk" id="pK"></div><h2 id="pT"></h2></div><button class="x" id="pX" type="button" aria-label="${tr`닫기`}">✕</button></header>
       <div class="pb" id="pB"></div>
     </aside>
     <section class="tour" id="tour" hidden aria-live="polite">
@@ -2418,6 +2446,7 @@ ${arr(B.legend).map(t => `      <p>${md(t)}</p>`).join('\n')}
   <div class="mm" id="mm" role="dialog" aria-label="${tr`더 보기`}">
     <div class="mm-slot" data-slot="menu-top"></div>
     <p class="mm-h">${tr`보기`}</p>
+    <button class="mm-i" id="bHome" type="button" hidden>${tr`처음 자리로`}<small>${tr`처음 열었을 때 보던 곳으로`}</small></button>
     <button class="mm-i" id="bPres" type="button">${tr`발표 모드`}<small>${tr`창을 한 장씩 넘긴다`}</small></button>
     <button class="mm-i mm-fit" type="button" data-do="bFit">${tr`전체 보기`}<small>${tr`모든 창을 한 화면에`}</small></button>
     <button class="mm-i" id="bLegend" type="button">${tr`읽는 법`}<small>${tr`색 · 모양 · 선의 뜻`}</small></button>
@@ -3276,7 +3305,7 @@ let uiRaf = 0, idle = 0, rk = 0;
 const below = (on, k, at) => k < (on ? at * HYS : at);
 function moving() {
   board.classList.add('moving');
-  clearTimeout(idle); idle = setTimeout(() => { board.classList.remove('moving'); rk = 0; chipNow(); }, 180);
+  clearTimeout(idle); idle = setTimeout(() => { board.classList.remove('moving'); rk = 0; chipNow(); navKeep(); }, 180);
 }
 // 지금 보는 창 — 화면 가운데에 있고 화면의 반쯤을 차지할 때만. 전체를 볼 때는 없다. 왼쪽 아래 단추의 이름과 창 고르기 판의 줄 · 지도가 따라 바뀐다
 let nowF = null, pickSync = () => {};
@@ -3338,7 +3367,9 @@ function flyOpen(f, pad) {
   if (picked) t = toTop(t, f);
   setOpen(f, t.k); fly(t);
 }
+let camTo = null; // 마지막으로 가려고 한 자리
 function fly(t) {
+  camTo = t;
   if (LIGHT && LIGHT.touch) LIGHT.touch(); // 손대지 않고 움직이는 때(ArchiBoard.present · 저절로 넘기기)도 나머지 글꼴을 부른다
   cancelAnimationFrame(anim);
   if (reduce) { cam = t; apply(); return; }
@@ -3420,7 +3451,7 @@ addEventListener('keydown', ev => {
   if (ev.key === '+' || ev.key === '=') zoomAt(c.x, c.y, 1.25);
   else if (ev.key === '-') zoomAt(c.x, c.y, 0.8);
   else if (ev.key === '0') fitAll();
-  else if (ev.key === 'Escape') { if (!lb.hidden) lb.hidden = true; else if (!$('#legend').hidden) $('#legend').hidden = true; else if (inUp()) { /* 객체 안에서 한 단계 나온다 */ } else if (!$('#tour').hidden) stopTour(); else if (!$('#presBar').hidden) { if ($('#panel').hidden) stopPres(); else presBack(); } else { clearFocus(); endStory(); closePanel(); } }
+  else if (ev.key === 'Escape') { if (!lb.hidden) lb.hidden = true; else if (!$('#legend').hidden) $('#legend').hidden = true; else if (navAs('replace', inUp)) { /* 객체 안에서 한 단계 나온다 — 지나온 길에는 새 칸을 만들지 않는다 */ } else if (!$('#tour').hidden) { stopTour(); navSettle(); } else if (!$('#presBar').hidden) { if ($('#panel').hidden) stopPres(); else presBack(); } else { clearFocus(); endStory(); closePanel(); } }
   else if (!$('#presBar').hidden && ['ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', ' '].includes(ev.key)) { // 발표 리모컨은 PageUp · PageDown을 보낸다
     ev.preventDefault(); if (!ev.repeat) presStep(['ArrowLeft', 'PageUp'].includes(ev.key) ? -1 : 1);
   }
@@ -4416,7 +4447,7 @@ function startObj(list, i, label) {
   mode = 'obj'; oc = {list, i: 0, label, dot: null};
   objStep(i || 0);
 }
-const playObj = (id, k) => { const u = UCI[id]; startObj(u.steps.map((_, i) => ({u, k: i})), k || 0, ''); };
+function playObj(id, k) { const u = UCI[id]; startObj(u.steps.map((_, i) => ({u, k: i})), k || 0, ''); }
 function playJourney() {
   const list = [];
   JOURNEY.forEach(id => UCI[id].steps.forEach((_, k) => list.push({u: UCI[id], k})));
@@ -4588,7 +4619,7 @@ $('#pExit').addEventListener('click', stopPres);
 setTimeout(() => { const h = $('#hint'); if (h) h.classList.add('dim'); }, 3500);
 $('#tNext').addEventListener('click', stepNext);
 $('#tPrev').addEventListener('click', stepPrev);
-$('#tClose').addEventListener('click', stopTour);
+$('#tClose').addEventListener('click', () => { stopTour(); navSettle(); });
 $('#tPlay').addEventListener('click', () => {
   if (timer) { clearInterval(timer); timer = 0; $('#tPlay').textContent = tr('자동으로 넘기기'); return; }
   $('#tPlay').textContent = tr('멈추기'); timer = setInterval(stepNext, mode === 'tour' ? 7000 : 3000);
@@ -4673,13 +4704,141 @@ const need = f => { if (HASV && AUDM === 'view' && f && AUD(f) === 'build') setM
 { const o = openDataMap; openDataMap = () => { need(FD); return o(); }; }
 { const o = playUC; playUC = (id, k) => { need(UCI[id] && FR[UCI[id].f]); return o(id, k); }; }
 { const o = showCard; showCard = id => { need(CI[id] && FR[CI[id].f]); return o(id); }; }
+/* ───────── 지나온 길 — 뒤로 · 앞으로 · 보기마다 주소 ─────────
+   상자 · 창 · 객체 · 데이터 · 영향 보기처럼 보는 것을 바꾸는 누름은 브라우저 기록에 한 칸씩 남긴다. 브라우저의 뒤로 · 앞으로(마우스 옆 단추 · Alt + ← →), ⌫,
+   옆 칸 머리의 ← 와 지나온 길, 더 보기의 처음 자리로가 그 칸을 따라간다. 한 칸에는 다시 여는 데 드는 것(무엇을 · 보는 쪽 · 확대와 자리 · 이름)만 적는다.
+   주소의 #에도 같은 것을 적어(#go=상자 · #fr=창 · #obj=객체 · #in=객체,부품,상자 …) 새로 고치거나 보낸 주소로 열어도 그 자리가 열린다.
+   사람이 누르거나 친 것만 남긴다 — 따라가기 · 발표 판 안의 걸음, 사이트가 스스로 부르는 ArchiBoard.*는 남기지 않는다.
+   기록을 못 쓰는 곳(틀 안의 쪽)에서는 엔진 안의 목록으로 같은 일을 한다. 보드 내용 파일은 고칠 것이 없다. */
+const NAVF = {}, NAVQ = '#tour,#presBar,#presNote,#pTr,#bHome', AUDM0 = 'view'; // AUDM0: 처음 보는 사람이 여는 쪽 — 주소를 받은 사람의 브라우저에는 기억이 없다
+let navCur = null, navBusy = 0, navDepth = 0, navArmed = false, navMode = 'push', navHist = true, navCalls = [], navList = [], navFocus = false, navAll = false;
+const navT = () => !panel.hidden ? $('#pT').textContent : !tour.hidden ? $('#tT').textContent || $('#tN').textContent : nowF ? nowF.button || nowF.title : tr('보드 전체');
+const navOurs = h => { const m = /^#([a-z]+)=/.exec(h || ''); return !!m && (m[1] === 'in' || !!NAVF[m[1]]); };
+const navHash = s => s.k ? '#' + s.k + '=' + s.a.slice(0, s.a.length - [...s.a].reverse().findIndex(v => !(v === '' || v == null || Array.isArray(v) && !v.length)) || 0).map(v => encodeURIComponent(Array.isArray(v) ? v.join('/') : v == null ? '' : String(v))).join(',') + (s.k !== 'mode' && HASV && s.m && s.m !== AUDM0 ? '&m=' + s.m : '') : navOurs(location.hash) ? '' : location.hash; // 사이트가 쓰는 #는 건드리지 않는다 · 뒷면이면 &m=build
+function navWrite(s, how) { // how: 'push' | 'replace'
+  if (navHist) try { history[how === 'push' ? 'pushState' : 'replaceState'](Object.assign({}, history.state, {abNav: s}), '', location.pathname + location.search + navHash(s)); } catch (e) { if (how === 'push') navHist = false; } // 고쳐 적기가 잦아 막힌 것은 넘긴다
+  if (how !== 'replace') navList = navList.slice(0, s.i).concat(s); else navList[s.i] = s;
+  navCur = s; navUI();
+}
+function navKeep() { // 손으로 옮긴 자리 · 사이트가 바꾼 보는 쪽은 새 칸이 아니라 지금 칸에 고쳐 적는다
+  if (!navCur || navBusy || pts.size || inPres() || !tour.hidden) return;
+  const c = {x: cam.x, y: cam.y, k: cam.k}, o = openF ? openF.id : '', m = HASV ? AUDM : '';
+  if (navCur.c && navCur.c.x === c.x && navCur.c.y === c.y && navCur.c.k === c.k && navCur.o === o && navCur.m === m) return;
+  navWrite(Object.assign({}, navCur, {c, o, m}), 'replace');
+}
+function navSettle() { // 따라가기를 닫으면 지금 칸도 닫힌 보드로
+  if (navCur && navCur.k && panel.hidden && tour.hidden) navWrite(Object.assign({}, navCur, {k: null, a: [], t: navT()}), 'replace');
+}
+function navRec(k, a, before, in0) {
+  if (!navCur) return;
+  if (inAt && inAt !== in0) { k = 'in'; a = [inAt.id, inAt.path.slice(), inAt.from && inAt.from.id || '']; } // 객체 안은 누른 상자 · 들어간 부품까지 적어야 다시 열린다
+  const s = {i: navCur.i + 1, k: k === 'close' ? null : k, a: k === 'close' ? [] : a, m: HASV ? AUDM : '', c: camTo ? {x: camTo.x, y: camTo.y, k: camTo.k} : {x: cam.x, y: cam.y, k: cam.k}, o: openF ? openF.id : '', t: k === 'mode' ? (AUDM === 'build' ? tr('만드는 사람') : tr('처음 보는 사람')) : navT(),
+    p: navCur.p.concat({t: navCur.t}).slice(-12)};
+  if (!s.k && !navCur.k) return navWrite(Object.assign(s, {i: navCur.i, p: navCur.p}), 'replace');
+  const same = navCur.k === s.k && (JSON.stringify(navCur.a) === JSON.stringify(s.a) || s.k === 'ust' && navCur.a[0] === s.a[0]); // 같은 것을 다시 열거나 이야기의 장면만 바뀌면 칸을 늘리지 않는다
+  if (navMode === 'here') { navMode = 'replace'; return navWrite(s, 'here'); } // 브라우저가 이미 새 칸을 만들었다(주소의 #만 바뀜) — 그 칸에 적는다
+  if (same || navMode === 'replace') return navWrite(Object.assign(s, {i: navCur.i, p: navCur.p}), 'replace');
+  if (before) navWrite(Object.assign({}, navCur, {c: before}), 'replace'); // 떠나기 전 자리 — 손으로 옮긴 데까지
+  navWrite(s, 'push');
+}
+// 보는 것을 바꾸는 함수를 감싼다 — 가장 바깥의 부름만 남긴다(안에서 부르는 것은 그 일의 일부다). k가 ''이면 안에서 처음 부른 것으로 적는다
+const navWrap = (k, fn) => { const g = (...a) => {
+  if (navBusy || navDepth || !navArmed || inPres()) { if (navDepth && !navBusy) navCalls.push([k, a]); return fn(...a); }
+  const before = {x: cam.x, y: cam.y, k: cam.k}, in0 = inAt; navDepth++; navCalls = []; camTo = null; let r;
+  try { r = fn(...a); } finally { navDepth--; }
+  const [k1, a1] = k ? [k, a] : navCalls.find(([x]) => x && x !== 'close') || ['', []];
+  if (k1 || inAt !== in0) navRec(k1, a1.map(v => typeof v === 'boolean' || v && typeof v === 'object' && !Array.isArray(v) ? '' : v), before, in0); // 날기 여부(true · false) · 객체는 적지 않는다 — 다시 열 때는 적어 둔 자리로 난다
+  return r;
+}; if (k && k !== 'close') NAVF[k] = g; return g; };
+function navAs(how, fn) { const m = navMode, a = navArmed; navMode = how; navArmed = true; try { return fn(); } finally { navMode = m; navArmed = a; } }
+function navOpen(k, a) { // 칸 하나의 옆 칸을 연다(되살릴 때 · 주소로 열 때)
+  if (k === 'in') { const [id, path, from] = a, p = Array.isArray(path) ? path : String(path || '').split('/').filter(Boolean);
+    if (from && byId[from]) select(from, false);
+    if (!(inAt && inAt.id === id && !p.length)) openIn(id, p, inAt && inAt.id === id ? inAt : {}); }
+  else if (k === 'dmo') { openData(a[0]); showDataObjs(a[0]); } // 옆 칸은 그대로 두고 객체 지도만 비추던 칸 — 옆 칸도 함께
+  else if (NAVF[k]) NAVF[k](...a.map(v => v === '' ? undefined : v));
+}
+// 칸 하나를 다시 보인다: 보는 쪽 → 옆 칸 → 자리. jump: 날지 않고 바로(처음 열 때)
+function navShow(s, jump) {
+  if (panel.contains(document.activeElement)) navFocus = true; // 옆 칸 안에 초점이 있었으면 다시 그린 뒤에도 옆 칸 안에
+  navBusy++;
+  try {
+    if (inPres()) stopPres();
+    stopTour(); lb.hidden = true; $('#legend').hidden = true; [$('#wp'), $('#mm')].forEach(p => p.shut && p.shut());
+    if (HASV && s.m && s.m !== AUDM) setMode(s.m, true);
+    if (!s.k || s.k === 'mode') { clearFocus(); endStory(); closePanel(); } else navOpen(s.k, s.a);
+    if (s.c && s.c.k > 0) { setOpen(s.o && FR[s.o] || null, s.c.k); if (jump || reduce) { cancelAnimationFrame(anim); cam = {x: s.c.x, y: s.c.y, k: s.c.k}; apply(); } else fly(s.c); }
+  } finally { navBusy--; }
+  navCur = s; navAll = false; navUI();
+  if (navFocus) { navFocus = false; const b = !panel.hidden && (pTr.hidden ? $('#pX') : $('#pTr .ptr-b')); (b || $('#bPick')).focus({preventScroll: true}); }
+}
+function navGo(d) { // d: -1 뒤로 · 1 앞으로 · -n 그 칸으로
+  const to = navCur ? navCur.i + d : -1;
+  if (!navCur || !d || to < 0 || !navHist && !navList[to]) return;
+  if (navHist) history.go(d); else navShow(navList[to]);
+}
+addEventListener('popstate', ev => { const s = ev.state && ev.state.abNav; if (s) navShow(s); });
+// 사람이 누르거나 친 것만 남긴다 — 따라가기 · 발표 판 안의 걸음은 빼고
+['click', 'keydown'].forEach(t => addEventListener(t, ev => { navArmed = !(ev.target.closest && ev.target.closest(NAVQ)); setTimeout(() => { navArmed = false; }); }, true));
+addEventListener('keydown', ev => { // ⌫ 뒤로(글 칸 밖에서) · 기록을 못 쓰는 곳에서는 Alt + ← → 도
+  if (ev.defaultPrevented || ev.metaKey || ev.ctrlKey || ev.target.closest && ev.target.closest('input,textarea,select,[contenteditable]')) return;
+  const back = ev.key === 'Backspace' && !ev.altKey, alt = !navHist && ev.altKey && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight');
+  if (!back && !alt || back && !(navCur && navCur.i > 0)) return;
+  ev.preventDefault(); if (ev.repeat) return; // 누르고 있으면 한 번만 — 칸마다 옆 칸을 다시 그리고 날지 않게
+  navFocus = panel.contains(document.activeElement); navGo(back || ev.key === 'ArrowLeft' ? -1 : 1);
+});
+// 옆 칸 머리의 ← 와 지나온 길: 처음 자리 · … · 바로 앞 둘. 누르면 그 칸으로 바로 간다(브라우저 기록을 그만큼 거슬러)
+const pTr = $('#pTr');
+function navUI() {
+  const s = navCur; if (!s) return;
+  $('#bHome').hidden = !s.i;
+  if (!s.i) { pTr.hidden = true; pTr.innerHTML = ''; return; }
+  const P = s.p, n = P.length, lab = x => esc(x && x.t || tr('보드 전체'));
+  const all = P.map((x, j) => [j - n, x]).filter(([d]) => s.i + d > 0), keep = navAll ? all : all.slice(-2); // [몇 칸 앞, 칸] — 처음 자리는 따로
+  const li = ([d, x], q) => `<li${q === keep.length - 2 && !navAll && all.length > keep.length ? ' class="ptr-far"' : ''}><button class="ptr-c" type="button" data-nav="${d}">${lab(x)}</button></li>`;
+  pTr.innerHTML = `<button class="ptr-b" type="button" data-nav="-1" aria-label="${tr`뒤로 · ${lab(P[n - 1])}`}" title="${tr`뒤로 · ${lab(P[n - 1])}`} (Alt + ←)" aria-keyshortcuts="Alt+ArrowLeft Backspace" aria-describedby="pT"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M8.6 2.4 4 7l4.6 4.6"/></svg></button>` +
+    `<ol><li><button class="ptr-c" type="button" data-nav="${-s.i}">${tr`처음 자리`}</button></li>` +
+    (all.length > keep.length ? `<li><button class="ptr-c ptr-gap" type="button" data-all aria-label="${tr`지나온 길 모두 보기 · ${all.length - keep.length}칸 더`}">…</button></li>` : '') + keep.map(li).join('') + '</ol>';
+  pTr.hidden = false;
+}
+pTr.addEventListener('click', ev => {
+  const b = ev.target.closest('[data-nav],[data-all]'); if (!b) return;
+  if (b.hasAttribute('data-all')) { navAll = true; navUI(); const c = pTr.querySelectorAll('.ptr-c')[1]; if (c) c.focus(); return; }
+  navFocus = ev.detail === 0; navGo(+b.dataset.nav);
+});
+$('#bHome').addEventListener('click', ev => { navFocus = false; if (navCur && navCur.i) navGo(-navCur.i); });
+// 감싸기 — need(보는 쪽 바꾸기)를 두른 것 위에 한 겹 더
+select = navWrap('go', select); openFrame = navWrap('fr', openFrame); openObj = navWrap('obj', openObj); openData = navWrap('dm', openData);
+openImpact = navWrap('imp', openImpact); openChanged = navWrap('chg', openChanged); openInsight = navWrap('ins', openInsight); openInsights = navWrap('insl', openInsights);
+openUCInfo = navWrap('ucx', openUCInfo); openUStory = navWrap('ust', openUStory); playUC = navWrap('uc', playUC); playObj = navWrap('ouc', playObj); playJourney = navWrap('jy', playJourney);
+openApp = navWrap('app', openApp); openList = navWrap('list', openList); showScreen = navWrap('scr', showScreen); showCard = navWrap('cd', showCard);
+showDataObjs = navWrap('dmo', showDataObjs); openFlow = navWrap('df', openFlow); openObjects = navWrap('objs', openObjects); openDataMap = navWrap('dmap', openDataMap); showStep = navWrap('tour', showStep);
+goIn = navWrap('', goIn); openIn = navWrap('', openIn);
+{ const o = closePanel, w = navWrap('close', o); closePanel = () => panel.hidden ? o() : w(); }
+{ const o = setMode, w = navWrap('mode', o); NAVF.mode = o; setMode = (m, quiet) => quiet ? o(m, quiet) : w(m); }
+function navInit() { // 처음 열 때: 새로 고침이면 그 칸을, 아니면 처음 자리를 적고 주소의 #가 가리키는 것을 연다
+  let hs = null; try { hs = history.state && history.state.abNav; } catch (e) { navHist = false; }
+  if (hs && hs.p && hs.c) { navList[hs.i] = hs; navShow(hs, true); return; }
+  const h0 = location.hash; // 처음 자리를 적으면 주소의 #가 지워지므로 먼저 읽어 둔다
+  navWrite({i: 0, k: null, a: [], m: HASV ? AUDM : '', c: {x: cam.x, y: cam.y, k: cam.k}, o: openF ? openF.id : '', t: tr('처음 자리'), p: []}, 'replace');
+  if (navHashOpen('push', h0)) { cancelAnimationFrame(anim); if (camTo) { cam = {x: camTo.x, y: camTo.y, k: camTo.k}; apply(); } }
+}
+function navHashOpen(how, hash) { // #k=값,값[&m=build] → 그것을 연다. 우리 것이 아니면 false
+  const h = /^#([a-z]+)=([^&]*)(?:&m=(view|build))?$/.exec(hash == null ? location.hash : hash); if (!h || !(h[1] === 'in' || NAVF[h[1]])) return false;
+  const a = h[2].split(',').map(v => { try { v = decodeURIComponent(v); } catch (e) {} return /^-?\d+$/.test(v) ? +v : v; });
+  if (h[1] === 'in' && a[1] !== undefined) a[1] = String(a[1]);
+  camTo = null; navAs(how, () => { stopTour(); if (HASV && h[3] && h[3] !== AUDM) setMode(h[3], true); return h[1] === 'mode' ? setMode(String(a[0])) : navOpen(h[1], a); });
+  return true;
+}
+addEventListener('hashchange', () => { if (!(history.state && history.state.abNav) && navCur) navHashOpen('here'); }); // 같은 쪽에서 주소의 #만 바꿨을 때(붙여 넣기 · 링크)
 // 말 바꾸기 — 이름에서 셈하는 자리가 많아 쪽을 다시 연다. 고른 말은 기억하고 주소에도 적는다(그 주소를 보내면 같은 말로 열린다). 보던 창 · 확대 · 보는 쪽은 이어 간다
 function setLang(k, key) { // key: 자판으로 눌렀나 — 다시 열린 뒤 초점을 더 보기에 돌려준다
   if (k === LANG || !LANGS.includes(k)) return;
   try { localStorage.setItem(LKEY, k); } catch (e) {}
   const v = viewBox(), cx = (v.w / 2 - cam.x) / cam.k, cy = (v.h / 2 + v.t - cam.y) / cam.k, f = openF || nowF, r = f ? fbox(f) : union(shown().map(fbox));
+  navKeep(); // 지나온 길의 지금 칸도 지금 보는 쪽 · 자리로
   const at = {a: HASV ? AUDM : '', f: f ? f.id : '', o: !!openF, u: (cx - r.x) / r.w, v: (cy - r.y) / r.h, k: cam.k, key: !!key};
-  try { const u = new URL(location.href); u.searchParams.set('lang', k); history.replaceState({abView: at}, '', u); } catch (e) { /* 주소를 못 바꾸는 곳(틀 안의 쪽)에서는 기억한 말로 다시 연다 */ }
+  try { const u = new URL(location.href); u.searchParams.set('lang', k); history.replaceState(Object.assign({}, history.state, {abView: at}), '', u); } catch (e) { /* 주소를 못 바꾸는 곳(틀 안의 쪽)에서는 기억한 말로 다시 연다 */ }
   location.reload();
 }
 function keepView() { // 창 안의 같은 자리를 가운데에 — 말이 바뀌면 창의 높이가 조금 달라지므로 비율로 이어 간다
@@ -4805,6 +4964,7 @@ const first = startFrame();
 if (first) { cam = toTop(camFor(fbox(first), 20), first); apply(); } else { apply(); fitAll(); }
 const mainF = FRAMES.find(f => f.main);
 if (innerWidth <= 720 && mainF && !(HASV && AUDM === 'view')) { cam = toTop(camFor(fbox(mainF), 12), mainF); apply(); }
+navInit();
 keepView();
 if (LIGHT) chipNow(); // 왼쪽 아래 이름을 먼저 정해 두고 글꼴을 고른다
 if (LIGHT) $('#app').dataset.light = '1'; // 화면 밖의 창 · 상자는 가까워질 때 셈한다(board.css)

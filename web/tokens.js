@@ -3,7 +3,7 @@
 // 기본값은 tokens.css와 한 글자도 다르면 안 된다 (scripts/smoke.mjs가 맞춰 본다).
 
 export const DEFAULTS = {
-  bg: ['--bg', '#f2f2f2'], panel: ['--panel', '#ffffff'], panel2: ['--panel-2', '#ebebeb'],
+  bg: ['--bg', '#f2f2f2'], panel: ['--panel', '#fafafa'], panel2: ['--panel-2', '#ebebeb'],
   ink: ['--ink', '#111111'], ink2: ['--ink-2', '#5c5c5c'], accent: ['--accent', '#5a6f96'],
   mint: ['--mint', '#e8ecf3'], warn: ['--warn', '#a3342a'],
   qrBg: ['--qr-bg', '#ffffff'], qrInk: ['--qr-ink', '#111111'],

@@ -2,10 +2,10 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<!-- 보안 머리글(CSP). 깃허브 페이지는 머리글을 못 넣어서 meta로 넣는다. 스크립트는 이 주소의 파일과 아래 두 줄(sha256)만 돈다.
+<!-- 보안 머리글(CSP). 깃허브 페이지는 머리글을 못 넣어서 meta로 넣는다. 스크립트는 이 주소의 파일과 아래 한 줄(sha256)만 돈다.
      wasm-unsafe-eval: 찾기 코어 · 모은 일기 정리 코어 · 받아쓰기 실행기의 WASM. 바깥으로 닿는 곳은 둘뿐: 받아쓰기 모델(huggingface.co, 넘겨주는 *.hf.co) · 공식 로고 그림(exhibitors.ces.tech).
-     아래 인라인 스크립트 두 줄을 고치면 해시가 바뀐다 — scripts/smoke.mjs가 맞는지 본다. 설정 collectorUrl에 주소를 넣으면 그 주소를 connect-src에 더한다. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-yBq90FUhjQ0YZeggrPxfC4mf/iBpWo7ZJkn21oiwtg4=' 'sha256-LlkWh1y72rJHK0pN+8bPVz5Czu2Z3sOnB2WSv7E2DyQ='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://exhibitors.ces.tech; media-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+     아래 인라인 스크립트 한 줄을 고치면 해시가 바뀐다 — scripts/smoke.mjs가 맞는지 본다. 설정 collectorUrl에 주소를 넣으면 그 주소를 connect-src에 더한다. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-yBq90FUhjQ0YZeggrPxfC4mf/iBpWo7ZJkn21oiwtg4='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://exhibitors.ces.tech; media-src 'self' blob:; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f2f2f2">
 <meta name="color-scheme" content="light dark">
@@ -19,7 +19,7 @@
 <meta name="apple-mobile-web-app-title" content="CES 준비 지도">
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="app.css">
-<!-- 첫 화면(홈)에 쓰는 조각을 한꺼번에 받는다 (하나씩 이어 받느라 늦어지지 않게). 3D · 찾기 자료는 여기 없다. -->
+<!-- 첫 화면(고른 회사)에 쓰는 조각을 한꺼번에 받는다 (하나씩 이어 받느라 늦어지지 않게). 3D · 찾기 자료는 여기 없다. -->
 <!-- 새 판으로 바뀐 뒤 처음 열릴 때: Safari는 미리 받는 조각을 메모리의 옛 것으로 다시 써서 새 화면 조각과 안 맞는다("화면을 불러오지 못했다").
      담아 둔 판이 지난번과 다르면(또는 새로 고침인데 적어 둔 것이 없으면) 새 파일을 한 번씩 받고 한 번만 다시 연다. web/offline.js의 freshen과 같은 열쇠를 쓴다. -->
 <script>(function(){try{if(!window.caches||!navigator.serviceWorker||!navigator.serviceWorker.controller)return;var K="ces2027.boot.v1";fetch("version.json",{cache:"reload"}).then(function(r){return r.ok?r.json():null}).then(function(j){if(!j||!j.v)return;var cur="ces2027-"+j.v,seen=null,nav=(performance.getEntriesByType("navigation")[0]||{}).type;try{seen=localStorage.getItem(K);localStorage.setItem(K,cur)}catch(e){return}if(seen===cur||(!seen&&nav!=="reload"))return;return caches.has(cur).then(function(has){if(!has)return;return caches.open(cur).then(function(c){return c.keys()}).then(function(keys){return Promise.all(keys.map(function(q){return fetch(q.url,{cache:"reload"}).catch(function(){return null})}))}).then(function(){location.reload()})})}).catch(function(){})}catch(e){}})();</script>
@@ -27,28 +27,21 @@
 <link rel="modulepreload" href="store.js">
 <link rel="modulepreload" href="data.js">
 <link rel="modulepreload" href="offline.js">
-<link rel="modulepreload" href="notify.js">
-<link rel="modulepreload" href="alerts.js">
 <link rel="modulepreload" href="dom.js">
 <link rel="modulepreload" href="frame.js">
-<link rel="modulepreload" href="views/home.js">
-<link rel="modulepreload" href="tips.js">
-<link rel="modulepreload" href="rows.js">
-<link rel="modulepreload" href="setrows.js">
+<link rel="modulepreload" href="views/find.js">
+<link rel="modulepreload" href="route.js">
+<link rel="modulepreload" href="picks.js">
 <link rel="modulepreload" href="days.js">
-<link rel="modulepreload" href="people-store.js">
-<link rel="modulepreload" href="people.js">
-<!-- 앱을 열면 홈이다. 홈을 꺼 두어(설정 home: off) 열면 지도인 폰만 지도 조각을 미리 받는다 -->
-<script>try{if(localStorage.getItem('ces2027.profile.v1')&&localStorage.getItem('ces2027.homeMode.v1')==='off')for(const f of ["views/map.js","mapsheet.js","mapgesture.js","mapmath.js","colors.js","tokens.js","geo.js","spots.js","route.js","maps.js","locate.js","company.js","company-image.js","guide.js","indoor-path.js","mapfind.js","nav.js","hallgroups.js"]){const l=document.createElement('link');l.rel='modulepreload';l.href=f;document.head.append(l)}}catch(e){}</script>
 </head>
 <body>
 <header class="bar">
   <button class="back" id="back" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg><span>뒤로</span></button>
-  <a class="brand" href="#/home">
+  <a class="brand" href="#/find">
     <span class="brand-icon" id="brand-icon" hidden></span>
     <span class="brand-name">글로벌 어학연수</span>
     <span class="tag">비공식</span>
-    <span class="sr-only" id="brand-go">홈으로</span>
+    <span class="sr-only" id="brand-go">고른 회사로</span>
   </a>
   <p class="net" id="net" role="status" hidden>인터넷 없음 · 담아 둔 화면은 그대로 열린다</p>
 </header>
@@ -60,14 +53,6 @@
   </section>
 </main>
 
-<div class="update notice-bar" id="notice" role="status" hidden>
-  <span id="notice-text"></span>
-  <span class="update-acts">
-    <button class="btn" type="button" id="notice-go">명함 열기</button>
-    <button class="pick" type="button" id="notice-close" hidden>닫기</button>
-  </span>
-</div>
-
 <div class="update" id="update" role="status" hidden>
   <span>새 판이 있다.</span>
   <span class="update-acts">
@@ -77,11 +62,8 @@
 </div>
 
 <nav class="tabs" aria-label="화면">
-  <a href="#/map" data-tab="map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s6-5.2 6-10a6 6 0 1 0-12 0c0 4.8 6 10 6 10Z"/><circle cx="12" cy="10" r="2"/></svg><span>지도</span></a>
-  <a href="#/plan" data-tab="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6"/></svg><span>갈 곳</span></a>
-  <a href="#/home" data-tab="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4v-5h-6v5H5a1 1 0 0 1-1-1v-7.5Z"/></svg><span>홈</span></a>
-  <a href="#/diary" data-tab="diary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h10a2 2 0 0 1 2 2v14H8a2 2 0 0 1-2-2V4Z"/><path d="M9 9h6M9 13h6"/></svg><span>일기</span></a>
-  <a href="#/settings" data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h9M18 7h1M5 17h1M10 17h9M16 5v4M8 15v4"/></svg><span>설정</span></a>
+  <a href="#/find" data-tab="map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s6-5.2 6-10a6 6 0 1 0-12 0c0 4.8 6 10 6 10Z"/><circle cx="12" cy="10" r="2"/></svg><span>지도</span></a>
+  <a href="#/card" data-tab="card"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg><span>명함</span></a>
 </nav>
 
 <noscript><p class="panel">이 안내는 자바스크립트가 켜져 있어야 열린다.</p></noscript>

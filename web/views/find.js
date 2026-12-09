@@ -1,0 +1,179 @@
+// 지도 탭의 첫 화면: 내가 고른 회사(★). 현장에서 "다음 회사가 몇 홀 몇 번이지?"를 한눈에 읽게 한다.
+// 홀마다 묶고, 묶음 머리에 그 홀까지 가는 구글맵 길 찾기(바깥 길은 구글맵, 홀 안은 우리 지도).
+// 줄을 누르면 그 홀 지도에서 부스 자리가 열린다(#/map/at/<id>/<부스>). 고른 것은 폰에만 남는다(store.js의 관심 목록).
+// 고른 것이 없으면 찾기 칸 + 전체 목록이 먼저 보인다. ?pick=<id>,<id>로 열면 그 회사들이 ★로 들어간다(app.js가 받아 두고 여기서 넣는다).
+
+import { el, out } from '../dom.js';
+import { getExhibitors, getFinder, getMeta, getPlaces } from '../data.js';
+import { getInterests, setInterests, toggleInterest } from '../store.js';
+import { failed } from '../frame.js';
+import { compareKeys, placeTable, splitBooth, walkKey } from '../route.js';
+import { GATES, gateOf, mergePicks, parsePick, routeUrl } from '../picks.js';
+import { offline, reopen, savedState } from '../offline.js';
+
+const STEP = 40;
+// 찾던 글자와 펼친 수는 회사 지도를 보고 "뒤로" 와도 남는다. 폰 저장소에는 두지 않는다.
+const state = { q: '', shown: STEP };
+const PICK_IN = 'ces2027.pickIn';
+
+export async function render() {
+  let data, places;
+  try { [data, places] = await Promise.all([getExhibitors(), getPlaces()]); } catch { return failed({ retry: () => location.reload() }); }
+  const meta = await getMeta();
+  const ex = data.ex;
+  const rows = new Map(ex.map((r) => [r[0], r]));
+  const placeBy = new Map(places.places.map((p) => [p.k, p]));
+  const table = placeTable(places);
+  const short = (k) => (placeBy.get(k)?.ko || '장소 모름').replace('LVCC ', '').replace(/ \(.*\)$/, '');
+  const boothKey = (b) => { const { code, place } = splitBooth(b); return `${place}|${code}`; };
+  const mapHref = (row, b) => `#/map/at/${encodeURIComponent(row[0])}${b ? `/${encodeURIComponent(boothKey(b))}` : ''}`;
+
+  // 한 번에 넣기(?pick=): 받아 둔 것을 여기서 넣는다. 목록에 없는 회사는 넣지 않고 센다.
+  const said = el('p', { class: 'fc-said', role: 'status' });
+  let incoming = null;
+  try { incoming = sessionStorage.getItem(PICK_IN); sessionStorage.removeItem(PICK_IN); } catch { /* 막힌 폰 */ }
+  if (incoming != null) {
+    const r = mergePicks(getInterests(), parsePick(incoming), (id) => rows.has(id));
+    if (r.added) setInterests(r.list);
+    said.textContent = [`★ ${r.added}곳을 넣었다`, r.had ? `이미 있던 ${r.had}곳` : '', r.unknown ? `목록에 없는 ${r.unknown}곳은 뺐다` : ''].filter(Boolean).join(' · ');
+  }
+
+  const title = el('h1');
+  // 담김 한 줄(인터넷 없이 열릴 준비가 됐나, web/offline.js의 savedState). 사실대로만: "다 담았다"는 서비스 워커가 다 담은 것을 확인한 뒤에만.
+  // 이미 담아 둔 폰에서는 알아보기 전(몇십 밀리초)에 비워 둔다. 새 판을 받아 두었으면 "새 판이 있다 · 다시 열기"가 여기 남는다(탭 위 띠를 닫아도).
+  const saved = el('p', { class: 'note fc-saved', role: 'status' });
+  const again = el('button', { class: 'btn ghost fc-reopen', type: 'button', id: 'find-reopen', text: '다시 열기', onclick: (ev) => { ev.currentTarget.disabled = true; reopen(); } });
+  let seen = false;
+  function paintSaved() {
+    if (!saved.isConnected) { if (seen) window.removeEventListener('ces-offline', paintSaved); } else seen = true;
+    const st = savedState();
+    const waiting = st.kind === 'saving' && !offline.checked && !!navigator.serviceWorker?.controller;
+    saved.dataset.saved = offline.update ? 'update' : waiting ? 'checking' : st.kind;
+    if (offline.update) saved.replaceChildren('새 판이 있다 · ', again);
+    else saved.textContent = waiting ? '' : st.line;
+  }
+  paintSaved();
+  window.addEventListener('ces-offline', paintSaved);
+
+  // 줄 하나: 왼쪽 큰 칸(이름 · 부스 번호 · 홀, 누르면 지도) + 오른쪽 ★.
+  function line(row, { onToggle } = {}) {
+    const [id, name] = row;
+    const booths = row[7] || [];
+    const first = booths[0];
+    const where = first ? splitBooth(first) : null;
+    const code = where?.code || '';
+    // ★ 단추의 이름은 늘 "<회사> 고르기"이고, 골랐는지는 aria-pressed가 알린다(이름과 눌림을 둘 다 바꾸면 거꾸로 읽힌다).
+    const star = el('button', { class: 'fc-star', type: 'button', 'aria-label': `${name} 고르기` });
+    const paint = () => {
+      const on = getInterests().some((it) => it.id === id);
+      star.textContent = on ? '★' : '☆';
+      star.setAttribute('aria-pressed', on ? 'true' : 'false');
+    };
+    paint();
+    star.addEventListener('click', () => { toggleInterest(id); paint(); onToggle?.(); });
+    const hallKo = where ? (placeBy.has(where.place) ? short(where.place) : '장소 모름') : '';
+    // 화면 읽기 도구가 이름 · 번호 · 홀을 붙여 읽지 않게(“1NCE14731”) 한 문장으로 이름을 준다.
+    const go = el('a', { class: 'fc-go', href: mapHref(row, first), 'aria-label': [name, code ? `부스 ${code}` : '부스 미정', hallKo, '지도에서 보기'].filter(Boolean).join(', ') },
+      el('span', { class: 'fc-name', text: name }),
+      el('span', { class: 'fc-where' },
+        code ? el('b', { class: /^\d{3,6}[A-Za-z]?$/.test(code) ? 'fc-booth' : 'fc-booth long', text: code }) : el('b', { class: 'fc-booth long', text: '부스 미정' }),
+        hallKo ? el('span', { class: 'fc-hall', text: hallKo }) : null));
+    const more = booths.slice(1, 3).map((b) => { const w = splitBooth(b); return el('a', { class: 'fc-more', href: mapHref(row, b), text: `또 ${w.code} · ${placeBy.has(w.place) ? short(w.place) : '장소 모름'}` }); });
+    return el('li', { class: 'fc-item' }, el('div', { class: 'fc-row' }, go, star), more.length ? el('div', { class: 'fc-mores' }, more) : null);
+  }
+
+  // 구글맵 길 찾기 단추. 인터넷이 없을 때만 그 아래에 미리 받아 두라는 한 줄(app.css의 [data-offline]).
+  const routeBtn = (gateKey, ko) => {
+    const url = routeUrl(places, placeBy.get(gateKey));
+    if (!url) return null;
+    const a = out(url, '구글맵으로 길 찾기', 'fc-route-btn');
+    a.setAttribute('aria-label', `${ko}까지 구글맵으로 길 찾기`);
+    return el('div', { class: 'fc-route' }, a, el('p', { class: 'fc-offline', text: '구글맵 오프라인 지도를 미리 받아 두세요' }));
+  };
+
+  // 고른 회사를 홀 묶음으로. 다섯 큰 홀이 먼저(GATES 차례), 그 밖의 장소는 지도 차례, 장소 모름은 맨 뒤.
+  const picksBox = el('div', { class: 'fc-picks' });
+  function paintPicks() {
+    const mine = getInterests().map((it) => rows.get(it.id)).filter(Boolean);
+    title.textContent = mine.length ? `내가 고른 회사 ${mine.length}곳` : '갈 회사 고르기';
+    const groups = new Map();
+    for (const row of mine) {
+      const b = row[7]?.[0];
+      const p = b ? splitBooth(b).place : '';
+      const g = p ? gateOf(p, placeBy) : null;
+      const key = g ? g.k : '?';
+      if (!groups.has(key)) groups.set(key, { k: key, ko: g ? g.ko : '장소 모름', rows: [] });
+      groups.get(key).rows.push(row);
+    }
+    const rank = (k) => { const i = GATES.findIndex((g) => g.k === k); return i >= 0 ? i : k === '?' ? 999 : 100 + (table.get(k)?.order ?? 0); };
+    const list = [...groups.values()].sort((a, b) => rank(a.k) - rank(b.k));
+    for (const g of list) g.rows.sort((a, b) => compareKeys(walkKey(a[7]?.[0], table), walkKey(b[7]?.[0], table)));
+    picksBox.replaceChildren(...list.map((g) => el('section', { class: 'panel fc-group', 'aria-label': g.ko },
+      el('div', { class: 'fc-group-head' },
+        el('h2', {}, g.ko, el('span', { class: 'fc-count', text: ` ${g.rows.length}곳` })),
+        g.k === '?' ? el('p', { class: 'note', text: '공식 지도에서 자리를 확인한다.' }) : routeBtn(g.k, g.ko)),
+      el('ul', { class: 'fc-list' }, g.rows.map((row) => line(row))))));
+    otherRoutes();
+  }
+
+  // 다른 홀까지 길: 고른 회사가 없는 큰 홀 다섯. 고른 것이 없을 때는 이것이 길 찾기의 전부다.
+  const routesBox = el('section', { class: 'panel fc-routes' });
+  function otherRoutes() {
+    const used = new Set([...picksBox.querySelectorAll('.fc-group')].map((s) => s.getAttribute('aria-label')));
+    const rest = GATES.filter((g) => !used.has(g.ko));
+    routesBox.hidden = !rest.length;
+    routesBox.replaceChildren(
+      el('h2', { text: used.size ? '다른 홀까지 길' : '홀까지 길' }),
+      el('div', { class: 'fc-gates', role: 'list' }, rest.map((g) => el('div', { class: 'fc-gate', role: 'listitem' }, el('span', { class: 'fc-gate-name', text: g.ko }), routeBtn(g.k, g.ko)))));
+  }
+
+  // 회사 고르기: 찾기 칸 + 목록(이름순, 40곳씩). 한글이면 찾기 코어(별칭 · 분야)를 쓰고, 못 쓰면 이름 · 부스 번호로 찾는다.
+  const byName = [...ex].sort((a, b) => a[1].localeCompare(b[1], 'en', { sensitivity: 'base' }));
+  const input = el('input', { type: 'search', class: 'fc-input', value: state.q, inputmode: 'search', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', enterkeyhint: 'search', placeholder: '회사 이름 · 부스 번호', 'aria-label': '회사 이름이나 부스 번호로 찾기' });
+  const found = el('p', { class: 'note', role: 'status' });
+  const listBox = el('ul', { class: 'fc-list' });
+  const moreBtn = el('button', { class: 'btn ghost fc-more-btn', type: 'button', text: '더 보기' });
+  // 찾은 것이 없을 때 할 일 하나: 찾는 말을 지우고 전체 목록으로.
+  const clearBtn = el('button', { class: 'btn ghost fc-clear', type: 'button', text: '찾는 말 지우기', hidden: true, onclick: () => { input.value = ''; state.shown = STEP; search(); input.focus(); } });
+  let hits = byName;
+  let turn = 0;
+  const plain = (q) => {
+    const t = q.toLowerCase();
+    return byName.filter((r) => r[1].toLowerCase().includes(t) || (r[7] || []).some((b) => splitBooth(b).code.toLowerCase().startsWith(t)));
+  };
+  async function search() {
+    const mine = ++turn;
+    const q = input.value.trim();
+    state.q = q;
+    if (!q) hits = byName;
+    else if (/[ㄱ-힝]/.test(q)) {
+      try { const f = await getFinder(); if (mine !== turn) return; hits = f.core.search(q, 300).map((i) => f.data.ex[i]).filter(Boolean); } catch { hits = plain(q); }
+    } else hits = plain(q);
+    if (mine !== turn) return;
+    paintList();
+  }
+  function paintList() {
+    const show = hits.slice(0, state.shown);
+    found.textContent = state.q ? (hits.length ? `${hits.length}곳` : '맞는 회사가 없다. 영어 이름이나 부스 번호 앞자리로 찾아 본다.') : `전체 ${ex.length}곳 · 이름순`;
+    clearBtn.hidden = !state.q || hits.length > 0;
+    listBox.replaceChildren(...show.map((row) => line(row, { onToggle: paintPicks })));
+    moreBtn.hidden = hits.length <= show.length;
+  }
+  input.addEventListener('input', () => { state.shown = STEP; search(); });
+  moreBtn.addEventListener('click', () => { state.shown += STEP; paintList(); });
+  const chooser = el('section', { class: 'panel fc-choose' },
+    el('h2', { class: 'fc-choose-title' }),
+    el('label', { class: 'fc-field' }, input),
+    found, clearBtn, listBox, moreBtn,
+    el('p', { class: 'note', text: `CES 공식 전시사 목록${meta?.v ? ` (${meta.v} 받음)` : ''} · 비공식 앱 · 부스 자리는 짐작` }));
+
+  paintPicks();
+  const has = getInterests().some((it) => rows.has(it.id));
+  chooser.querySelector('.fc-choose-title').textContent = has ? '회사 더 고르기' : '회사 찾기';
+  search();
+
+  const head = el('section', { class: 'head' }, title, saved, said.textContent ? said : null,
+    el('a', { class: 'fc-all-map', href: '#/map', text: '전체 지도 보기' }));
+  // 고른 것이 있으면: 고른 회사 → 다른 홀까지 길 → 더 고르기. 없으면: 찾기 → 홀까지 길.
+  return el('div', { class: 'page fc-page' }, head, ...(has ? [picksBox, routesBox, chooser] : [picksBox, chooser, routesBox]));
+}

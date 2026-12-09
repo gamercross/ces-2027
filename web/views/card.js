@@ -1,12 +1,13 @@
 // 내 명함(R1 · R56 · R75): 이름(이나 별명)과 나만 있으면 된다. 적는 대로 위의 진행표 명함이 바로 바뀐다. 명함은 이 폰에만 남는다.
 //   #/card       내 명함: 보여 주기 · 내려받기 · 고치기
-//   #/card/show  화면 가득(홈 · 설정에서 한 번에)
+//   #/card/show  화면 가득
 //   #/card/edit  고치기. 명함이 없으면 어느 주소든 만들기다(환영 한 줄)
 // 셈은 cardcode.js, 그리기는 cardface.js, 뒤집기와 화면 가득은 cardstage.js, 파일은 cardfile.js(받기를 누를 때만 불러온다).
+// 명함 탭의 아래에 글자 크기 하나만 둔다(설정 탭은 뺐다).
 
 import { el, cross } from '../dom.js';
 import { getProfile, setProfile, TAGS } from '../store.js';
-import { checkAlerts } from '../notify.js';
+import { sizeGroup } from '../setrows.js';
 import { createCardShell } from '../plancard.js';
 import { ACCENTS, cardBase, cleanCard, codeIn, decodeCard, discordText, githubUrl, linkedinUrl, mailText, MAX, moveUrl, phoneText, ROWS, siteUrl } from '../cardcode.js';
 import { qrOf } from '../cardface.js';
@@ -63,8 +64,8 @@ function form(profile, done, go, moved = null) {
   const mail = linkField('메일', input('mail', { type: 'email', maxlength: MAX.mail, ...plain, autocomplete: 'email', placeholder: 'seal@example.com' }), mailText, '메일 주소 꼴이 아니다.');
   const phone = linkField('전화', input('phone', { type: 'tel', maxlength: MAX.phone, autocomplete: 'tel', placeholder: '+82 10-0000-0000' }), phoneText, '숫자와 + - ( )로 적는다.');
   const links = [linkedin, github, discord, site, mail, phone];
-  const phoneEn = el('input', { type: 'checkbox', name: 'phoneEn', checked: p.phoneEn === true });
-  phone.node.append(el('label', { class: 'nc-check' }, phoneEn, el('span', { text: '영어판에도 넣기' })));
+  // 전화는 한국어판에만 들어간다(영어판 화면 · QR · 연락처 파일에는 없다). 처음 보는 사람에게 번호가 가지 않게.
+  phone.node.append(el('span', { class: 'hint', text: '한국어판에만 들어간다. 영어판에는 없다.' }));
   // 메일이나 전화를 처음 적을 때 한 줄만.
   const seen = el('p', { class: 'note nc-seen', role: 'status', text: '' });
   const told = !!(profile?.mail || profile?.phone);
@@ -104,7 +105,7 @@ function form(profile, done, go, moved = null) {
     nick: nick.value.trim(), tag: node.querySelector('input[name=tag]:checked')?.value || '', line: line.value.trim(),
     linkedin: linkedin.input.value.trim(), github: github.input.value.trim(), discord: discord.input.value.trim(),
     nameEn: nameEn.value.trim(), lineEn: lineEn.value.trim(), path: path.filter((r) => r.w.trim() || r.we.trim() || r.r.trim() || r.re.trim()),
-    site: site.input.value.trim(), mail: mail.input.value.trim(), phone: phone.input.value.trim(), phoneEn: phoneEn.checked,
+    site: site.input.value.trim(), mail: mail.input.value.trim(), phone: phone.input.value.trim(), phoneEn: p.phoneEn === true,
     accent: node.querySelector('input[name=accent]:checked')?.value || 'sun', lang, qr: p.qr === 'linkedin' ? 'linkedin' : 'card',
   });
 
@@ -166,7 +167,7 @@ function form(profile, done, go, moved = null) {
         el('button', { class: 'btn', type: 'submit', text: profile ? '명함 고치기 끝' : '명함 만들기' }),
         profile
           ? el('button', { class: 'btn ghost', type: 'button', text: '그만두기', onclick: () => { keepDraft(null); done(profile); } })
-          : el('button', { class: 'btn ghost', type: 'button', text: '나중에', onclick: () => { sessionStorage.setItem('ces2027.introLater', '1'); go('#/'); } })),
+          : el('button', { class: 'btn ghost', type: 'button', text: '나중에', onclick: () => { sessionStorage.setItem('ces2027.introLater', '1'); go('#/find'); } })),
       el('p', { class: 'note', text: '이 폰에만 남는다. QR로 보여 줄 때만 상대가 읽는다.' }),
       bring),
     first ? tools : null,
@@ -274,19 +275,20 @@ function mine(profile, edit, go, first) {
     el('section', { class: 'panel nc-acts' },
       el('button', { class: 'btn', type: 'button', text: '보여 주기', onclick: () => go('#/card/show') }),
       el('div', { class: 'nc-pair' }, down, el('button', { class: 'btn ghost', type: 'button', text: '명함 고치기', onclick: edit })),
-      first ? el('a', { class: 'btn ghost', href: '#/map', text: '지도로' }) : null),
+      first ? el('a', { class: 'btn ghost', href: '#/find', text: '지도로' }) : null),
     el('section', { class: 'panel' },
       card().linkedin ? el('h2', { text: 'QR에 담을 것' }) : null,
       card().linkedin ? el('div', { class: 'segs', role: 'group', 'aria-label': 'QR에 담을 것' }, picks) : null,
       what,
       el('p', { class: 'note', text: '적은 것은 이 폰에만 있다. 인터넷이 없어도 보여 줄 수 있다.' })),
+    el('section', { class: 'panel nc-text' }, sizeGroup()),
     shell.node);
 }
 
-export async function render({ go, rest = [] }) {
+export async function render({ go, rest = [], reframe }) {
   await cardCss();
   const profile = getProfile();
-  // 화면 가득: 홈 · 설정 · 내 명함에서 온다. 닫으면 온 곳으로 돌아간다.
+  // 화면 가득: 내 명함에서 온다. 닫으면 온 곳으로 돌아간다.
   if (profile && rest[0] === 'show') {
     const card = cleanCard(profile);
     const show = createShow({ card, lang: card.lang, mode: profile.qr, onLang: (lang) => setProfile({ ...getProfile(), lang }), done: () => { if (history.state?.d > 0) history.back(); else go('#/card'); } });
@@ -299,8 +301,9 @@ export async function render({ go, rest = [] }) {
   const edit = (p) => { holder.replaceChildren(form(p, showCard, go)); window.scrollTo(0, 0); };
   const showCard = (p, first = false) => {
     holder.replaceChildren(mine(p, () => edit(getProfile() || p), go, first));
-    checkAlerts();
     window.scrollTo(0, 0);
+    // 처음 만든 직후: 주소(#/card)는 그대로라 탭 표시를 다시 칠한다(만드는 동안엔 켜진 탭이 없었다).
+    if (first) reframe?.();
   };
   if (!profile) edit(null);
   else if (rest[0] === 'edit') edit(profile);

@@ -92,9 +92,9 @@ export function cleanCard(p) {
   };
 }
 
-// 영어판에는 전화를 넣지 않는다(처음 보는 사람에게 번호가 가지 않게). "영어판에도 넣기"를 켠 명함만 넣는다.
+// 영어판에는 전화를 넣지 않는다(처음 보는 사람에게 번호가 가지 않게). 예전의 "영어판에도 넣기"를 켜 둔 명함도 영어판에는 넣지 않는다. 전화는 한국어판에만.
 // 화면 · QR · 링크 · 연락처 파일 · 그림이 모두 이 하나를 거친다.
-export const edition = (card, lang = card.lang) => (lang === 'en' && !card.phoneEn && card.phone ? { ...card, phone: '' } : card);
+export const edition = (card, lang = card.lang) => (lang === 'en' && card.phone ? { ...card, phone: '' } : card);
 
 // 화면과 파일에 쓰는 연락처. 보이는 글은 늘 주소에서 만든다(글과 주소가 다를 수 없다).
 // lang은 이름표의 말, of는 어느 판의 명함인가(받은 명함은 보는 사람의 말과 보여 준 사람의 판이 다를 수 있다).

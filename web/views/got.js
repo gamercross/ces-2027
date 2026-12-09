@@ -22,7 +22,7 @@ export async function render({ rest = [] }) {
   const card = decodeCard(code); // 보여 준 판에 든 것만 쓴다(영어판이면 전화가 없다)
   if (!card) {
     return el('div', { class: 'page', lang: ui },
-      el('section', { class: 'panel empty' }, el('h1', { text: w.bad }), el('p', { text: w.badWhy }), el('div', { class: 'actions' }, el('a', { class: 'btn', href: '#/home', text: w.home }))));
+      el('section', { class: 'panel empty' }, el('h1', { text: w.bad }), el('p', { text: w.badWhy }), el('div', { class: 'actions' }, el('a', { class: 'btn', href: '#/find', text: w.home }))));
   }
   let lang = card.lang;
   // 받은 명함을 다시 남에게 줄 수 있게 뒷면에 QR을 그린다.
@@ -79,7 +79,7 @@ export async function render({ rest = [] }) {
       const next = el('input', { name: 'next', maxlength: 80, autocomplete: 'off', enterkeyhint: 'done', placeholder: '예: 7일 3시에 다시 만나기' });
       const form = el('form', { class: 'nc-nextform' }, el('label', { class: 'field' }, el('span', { class: 'label', text: '다음' }), next), el('button', { class: 'btn ghost', type: 'submit', text: '적기' }));
       form.addEventListener('submit', (ev) => { ev.preventDefault(); if (!next.value.trim()) { next.focus(); return; } if (K.addNext(person.id, next.value)) { line.textContent = '만난 사람의 메모에 날짜와 함께 적었다.'; next.value = ''; next.blur(); } });
-      box.replaceChildren(line, form, el('div', { class: 'nc-pair' }, el('a', { class: 'btn ghost', href: '#/people', text: '만난 사람 보기' }),
+      box.replaceChildren(line, form, el('div', { class: 'nc-pair' },
         r.had ? null : el('button', { class: 'btn ghost', type: 'button', text: '남기지 않기', onclick: () => { K.dropPerson(person.id); person = null; nextTap.hidden = true; try { sessionStorage.setItem(skip, '1'); } catch { /* 막힌 폰 */ } again(); } })));
       nextTap.hidden = flip.side !== 'back';
     };
@@ -99,5 +99,5 @@ export async function render({ rest = [] }) {
     keepBox,
     others.length ? el('section', { class: 'panel' }, el('h2', { text: w.contacts }), el('ul', { class: 'contacts' }, others.map((c) => el('li', { class: 'contact' }, el('b', { text: c.label }),
       !c.href ? el('span', { class: 'link-text', text: ` ${c.shown}` }) : /^https:/.test(c.href) ? out(c.href, ` ${c.shown}`, 'link-text') : el('a', { class: 'link-text', href: c.href, text: ` ${c.shown}` }))))) : null,
-    el('section', { class: 'foot nc-foot' }, el('p', { text: w.made }), el('p', {}, `${w.app} · `, el('a', { href: me ? '#/home' : '#/card', text: me ? w.home : w.me }))));
+    el('section', { class: 'foot nc-foot' }, el('p', { text: w.made }), el('p', {}, `${w.app} · `, el('a', { href: me ? '#/find' : '#/card', text: me ? w.home : w.me }))));
 }

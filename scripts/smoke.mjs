@@ -93,7 +93,7 @@ const settings = await json('data/settings.json');
   const n = tr.counts(transit);
   const root = (p) => readFile(new URL(`../${p}`, import.meta.url), 'utf8');
   const [app, mapJs, pagesYml, linksYml] = await Promise.all([root('web/app.js'), root('web/views/map.js'), root('.github/workflows/pages.yml'), root('.github/workflows/links.yml')]);
-  check(/transit: \(\) => import\('\.\/views\/transit\.js'\)/.test(app) && !/from '\.\/transit\.js'/.test(app + mapJs) && mapJs.includes("#/transit"), '교통 화면은 누를 때 불러온다 (첫 화면 조각에 고정 import 없음). 지도 탭에는 링크만 있다');
+  check(!/transit\.js|#\/transit/.test(app) && !/from '\.\/transit\.js'/.test(mapJs) && !mapJs.includes("#/transit"), '교통(셔틀) 화면은 앱에서 뺐다(바깥 길은 구글맵). 앱 · 지도에 그 화면으로 가는 길이 없다');
   check(pagesYml.includes('data/transit.json') && linksYml.includes('--in data/transit.json'), '교통 자료는 배포에 담기고, 출처 링크 살피기(check-links)가 이 파일도 본다');
   lines.push(`교통 | 줄 ${n.total}개: 2027 확인됨 ${n.confirmed} · 확인 필요 ${n.check} · 읽은 날짜 ${transit.read}`);
 }
@@ -452,7 +452,7 @@ check(packProblem.v === 1 && packProblem.entries[0].problem === '물류 창고 �
   check(String(A.nearMarks({ by: 'booth', place: 'LVCC_N', code: '14706' }, marks)) === 'LVCC_N|14731' && A.nearMarks({ by: 'booth', place: 'LVCC_N', code: '10100' }, marks).length === 0 && String(A.nearMarks({ by: 'gps', campus: 'ven', area: { places: ['VEN_AD', 'VEN_G'] } }, marks)) === 'VEN_G|61300' && A.nearMarks({ by: 'gps', campus: 'lvcc', inside: true }, marks).length === 0 && A.nearMarks(null, marks).length === 0, '가까운 이벤트 부스: 부스 번호로 맞춘 자리면 통로가 가까운 것, GPS면 그 홀 안의 것, 캠퍼스만 알면 알리지 않는다');
   check(A.fresh({}, 'morning', '2027-01-06') && !A.fresh({ morning: '2027-01-06' }, 'morning', '2027-01-06') && A.fresh({ morning: '2027-01-06' }, 'morning', '2027-01-07') && A.notifyState({}) === 'unsupported' && A.notifyState({ Notification: { permission: 'denied' }, navigator: { serviceWorker: {} } }) === 'denied', '알림: 같은 알림은 하루에 한 번, 알림을 못 쓰는 브라우저를 가려낸다');
   const swText = await readFile(join(dist, 'sw.js'), 'utf8');
-  check(swText.includes('notificationclick') && html.includes('id="notice"') && !/PushManager|pushManager|subscribe\(/.test(swText + (await readFile(join(dist, 'app.js'), 'utf8')) + (await readFile(join(dist, 'notify.js'), 'utf8'))), '알림은 서버 없이: 서비스 워커가 알림 누르기를 받고, 푸시 구독은 쓰지 않는다. 못 쓰는 폰을 위한 띠 자리가 있다');
+  check(swText.includes('notificationclick') && !/PushManager|pushManager|subscribe\(/.test(swText + (await readFile(join(dist, 'app.js'), 'utf8')) + (await readFile(join(dist, 'notify.js'), 'utf8'))), '알림은 서버 없이: 서비스 워커가 알림 누르기를 받고, 푸시 구독은 쓰지 않는다');
 }
 
 // 지도 색칠: 분야 묶음 · 한국 · 혁신상.
@@ -514,7 +514,7 @@ check(preloadOk, `첫 화면이 미리 받는 조각 ${preloads.length}개가 �
   const firstScreen = (await Promise.all(['app.js', 'store.js', 'data.js', 'offline.js', 'notify.js', 'alerts.js', 'dom.js', 'views/map.js', 'views/card.js'].map((f) => readFile(join(dist, f), 'utf8')))).join('\n');
   const fixed = [...firstScreen.matchAll(/^import [^;]*from '([^']+)';/gm)].map((m) => m[1]);
   const lazy = /speech|talk-ui|audio-store|talk\.js|views\/(listen|talk)/;
-  check(!fixed.some((f) => lazy.test(f)) && !preloads.some((f) => lazy.test(f)) && appJs.includes("listen: () => import('./views/listen.js')"), '듣기는 첫 화면에 싣지 않고 누를 때 불러온다');
+  check(!fixed.some((f) => lazy.test(f)) && !preloads.some((f) => lazy.test(f)) && !appJs.includes('views/listen.js'), '듣기는 첫 화면에 싣지 않는다(듣기 화면은 앱에서 뺐다)');
 }
 check(html.includes('id="update"') && html.includes('id="update-close"') && appJs.includes('offline.band') && appJs.includes('closeBand') && appJs.includes('startOffline'), '새 판 안내 자리(다시 열기 · 닫기)가 있고, 서비스 워커는 첫 화면 뒤에 건다');
 const sw = await readFile(join(dist, 'sw.js'), 'utf8');
@@ -540,26 +540,25 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   const html = await readFile(join(dist, 'index.html'), 'utf8');
   const app = await readFile(join(dist, 'app.js'), 'utf8');
   const tabs = (html.match(/data-tab="/g) || []).length;
-  check(tabs === 5 && html.includes('id="back"') && html.includes('id="net"') && html.includes('href="frame.js"'), `메인 틀: 아래 탭 ${tabs}개(다섯, 가운데 홈) · 뒤로 · 인터넷 없음 줄이 있고 frame.js를 첫 화면과 같이 받는다`);
+  check(tabs === 2 && html.includes('id="back"') && html.includes('id="net"') && html.includes('href="frame.js"'), `메인 틀: 아래 탭 ${tabs}개(지도 · 명함) · 뒤로 · 인터넷 없음 줄이 있고 frame.js를 첫 화면과 같이 받는다`);
   // 2단계(11/22): 탭 넷 틀. 첫 화면 · 회사 탭이 없고, 열면 지도, 합친 화면은 알맞은 탭 아래에 선다. 지운 화면의 파일은 지은 것에 없다.
   {
     const views = [...app.matchAll(/^  (\w+): \(\) => import\('\.\/views\/(\w+)\.js'\),$/gm)].map((m) => m[1]);
     const tabOf = Object.fromEntries([...(app.match(/const TAB_OF = \{([^}]*)\}/)?.[1] || '').matchAll(/(\w+): '(\w+)'/g)].map((m) => [m[1], m[2]]));
-    const want = { map: 'map', list: 'map', transit: 'map', plan: 'plan', rec: 'plan', days: 'plan', sessions: 'plan', diary: 'diary', listen: 'diary', talk: 'diary', people: 'diary', got: 'diary', settings: 'settings', card: 'home', collect: 'diary' };
-    // 홈(11/25 정함 → 11/26 안): 앱을 열면 홈이 먼저이고 아래 탭은 다섯, 홈이 가운데다. 설정 home이 off면 예전처럼 열면 지도(홈 탭을 뺀다).
-    const homeOn = (await json('data/settings.json').catch(() => ({}))).home === 'on' && tabOf.home === 'home' && views.includes('home') && /const homeMode = getSettings\(\)\.then\(\(s\) => \(s\?\.home === 'off' \? 'off' : 'on'\)\);/.test(app) && /data-tab="plan"[\s\S]*?data-tab="home"[\s\S]*?data-tab="diary"/.test(html) && /a\[data-tab="home"\]'\)\?\.remove\(\)/.test(app) && html.includes('<a class="brand" href="#/home">') && html.includes('<span class="sr-only" id="brand-go">홈으로</span>');
-    const gone = ['views/find.js', 'views/topics.js', 'views/askall.js', 'views/apply.js', 'views/onsite.js', 'views/info.js', 'askall.js', 'onsite.js', 'separate.js', 'topics.js', 'data/separate.json', 'data/onsite.json', 'data/topics.json', 'data/faq.json'];
+    const want = { find: 'map', map: 'map', card: 'card', got: 'card' };
+    const gone = ['views/topics.js', 'views/askall.js', 'views/apply.js', 'views/onsite.js', 'views/info.js', 'askall.js', 'onsite.js', 'separate.js', 'topics.js', 'data/separate.json', 'data/onsite.json', 'data/topics.json', 'data/faq.json'];
     const stillThere = [];
     for (const f of gone) if (await exists(f)) stillThere.push(f);
-    check(Object.entries(want).every(([k, v]) => tabOf[k] === v) && views.length === Object.keys(want).length + 1 && homeOn && /replaceTo\(mode !== 'off' \? '#\/home' : !getProfile\(\) && !sessionStorage\.getItem\('ces2027\.introLater'\) \? '#\/card' : '#\/map'\)/.test(app) && /new Set\(\['home', 'map', 'plan', 'diary', 'settings'\]\)/.test(app) && stillThere.length === 0,
-      `탭 틀: 앱을 열면 홈(설정으로 끄면 예전처럼 지도, 명함이 없으면 명함부터), 아래 탭은 다섯이고 홈이 가운데이며 머리의 앱 이름도 홈으로 간다. 화면 ${views.length - 1}개가 홈 · 지도 · 갈 곳 · 일기 · 설정 아래에 서고(명함은 홈, 모은 일기는 일기 아래), 회사 · 주제 판 · 알아둘 것 · 따로 신청 · 현장 안내 · 물어보기의 코드와 자료는 지은 것에 없다 (남은 것 ${stillThere.join(' ') || '없음'})`);
+    check(Object.entries(want).every(([k, v]) => tabOf[k] === v) && views.length === Object.keys(want).length && /replaceTo\('#\/find'\)/.test(app) && /new Set\(\['find', 'map', 'card'\]\)/.test(app) && html.includes('<a class="brand" href="#/find">') && /<a href="#\/find" data-tab="map">[\s\S]*?<a href="#\/card" data-tab="card">/.test(html)
+      && !/views\/(home|plan|diary|settings|listen|talk|people|collect|rec|days|sessions|list|transit)\.js/.test(app) && stillThere.length === 0,
+      `탭 틀(앱 줄이기): 아래 탭은 지도 · 명함 둘. 앱을 열면 지도 탭의 "내가 고른 회사"이고 머리의 앱 이름도 그리로 간다. 화면은 ${views.length}개(고른 회사 · 홀 지도 · 명함 · 받은 명함)뿐이고 홈 · 갈 곳 · 일기 · 설정으로 가는 길이 없다. 옛 회사 · 주제 판 · 알아둘 것 · 따로 신청 · 현장 안내 · 물어보기의 코드와 자료는 지은 것에 없다 (남은 것 ${stillThere.join(' ') || '없음'})`);
     const planV = await readFile(join(dist, 'views/plan.js'), 'utf8');
     const diaryV = await readFile(join(dist, 'views/diary.js'), 'utf8');
     const transitV = await readFile(join(dist, 'views/transit.js'), 'utf8');
     const mapfindV = await readFile(join(dist, 'mapfind.js'), 'utf8');
     const mapV3 = await readFile(join(dist, 'views/map.js'), 'utf8');
-    check(planV.includes('다음에 갈 곳') && planV.includes('alertBands(') && ['#/rec', '#/days', '#/sessions'].every((h) => planV.includes(h)) && ['#/listen', '#/talk', '#/people'].every((h) => diaryV.includes(h)) && transitV.includes('info.moving') && mapV3.includes('findBox(') && mapV3.includes('#/transit') && mapV3.includes("href: '#/list'") && mapfindV.includes('getFinder'),
-      '합친 자리: 갈 곳 맨 위에 "다음에 갈 곳" 한 곳과 띠, 갈 곳 아래에 강연 일정 · 추천 회사 · 내 시간, 일기 안에 듣기 · 대화 칸 · 만난 사람, 지도 위에 찾기 칸과 셔틀 · 오가는 법 · 전시사 목록');
+    check(mapV3.includes('findBox(') && mapV3.includes("href: '#/find'") && !mapV3.includes('#/transit') && !mapV3.includes("'#/plan'") && !mapV3.includes("'#/list'") && !mapV3.includes('#/talk/') && mapfindV.includes('getFinder') && !mapfindV.includes('getSessions'),
+      '지도 탭: 홀 지도 위에 찾기 칸, "목록" 칩은 고른 회사로 간다. 셔틀 · 갈 곳 · 전시사 목록 · 대화 · 강연으로 가는 길은 없다(뺀 화면)');
     // 갈 곳(2026-11-23, 안 1): 날짜 한 줄(‹ 1월 6일 (수) · 남은 n곳 ›) → 다음에 갈 곳 한 곳 크게 → 그다음 곳들 → 다녀온 곳 접기 → "목록 고치기 · 지도에서 보기".
     // 줄에는 줄 전체 단추 하나(다녀온 곳의 줄에만 "다녀옴" 칸), 고치기는 회사 카드, 지도와 같은 번호, 도크 없음. "안 본 곳" 칩(R47)은 다녀온 곳 접기가 대신한다.
     const pcardV = await readFile(join(dist, 'plancard.js'), 'utf8');
@@ -577,7 +576,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       // 목록 고치기: 말 바꾸기 다섯, 검정 단추 없음
       && ['날짜 없는 곳을 날마다 나누기', '가까운 곳끼리 줄 세우기', '하루에 볼 곳', '다른 사람에게 보내기', '받은 목록 넣기', 'navigator.share'].every((t) => toolsFn.includes(t)) && !/class: 'btn'/.test(toolsFn.slice(toolsFn.indexOf('const codeInput')))
       && planV.includes("showToast(`${nameOf(id)} 다녀왔다.`, diaryLink(id), true)") && /setTimeout\(hideToast, 6000\)/.test(planV) && planV.includes("setProperty('--toast-h'")
-      && /it\?\.day === 5 \? \{ \.\.\.it, day: 0 \}/.test(storeV) && /filter\(\(d\) => !d\.pre\)/.test(mapV3)
+      && /it\?\.day === 5 \? \{ \.\.\.it, day: 0 \}/.test(storeV)
       && pcardV.includes('Escape') && pcardV.includes("role: 'dialog'") && !/class: 'dock'/.test(planV) && !planV.includes('<select')
       && /rest\[0\] === 'day'/.test(mapV3) && mapV3.includes('dayFocus') && mapV3.includes('function nextOfDay()') && mapV3.includes('곳만 보는 중') && mapV3.includes("text: '모두 보기'") && !mapV3.includes('nextStop(getInterests())'),
       '갈 곳(안 1): 날짜 한 줄에 그 날 남은 곳 수(칩 없음) · 다음에 갈 곳 한 곳 크게 · 그다음 곳들 · 다녀온 곳 접기(다녀옴 칸으로 되돌림) · 날짜 없는 곳 n곳 보기(빈 날은 검정 단추, 아니면 작은 한 줄) · 목록 고치기 · 지도에서 보기 · 회사 카드의 검정 단추는 길 안내 하나 · 1/5에는 회사를 넣지 못한다(카드 · 지도 · 저장 읽기) · "다녀왔다" 뒤 일기 쓰기 띠는 다음 누름까지(뺐다 · 되돌리기는 6초), 띠가 있는 동안 아래 여백 · 지도의 다음 갈 곳은 고른 날의 회사만 · 아래 도크 없음');
@@ -646,8 +645,8 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
     const settingsV = await readFile(join(dist, 'views/settings.js'), 'utf8');
     const cssV = await readFile(join(dist, 'card.css'), 'utf8'); // 명함 만들기의 모양(R75에 app.css에서 옮겼다)
     const required = (cardV.match(/return fail\('[^']*'/g) || []).filter((m) => /별명을 적는다|나를 하나 고른다/.test(m)).length;
-    check(/class: 'welcome'/.test(cardV) && cardV.includes('환영한다') && required === 2 && cardV.includes("text: '더 적기 (선택)'") && ["field('한 줄', line)", "linkField('링크드인'", "linkField('깃허브'", "linkField('디스코드'"].every((w) => cardV.includes(w)) && !/\(선택\)', (line|github|discord|linkedin)/.test(cardV) && cardV.includes("href: '#/map', text: '지도로'") && /rest\[0\] === 'edit'/.test(cardV) && !settingsV.includes("'#/card") && (await readFile(join(dist, 'views/home.js'), 'utf8')).includes("goRow('내 명함', '', { href: '#/card', say: '열기' })") && cardV.includes("text: '명함 고치기', onclick: edit") && cardV.includes("text: '내려받기', onclick: (ev) => openFiles") && /const intro = name === 'card' && !getProfile\(\)/.test(app) && /\.form\.big \.choices \{ grid-template-columns: 1fr 1fr/.test(cssV) && /\.form\.big \.field input \{ font-size: calc\(18px \* var\(--scale\)\)/.test(cssV),
-      '처음 들어오면 명함: 환영 한 줄과 한 화면(이름 · 나만 꼭 필요하고 한 줄 · 링크드인 · 깃허브 · 디스코드는 "더 적기 (선택)" 아래), 만든 뒤 "보여 주기"와 "지도로", 홈의 "내 명함"이 명함 화면(보여 주기 · 내려받기 · 명함 고치기)으로 가고 설정에는 명함 줄이 없다(12/8), 큰 글씨(18px, 글자 크기 단계를 따른다)와 2 × 2 고르기');
+    check(/class: 'welcome'/.test(cardV) && cardV.includes('환영한다') && required === 2 && cardV.includes("text: '더 적기 (선택)'") && ["field('한 줄', line)", "linkField('링크드인'", "linkField('깃허브'", "linkField('디스코드'"].every((w) => cardV.includes(w)) && !/\(선택\)', (line|github|discord|linkedin)/.test(cardV) && cardV.includes("href: '#/find', text: '지도로'") && /rest\[0\] === 'edit'/.test(cardV) && !settingsV.includes("'#/card") && html.includes('<a href="#/card" data-tab="card">') && cardV.includes('sizeGroup()') && cardV.includes("text: '명함 고치기', onclick: edit") && cardV.includes("text: '내려받기', onclick: (ev) => openFiles") && /const intro = name === 'card' && !getProfile\(\)/.test(app) && /\.form\.big \.choices \{ grid-template-columns: 1fr 1fr/.test(cssV) && /\.form\.big \.field input \{ font-size: calc\(18px \* var\(--scale\)\)/.test(cssV),
+      '처음 들어오면 명함: 환영 한 줄과 한 화면(이름 · 나만 꼭 필요하고 한 줄 · 링크드인 · 깃허브 · 디스코드는 "더 적기 (선택)" 아래), 만든 뒤 "보여 주기"와 "지도로", 아래 탭 "명함"이 명함 화면(보여 주기 · 내려받기 · 명함 고치기)으로 가고 그 아래 글자 크기(설정 탭은 뺐다), 큰 글씨(18px, 글자 크기 단계를 따른다)와 2 × 2 고르기');
     // 링크드인 칸(11/24, R56 안): 주소 전체 · 아이디 둘 다 받고, 적으면 QR이 맨 앞에 서고, 옛 꼴의 명함 · QR · 일기 파일은 그대로 읽힌다.
     {
       const C = await import('../web/cardcode.js');
@@ -684,9 +683,9 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
         `명함 뒷면의 작은 QR: 정한 칸 안에서 가장 많이 담고(${s53.cells}칸), 걸어온 길은 다 담거나 다 뺀다. 이름과 연락처는 늘 있다`);
       // 영어판의 전화와 다른 폰으로 옮기기
       const back2 = (p) => C.decodeCard(C.encodeCard(p, Q.versionFor).code), all = C.cleanCard({ ...fullCard, phoneEn: true, path: fullCard.path.map((x) => ({ ...x, r: '가'.repeat(18), w: '나'.repeat(24), we: 'W'.repeat(24), re: 'R'.repeat(18) })) });
-      check(back2(fullCard).phone === '' && back2({ ...fullCard, lang: 'ko' }).phone === fullCard.phone && back2({ ...fullCard, phoneEn: true }).phone === fullCard.phone && !/TEL/.test(C.vcard(C.cleanCard(fullCard))) && /TEL/.test(C.vcard(all)) && C.contacts(C.cleanCard({ ...fullCard, lang: 'ko' }), 'en', 'ko').some((x) => x.kind === 'phone')
+      check(back2(fullCard).phone === '' && back2({ ...fullCard, lang: 'ko' }).phone === fullCard.phone && back2({ ...fullCard, phoneEn: true }).phone === '' && !/TEL/.test(C.vcard(C.cleanCard(fullCard))) && !/TEL/.test(C.vcard(all)) && /TEL/.test(C.vcard({ ...all, lang: 'ko' })) && C.edition({ ...all, lang: 'en' }).phone === '' && C.contacts(C.cleanCard({ ...fullCard, lang: 'ko' }), 'en', 'ko').some((x) => x.kind === 'phone')
         && JSON.stringify(C.decodeCard(C.codeIn(`내 명함 ${C.moveUrl(all)}\n`))) === JSON.stringify(all) && C.decodeCard(C.codeIn(C.moveUrl(fullCard))).phone === fullCard.phone,
-        `영어판의 QR · 링크 · 연락처 파일에는 전화가 없다("영어판에도 넣기"를 켜면 있다). 옮기는 링크에는 전화와 두 말이 다 들어 있다(칸을 채운 것 ${C.moveUrl(all).length}자)`);
+        `전화는 한국어판에만: 영어판의 QR · 링크 · 연락처 파일에는 전화가 없다(예전에 "영어판에도 넣기"를 켠 명함도 없다). 옮기는 링크에는 전화와 두 말이 다 들어 있다(칸을 채운 것 ${C.moveUrl(all).length}자)`);
       const twist = (at) => enc.code.slice(0, at) + ((Number(enc.code[at]) + 1) % 10) + enc.code.slice(at + 1);
       const noise = Array.from({ length: 400 }, (_, k) => String((k * 7919 + 13) ** 3).padStart(17, '3').repeat(3 + (k % 9)));
       check([0, 30, 99, 200, enc.code.length - 1].every((k) => C.decodeCard(twist(k)) === null) && [enc.code.slice(0, -1), enc.code.slice(17), '', '123', '<img src=x>', '1'.repeat(100000), null, 7].every((t) => C.decodeCard(t) === null) && noise.every((t) => { const c = C.decodeCard(t); return c === null || c.nick.length <= 40; }),
@@ -890,8 +889,8 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       check(/startNav\(/.test(mapSrc) && /길 안내 시작/.test(mapSrc) && /function endNav/.test(mapSrc) && /navFollow/.test(mapSrc) && /map\/go|rest\[0\] === 'go'/.test(mapSrc) && /estimate\(/.test(mapSrc) && /\/\/ ---- 길 안내/.test(mapSrc),
         '길 안내: 카드의 "길 안내 시작" · 아래 띠(남은 거리 · 걷는 시간 · 방향 · 끝내기) · 걸으면 지도가 따라오고 손으로 끌면 멈춘다 · 다음 갈 곳에서도 시작한다(#/map/go/<회사>)');
       // 길 판 안에 다음에 누를 것 (편의성 점검 6절 2 · 4번): 위치를 못 쓰면 부스 번호 칸 + 맞추기, 다른 캠퍼스면 구글맵으로 가기 + 셔틀 보기. 같은 칸 · 같은 구글맵 단추는 한 곳에만
-      check(mapSrc.includes("const NO_GPS = '위치를 못 쓴다. 가까운 부스 번호를 적는다.'") && !mapSrc.includes('위치 권한을 거부했다') && mapSrc.includes("class: 'inline nav-form'") && mapSrc.includes('function fitBooth(') && mapSrc.includes('boothForm.hidden = needBooth') && mapSrc.includes("'구글맵으로 가기'") && mapSrc.includes("href: '#/transit', text: '셔틀 보기'") && mapSrc.includes('navMaps !== next.id') && !/api[_-]?key|maps\.googleapis/i.test(mapSrc),
-        '길 판: 위치를 못 쓰면 한 줄 말 + 판 안의 "가까운 부스 번호" 칸 · 맞추기, 다른 캠퍼스면 "구글맵으로 가기"(링크만, 키 없음) · "셔틀 보기". 아래 묶음의 같은 칸 · 같은 구글맵 단추와 겹치지 않는다');
+      check(mapSrc.includes("const NO_GPS = '위치를 못 쓴다. 가까운 부스 번호를 적는다.'") && !mapSrc.includes('위치 권한을 거부했다') && mapSrc.includes("class: 'inline nav-form'") && mapSrc.includes('function fitBooth(') && mapSrc.includes('boothForm.hidden = needBooth') && mapSrc.includes("'구글맵으로 가기'") && !mapSrc.includes('#/transit') && mapSrc.includes('navMaps !== next.id') && !/api[_-]?key|maps\.googleapis/i.test(mapSrc),
+        '길 판: 위치를 못 쓰면 한 줄 말 + 판 안의 "가까운 부스 번호" 칸 · 맞추기, 다른 캠퍼스면 "구글맵으로 가기"(링크만, 키 없음, 셔틀 화면은 뺐다). 아래 묶음의 같은 칸 · 같은 구글맵 단추와 겹치지 않는다');
       // R74(2026-12-05): 손짓 모듈 하나(mapfeel.js)를 2D와 3D가 같이 쓴다. 한 손가락은 옮기기(3D도), 떼면 미끄러지고, 두 손가락은 벌리기 · 돌리기 · 기울이기.
       const m3Feel = await readFile(join(dist, 'map3d.js'), 'utf8');
       check(/pts\.size === 2/.test(gestSrc) && /DOUBLE_MS/.test(gestSrc) && /addEventListener\('wheel'/.test(gestSrc) && /requestAnimationFrame/.test(gestSrc) && /swallow/.test(gestSrc) && /sheet-grip/.test(sheetSrc) && /'half'/.test(sheetSrc) && /'full'/.test(sheetSrc) && /closed/.test(sheetSrc)
@@ -1033,10 +1032,10 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   check(!/--tab-/.test(tokCss) && !/body\[data-tab=/.test(tokCss) && !/--tab:/.test(appCss) && strayChroma.length === 0 && ['accent', 'accent-soft', 'mint', 'map-korea', 'map-best', 'map-honoree', 'day-1', 'day-2', 'day-3', 'day-4', 'day-5'].every((n) => accentHue(tokVal(lightCss, n))) && tokCss.includes('--btn:') && tokCss.includes('--on-btn:') && app.includes('document.body.dataset.tab'),
     `무채색 테마: 탭마다 다른 강조색이 없고, 회색이 아닌 색은 강조색 하나의 계열 · 상태색 · 분야 칠하기(고를 때만)뿐이다 (그 밖의 색 ${strayChroma.join(' ') || '없음'}), 단추는 검정 칠한 단추 + 글자 단추`);
   const headPos = (needle) => html.indexOf(needle);
-  check(headPos('src="theme.js"') > 0 && headPos('src="theme.js"') < headPos('href="tokens.css"') + 1000 && /prefers-color-scheme: dark/.test(themeJs) && /'light'/.test(themeJs) && /'dark'/.test(themeJs) && ['자동', '밝게', '어둡게'].every((w) => setrowsJs.includes(w)) && /ces2027\.theme\.v1/.test(themeJs) && setrowsJs.includes('setTheme') && settingsJs.includes('themeGroup()') && !/location\.reload/.test(setrowsJs) && /settings: \(\) => import/.test(app) && html.includes('href="#/settings"'), '테마: 설정과 홈에서 자동 · 밝게 · 어둡게를 고르고(쪽을 다시 열지 않는다), theme.js가 첫 그림 전에 폰 설정(prefers-color-scheme)을 읽어 정한다');
-  check(!/askPermission|offline\.install/.test(mapV2) && /askPermission/.test(setrowsJs) && settingsJs.includes('notifyRow()') && ['명함', '인터넷 없이', '내보내기'].every((w) => settingsJs.includes(w)), '명함 · 알림 · 인터넷 없이 · 내보내기는 설정 탭에 있다(알림 줄은 홈과 같이 쓰는 setrows.js)');
+  check(headPos('src="theme.js"') > 0 && headPos('src="theme.js"') < headPos('href="tokens.css"') + 1000 && /prefers-color-scheme: dark/.test(themeJs) && /'light'/.test(themeJs) && /'dark'/.test(themeJs) && ['자동', '밝게', '어둡게'].every((w) => setrowsJs.includes(w)) && /ces2027\.theme\.v1/.test(themeJs) && setrowsJs.includes('setTheme') && !/location\.reload/.test(setrowsJs) && !/settings: \(\) => import/.test(app) && !html.includes('href="#/settings"'), '테마: theme.js가 첫 그림 전에 폰 설정(prefers-color-scheme)을 읽어 정한다. 설정 탭은 뺐고, 예전에 고른 밝게 · 어둡게는 그대로 따른다');
+  check(!/askPermission|offline\.install/.test(mapV2) && /askPermission/.test(setrowsJs) && settingsJs.includes('notifyRow()') && ['명함', '인터넷 없이', '내보내기'].every((w) => settingsJs.includes(w)), '옛 설정 화면 파일의 명함 · 알림 · 인터넷 없이 · 내보내기 줄(설정 탭은 앱에서 뺐다, 알림 줄은 setrows.js)');
   const tabN = (html.match(/<a href="#\/[a-z]+" data-tab=/g) || []).length;
-  check(tabN === 5 && ['map', 'plan', 'home', 'diary', 'settings'].every((k) => html.includes(`data-tab="${k}"`)) && /\.segs \{[^}]*overflow-x: auto/.test(appCss), `아래 탭은 다섯(지도 · 갈 곳 · 홈 · 일기 · 설정, ${tabN}개)이고, 칩 줄은 한 줄 가로 스크롤이다`);
+  check(tabN === 2 && ['map', 'card'].every((k) => html.includes(`data-tab="${k}"`)) && /\.segs \{[^}]*overflow-x: auto/.test(appCss), `아래 탭은 둘(지도 · 명함, ${tabN}개)이고, 칩 줄은 한 줄 가로 스크롤이다`);
 }
 const missing = mustCache.filter((f) => !swFiles.includes(f));
 const gone = [];
@@ -1061,7 +1060,7 @@ check(missing.length === 0 && gone.length === 0, `서비스 워커가 담아 둘
   check(guideWords.every((w) => guide.includes(w)) && !/<input|<form|type="email"|type="tel"/.test(guide) && guide.includes('href="../app.css"'), `테스터 안내가 /testers/에 있다: 확인할 것 여덟 · 폰 둘 · 복사할 글, 이름과 연락처를 받는 칸이 없다`);
   // 안내에 적은 단추 · 글귀가 앱에 그대로 있는지 (앱의 글이 바뀌면 안내도 고친다).
   const appText = (await Promise.all(['views/settings.js', 'setrows.js', 'views/card.js', 'cardstage.js', 'views/map.js', 'views/listen.js', 'views/diary.js', 'views/talk.js', 'talk-ui.js', 'app.js', 'offline.js', 'index.html'].map((f) => readFile(join(dist, f), 'utf8')))).join('\n');
-  const labels = ['명함부터 만든다', '명함 만들기', '명함 고치기 끝', '지도로', '보여 주기', 'QR만 크게', '내려받기', '명함 고치기', '인터넷 없이', '다 담았다', '켜기', '켜져 있다', '이벤트 있음으로 표시', '가까운 부스 번호', '맞추기', '가까이에 명함 넣는 이벤트 부스', '크게 띄우기', '읽어 주기', '이 폰에서 되는 것', '이 폰에서는 안 됨', '받아쓰기를 어디서 하나', '알겠다 · 이 길로 한다', '그만둔다', '상대에게 알렸다 · 듣기 시작', '알렸다 · 듣기 시작', '손으로 적기', '줄 넣기', '멈추고 일기 초안 만들기', '적은 것으로 초안 만들기', '일기 초안 다듬기', '나누기', '말한 사람 바꾸기', '초안 만들기', '폰에 남기기', '녹음 듣기', '새 판이 있다'];
+  const labels = ['명함부터 만든다', '명함 만들기', '명함 고치기 끝', '지도로', '보여 주기', 'QR만 크게', '내려받기', '명함 고치기', '인터넷 없이', '다 담았다', '켜기', '켜져 있다', '가까운 부스 번호', '맞추기', '크게 띄우기', '읽어 주기', '이 폰에서 되는 것', '이 폰에서는 안 됨', '받아쓰기를 어디서 하나', '알겠다 · 이 길로 한다', '그만둔다', '상대에게 알렸다 · 듣기 시작', '알렸다 · 듣기 시작', '손으로 적기', '줄 넣기', '멈추고 일기 초안 만들기', '적은 것으로 초안 만들기', '일기 초안 다듬기', '나누기', '말한 사람 바꾸기', '초안 만들기', '폰에 남기기', '녹음 듣기', '새 판이 있다'];
   const missingLabels = labels.filter((l) => !appText.includes(l) || !guide.includes(l.replace(/&/g, '&amp;')));
   check(missingLabels.length === 0, `테스터 안내에 적은 단추와 글귀 ${labels.length}개가 앱과 안내에 그대로 있다 (없는 것: ${missingLabels.join(' / ') || '없음'})`);
   const daysJs = await readFile(join(dist, 'views/days.js'), 'utf8');
@@ -1116,7 +1115,7 @@ check(cats.groups.length === 7 && ['stu', 'job', 'ret', 'mid'].every((k) => cats
   const firstScreen = ['app.js', 'store.js', 'data.js', 'offline.js', 'notify.js', 'alerts.js', 'dom.js', 'views/map.js', 'views/card.js'];
   let leaked = [];
   for (const f of firstScreen) if (/^\s*import[^(\n]*sessions/m.test(await readFile(join(dist, f), 'utf8'))) leaked.push(f);
-  check(leaked.length === 0 && /sessions: \(\) => import\('\.\/views\/sessions\.js'\)/.test(await readFile(join(dist, 'app.js'), 'utf8')), '세션 일정: 누를 때 불러온다 (첫 화면 조각에 고정 import가 없다)');
+  check(leaked.length === 0 && !/views\/sessions\.js/.test(await readFile(join(dist, 'app.js'), 'utf8')), '세션 일정: 첫 화면 조각에 고정 import가 없다(세션 화면은 앱에서 뺐다)');
   if (await exists('data/sessions.json')) {
     const real = ses.clean(await json('data/sessions.json'));
     const ds = real ? ses.daysOf(real.items) : [];
@@ -1164,8 +1163,8 @@ check(cats.groups.length === 7 && ['stu', 'job', 'ret', 'mid'].every((k) => cats
   const extraJs = await readFile(join(dist, 'company-extra.js'), 'utf8');
   const mapJs = await readFile(join(dist, 'views/map.js'), 'utf8');
   const planJs2 = await readFile(join(dist, 'views/plan.js'), 'utf8');
-  check(/sessionBlock\(name\)/.test(mapJs) && /boothLines\(row\[7\]/.test(mapJs) && /sessionBlock\(nameOf\(id\), \{ compact: true \}\)/.test(planJs2) && extraJs.includes('이 회사 강연 ${list.length}개') && /boothLines\(row\?\.\[7\]/.test(planJs2) && /import\('\.\/sessions\.js'\)/.test(extraJs) && !/^import[^(\n]*sessions\.js/m.test(extraJs) && /hidden: true/.test(extraJs) && /\.length < 2\) return null/.test(extraJs) && /\.pick-row/.test(await readFile(join(dist, 'app.css'), 'utf8')),
-    '회사 카드(지도 · 갈 곳 둘 다): "이 회사 강연" 줄(갈 곳 카드는 누르는 줄 없는 한 칸)과 부스 자리마다 한 줄. 강연 셈은 누를 때 불러오고, 맞는 강연이 없으면 줄을 숨긴다');
+  check(!/sessionBlock\(/.test(mapJs) && /boothLines\(row\[7\]/.test(mapJs) && /sessionBlock\(nameOf\(id\), \{ compact: true \}\)/.test(planJs2) && extraJs.includes('이 회사 강연 ${list.length}개') && /boothLines\(row\?\.\[7\]/.test(planJs2) && /import\('\.\/sessions\.js'\)/.test(extraJs) && !/^import[^(\n]*sessions\.js/m.test(extraJs) && /hidden: true/.test(extraJs) && /\.length < 2\) return null/.test(extraJs) && /\.pick-row/.test(await readFile(join(dist, 'app.css'), 'utf8')),
+    '회사 카드: 부스 자리마다 한 줄(지도 · 갈 곳). "이 회사 강연" 칸은 갈 곳 카드에만(지도 카드에서는 뺐다). 강연 셈은 누를 때 불러오고, 맞는 강연이 없으면 줄을 숨긴다');
 
   // 이 폰의 내 자료 지우기: ces2027. 열쇠만 지우고(앱 껍데기 캐시는 그대로), 두 번 확인하고, 먼저 내보내기를 권한다.
   const mem = () => { const m = new Map(); return { get length() { return m.size; }, key: (i) => [...m.keys()][i] ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), getItem: (k) => (m.has(k) ? m.get(k) : null) }; };
@@ -1326,9 +1325,8 @@ if (await exists('data/meta.json')) {
       && AL.followBand(['a'], { date: '2027-01-08', ids: ['a'] }, '2027-01-09') === 0 && AL.followBand(['a', 'c'], { date: '2027-01-08', ids: ['a'] }, '2027-01-09') === 2,
       '띠: 닫은 날에는 안 뜨고, 그 뒤에는 닫을 때 없던 사람이 새로 이틀을 넘겼을 때만 다시 뜬다(뜨면 모두 센다)');
     const appT = await readFile(join(dist, 'app.js'), 'utf8');
-    const order = ['const newer', 'const near = !newer', 'const diary = !newer && !near', 'const follow = !newer && !near && !diary'].map((k) => appT.indexOf(k));
-    check(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])) && appT.includes("'#/people/follow'") && appT.includes('closeFollowBand') && !/people-store|people-ui/.test(appT),
-      '탭 위 띠는 한 번에 하나: 새 판 > 가까운 명함 이벤트 부스 > 보내지 않은 일기 > 링크드인 이틀. 첫 화면 조각은 만난 사람 화면을 미리 읽지 않는다');
+    check(!appT.includes('const near = !newer') && !appT.includes("'#/people/follow'") && !/people-store|people-ui|notify\.js|alerts\.js/.test(appT) && appT.includes("document.getElementById('update').hidden = !offline.band"),
+      '탭 위 띠는 새 판 하나뿐이다(명함 이벤트 · 일기 · 링크드인 · 후기 띠는 그 화면과 함께 뺐다). 첫 화면 조각은 만난 사람 · 알림 조각을 읽지 않는다');
     // R65: 후기 1주일. 마지막 날 다음 날부터 7일 동안만, 닫은 날에는 안 뜬다. 날짜는 CES 마지막 전시일(자료의 show.to)이 기본값이고 설정에서 바꾼 날이 있으면 그 날.
     const rb = (last, closed, today) => AL.reviewBand(last, closed, today);
     check(JSON.stringify(AL.reviewWindow('2027-01-09')) === '{"from":"2027-01-10","to":"2027-01-16"}' && AL.REVIEW_DAYS === 7 && JSON.stringify(AL.reviewWindow('2027-01-28')) === '{"from":"2027-01-29","to":"2027-02-04"}' && AL.reviewWindow('2027-02-30') === null && AL.reviewWindow('') === null
@@ -1344,14 +1342,13 @@ if (await exists('data/meta.json')) {
       const setT = await readFile(join(dist, 'views/diary.js'), 'utf8');
       const setOnly = await readFile(join(dist, 'views/settings.js'), 'utf8');
       const cssT = await readFile(join(dist, 'app.css'), 'utf8');
-      const order5 = ['const newer', 'const near = !newer', 'const diary = !newer && !near', 'const follow = !newer && !near && !diary', 'const review = !newer && !near && !diary && !follow'].map((k) => appT.indexOf(k));
       const reviewPart = notifyT.slice(notifyT.indexOf('// 후기 1주일(R65): 마지막 날 다음 날부터 7일 동안.'), notifyT.indexOf('for (const e of alerts.soon)'));
       const placesJ = await readFile('data/info.json', 'utf8');
-      check(order5.every((n, i) => n > 0 && (i === 0 || n > order5[i - 1])) && appT.includes("review ? '#/collect'") && appT.includes('closeReviewBand') && appT.includes("startsWith('#/collect')") && appT.includes('모은 일기 열기') && appT.includes('후기를 쓸 때')
+      check(!appT.includes('closeReviewBand') && !appT.includes('#/collect')
         && reviewPart.includes('(await getInfo()).show.to') && reviewPart.includes('getProfile()') && !/notify\(|fetch\(|showNotification/.test(reviewPart) && notifyT.includes("'review.v1'")
         && setT.includes('reviewRow(shell, showTo)') && setT.indexOf("goRow('모은 일기 열기'") < setT.lastIndexOf('reviewRow(shell, showTo)') && setT.includes("type: 'date'") && !setOnly.includes('reviewRow') && /\.notice-bar\.roomy \{ flex-wrap: wrap/.test(cssT)
-        && JSON.parse(placesJ).show.to === '2027-01-09' && !/2027-01-/.test(reviewPart + appT),
-        '탭 위 띠 차례: 새 판 > 명함 이벤트 부스 > 보내지 않은 일기 > 링크드인 이틀 > 후기 1주일. 후기 띠는 모은 일기 화면으로 가고 닫을 수 있다. 기본 날짜는 자료의 CES 마지막 전시일(1/9)에서 읽고 코드에 날짜를 적어 두지 않는다. 알림 · 밖으로 보내는 코드가 없다. 일기 탭의 "모은 일기 열기" 아래에 "후기" 줄(날짜 칸, 12/8 설정에서 옮김), 값은 이 폰(ces2027.review.v1)에만 있다');
+        && JSON.parse(placesJ).show.to === '2027-01-09' && !/2027-01-/.test(reviewPart + appT) && !/removeItem\([^)]*review/.test(appT),
+        '후기 1주일(옛 일기 탭 코드): 앱 줄이기로 후기 띠는 화면에서 뺐고, 폰에 남은 후기 날짜는 지우지 않는다. 기본 날짜는 자료의 CES 마지막 전시일(1/9)에서 읽고 코드에 날짜를 적어 두지 않는다. 알림 · 밖으로 보내는 코드가 없다. 일기 탭의 "모은 일기 열기" 아래에 "후기" 줄(날짜 칸, 12/8 설정에서 옮김), 값은 이 폰(ces2027.review.v1)에만 있다');
     }
     // R63 목표 숫자는 2026-12-06에 뺐다(항목 137): 설정의 "목표" 줄과 일기 탭 맨 위 목표 줄이 없다. 옛 값(ces2027.goal.v1)은 읽지 않고 내 자료 지우기에 같이 지워진다.
     const diaryT = await readFile(join(dist, 'views/diary.js'), 'utf8');
@@ -1459,7 +1456,7 @@ if (await exists('data/meta.json')) {
   const diaryText = await readFile(new URL('../web/diary.js', import.meta.url), 'utf8');
   const D = await import('../web/diary.js');
   const sent = JSON.stringify(D.bundle([{ id: 'e1', date: '2027-01-06', company: '가짜회사' }], { nick: '나', tag: 'stu' })) + D.asText([{ id: 'e1', date: '2027-01-06', company: '가짜회사' }], { nick: '나' }, () => '');
-  check(bad.length === 0 && /people: \(\) => import\('\.\/views\/people\.js'\)/.test(appText) && !/people/.test(diaryText) && !/people|links|githubUrl/.test(sent), '첫 화면 조각은 새 화면을 미리 읽지 않고(누를 때 불러온다), 일기 보내기 묶음에는 만난 사람이 들어가지 않는다');
+  check(bad.length === 0 && !/views\/people\.js/.test(appText) && !/people/.test(diaryText) && !/people|links|githubUrl/.test(sent), '첫 화면 조각은 만난 사람 · 카메라 조각을 읽지 않고(만난 사람 화면은 앱에서 뺐다), 일기 보내기 묶음에는 만난 사람이 들어가지 않는다');
 }
 
 // 기준표 채우기 (11/21): 일정 고치기 · 날짜와 시간에 맞춘 세션 추천 · 세션 나누기 · 시작 전 알림.
@@ -1604,8 +1601,8 @@ if (await exists('data/meta.json')) {
   // 화면과 첫 화면
   const read = (f) => readFile(join(dist, f), 'utf8');
   const [talkV, listenV, companyJs, homeV, appT] = await Promise.all(['views/talk.js', 'views/listen.js', 'company.js', 'views/map.js', 'app.js'].map(read));
-  check(['듣기', '붙여넣기', '손으로', '나누기', '초안 만들기', '말한 사람 바꾸기'].every((w) => talkV.includes(w)) && !/번역 앱|copyGuide|translator/.test(talkV + listenV + companyJs + homeV) && !/ask: |translate: |deep: /.test(appT) && /talk: \(\) => import\('\.\/views\/talk\.js'\)/.test(appT),
-    '대화 칸: 듣기 · 붙여넣기 · 손으로 셋이 있고 번역 앱 열기 · 복사하는 법 안내는 없다. 대화 화면은 누를 때 불러온다');
+  check(['듣기', '붙여넣기', '손으로', '나누기', '초안 만들기', '말한 사람 바꾸기'].every((w) => talkV.includes(w)) && !/번역 앱|copyGuide|translator/.test(talkV + listenV + companyJs + homeV) && !/ask: |translate: |deep: /.test(appT) && !/views\/talk\.js/.test(appT),
+    '대화 칸(옛 화면 파일): 듣기 · 붙여넣기 · 손으로 셋이 있고 번역 앱 열기 · 복사하는 법 안내는 없다. 대화 화면은 앱에서 뺐다(번역은 아이폰 기본 번역 앱)');
   check(companyJs.includes("`#/talk/${encodeURIComponent(id)}`") && !homeV.includes("#/ask") && !homeV.includes("#/translate") && !listenV.includes('#/deep') && !listenV.includes('물어볼 말') && !talkV.includes('#/ask'),
     '회사 카드에는 "대화"만 있고, 지도 · 듣기 · 대화 칸에 번역 앱 · 물어볼 말 · 깊은 설정으로 가는 길이 없다');
   const talkCode2 = (await Promise.all(['talk.js', 'views/talk.js'].map(read))).join('\n');
@@ -1642,8 +1639,8 @@ if (await exists('data/meta.json')) {
       '모은 일기 코어: problem 칸이 회사 줄 아래 "푸는 문제"로 나오고 화면이 그 칸을 읽는다 · 칸 없는 옛 파일의 한 장에는 그 줄이 없다 (R64)');
     dcore.reset();
   }
-  check(appJs.includes("collect: () => import('./views/collect.js')") && /collect: 'diary'/.test(appJs) && !settingsJs.includes("href: '#/collect'") && (await read('views/diary.js')).includes("goRow('모은 일기 열기', '', { href: '#/collect'"),
-    '일기 탭 아래 줄에 "모은 일기 열기"가 있고 누르면 모은 일기 화면(일기 탭 아래)이 열린다. 설정에는 없다(12/8 항목 137)');
+  check(!appJs.includes('views/collect.js') && !settingsJs.includes("href: '#/collect'") && (await read('views/diary.js')).includes("goRow('모은 일기 열기', '', { href: '#/collect'"),
+    '모은 일기 화면은 앱에서 뺐다(옛 일기 탭 코드에 "모은 일기 열기" 줄이 남아 있다). 설정에도 없다');
   const first = (await Promise.all(['app.js', 'store.js', 'data.js', 'offline.js', 'notify.js', 'alerts.js', 'dom.js', 'views/map.js', 'views/card.js'].map(read))).join('\n');
   check(!/diarycore|diary\.wasm|views\/collect/.test(first.replace("collect: () => import('./views/collect.js'),", '')) && !/diarycore|diary\.wasm|collect\.js/.test(html) && !preloads.some((p) => /collect|diarycore|diary\.wasm/.test(p)),
     '모은 일기 코드와 diary.wasm은 첫 화면에 싣지 않는다(그 화면을 열 때만 받는다)');
@@ -1710,9 +1707,38 @@ if (await exists('data/meta.json')) {
     && lines.every((l) => new TextEncoder().encode(l).length <= 75) && ics.text.endsWith('END:VCALENDAR\r\n'),
     '갈 곳 달력 파일: 라스베이거스 10:00은 UTC 18:00, 한 곳 30분, 때를 모르면 하루 종일, 쉼표 · 쌍반점은 풀어 쓰고, 줄은 75바이트에서 접는다');
   const [mapV, filesV] = await Promise.all(['views/map.js', 'views/settings-files.js'].map(read));
-  check(mapV.includes('shareBtn(row, shareSaid)') && mapV.includes('비공식 앱 · 공식 정보는 CES에서 확인') && filesV.includes("make('ics')") && filesV.includes('ces2027-갈곳-${today()}.ics')
+  check(!mapV.includes('shareBtn(') && mapV.includes('비공식 앱 · 공식 정보는 CES에서 확인') && filesV.includes("make('ics')") && filesV.includes('ces2027-갈곳-${today()}.ics')
     && !/fetch\(|sendBeacon|XMLHttpRequest/.test(filesV),
-    '회사 카드에 "보내기"와 "비공식 앱 · 공식 정보는 CES에서 확인" 한 줄, 설정의 갈 곳 목록에 "달력으로"(폰 안에서 파일만 만든다)');
+    '회사 카드에 "비공식 앱 · 공식 정보는 CES에서 확인" 한 줄(지도 카드의 "보내기"는 뺐다), 옛 설정 화면의 갈 곳 목록에 "달력으로"(폰 안에서 파일만 만든다)');
+}
+
+// 앱 줄이기(지도 + 명함 QR): 고른 회사(★) · 한 번에 넣기 주소(?pick=) · 홀까지 구글맵 길 찾기. 폰에 남은 일기 · 후기는 지우지 않는다.
+{
+  const P = await import('../web/picks.js');
+  const places = await json('data/places.json');
+  const placeBy = new Map(places.places.map((p) => [p.k, p]));
+  const ids = P.parsePick(' A1B2C3D4E5, 00130000008Rr46AAC ,bad!,x, 00130000008Rr46AAC,%20');
+  check(ids.join(' ') === 'A1B2C3D4E5 00130000008Rr46AAC' && P.parsePick(null).length === 0 && P.parsePick(Array.from({ length: 300 }, (_, i) => `abcdef${i}`).join(',')).length === 200,
+    '한 번에 넣기(?pick=): 쉼표로 나눈 id만 받고(꼴이 틀린 것은 버린다), 같은 것은 한 번, 200개까지');
+  const had = [{ id: 'keep01', day: 2, seen: true }];
+  const m = P.mergePicks(had, ['keep01', 'new001', 'gone01'], (id) => id !== 'gone01');
+  check(m.added === 1 && m.had === 1 && m.unknown === 1 && m.list.length === 2 && m.list[0] === had[0] && m.list[1].id === 'new001' && had.length === 1,
+    '한 번에 넣기는 더하기만 한다: 이미 고른 것(날짜 · 다녀옴 표시)은 그대로, 목록에 없는 회사는 넣지 않고 센다');
+  const gates = ['LVCC_W', 'LVCC_N', 'LVCC_C', 'LVCC_S2', 'VEN_G', 'ARIA', 'NOPE'].map((k) => P.gateOf(k, placeBy)?.ko || null);
+  const urls = P.GATES.map((g) => P.routeUrl(places, placeBy.get(g.k)));
+  check(gates.join('|') === 'LVCC 웨스트 홀|LVCC 노스 홀|LVCC 센트럴 홀|LVCC 사우스 홀|베네시안 엑스포|아리아 · C Space|'
+    && urls.every((u) => u && u.startsWith('https://www.google.com/maps/dir/?api=1&destination=') && !/[?&]key=|travelmode/.test(u))
+    && urls[1].includes(encodeURIComponent('Las Vegas Convention Center North Hall, 3150 Paradise Rd')) && urls[4].includes(encodeURIComponent('Venetian Expo, 201 Sands Ave')) && P.routeUrl(places, placeBy.get('BEACH')) === null,
+    '홀까지 길: 다섯 큰 홀(LVCC 웨스트 · 노스 · 센트럴 · 사우스, 베네시안 엑스포)마다 구글맵 길 찾기 주소(Maps URLs, 키 없음, 가는 수단은 구글맵에서 고른다)');
+  const [appS, findS, cssS, cardS, storeS] = await Promise.all(['app.js', 'views/find.js', 'app.css', 'views/card.js', 'store.js'].map((f) => readFile(join(dist, f), 'utf8')));
+  check(appS.includes("get('pick')") && appS.includes("sessionStorage.setItem('ces2027.pickIn', pick)") && appS.includes('history.replaceState') && findS.includes('mergePicks(getInterests(), parsePick(incoming)')
+    && findS.includes("'구글맵으로 길 찾기'") && findS.includes('구글맵 오프라인 지도를 미리 받아 두세요') && /\[data-offline\] \.fc-offline \{ display: block; \}/.test(cssS) && /\.fc-offline \{ display: none;/.test(cssS)
+    && /\.fc-booth \{ font-size: calc\(30px/.test(cssS) && /\.fc-name \{ font-size: calc\(19px/.test(cssS) && /\.fc-hall \{ font-size: calc\(18px/.test(cssS) && findS.includes('#/map/at/'),
+    '고른 회사 화면: 부스 번호 30px · 이름 19px · 홀 18px(글자 크기 단계를 따른다), 줄을 누르면 홀 지도의 부스 자리, 홀마다 "구글맵으로 길 찾기"와 인터넷이 없을 때만 보이는 "오프라인 지도를 미리 받아 두세요"');
+  // 지우는 코드가 없다: 앱 뼈대 · 새 화면은 일기 · 후기 · 만난 사람 · 명함 칸을 비우지 않는다(지운 번역 설정 셋만 치운다).
+  const removed = [...appS.matchAll(/removeItem\(([^)]*)\)/g)].map((x) => x[1]);
+  check(!/clearMine|localStorage\.clear|indexedDB\.deleteDatabase/.test(appS + findS + cardS) && removed.every((r) => r.includes('ces2027.${k}')) && !/removeItem/.test(findS.replace("sessionStorage.removeItem(PICK_IN)", '')) && storeS.includes("load('diary.v1', [])"),
+    '폰에 남은 일기 · 후기 · 만난 사람 · 명함은 지우지 않는다(앱 뼈대 · 고른 회사 · 명함 화면에 지우는 코드가 없다)');
 }
 
 
