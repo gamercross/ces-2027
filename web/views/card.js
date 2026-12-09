@@ -285,7 +285,7 @@ function mine(profile, edit, go, first) {
     shell.node);
 }
 
-export async function render({ go, rest = [] }) {
+export async function render({ go, rest = [], reframe }) {
   await cardCss();
   const profile = getProfile();
   // 화면 가득: 내 명함에서 온다. 닫으면 온 곳으로 돌아간다.
@@ -302,6 +302,8 @@ export async function render({ go, rest = [] }) {
   const showCard = (p, first = false) => {
     holder.replaceChildren(mine(p, () => edit(getProfile() || p), go, first));
     window.scrollTo(0, 0);
+    // 처음 만든 직후: 주소(#/card)는 그대로라 탭 표시를 다시 칠한다(만드는 동안엔 켜진 탭이 없었다).
+    if (first) reframe?.();
   };
   if (!profile) edit(null);
   else if (rest[0] === 'edit') edit(profile);

@@ -106,7 +106,7 @@ async function show() {
     let mod = null;
     // 화면 조각을 못 불러오면: 새 판과 옛 조각이 섞인 것일 수 있다. 새로 받아 한 번만 저절로 다시 연다.
     if (!lost) { try { mod = await VIEWS[name](); } catch (e) { if (await healOnce(e)) return; throw e; } }
-    const node = lost ? missing(lost) : await mod.render({ rest, go });
+    const node = lost ? missing(lost) : await mod.render({ rest, go, reframe: () => frameFor(name, rest) });
     if (mine !== turn) return;
     view.replaceChildren(node);
     if (name === 'got' && !getProfile()) return; // 명함만 보러 온 폰에는 앱을 담지 않는다
