@@ -62,7 +62,7 @@ h3 { font-size: var(--fs-body); }
   background: var(--bg);
 }
 .brand { display: flex; align-items: center; gap: var(--s2); min-height: var(--tap-min); min-width: 0; font-weight: 700; color: var(--ink); text-decoration: none; }
-.brand-icon { display: inline-flex; }
+.brand-icon { display: inline-flex; order: -1; }
 .brand-icon img { display: block; border-radius: 6px; }
 .brand-name { white-space: nowrap; }
 /* 뒤로: 탭이 아닌 화면에서만 왼쪽 위에 선다. 그때는 이름을 줄여 자리를 준다 */

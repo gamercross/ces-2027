@@ -2,6 +2,7 @@
 // 쓰는 법: node scripts/guide-page.mjs docs/테스터_안내.md dist/testers/index.html
 // 아는 꼴: 머리(--- … ---)는 건너뛴다 · # ## ### · 문단 · - 목록 · 1. 목록 · 표 · ``` 글 상자(복사 단추가 붙는다) · `글` · **굵게** · [글](주소).
 
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -67,12 +68,26 @@ export function toHtml(markdown) {
   return { title, body: out.join('\n') };
 }
 
-// 화면 한 장. 앱의 모양(../app.css)을 같이 쓴다. 복사 단추는 글 상자의 글을 그대로 복사한다.
+// 복사 단추는 글 상자의 글을 그대로 복사한다. 이 글의 sha256을 보안 머리글(CSP)에 적어 이것만 돌게 한다.
+const COPY_SCRIPT = `
+for (const button of document.querySelectorAll('[data-copy]')) {
+  button.addEventListener('click', async () => {
+    const box = button.closest('.copybox');
+    const note = box.querySelector('[role=status]');
+    try { await navigator.clipboard.writeText(box.querySelector('pre').textContent); note.textContent = '복사했다. 단톡방에 붙여 넣고 고친다.'; }
+    catch { note.textContent = '복사하지 못했다. 글을 길게 눌러 직접 복사한다.'; }
+  });
+}
+`;
+const CSP = `default-src 'self'; script-src 'sha256-${createHash('sha256').update(COPY_SCRIPT).digest('base64')}'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'`;
+
+// 화면 한 장. 앱의 모양(../app.css)을 같이 쓴다.
 export function page({ title, body }) {
   return `<!doctype html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${CSP}">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <title>${esc(title)} · 글로벌 어학연수 (비공식)</title>
@@ -100,16 +115,7 @@ main a { color: var(--accent); }
 <main>
 ${body}
 </main>
-<script>
-for (const button of document.querySelectorAll('[data-copy]')) {
-  button.addEventListener('click', async () => {
-    const box = button.closest('.copybox');
-    const note = box.querySelector('[role=status]');
-    try { await navigator.clipboard.writeText(box.querySelector('pre').textContent); note.textContent = '복사했다. 단톡방에 붙여 넣고 고친다.'; }
-    catch { note.textContent = '복사하지 못했다. 글을 길게 눌러 직접 복사한다.'; }
-  });
-}
-</script>
+<script>${COPY_SCRIPT}</script>
 </body>
 </html>
 `;

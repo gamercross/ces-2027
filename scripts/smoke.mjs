@@ -1020,6 +1020,18 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       && !script.includes("'unsafe-inline'") && !script.includes("'unsafe-eval'") && script.includes("'wasm-unsafe-eval'") && dir('default-src').join(' ') === "'self'" && dir('object-src').join(' ') === "'none'"
       && hosts.every((h) => /^https:\/\/(\*\.)?(huggingface\.co|hf\.co|exhibitors\.ces\.tech)$/.test(h)) && dir('img-src').includes('https://exhibitors.ces.tech') && dir('connect-src').includes('https://huggingface.co'),
       `보안 머리글(CSP): 스크립트는 이 주소의 파일과 안에 적은 ${inline.length}줄(sha256)만, 바깥은 ${[...new Set(hosts)].join(' · ')}뿐`);
+    // 같이 공개되는 다른 쪽(테스터 안내 · 보드 둘)에도 CSP가 첫 스크립트 · 모양보다 앞에 있다.
+    const others = ['testers/index.html', 'board/index.html', 'board/board.single.html'];
+    const pages = await Promise.all(others.map((f) => readFile(join(dist, f), 'utf8')));
+    const first = (p) => Math.min(...['<script', '<style', '<link'].map((t) => p.indexOf(t)).filter((i) => i >= 0));
+    const guide = pages[0].match(/<script>([\s\S]*?)<\/script>/);
+    check(pages.every((p) => p.indexOf('http-equiv="Content-Security-Policy"') > 0 && p.indexOf('http-equiv="Content-Security-Policy"') < first(p) && p.includes("object-src 'none'"))
+      && guide && pages[0].includes(`'sha256-${createHash('sha256').update(guide[1]).digest('base64')}'`),
+      `보안 머리글(CSP): 앱 말고 같이 공개되는 ${others.join(' · ')}에도 있다`);
+    // 이름 단추: 읽어 주는 이름이 보이는 글로 시작한다. 그림(alt)은 글 뒤에 두고 모양에서만 앞에 보인다.
+    const bar = page.slice(page.indexOf('<a class="brand"'), page.indexOf('</a>', page.indexOf('<a class="brand"')));
+    check(!bar.includes('aria-label') && bar.indexOf('brand-name') < bar.indexOf('brand-icon') && /\.brand-icon \{[^}]*order: -1;/.test(await readFile(join(dist, 'app.css'), 'utf8')),
+      '이름 단추: 읽어 주는 이름이 보이는 글("글로벌 어학연수 비공식")로 시작하고, 그림은 보이는 자리만 맨 앞이다');
   }
   // 무채색 테마(11/22): 회색 단계 + 강조색 하나. 탭마다 다른 강조색 · 파스텔 면이 없다. 회색이 아닌 값은 강조색 계열 · 상태색 · 고를 때만 쓰는 분야 칠하기, 그리고 명함 한 장의 색(nc-, R75. card.css와 명함 그림만 쓴다)뿐이다.
   const lightCss = tokCss.split(':root[data-theme="dark"]')[0];
