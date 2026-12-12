@@ -1,15 +1,13 @@
-// Playwright CLI test for R12, R21 and R24.
-// Run with: playwright-cli open about:blank
-//           playwright-cli run-code "$(cat scripts/browser-hardening.mjs)"
-// The app must be served from a stamped dist at http://127.0.0.1:47130/.
-async (page) => {
-  const URL = 'http://127.0.0.1:47130/';
-  const checks = [];
-  const check = (ok, what) => {
-    checks.push({ ok, what });
-    if (!ok) throw new Error(`안 됨: ${what}`);
-  };
-  const context = page.context();
+// 브라우저 시험: 위치(R12: 권한 거부 · 흐린 위치 · 튄 위치 · 뒤로 간 화면) · 홀 안 짐작 길(R21) · 인터넷 없이 다시 열기.
+// 알림(R24)은 #129에서 없어진 기능이라 뺐고, 남은 것(명함 넣는 부스의 지도 테두리)만 본다.
+// 쓰는 법: node scripts/browser-hardening.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]  (틀: scripts/lib-browser.mjs)
+
+import { run } from './lib-browser.mjs';
+
+await run({ title: 'hardening' }, async (t) => {
+  const { page } = await t.phone();
+  const URL = t.url;
+  const check = t.check;
   await page.setViewportSize({ width: 360, height: 740 });
   await page.addInitScript(() => {
     localStorage.setItem('ces2027.eventBooths.v1', JSON.stringify({ 'LVCC_N|10000': { by: 'team' } }));
@@ -20,8 +18,6 @@ async (page) => {
       watchPosition(success, error) { const id = ++window.__geo.next; window.__geo.watches.set(id, { success, error }); return id; },
       clearWatch(id) { window.__geo.cleared.push(id); window.__geo.watches.delete(id); },
     } });
-    Object.defineProperty(window, 'Notification', { configurable: true, value: { permission: 'denied' } });
-    window.__notificationCalls = [];
   });
   await page.route('**/data/exhibitors.json', (route) => route.fulfill({
     contentType: 'application/json',
@@ -37,12 +33,18 @@ async (page) => {
     }),
   }));
   await page.goto(`${URL}#/map/at/fixture-target`);
-  await page.getByRole('heading', { name: '부스 10100' }).waitFor();
+  await page.getByRole('heading', { name: '시험 목적 회사' }).waitFor();
 
   await page.getByRole('button', { name: '내 자리에서 길 보기' }).click();
+  await page.locator('svg.map polyline[aria-label="홀 안 짐작 길"]').first().waitFor({ state: 'attached' }).catch(() => {});
   check(await page.locator('svg.map polyline[aria-label="홀 안 짐작 길"]').count() === 1,
     'R21: 부스까지의 홀 안 길을 짐작으로 그린다');
 
+  // "내 위치" 칸은 판의 바탕에 있다: 카드를 닫고 판을 올린다.
+  await page.locator('.sheet-close').click();
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.querySelector('#view > .page').mapApi.sheet.setState('full'));
+  await page.waitForTimeout(600);
   await page.getByRole('button', { name: 'GPS로 찾기' }).click();
   await page.getByText('위치를 못 쓴다. 가까운 부스 번호를 적는다.').waitFor();
   check(true, 'R12: 위치 권한을 거부하면 부스 번호로 맞추는 방법을 알린다');
@@ -74,50 +76,35 @@ async (page) => {
   check(await page.getByRole('button', { name: '따라가기 끄기' }).count() === 1,
     'R12: 화면으로 돌아오면 따라가기를 다시 켠다');
 
-  await page.waitForFunction(() => !!navigator.serviceWorker?.controller);
-  await page.evaluate(async () => {
-    const reg = await navigator.serviceWorker.ready;
-    Object.defineProperty(reg, 'showNotification', {
-      configurable: true,
-      value: async (title) => { window.__notificationCalls.push(title); },
-    });
-  });
-  await page.waitForFunction(() => document.querySelector('#notice')?.hidden === false);
-  check((await page.locator('#notice-text').textContent()).includes('가까이에 명함 넣는 이벤트 부스'),
-    'R24: 권한이 막혀도 가까운 이벤트 부스를 화면 띠로 알린다');
-  await page.evaluate(async () => {
-    Notification.permission = 'granted';
-    const { checkAlerts } = await import('./notify.js');
-    await Promise.all([checkAlerts(), checkAlerts()]);
-    await checkAlerts();
-    window.dispatchEvent(new Event('pageshow'));
-    await checkAlerts();
-  });
-  check(await page.evaluate(() => window.__notificationCalls.length) === 1,
-    'R24: 앱으로 돌아오거나 여러 번 확인해도 같은 알림을 하루에 한 번만 보낸다');
-  const failedNotice = await page.evaluate(async () => {
-    localStorage.setItem('ces2027.alerts.v1', '{}');
-    const reg = await navigator.serviceWorker.ready;
-    Object.defineProperty(reg, 'showNotification', {
-      configurable: true,
-      value: async () => { throw new Error('test notification failure'); },
-    });
-    const { alerts, checkAlerts } = await import('./notify.js');
-    await checkAlerts();
-    return { fallback: alerts.fallback, error: alerts.error };
-  });
-  check(failedNotice.fallback && failedNotice.error.includes('알림을 띄우지 못해')
-    && await page.locator('#notice').isVisible()
-    && (await page.locator('#notice-text').textContent()).includes('알림을 띄우지 못해'),
-  'R24: 알림을 띄우지 못해도 오류와 함께 화면 띠로 알린다');
-
+  // R24(가까운 이벤트 부스 · 마감 알림 띠와 폰 알림)는 #129(앱 줄이기)에서 없어졌다: 알림 띠가 화면에 없고 알림을 거는 곳도 없다.
+  // 남은 일은 지도에서 보는 것이다: 전에 표시해 둔 "명함 넣는 부스"는 지도의 부스 칸에 테두리로 남는다.
   await page.unroute('**/data/exhibitors.json');
-  const client = await context.newCDPSession(page);
-  await client.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
+  await page.goto('about:blank');
+  await page.goto(`${URL}#/map`);
+  await page.locator('svg.map').waitFor();
+  await page.locator('.chip-go', { hasText: /^노스$/ }).click();
+  await page.waitForTimeout(2000);
+  const marked = await page.evaluate(() => {
+    localStorage.setItem('ces2027.eventBooths.v1', JSON.stringify({}));
+    const m = document.querySelector('#view > .page').mapApi;
+    const key = [...document.querySelectorAll('rect[data-key]')][0]?.dataset.key;
+    return { key, plain: document.querySelector(`rect[data-key="${key}"]`)?.getAttribute('stroke'), spot: m.spots.get(key) };
+  });
+  await page.addInitScript((key) => { try { localStorage.setItem('ces2027.eventBooths.v1', JSON.stringify({ [key]: { by: 'team' } })); } catch { /* 빈 쪽 */ } }, marked.key);
+  await page.goto('about:blank');
+  await page.goto(`${URL}#/map`);
+  await page.locator('svg.map').waitFor();
+  await page.locator('.chip-go', { hasText: /^노스$/ }).click();
+  await page.waitForTimeout(2000);
+  const edge = await page.evaluate((key) => { const r = document.querySelector(`rect[data-key="${key}"]`); return r && { stroke: r.getAttribute('stroke'), width: r.getAttribute('stroke-width') }; }, marked.key);
+  check(marked.plain === 'none' && !!edge && edge.stroke !== 'none' && Number(edge.width) > 0, `R24에서 남은 것: 명함 넣는 부스(${marked.key})는 지도에 테두리가 있다 (${JSON.stringify(edge)})`);
+
+  await page.waitForFunction(() => !!navigator.serviceWorker?.controller);
+  await page.waitForFunction(() => caches.keys().then((ks) => ks.length > 0));
+  t.net.up = false;
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.getByRole('heading', { name: '지도' }).waitFor();
+  await page.locator('svg.map').waitFor();
   check(await page.evaluate(async () => (await fetch('data/places.json')).ok),
     'R12 · R21: 받은 지도 자료와 앱 화면을 인터넷 없이 다시 연다');
-  await client.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-  return JSON.stringify(checks, null, 2);
-}
+  t.net.up = true;
+});

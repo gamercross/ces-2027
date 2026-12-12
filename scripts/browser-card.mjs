@@ -1,16 +1,19 @@
 // 명함 시험(R1 · R34 · R56 · R75): 만들기 · 보여 주기 · 받은 사람 · 내려받기 · 남이 꾸민 주소. 크롬과 사파리 엔진(WebKit) 둘 다.
-// 쓰는 법: node scripts/browser-card.mjs <주소> [--shots=폴더] [--lan=http://192.168.x.x:포트/]
-//   주소는 지은 dist를 연 것(예: http://127.0.0.1:47582/). --lan을 주면 안전하지 않은 주소(http)에서 나누기 · 복사 · 꺼짐 막기가 없을 때도 본다.
+// 쓰는 법: node scripts/browser-card.mjs <지은 dist 폴더 | 주소> [--browser=chromium|webkit] [--shots=폴더] [--lan=http://192.168.x.x:포트/]
+//   폴더를 주면 시험이 스스로 127.0.0.1에서 연다. 이미 열어 둔 것이면 주소를 준다. --lan을 주면 안전하지 않은 주소(http)에서 나누기 · 복사 · 꺼짐 막기가 없을 때도 본다.
+// #129(앱 줄이기) 뒤: 홈 · 만난 사람 화면과 "영어판에도 넣기" 고름이 없어졌다. 그것만 보던 검사는 빼고, 같은 일은 명함 화면에서 본다.
 // 사람 · 주소는 모두 지어낸 것이다. QR은 크롬의 BarcodeDetector로 화면 그림과 내려받은 그림에서 되읽는다.
 
-import { createRequire } from 'node:module';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { pw, serve } from './lib-browser.mjs';
 
-const need = createRequire(process.env.PLAYWRIGHT_CORE ? `${process.env.PLAYWRIGHT_CORE}/package.json` : '/opt/homebrew/lib/node_modules/@playwright/cli/package.json');
-const pw = need(process.env.PLAYWRIGHT_CORE ? '.' : 'playwright-core');
 const args = process.argv.slice(2);
-const URL0 = args.find((a) => !a.startsWith('--')) || 'http://127.0.0.1:47582/';
+const WHERE = args.find((a) => !a.startsWith('--')) || 'dist';
 const opt = (k) => (args.find((a) => a.startsWith(`--${k}=`)) || '').split('=').slice(1).join('=');
+const ONLY = opt('browser');
+const site = /^https?:/.test(WHERE) ? null : await readFile(resolve(WHERE, 'version.json')).then(() => serve(resolve(WHERE))).catch(() => { console.error(`지은 dist가 아니다: ${WHERE}`); process.exit(2); });
+const URL0 = site ? site.url : WHERE;
 const SHOTS = opt('shots');
 const LAN = opt('lan');
 const OFFICIAL = 'https://gamercross.github.io/ces-2027/';
@@ -150,7 +153,7 @@ async function run(name, browser) {
   };
   const spots = (o) => Object.entries(o).filter(([, t]) => PHONE.test(t)).map(([k]) => k).join(' ');
   const [enOff, koOff, enOn] = [spots(await leak({ ...REAL, lang: 'en' })), spots(await leak({ ...REAL, lang: 'ko' })), spots(await leak({ ...REAL, lang: 'en', phoneEn: true }))];
-  ok(enOff === '' && koOff.split(' ').length === 6 && enOn.split(' ').length === 6, '영어판에는 전화가 없다: 화면 · 그림 · 작은 QR · 큰 QR과 링크 · 연락처 파일 · 읽어 주는 글(이미 저장된 명함도). 한국어판과 "영어판에도 넣기"를 켠 영어판에는 있다', `영어판에 나온 곳: ${enOff || '없음'}`);
+  ok(enOff === '' && koOff.split(' ').length === 6 && enOn === '', '영어판에는 전화가 없다: 화면 · 그림 · 작은 QR · 큰 QR과 링크 · 연락처 파일 · 읽어 주는 글(이미 저장된 명함도, 옛 "영어판에도 넣기"가 켜져 있어도). 한국어판에는 있다', `영어판에 나온 곳: ${enOff || '없음'} · 한국어판: ${koOff}`);
   const eb = await c1.evaluate(async (r) => { const C = await import('./cardcode.js'), F = await import('./cardface.js'); const c = C.cleanCard({ ...r, lang: 'en' }); return F.face(c, 'back', 'en', F.qrOf(c, 'card')).filter((o) => o.t === 'qr' || /github\.io|^sealgaekim$|^sealocean1$|@/.test(o.text || '')).map((o) => ({ t: o.text || 'QR', y: o.y, size: o.size })); }, REAL);
   const yOf = (t) => eb.find((o) => o.t === t)?.y || 0;
   ok(eb.find((o) => o.t === 'QR').size >= 199 && yOf('sealocean1.github.io') > 267 && yOf('sealgaekim') > yOf('sealocean1.github.io') && yOf('sealocean1') > yOf('sealgaekim') && !eb.some((o) => o.t.includes('@')), '영어판 뒷면: QR 20mm, 그 아래 사이트 주소, 그 아래 링크드인과 깃허브. 메일은 앞면에 있다', eb.map((o) => `${o.t} ${Math.round(o.y)}`).join(' · '));
@@ -178,7 +181,7 @@ async function run(name, browser) {
   ok((await c1.locator('.nc-page').innerText()).includes('작은 QR에는 이름과 연락처가, 크게 띄운 QR에는 걸어온 길까지 담긴다.'), '"내 명함"의 한 줄이 두 QR에 담긴 것을 말한다');
 
   // 옮기기: 다 담은 링크를 만들어 새 폰에서 붙인다. 바로 저장하지 않는다.
-  const FULLER = { ...REAL, discord: 'seal.bot', accent: 'coral', lang: 'en', phoneEn: true };
+  const FULLER = { ...REAL, discord: 'seal.bot', accent: 'coral', lang: 'en' };
   await c1.addInitScript(() => { Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__copied = t; } }, configurable: true }); });
   await put(c1, FULLER);
   await go(c1, '#/card');
@@ -189,7 +192,7 @@ async function run(name, browser) {
   await moveBtn.tap();
   await c1.waitForTimeout(100);
   const moved = await c1.evaluate(() => window.__copied);
-  ok(warned && moved === moveUrl(FULLER) && JSON.stringify(decodeCard(codeOf(moved))) === JSON.stringify(cleanCard(FULLER)), '다른 폰으로 옮기기: 두 말 · 전화 · "영어판에도 넣기" · 강조색까지 다 담은 링크를 건네고, 내 폰에만 보내라고 알린다. Node에서 만든 링크와 글자 하나 다르지 않다', `${moved?.length}자`);
+  ok(warned && moved === moveUrl(FULLER) && JSON.stringify(decodeCard(codeOf(moved))) === JSON.stringify(cleanCard(FULLER)), '다른 폰으로 옮기기: 두 말 · 전화 · 강조색까지 다 담은 링크를 건네고, 내 폰에만 보내라고 알린다. Node에서 만든 링크와 글자 하나 다르지 않다', `${moved?.length}자`);
   const n1 = await open();
   const stored = () => n1.evaluate(() => JSON.parse(localStorage.getItem('ces2027.profile.v1')));
   const paste = async (text) => { if (await n1.getByRole('button', { name: '만든 명함 가져오기' }).count()) await n1.getByRole('button', { name: '만든 명함 가져오기' }).tap(); await n1.getByLabel('만든 명함 가져오기').fill(text); };
@@ -203,8 +206,8 @@ async function run(name, browser) {
   ok(await n1.locator('#bring-error').isHidden(), '붙인 것을 지우면 알림도 사라진다');
   await paste(`내 명함 옮기기 ${moved}\n`);
   await n1.locator('.nc-bring [role=status]', { hasText: '눌러야 저장된다' }).waitFor();
-  const filled = await n1.evaluate(() => ({ nick: document.querySelector('[name=nick]').value, tag: document.querySelector('[name=tag]:checked')?.value, phone: document.querySelector('[name=phone]').value, en: document.querySelector('[name=phoneEn]').checked, rows: document.querySelectorAll('.nc-row').length, accent: document.querySelector('[name=accent]:checked').value, card: document.querySelector('.nc-live').textContent }));
-  ok((await stored()) === null && filled.nick === '김물개' && filled.tag === 'stu' && filled.phone === REAL.phone && filled.en && filled.rows === 6 && filled.accent === 'coral' && filled.card.includes('Whale broadcasting'), '가져오기: 링크를 붙이면 칸이 다 채워지고 위의 명함이 바뀌지만 아직 저장하지 않는다');
+  const filled = await n1.evaluate(() => ({ nick: document.querySelector('[name=nick]').value, tag: document.querySelector('[name=tag]:checked')?.value, phone: document.querySelector('[name=phone]').value, rows: document.querySelectorAll('.nc-row').length, accent: document.querySelector('[name=accent]:checked').value, card: document.querySelector('.nc-live').textContent }));
+  ok((await stored()) === null && filled.nick === '김물개' && filled.tag === 'stu' && filled.phone === REAL.phone && filled.rows === 6 && filled.accent === 'coral' && filled.card.includes('Whale broadcasting'), '가져오기: 링크를 붙이면 칸이 다 채워지고 위의 명함이 바뀌지만 아직 저장하지 않는다');
   const clear = await n1.evaluate(() => { const r = document.querySelector('.nc-bring [role=status]').getBoundingClientRect(); return r.bottom <= document.querySelector('.tabs').getBoundingClientRect().top && r.top >= document.querySelector('.nc-live').getBoundingClientRect().bottom; });
   ok(clear, '가져온 뒤의 한 줄이 위의 명함과 아래 탭에 가리지 않는다');
   ok((await probe(n1)).length === 0, '가져온 화면: 넘침 0 · 48px', (await probe(n1)).join(' / '));
@@ -234,7 +237,7 @@ async function run(name, browser) {
   await go(p, '#/card');
   await p.locator('.nc-svg').first().waitFor();
   const firstView = await p.evaluate(() => ({ btn: Math.round(document.querySelector('.nc-form button[type=submit]').getBoundingClientRect().bottom), tabs: Math.round(document.querySelector('.tabs').getBoundingClientRect().top), req: document.querySelectorAll('.nc-form [required]').length, back: document.querySelector('#back').hidden, names: [...document.querySelectorAll('.nc-form input:not([type=radio])')].map((n) => n.name).join(' ') }));
-  ok(firstView.btn <= firstView.tabs && firstView.req === 1 && firstView.back && firstView.names === 'nick line nameEn lineEn linkedin github discord site mail phone phoneEn', '처음 만들기: 이름 · 나 · 만들기 단추가 360 × 740 한 화면에 들고, 나머지는 그 아래 선택 칸이다', `단추 아래 끝 ${firstView.btn} · 탭 ${firstView.tabs}`);
+  ok(firstView.btn <= firstView.tabs && firstView.req === 1 && firstView.back && firstView.names === 'nick line nameEn lineEn linkedin github discord site mail phone', '처음 만들기: 이름 · 나 · 만들기 단추가 360 × 740 한 화면에 들고, 나머지는 그 아래 선택 칸이다', `단추 아래 끝 ${firstView.btn} · 탭 ${firstView.tabs}`);
   await p.getByRole('button', { name: '명함 만들기' }).tap();
   ok((await p.locator('.error').innerText()) === '이름이나 별명을 적는다.' && (await p.getByLabel('이름이나 별명', { exact: true }).count()) === 1, '이름을 비우면 막힌다(칸의 이름은 "이름이나 별명")');
   await p.locator('input[name=nick]').fill('물개');
@@ -276,7 +279,7 @@ async function run(name, browser) {
   ok((await p.locator('.nc-seen').innerText()) === 'QR을 찍은 사람은 여기 적은 것을 본다.', '메일을 처음 적을 때 한 줄만 알린다');
   await p.locator('.nc-accent[data-k=sky]').tap();
   ok((await p.locator('.nc-live .nc-front, .nc-live .nc-face').first().locator('rect').nth(1).getAttribute('fill')) === '#9ccbff', '강조색을 고르면 줄의 색이 바뀐다');
-  await go(p, '#/home');
+  await go(p, '#/find');
   await go(p, '#/card/edit');
   ok((await p.locator('input[name=mail]').inputValue()) === 'seal@example.com', '적다가 다른 탭에 다녀와도 적던 것이 남아 있다');
   await p.getByRole('button', { name: '명함 고치기 끝' }).tap();
@@ -287,15 +290,12 @@ async function run(name, browser) {
   // 3. 보여 주기
   const s = await open();
   await put(s, FULL);
-  await go(s, '#/home');
-  // R77(12/6): 한눈에 보기 줄은 줄 전체가 눌린다(줄 가운데를 누른다).
-  await s.locator('.glance .setrow.go', { hasText: '내 명함' }).tap();
-  // 12/8(항목 137): 홈 "내 명함"은 명함 화면(#/card)으로 가고, 화면 가득은 "보여 주기"로 연다.
+  await go(s, '#/card');
   await s.getByRole('button', { name: '보여 주기', exact: true }).tap();
   await s.locator('.show').waitFor();
   await s.waitForTimeout(200);
   const big = await s.evaluate(() => { const r = document.querySelector('.show-card').getBoundingClientRect(); const cover = document.elementFromPoint(40, innerHeight - 10)?.closest('.show'); return { w: Math.round(r.width), h: Math.round(r.height), cover: !!cover, inert: document.querySelector('.tabs').inert, focus: !!document.activeElement.closest('.show') }; });
-  ok(big.w >= 366 && big.h >= 655 && big.cover && big.inert && big.focus, '홈에서 한 번에 화면 가득 열린다(390 × 844, 명함을 눕혀서)', `${big.w} × ${big.h}`);
+  ok(big.w >= 366 && big.h >= 655 && big.cover && big.inert && big.focus, '명함 화면의 "보여 주기" 한 번에 화면 가득 열린다(390 × 844, 명함을 눕혀서)', `${big.w} × ${big.h}`);
   await shot(s, '3-화면가득-앞');
   const bar = () => s.evaluate(() => { const v = document.querySelector('.show-card .nc-face:not([hidden]) .nc-svg'); const r = [...v.querySelectorAll('rect')].find((x) => x.getAttribute('fill') === '#f0dc48'); return { y: r.getAttribute('y'), h: r.getAttribute('height'), x: Number(r.getAttribute('x')), w: Number(r.getAttribute('width')), back: !!v.closest('.nc-back') }; });
   const f = await bar();
@@ -317,8 +317,8 @@ async function run(name, browser) {
   ok((await s.locator('.show-name').innerText()) === 'Seal Kim', '보여 주는 중에 단추 하나로 영어판이 된다');
   await s.getByRole('button', { name: 'Close' }).tap();
   await s.waitForTimeout(400);
-  ok((await s.evaluate(() => location.hash)) === '#/card' && (await s.evaluate(() => document.querySelector('.tabs a[aria-current="page"]')?.dataset.tab)) === 'home' && !(await s.evaluate(() => document.querySelector('.tabs').inert || document.body.classList.contains('nc-open'))), '닫으면 온 곳(명함 화면, 아래 탭 홈)으로 돌아가고 탭이 다시 눌린다');
-  // 12/8(항목 137): 설정에는 명함 줄이 없다. 명함 화면에서 다시 연다.
+  ok((await s.evaluate(() => location.hash)) === '#/card' && (await s.evaluate(() => document.querySelector('.tabs a[aria-current="page"]')?.dataset.tab)) === 'card' && !(await s.evaluate(() => document.querySelector('.tabs').inert || document.body.classList.contains('nc-open'))), '닫으면 온 곳(명함 화면, 아래 탭 명함)으로 돌아가고 탭이 다시 눌린다');
+  // 명함 화면에서 다시 연다.
   await s.getByRole('button', { name: '보여 주기', exact: true }).tap();
   await s.locator('.show').waitFor();
   await s.waitForTimeout(200);
@@ -390,24 +390,6 @@ async function run(name, browser) {
   await go(u, `#card=${codeOf(wantUrl)}`);
   await u.locator('.nc-kept').waitFor();
   ok((await people()).length === 1 && (await u.locator('.nc-kept').innerText()).includes('이미 있다'), '두 번 열어도 한 사람이다');
-  await go(u, '#/people');
-  await u.getByRole('link', { name: '명함', exact: true }).tap();
-  await u.locator('.nc-got').waitFor();
-  ok((await u.locator('h1').innerText()) === '물개 님의 명함' && await u.locator('#back').isVisible(), '만난 사람에서 받은 명함을 다시 열고 뒤로 올 수 있다');
-  await put(u, { nick: '펭귄', tag: 'job' });
-  await go(u, '#/people/new');
-  if (await u.locator('form.paste').isHidden()) await u.getByRole('button', { name: '주소 붙여넣기' }).tap();
-  await u.locator('input[name=addr]').fill(wantUrl);
-  await u.getByRole('button', { name: '남기기' }).tap();
-  await u.locator('input[name=talk]').waitFor();
-  who = await people();
-  ok(who.length === 1 && who[0].nick === '물개' && who[0].links.some((l) => l.kind === 'card'), '"명함 받기"에 주소를 붙여 넣어도(카메라로 읽은 것과 같은 길) 이름 · 연락처 · 명함이 남는다');
-  await go(u, '#/people/new');
-  if (await u.locator('form.paste').isHidden()) await u.getByRole('button', { name: '주소 붙여넣기' }).tap();
-  await u.locator('input[name=addr]').fill(wantUrl.slice(0, -9));
-  await u.getByRole('button', { name: '남기기' }).tap();
-  ok((await u.locator('.panel [role=status]').allInnerTexts()).join(' ').includes('명함 주소를 읽지 못했다') && (await people()).length === 1, '잘린 명함 주소는 받지 않고 한 줄로 알린다');
-
   // 7. 내려받기: 파일 넷을 실제로 받아 되읽는다
   const d = await open();
   await d.addInitScript(() => { Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true }); Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); });
@@ -569,9 +551,10 @@ async function run(name, browser) {
   for (const ctx of browser.contexts()) if (ctx !== reader.context()) await ctx.close();
 }
 
-await run('크롬', chrome);
-const wk = await pw.webkit.launch().catch(() => null);
-if (wk) { await run('사파리 엔진', wk); await wk.close(); } else console.log('주의 | WebKit이 없어 크롬만 봤다.');
+// QR을 되읽는 데에 크롬이 늘 필요하다. 한 엔진만 시험할 때도 크롬은 띄운다.
+if (ONLY !== 'webkit') await run('크롬', chrome);
+if (ONLY !== 'chromium') { const wk = await pw.webkit.launch(); await run('사파리 엔진', wk); await wk.close(); }
 await chrome.close();
+site?.close();
 console.log(`\n됨 ${good} · 안 됨 ${bad}`);
 if (bad) process.exitCode = 1;
