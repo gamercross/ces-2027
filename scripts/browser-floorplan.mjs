@@ -1,14 +1,27 @@
-// Playwright CLI test: 정식 배치도가 열리면 부스 칸이 그 자리 · 크기로 바뀌는가 (R68, 시험용 가짜 배치도).
-// 먼저: node scripts/fake-floorplan.mjs dist LVCC_W <사본 폴더>  → 그 사본을 http://127.0.0.1:47573/ 에서 연다.
-// Run with: playwright-cli open about:blank
-//           playwright-cli run-code "$(cat scripts/browser-floorplan.mjs)"
-// SHOTS를 채우면(절대 경로나 레포 바탕의 상대 경로) 그림을 그 폴더에 남긴다.
-async (page) => {
-  const URL = 'http://127.0.0.1:47573/';
-  const SHOTS = '';
-  const checks = [];
-  const check = (ok, what) => { checks.push({ ok, what }); if (!ok) throw new Error(`안 됨: ${what}`); };
-  const shot = async (name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}${name}` }); };
+// 브라우저 시험: 정식 배치도가 열리면 부스 칸이 그 자리 · 크기로 바뀌는가 (R68, 시험용 가짜 배치도).
+// 가짜 배치도는 시험이 스스로 만든다(scripts/fake-floorplan.mjs로 LVCC_W를 넣은 임시 사본).
+// 쓰는 법: node scripts/browser-floorplan.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]  (틀: scripts/lib-browser.mjs)
+
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { run } from './lib-browser.mjs';
+
+async function prepare(dist) {
+  const base = await mkdtemp(join(tmpdir(), 'ces-plan-'));
+  const out = join(base, 'dist');
+  const made = spawnSync(process.execPath, [fileURLToPath(new URL('./fake-floorplan.mjs', import.meta.url)), dist, 'LVCC_W', out], { encoding: 'utf8' });
+  if (made.status !== 0) throw new Error(`가짜 배치도를 못 만들었다: ${made.stderr || made.stdout}`);
+  return { dist: out, cleanup: () => rm(base, { recursive: true, force: true }) };
+}
+
+await run({ title: 'floorplan', prepare }, async (t) => {
+  const { page } = await t.phone();
+  const URL = t.url;
+  const check = t.check;
+  const shot = (name) => t.shot(page, name.replace(/\.png$/, ''));
   const settle = (ms = 700) => page.waitForTimeout(ms);
   const errors = [];
   await page.context().setOffline(false);
@@ -23,7 +36,7 @@ async (page) => {
   });
   await page.goto('about:blank');
   // 빈 쪽(about:blank)에서 나는 오류는 앱 것이 아니라서 세지 않는다.
-  page.on('pageerror', (e) => { if (page.url().startsWith(URL)) errors.push(String(e)); });
+  page.on('pageerror', (e) => { if (page.url().startsWith(URL) && !t.left(String(e))) errors.push(String(e)); });
   await page.goto(`${URL}#/map`);
   await page.locator('svg.map').waitFor();
   await settle(1200);
@@ -74,5 +87,4 @@ async (page) => {
   check(await roughShown(), '3D: 짐작인 홀(노스)로 가면 "부스 자리는 대략" 줄이 다시 보인다');
 
   check(errors.length === 0, `화면 오류 없음 (${errors.length}건${errors.length ? `: ${errors[0]}` : ''})`);
-  return JSON.stringify(checks, null, 2);
-}
+});

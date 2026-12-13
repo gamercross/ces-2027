@@ -1007,7 +1007,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       && mapV2.includes('mapScale()') && !/\bMIN_FONT\b.*size:/.test(mapV2.replace(/import .*\n/, '')),
       `글자 크기: 네 단계(배율 ${body.join(' · ')}, 제목은 ${head.join(' · ')}까지만, 지도 글자는 ${Math.max(...mapS)}배까지)를 첫 그림 전에 걸고 설정 맨 위와 홈의 "설정"에서 고른다(코드는 setrows.js 한 벌)`);
   }
-  // 보안 머리글(CSP, 12/8): index.html의 meta 한 줄. 안의 <script> 줄마다 sha256이 CSP에 있어야 돈다. 바깥은 받아쓰기 모델(huggingface)과 공식 로고(exhibitors.ces.tech)뿐이다.
+  // 보안 머리글(CSP, 12/8): index.html의 meta 한 줄. 안의 <script> 줄마다 sha256이 CSP에 있어야 돈다. 바깥은 공식 로고(exhibitors.ces.tech) 그림뿐이고 받기(connect-src)는 이 주소만이다.
   {
     const { createHash } = await import('node:crypto');
     const page = await readFile(join(dist, 'index.html'), 'utf8');
@@ -1018,7 +1018,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
     const hosts = [...csp.matchAll(/https:\/\/[^\s;]+/g)].map((m) => m[0]);
     check(csp && page.indexOf('Content-Security-Policy') < page.indexOf('<script') && inline.length >= 1 && inline.every((h) => script.includes(h))
       && !script.includes("'unsafe-inline'") && !script.includes("'unsafe-eval'") && script.includes("'wasm-unsafe-eval'") && dir('default-src').join(' ') === "'self'" && dir('object-src').join(' ') === "'none'"
-      && hosts.every((h) => /^https:\/\/(\*\.)?(huggingface\.co|hf\.co|exhibitors\.ces\.tech)$/.test(h)) && dir('img-src').includes('https://exhibitors.ces.tech') && dir('connect-src').includes('https://huggingface.co'),
+      && hosts.every((h) => h === 'https://exhibitors.ces.tech') && dir('img-src').includes('https://exhibitors.ces.tech') && dir('connect-src').join(' ') === "'self'",
       `보안 머리글(CSP): 스크립트는 이 주소의 파일과 안에 적은 ${inline.length}줄(sha256)만, 바깥은 ${[...new Set(hosts)].join(' · ')}뿐`);
     // 같이 공개되는 다른 쪽(테스터 안내 · 보드 둘)에도 CSP가 첫 스크립트 · 모양보다 앞에 있다.
     const others = ['testers/index.html', 'board/index.html', 'board/board.single.html'];
@@ -1753,6 +1753,14 @@ if (await exists('data/meta.json')) {
     '폰에 남은 일기 · 후기 · 만난 사람 · 명함은 지우지 않는다(앱 뼈대 · 고른 회사 · 명함 화면에 지우는 코드가 없다)');
 }
 
+// 브라우저 시험(scripts/browser-*.mjs)은 node로 돌리면 실제로 돈다. 전에는 playwright-cli용 조각(async (page) => …)이라 node에서는 아무것도 안 하고 성공으로 끝났다.
+{
+  const dir = new URL('./', import.meta.url);
+  const tests = (await readdir(dir)).filter((f) => /^browser-.*\.mjs$/.test(f));
+  const dead = [];
+  for (const f of tests) { const src = await readFile(new URL(f, dir), 'utf8'); if (!/^import /m.test(src) || !/await run\(|process\.exit/.test(src)) dead.push(f); }
+  check(tests.length > 0 && dead.length === 0, `브라우저 시험 ${tests.length}개는 모두 node로 돌면 실제로 도는 꼴이다 ${dead.join(' ')}`);
+}
 
 const table = ['무엇 | 본 것', '--- | ---', ...lines].join('\n');
 console.log(table);

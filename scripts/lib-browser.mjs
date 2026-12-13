@@ -1,0 +1,156 @@
+// 브라우저 시험(scripts/browser-*.mjs)이 같이 쓰는 틀. 지은 dist를 127.0.0.1에서 열고 크롬과 사파리 엔진(WebKit)에서 차례로 돌린다.
+// 쓰는 법: node scripts/browser-<이름>.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<그림 폴더>]
+//   dist는 자료가 든 것(전시사 자료 · core.wasm, scripts/stamp.mjs까지 돈 것). Playwright는 playwright-cli(전역)의 것을 쓰고, 다른 곳의 것은 PLAYWRIGHT_CORE=<폴더>.
+// 실패로 끝나는 것: 검사 하나라도 안 됨 · 시험이 중간에 멈춤 · 검사가 하나도 없음 · 자바스크립트 오류 · 보안 머리글(CSP) 위반.
+// t.known(ok, what)은 앱에 남아 있는 것으로 확인한 흠이다: 안 되면 "알려진 것"으로 알리되 실패로 치지 않는다(고쳐지면 check로 바꾼다).
+// 그림은 --shots를 줄 때만 남긴다(레포에 저절로 쓰지 않는다). 시험에 나오는 사람 · 주소는 지어낸 것이다.
+
+import { createServer } from 'node:http';
+import { mkdir, readFile, stat } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { extname, join, resolve } from 'node:path';
+
+const need = createRequire(process.env.PLAYWRIGHT_CORE ? `${process.env.PLAYWRIGHT_CORE}/package.json` : '/opt/homebrew/lib/node_modules/@playwright/cli/package.json');
+export const pw = need(process.env.PLAYWRIGHT_CORE ? '.' : 'playwright-core');
+
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' };
+const ENGINES = { chromium: '크롬', webkit: 'WebKit' };
+
+// 시험용 서버. net.up = false면 연결을 그냥 끊는다(비행기 모드처럼). net.swap(path, body)로 내용을 바꿔 줄 수 있고, net.cache로 담는 머리글을 바꾸며, net.served에 받은 길이 남는다.
+export async function serve(dist) {
+  const net = { up: true, served: [], swap: null, cache: 'no-cache' };
+  const server = createServer(async (req, res) => {
+    if (!net.up) { req.socket.destroy(); return; }
+    const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    try {
+      if (path === '/favicon.ico') { res.writeHead(204); res.end(); return; }
+      let file = join(dist, path);
+      const kind = await stat(file).catch(() => null);
+      if (kind?.isDirectory()) file = join(file, 'index.html');
+      let body = kind ? await readFile(file) : null;
+      if (net.swap) body = await net.swap(path, body);
+      if (body == null) { res.writeHead(404); res.end('없다'); return; }
+      net.served.push(path);
+      res.writeHead(200, { 'content-type': TYPES[extname(file)] || 'application/octet-stream', 'cache-control': net.cache });
+      res.end(body);
+    } catch { res.writeHead(404); res.end('없다'); }
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  return { net, url: `http://127.0.0.1:${server.address().port}/`, close: () => { server.closeAllConnections?.(); server.close(); } };
+}
+
+// prepare(dist)를 주면 그것이 돌려주는 폴더를 연다(시험용으로 고친 사본). 시험이 끝나면 cleanup()을 부른다.
+export async function run({ title, timeout = 20000, prepare }, body) {
+  const args = process.argv.slice(2);
+  const opt = (k) => (args.find((a) => a.startsWith(`--${k}=`)) || '').split('=').slice(1).join('=');
+  const dist = resolve(args.find((a) => !a.startsWith('--')) || 'dist');
+  const shots = opt('shots') ? resolve(opt('shots')) : '';
+  const engines = opt('browser') ? [opt('browser')] : Object.keys(ENGINES);
+  await readFile(join(dist, 'version.json')).catch(() => { console.error(`지은 dist가 아니다: ${dist} (scripts/stamp.mjs까지 돈 폴더를 준다)`); process.exit(2); });
+  if (shots) await mkdir(shots, { recursive: true });
+  const made = prepare ? await prepare(dist) : null;
+  const root = made?.dist || dist;
+  let failed = 0;
+
+  for (const engine of engines) {
+    const label = ENGINES[engine];
+    const site = await serve(root);
+    const browser = await pw[engine].launch(engine === 'chromium' ? { channel: 'chrome' } : {});
+    const results = [];
+    const errors = [];
+    const outside = [];
+    const knownBad = [];
+    const contexts = [];
+    const check = (ok, what) => {
+      results.push({ ok: !!ok, what });
+      if (!ok) console.log(`안 됨 | ${label} | ${what}`);
+      return !!ok;
+    };
+    const known = (ok, what) => {
+      results.push({ ok: true, what });
+      if (!ok) { knownBad.push(what); console.log(`  알려진 것 | ${label} | ${what}`); }
+      return !!ok;
+    };
+    // 폰 하나(폰 크기의 창). 손가락만 있는 폰처럼 보려면 hasTouch: true를 준다(그러면 지도의 + · − 단추가 지도 밖 '지도 크기' 줄로 간다).
+    // WebKit은 받는 중에 쪽을 떠나면 같은 곳(127.0.0.1)의 파일도 "access control checks" 오류로 알린다. 시험이 쪽을 옮겨서 생기는 것이라 세지 않는다.
+    // 자기 오류 듣기를 따로 두는 시험도 t.left로 같은 것을 거른다.
+    const left = (m) => engine === 'webkit' && m.includes(new URL(site.url).host) && m.includes('due to access control checks');
+    // 폰 하나. 자바스크립트 오류 · CSP 위반 · 밖으로 나간 요청을 모두 모은다. 폰마다 저장소가 따로다.
+    const phone = async ({ width = 390, height = 844, init, initArg, ...rest } = {}) => {
+      const context = await browser.newContext({ viewport: { width, height }, locale: 'ko-KR', ...rest });
+      contexts.push(context);
+      context.setDefaultTimeout(timeout);
+      await context.exposeBinding('__violation', (_, v) => errors.push(`CSP 위반 ${v}`));
+      await context.addInitScript(() => document.addEventListener('securitypolicyviolation', (e) => window.__violation(`${e.violatedDirective} ${e.blockedURI}`)));
+      if (init) await context.addInitScript(init, initArg);
+      context.on('request', (r) => { const u = r.url(); if (!u.startsWith(site.url) && !/^(data|blob|about):/.test(u)) outside.push(u); });
+      // 빈 쪽(about:blank)에서 시험이 넣은 글이 낸 오류는 앱 것이 아니라서 세지 않는다.
+      context.on('weberror', (e) => { if (!e.page()?.url().startsWith('about:') && !left(e.error().message)) errors.push(`자바스크립트 오류 ${e.error().message}`); });
+      context.on('console', (m) => { if (/Content.Security.Policy|Refused to (load|connect|execute)/i.test(m.text())) errors.push(`CSP 위반 ${m.text()}`); });
+      const page = await context.newPage();
+      return { context, page };
+    };
+    // 손가락. touch('touchStart'|'touchMove'|'touchEnd', [[x, y, id], …]). touchEnd에 점을 주면 그 손가락만 뗀다(비우면 모두).
+    // 크롬은 CDP의 진짜 터치다. WebKit에는 그 길이 없어 손가락 아래 요소에 포인터 · 터치 이벤트를 만들어 보낸다(움직이지 않고 짧게 떼면 click도).
+    const fingers = async (page) => {
+      if (engine === 'chromium') {
+        const cdp = await page.context().newCDPSession(page);
+        await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+        return (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id], i) => ({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, id: id || i + 1, radiusX: 8, radiusY: 8, force: 1 })) });
+      }
+      // 이벤트를 보낸 뒤 한 장면을 기다린다: 크롬의 진짜 터치처럼, 다음 손짓 전에 화면이 따라와 있게.
+      return (type, pts) => page.evaluate(async ([kind, list]) => {
+        const down = (window.__fingers ||= new Map());
+        const points = list.map(([x, y, id], i) => ({ x, y, id: id || i + 1 }));
+        const send = (f, name) => f.target.dispatchEvent(new PointerEvent(name, { pointerId: 100 + f.id, pointerType: 'touch', isPrimary: f.primary, clientX: f.x, clientY: f.y, bubbles: true, cancelable: true, composed: true, button: 0, buttons: name === 'pointerup' ? 0 : 1 }));
+        const old = (f, name) => {
+          const e = new Event(name, { bubbles: true, cancelable: true });
+          const of = (g) => ({ identifier: g.id, clientX: g.x, clientY: g.y, target: g.target });
+          Object.defineProperty(e, 'touches', { value: [...down.values()].map(of) });
+          Object.defineProperty(e, 'changedTouches', { value: [of(f)] });
+          f.target.dispatchEvent(e);
+        };
+        if (kind === 'touchStart') {
+          for (const p of points) {
+            if (down.has(p.id)) continue;
+            const f = { ...p, target: document.elementFromPoint(p.x, p.y) || document.body, x0: p.x, y0: p.y, at: performance.now(), primary: !down.size, alone: !down.size };
+            for (const g of down.values()) g.alone = false;
+            down.set(p.id, f);
+            send(f, 'pointerdown');
+            old(f, 'touchstart');
+          }
+        } else if (kind === 'touchMove') {
+          for (const p of points) { const f = down.get(p.id); if (!f) continue; f.x = p.x; f.y = p.y; send(f, 'pointermove'); old(f, 'touchmove'); }
+        } else {
+          for (const id of points.length ? points.map((p) => p.id) : [...down.keys()]) {
+            const f = down.get(id);
+            if (!f) continue;
+            send(f, 'pointerup');
+            down.delete(id);
+            old(f, 'touchend');
+            if (f.alone && Math.hypot(f.x - f.x0, f.y - f.y0) < 10 && performance.now() - f.at < 500) f.target.dispatchEvent(new MouseEvent('click', { clientX: f.x, clientY: f.y, bubbles: true, cancelable: true, composed: true }));
+          }
+        }
+        await new Promise((done) => requestAnimationFrame(() => done()));
+      }, [type, pts]);
+    };
+    const t = {
+      engine, label, dist: root, url: site.url, net: site.net, browser, check, known, phone, fingers, outside, left,
+      info: (what) => console.log(`  사실 | ${label} | ${what}`),
+      shot: async (page, name) => { if (shots) await page.screenshot({ path: join(shots, `${engine}-${name}.png`) }); },
+      json: async (path) => JSON.parse(await readFile(join(root, path), 'utf8')),
+    };
+    let stopped = '';
+    try { await body(t); } catch (e) { stopped = String(e.message || e).split('\n').slice(0, 3).join(' / ').slice(0, 400); }
+    for (const c of contexts) await c.close().catch(() => {});
+    await browser.close();
+    site.close();
+    for (const e of [...new Set(errors)]) console.log(`안 됨 | ${label} | ${e.slice(0, 300)}`);
+    if (stopped) console.log(`멈춤 | ${label} | ${stopped}`);
+    const bad = results.filter((r) => !r.ok).length + new Set(errors).size + (stopped ? 1 : 0) + (results.length ? 0 : 1);
+    console.log(`${title} · ${label}: 검사 ${results.length} · 안 됨 ${bad}${knownBad.length ? ` · 알려진 것 ${knownBad.length}` : ''}${results.length ? '' : ' (검사가 하나도 없다)'}`);
+    failed += bad;
+  }
+  await made?.cleanup?.();
+  process.exit(failed ? 1 : 0);
+}

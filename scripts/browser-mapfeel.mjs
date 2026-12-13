@@ -1,26 +1,21 @@
-// Playwright CLI test for 지도 손짓(R74): 크롬의 터치(CDP Input.dispatchTouchEvent)로 손짓을 하나씩 하고 잰다.
-// Run with: playwright-cli open about:blank
-//           playwright-cli run-code "$(cat scripts/browser-mapfeel.mjs)"
-// The app must be served from a stamped dist at http://127.0.0.1:47571/ (node scripts/serve-lan.mjs dist 47571 --local).
+// 브라우저 시험: 지도 손짓(R74): 손짓을 하나씩 하고 잰다. 크롬은 진짜 터치(CDP), WebKit은 같은 자리에 만든 포인터 이벤트(lib-browser.mjs의 fingers).
 // 재는 것: 손끝과 잡은 땅의 어긋남(px) · 관성 · 벌리기의 가운데 점 · 돌리기(8도 · 북쪽 7도) · 기울이기 · 두 번 톡 · 한 손 확대 · 두 손가락 톡 · 톡 · 이어지는 손짓 · 끝에서 되돌아옴 · 2D ↔ 3D 이어짐 · 한 장면 시간.
-// SOFT를 true로 두면 떨어져도 멈추지 않고 표만 낸다(고치기 전 판을 잴 때). SHOTS를 채우면 그림을 남긴다.
-// 이 시험은 브라우저를 손가락 폰으로 바꾼다(터치 흉내). 끝난 뒤에도 그 세션은 손가락 폰으로 남으니, 다른 시험(browser-map 등)은 새 세션에서 돌린다: playwright-cli -s=<다른 이름> open about:blank
-async (page) => {
-  const URL = 'http://127.0.0.1:47571/';
-  const SOFT = false;
-  const SHOTS = '';
+// 쓰는 법: node scripts/browser-mapfeel.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]  (틀: scripts/lib-browser.mjs)
+
+import { run } from './lib-browser.mjs';
+
+await run({ title: 'mapfeel' }, async (t) => {
+  const { page } = await t.phone({ hasTouch: true });
+  const URL = t.url;
   const W = 390, H = 664;
-  const rows = [];
   const round = (n, d = 1) => (Number.isFinite(n) ? Math.round(n * 10 ** d) / 10 ** d : n);
-  const check = (id, ok, what, value) => { rows.push({ id, ok: !!ok, what, value }); if (!ok && !SOFT) throw new Error(`안 됨: ${id} ${what} (${JSON.stringify(value)})\n${JSON.stringify(rows, null, 1)}`); };
+  const check = (id, ok, what, value) => t.check(ok, `${id} · ${what}${value === undefined ? '' : ` ${JSON.stringify(value)}`}`);
   const wait = (ms) => page.waitForTimeout(ms);
-  // 손짓 하나: 멈춰도(SOFT일 때) 다음 손짓으로 간다. 손가락은 늘 뗀다.
-  const step = async (id, fn) => { try { await fn(); } catch (e) { await touch('touchEnd', []).catch(() => {}); if (!SOFT) throw e; rows.push({ id, ok: false, what: '손짓을 끝까지 하지 못했다', value: String(e.message || e).slice(0, 160) }); } };
+  // 손짓 하나: 중간에 멈추면 손가락을 떼고 그 손짓만 안 됨으로 세고 다음으로 간다.
+  const step = async (id, fn) => { try { await fn(); } catch (e) { await touch('touchEnd', []).catch(() => {}); check(id, false, `손짓을 끝까지 하지 못했다: ${String(e.message || e).split('\n')[0].slice(0, 160)}`); } };
   const errors = [];
-  page.on('pageerror', (e) => { if (page.url().startsWith(URL)) errors.push(String(e)); });
-  const client = await page.context().newCDPSession(page);
-  await client.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-  const touch = (type, pts) => client.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y, id], i) => ({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, id: id || i + 1, radiusX: 8, radiusY: 8, force: 1 })) });
+  page.on('pageerror', (e) => { if (page.url().startsWith(URL) && !t.left(String(e))) errors.push(String(e)); });
+  const touch = await t.fingers(page);
   // touchEnd에 점을 주면 그 손가락만 뗀다(비우면 모두 뗀다).
   const api = (fn, arg) => page.evaluate(([src, a]) => { const p = document.querySelector('#view > .page'); return new Function('m', 't', 'a', `return (${src})(m, t, a)`)(p.mapApi, p.three, a); }, [fn.toString(), arg]);
 
@@ -122,7 +117,7 @@ async (page) => {
     a = toWorld(await probe(), center);
     await wait(120);
     mid = await probe();
-    await wait(900);
+    await wait(1500); // 컴퓨터가 바쁘면 장면이 드물게 그려져 미끄러짐이 늦게 끝난다: 넉넉히 기다린 뒤 "멈춘 뒤"를 잰다
     end = await probe();
     const glide = gap(toScreen(end, a), center);
     const early = gap(toScreen(mid, a), center);
@@ -317,6 +312,7 @@ async (page) => {
 
   // 움직이는 동안 한 장면: CPU 4배 느리게 · 360px에서 끌면서(홀 · 부스 단계) rAF 간격과 그리는 시간을 잰다.
   async function frames(tag) {
+    const client = await page.context().newCDPSession(page);
     await reset();
     await look(await hall('LVCC_C', -40));
     const f = await free();
@@ -422,13 +418,13 @@ async (page) => {
   await quick('길안내중-3D');
   await api((m) => m.endNav());
   await to2d();
-  await page.context().setOffline(true);
+  t.net.up = false;
   await quick('인터넷없이-2D');
   await to3d();
   await quick('인터넷없이-3D');
-  await page.context().setOffline(false);
+  t.net.up = true;
   });
-  await page.context().setOffline(false);
+  t.net.up = true;
 
   // ---------- 짜임(R74 2절): 지도가 화면을 채운다 · 판 하나 세 높이 · 엄지 자리 단추 셋 · 처음 한 번 안내 ----------
   const lay = () => page.evaluate(() => {
@@ -603,11 +599,11 @@ async (page) => {
     const strayMap = await strayText();
     check('두번째열기-null없음', strayMap.length === 0 && !again.hint, '지도 탭을 두 번째로 열면(안내가 없을 때) "null" · "undefined" · "NaN" 글자가 화면에 없다', strayMap);
     const strayTabs = {};
-    for (const h of ['#/map', '#/plan', '#/home', '#/diary', '#/settings']) {
+    for (const h of ['#/find', '#/map', '#/card']) { // 지금 있는 화면 셋(지도 탭의 둘 · 명함 탭)
       await page.goto('about:blank'); await page.goto(`${URL}${h}`); await wait(1200);
       const s = await strayText(); if (s.length) strayTabs[h] = s;
     }
-    check('다섯탭-글자없음', Object.keys(strayTabs).length === 0, '다섯 탭 어디에도 글자 마디가 "null" · "undefined" · "NaN"인 것이 0', strayTabs);
+    check('화면셋-글자없음', Object.keys(strayTabs).length === 0, '지금 화면 셋 어디에도 글자 마디가 "null" · "undefined" · "NaN"인 것이 0', strayTabs);
     check('처음한번-안내', hint === '두 손가락으로 돌린다 · 3D는 기울인다' && gone && first.shown && first.where === 'mapx-top' && first.text === '부스 자리는 대략 · 정식 배치도가 열리면 바뀐다' && later.shown && later.where === 'map-foot' && later.text === '부스 자리는 대략' && later.px >= 13 && !again.hint && again.where === 'map-foot',
       '손짓 안내는 처음 한 번만 뜨고(만지면 사라진다), "부스 자리는 대략"의 긴 글도 한 번만 위에 뜬 뒤 지도 아래 왼쪽의 짧은 글로 남는다(짐작 표시는 없어지지 않는다)', { 안내: hint, 만진뒤없음: gone, 처음: `${first.where}: ${first.text}`, '6초뒤': `${later.where}: ${later.text}`, 다시열면: again });
   });
@@ -623,14 +619,14 @@ async (page) => {
       const head = await page.evaluate(() => { const b = document.querySelector('.navbar .nav-actions .btn'); const r = b?.getBoundingClientRect(); const s = document.querySelector('.sheet').getBoundingClientRect(); return r ? { h: r.height, inside: r.right <= s.right - 8 && r.bottom <= document.querySelector('.mapx').getBoundingClientRect().bottom + 0.5 } : null; });
       const ok = l.mapTop === 0 && Math.abs(l.mapBottom - l.tabsTop) <= 1 && l.wide <= l.W && l.btns.length === 2 && l.btns.every((b) => b.w >= 48 && b.h >= 48 && b.bottom <= l.sheetTop - 8 && b.top >= l.findBottom + 60) && !!head && head.h >= 44 && head.inside && l.shown <= l.H * 0.34;
       sizes.push({ 크기: `${w}×${h} ${theme === 'dark' ? '어둡게' : '밝게'} 글자${text}`, 됨: ok, 한줄px: round(l.shown), 길안내단추px: round(head?.h) });
-      if (SHOTS) await page.screenshot({ path: `${SHOTS}after-${w}-${theme}-${text}.png` });
+      await t.shot(page, `after-${w}-${theme}-${text}`);
     }
     check('짜임-크기들', sizes.every((x) => x.됨), '360 · 390 · 430, 어둡게, 가장 큰 글자에서도 지도가 화면을 채우고 단추 둘이 찾기 칸과 판 사이에 서고 판의 한 줄이 화면의 3분의 1을 넘지 않는다', sizes);
     // 폰을 눕혔을 때: 찾기 칸과 판이 왼쪽 한 줄, 지도는 오른쪽.
     await open({ interests: twenty.slice(0, 3), w: 664, h: 390 });
     const l = await lay();
     const cv = await api((m) => m.cover());
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}after-가로-664.png` });
+    await t.shot(page, 'after-가로-664');
     const f = await free();
     const pt = [cv.ax, cv.ay];
     const p0 = await probe();
@@ -644,17 +640,17 @@ async (page) => {
   });
 
   // ---------- 한 장면 시간(360px · CPU 4배 느리게) ----------
-  await step('한장면', async () => {
+  // CPU를 늦추는 길이 크롬(CDP)에만 있어 이 둘은 크롬에서만 잰다.
+  if (t.engine === 'chromium') await step('한장면', async () => {
   await open({ w: 360, h: 740, interests: twenty });
   const t2 = await frames('2D');
   check('2D-한장면', t2.가운데ms <= 17.5, '360px · CPU 4배 느리게: 2D를 끄는 동안 한 장면이 16ms 안(가운데 값. 화면이 60Hz라 16.7ms가 가장 빠르다)', t2);
   await to3d();
   const t3 = await frames('3D');
   check('3D-한장면', t3.그리기가운데ms <= 20, '360px · CPU 4배 느리게: 3D를 끄는 동안 한 장면을 그리는 시간이 20ms 안(가운데 값)', t3);
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}mapfeel-3d.png` });
+  await t.shot(page, 'mapfeel-3d');
   });
+  else t.info('한 장면 시간 둘(2D · 3D)은 CPU를 늦추는 길이 없어 재지 않았다');
 
   check('오류없음', errors.length === 0, `화면 오류 없음 (${errors.length}건${errors.length ? `: ${errors[0]}` : ''})`, errors.slice(0, 3));
-  await client.send('Emulation.setTouchEmulationEnabled', { enabled: false });
-  return JSON.stringify(rows, null, 1);
-}
+});

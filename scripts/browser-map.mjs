@@ -1,19 +1,15 @@
-// Playwright CLI test for 다시 짓기 4단계: 지도 자세히. 360 x 740 · 390 x 780 폰 크기, 밝게.
-// Run with: playwright-cli open about:blank
-//           playwright-cli run-code "$(cat scripts/browser-map.mjs)"
-// The app must be served from a stamped dist at http://127.0.0.1:47571/ (자료가 있는 지은 것, 홀 자료 data/halls/ 포함).
-// SHOTS를 채우면(레포 바탕의 상대 경로) 지도 단계별 · 카드 · 찾기 그림을 그 폴더에 남긴다.
-async (page) => {
-  const URL = 'http://127.0.0.1:47571/';
-  const SHOTS = 'docs/screens/';
-  const checks = [];
+// 브라우저 시험: 다시 짓기 4단계: 지도 자세히. 360 x 740 · 390 x 780 폰 크기, 밝게.
+// 쓰는 법: node scripts/browser-map.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]  (틀: scripts/lib-browser.mjs)
+
+import { run } from './lib-browser.mjs';
+
+await run({ title: 'map' }, async (t) => {
+  const { page } = await t.phone();
+  const URL = t.url;
   const info = [];
-  const check = (ok, what) => {
-    checks.push({ ok, what });
-    if (!ok) throw new Error(`안 됨: ${what}`);
-  };
+  const check = t.check;
   const api = (fn, arg) => page.evaluate(([src, a]) => { const m = document.querySelector('#view > .page').mapApi; return new Function('m', 'a', `return (${src})(m, a)`)(m, a); }, [fn.toString(), arg]);
-  const shot = async (name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}${name}` }); };
+  const shot = (name) => t.shot(page, name.replace(/\.png$/, ''));
   const settle = (ms = 900) => page.waitForTimeout(ms);
   // 글자 점검: 화면 안 글자의 크기(px)와 겹침
   const labelsReport = () => api((m) => {
@@ -87,7 +83,7 @@ async (page) => {
     const wPinch = await api((m) => m.view[2] - m.view[0]);
     check(wPinch < wAfter * 0.75, `${tag} 두 손가락 벌리기: 칸 너비 ${Math.round(wAfter)} → ${Math.round(wPinch)} (가까이)`);
 
-    // 5. 부스 칸을 누르면 아래에서 카드가 올라온다 (자리는 짐작 · 관심 · 갈 곳 · 길)
+    // 5. 부스 칸을 누르면 아래에서 카드가 올라온다 (자리는 짐작 · 고르기 · 길 · 공식 링크)
     await api((m) => m.fit(m.pad([m.L.list.find((p) => p.k === 'LVCC_N').world[0][0] + 60, m.L.list.find((p) => p.k === 'LVCC_N').world[0][1] + 10, m.L.list.find((p) => p.k === 'LVCC_N').world[0][0] + 220, m.L.list.find((p) => p.k === 'LVCC_N').world[0][1] + 140], 0)));
     await settle(1300);
     const dot = await api((m) => {
@@ -101,24 +97,23 @@ async (page) => {
     await page.locator('.sheet .card h2').waitFor();
     await settle(900);
     const cardInfo = await page.evaluate(() => ({ h2: document.querySelector('.sheet .card h2').textContent, state: document.querySelector('.sheet').dataset.state, text: document.querySelector('.sheet').innerText, h2px: parseFloat(getComputedStyle(document.querySelector('.sheet .card h2')).fontSize), sheetH: Math.round(document.querySelector('.sheet').getBoundingClientRect().height), mapH: Math.round(document.querySelector('.mapx').getBoundingClientRect().height) }));
-    check(cardInfo.h2 === dot.name && cardInfo.state === 'half' && cardInfo.text.includes('자리는 짐작') && cardInfo.text.includes('관심 담기') && cardInfo.text.includes('갈 곳에 넣기') && cardInfo.text.includes('여기까지 길') && cardInfo.text.includes('공식 링크') && cardInfo.h2px >= 24, `${tag} 부스를 누르면 반쯤 올라온 카드: ${cardInfo.h2}(${cardInfo.h2px}px) · 부스 · 홀 · 자리는 짐작 · 관심 · 갈 곳 · 길 · 공식 링크`);
+    check(cardInfo.h2 === dot.name && cardInfo.state === 'half' && cardInfo.text.includes('자리는 짐작') && cardInfo.text.includes('☆ 고르기') && cardInfo.text.includes('여기까지 길') && cardInfo.text.includes('길 안내 시작') && cardInfo.text.includes('공식 링크') && cardInfo.h2px >= 24, `${tag} 부스를 누르면 반쯤 올라온 카드: ${cardInfo.h2}(${cardInfo.h2px}px) · 부스 · 홀 · 자리는 짐작 · 고르기 · 길 안내 시작 · 공식 링크`);
     const spotShown = await page.evaluate(() => { const s = document.querySelector('.sheet').getBoundingClientRect(); const d = document.querySelector('rect[data-key].on, rect[data-key]'); const b = [...document.querySelectorAll('rect[data-key]')].map((c) => c.getBoundingClientRect()).filter((r2) => r2.y > 120 && r2.y < s.top - 10); return b.length; });
     check(spotShown > 0, `${tag} 카드가 올라와도 위의 지도에 부스 칸이 보인다 (${spotShown}개)`);
     await noSideScroll(`${tag} 카드`);
     await shot(W === 360 ? '94-after-card.png' : '97-after-card-390.png');
 
-    // 6. 카드 끌어올림 · 관심 · 갈 곳에 넣기
+    // 6. 카드 끌어올림 · 고르기 (날짜에 넣는 "갈 곳" 화면은 #129에서 없어졌다)
     await page.locator('.sheet-grip').click();
     await page.waitForTimeout(400);
     check((await page.locator('.sheet').getAttribute('data-state')) === 'full', `${tag} 손잡이를 누르면 끝까지 올라온다`);
     await page.locator('.sheet-grip').click();
     await page.waitForTimeout(400);
-    await page.getByRole('button', { name: '관심 담기' }).click();
-    await page.getByRole('button', { name: /1\/6의 갈 곳에 넣기/ }).first().click().catch(() => {});
+    await page.getByRole('button', { name: '☆ 고르기' }).click();
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('ces2027.interests.v1') || '[]'));
-    check(stored.length === 1 && stored[0].day >= 0, `${tag} 관심 담기 · 갈 곳에 넣기가 폰에 남는다 (${JSON.stringify(stored[0] || null)})`);
+    check(stored.length === 1 && !!stored[0].id && (await page.getByRole('button', { name: '★ 고름 · 빼기' }).count()) === 1, `${tag} 고르기를 누르면 폰에 남고 단추가 "★ 고름 · 빼기"로 바뀐다 (${JSON.stringify(stored[0] || null)})`);
     await page.waitForTimeout(500);
-    check((await page.locator('g[data-pin]').count()) === 1, `${tag} 갈 곳에 넣은 회사에 번호 점이 찍힌다`);
+    check((await page.locator('g[data-pin]').count()) === 1, `${tag} 고른 회사에 번호 점이 찍힌다`);
 
     // 7. 손잡이를 아래로 끌면 한 줄로 줄어들고, 닫기(×)로 닫는다 (R74, 2026-12-05: 전에는 아래로 끌면 닫혔다. 지도를 보면서 고른 곳을 잃지 않게 한 줄로 남긴다)
     await page.evaluate(() => { const g = document.querySelector('.sheet-grip'); const r = g.getBoundingClientRect(); const f = (t, y) => g.dispatchEvent(new PointerEvent(t, { pointerId: 5, clientX: r.x + 20, clientY: y, bubbles: true })); f('pointerdown', r.y + 10); f('pointermove', r.y + 120); f('pointermove', r.y + 260); f('pointerup', r.y + 260); });
@@ -197,8 +192,9 @@ async (page) => {
   check(true, '2D 단추로 돌아온다');
 
   // 10. 끌기 · 확대가 부드러운가: CPU 4배 느리게 한 프레임 간격
-  const client = await page.context().newCDPSession(page);
-  await client.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  // CPU를 느리게 하는 것은 크롬만 할 수 있다. WebKit에서는 제 속도로 잰다.
+  const client = t.engine === 'chromium' ? await page.context().newCDPSession(page) : null;
+  await client?.send('Emulation.setCPUThrottlingRate', { rate: 4 });
   await api((m) => m.fit(m.pad(m.L.list.find((p) => p.k === 'LVCC_S3').world.reduce((b, [x, z]) => [Math.min(b[0], x), Math.min(b[1], z), Math.max(b[2], x), Math.max(b[3], z)], [1e9, 1e9, -1e9, -1e9]), 20)));
   await settle(1500);
   const frames = await page.evaluate(async () => {
@@ -211,8 +207,8 @@ async (page) => {
     gaps.sort((a, b) => a - b);
     return { median: Math.round(gaps[Math.floor(gaps.length / 2)]), p95: Math.round(gaps[Math.floor(gaps.length * 0.95)]) };
   });
-  await client.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-  check(frames.p95 <= 50, `끌기(CPU 4배 느리게, 부스 점이 가득한 홀): 프레임 간격 중앙값 ${frames.median}ms · 95% ${frames.p95}ms`);
+  await client?.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  check(frames.p95 <= 50, `끌기(${client ? 'CPU 4배 느리게, ' : '제 속도, '}부스 점이 가득한 홀): 프레임 간격 중앙값 ${frames.median}ms · 95% ${frames.p95}ms`);
 
   // 11. 실제 좌표(R66): 부스 번호를 찾으면 맞는 홀 카드가 열리고, 위 홀 칩도 그 홀에 불이 켜진다(앞자리만 쳐도). 지도 아래에 출처 한 줄.
   await page.setViewportSize({ width: 390, height: 780 });
@@ -260,5 +256,4 @@ async (page) => {
   check(campusBoxes === 0 && roughHidden && hallBoxes >= 100 && rough.shown && ['부스 자리는 대략 · 정식 배치도가 열리면 바뀐다', '부스 자리는 대략'].includes(rough.text) && rough.px >= 13,
     `부스 칸: 캠퍼스 단계 0개 · 웨스트 홀 단계 ${hallBoxes}개, 지도에 "${rough.text}" (${rough.px}px), 캠퍼스 단계에서는 이 줄이 없다`);
   check((mineN === 0 || mineFill.length >= 1) && mineFill.every((c) => c === accent), `관심 · 갈 곳에 넣은 회사의 칸은 강조색이다 (노스 홀 ${mineFill.length}칸, 담은 회사 ${mineN}곳)`);
-  return checks.map((c) => `됨 | ${c.what}`).join('\n');
-}
+});

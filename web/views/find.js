@@ -72,12 +72,13 @@ export async function render() {
     paint();
     star.addEventListener('click', () => { toggleInterest(id); paint(); onToggle?.(); });
     const hallKo = where ? (placeBy.has(where.place) ? short(where.place) : '장소 모름') : '';
-    // 화면 읽기 도구가 이름 · 번호 · 홀을 붙여 읽지 않게(“1NCE14731”) 한 문장으로 이름을 준다.
-    const go = el('a', { class: 'fc-go', href: mapHref(row, first), 'aria-label': [name, code ? `부스 ${code}` : '부스 미정', hallKo, '지도에서 보기'].filter(Boolean).join(', ') },
+    // 읽는 이름은 보이는 글(이름 · 번호 · 홀)에서 저절로 만들어진다(칸마다 블록이라 붙여 읽히지 않는다). aria-label로 덮으면 점검(label-content-name-mismatch)에 걸려서, 하는 일만 안 보이는 글로 뒤에 붙인다.
+    const go = el('a', { class: 'fc-go', href: mapHref(row, first) },
       el('span', { class: 'fc-name', text: name }),
       el('span', { class: 'fc-where' },
         code ? el('b', { class: /^\d{3,6}[A-Za-z]?$/.test(code) ? 'fc-booth' : 'fc-booth long', text: code }) : el('b', { class: 'fc-booth long', text: '부스 미정' }),
-        hallKo ? el('span', { class: 'fc-hall', text: hallKo }) : null));
+        hallKo ? el('span', { class: 'fc-hall', text: hallKo }) : null),
+      el('span', { class: 'sr-only', text: ', 부스 자리 지도에서 보기' }));
     const more = booths.slice(1, 3).map((b) => { const w = splitBooth(b); return el('a', { class: 'fc-more', href: mapHref(row, b), text: `또 ${w.code} · ${placeBy.has(w.place) ? short(w.place) : '장소 모름'}` }); });
     return el('li', { class: 'fc-item' }, el('div', { class: 'fc-row' }, go, star), more.length ? el('div', { class: 'fc-mores' }, more) : null);
   }

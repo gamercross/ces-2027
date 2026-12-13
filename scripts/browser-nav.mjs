@@ -1,18 +1,21 @@
-// Playwright CLI test for 길 안내(이동 안내 모드): 목적지까지 선 · 남은 거리 · 걷는 시간 · 방향, 걸으면 따라오고, 도착하면 "다녀왔다".
-// Run with: playwright-cli open about:blank
-//           playwright-cli run-code "$(cat scripts/browser-nav.mjs)"
-// The app must be served from a stamped dist at http://127.0.0.1:47581/ (자료가 있는 지은 것). 위치는 시험 브라우저가 흉내 낸다.
-async (page) => {
-  const URL = 'http://127.0.0.1:47581/';
-  const SHOTS = 'docs/screens/';
-  const checks = [];
-  const check = (ok, what) => { checks.push({ ok, what }); if (!ok) throw new Error(`안 됨: ${what}`); };
+// 브라우저 시험: 길 안내(이동 안내 모드): 목적지까지 선 · 남은 거리 · 걷는 시간 · 방향, 걸으면 따라오고, 도착하면 "다녀왔다".
+// 쓰는 법: node scripts/browser-nav.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]  (틀: scripts/lib-browser.mjs)
+
+import { run } from './lib-browser.mjs';
+
+await run({ title: 'nav' }, async (t) => {
+  let { page } = await t.phone();
+  const URL = t.url;
+  const check = t.check;
   const api = (fn, arg) => page.evaluate(([src, a]) => { const m = document.querySelector('#view > .page').mapApi; return new Function('m', 'a', `return (${src})(m, a)`)(m, a); }, [fn.toString(), arg]);
   const bar = () => page.evaluate(() => { const n = document.querySelector('.navbar'); return n.hidden ? null : n.innerText; });
-  await page.context().grantPermissions(['geolocation']);
+  const prepare = async () => {
+    await page.context().grantPermissions(['geolocation']);
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.addInitScript(() => { try { localStorage.setItem('ces2027.theme.v1', JSON.stringify('light')); localStorage.setItem('ces2027.profile.v1', JSON.stringify({ nick: '시험', tag: 'stu', line: '', github: '', discord: '' })); } catch { /* 빈 쪽에는 저장 칸이 없다 */ } });
+  };
+  await prepare();
   await page.context().setGeolocation({ latitude: 36.1338, longitude: -115.1577, accuracy: 20 }); // LVCC 웨스트 홀 근처
-  await page.setViewportSize({ width: 360, height: 740 });
-  await page.addInitScript(() => { localStorage.setItem('ces2027.theme.v1', JSON.stringify('light')); localStorage.setItem('ces2027.profile.v1', JSON.stringify({ nick: '시험', tag: 'stu', line: '', github: '', discord: '' })); });
   await page.goto(URL);
   await page.evaluate(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); localStorage.removeItem('ces2027.where.v1'); localStorage.removeItem('ces2027.interests.v1'); });
   const row = await page.evaluate(async () => { const d = await (await fetch('data/exhibitors.json')).json(); const r = d.ex.find((x) => /@LVCC_N$/.test(x[7][0])); return { id: r[0], name: r[1], booth: r[7][0] }; });
@@ -46,7 +49,7 @@ async (page) => {
   const noScroll = await page.evaluate(() => document.documentElement.scrollWidth <= 360);
   check(noScroll, '360px 폭에서 옆으로 밀리지 않는다');
   await page.waitForTimeout(1800);
-  await page.screenshot({ path: `${SHOTS}98-nav.png` });
+  await t.shot(page, `98-nav`);
 
   // 2. 걸으면(위치가 바뀌면) 내 자리를 새로 잡는다 (너무 빠른 점프는 버린다: 초속 3m)
   const lat0 = await page.evaluate(() => JSON.parse(localStorage.getItem('ces2027.where.v1') || 'null')?.lat);
@@ -96,7 +99,10 @@ async (page) => {
   check(true, '#/map/go/<회사> 주소로 오면 바로 길 안내가 시작된다');
 
   // 6. 폰이 라스베이거스 밖이면(서울) 띠가 그 까닭과 거리를 말하고 구글맵을 준다. 카드에는 "다른 캠퍼스"가 아니라 "전시장 밖" (폰 확인 2차 C · D)
-  await page.evaluate(() => { localStorage.removeItem('ces2027.interests.v1'); localStorage.removeItem('ces2027.where.v1'); });
+  // 새 창에서 본다: 앱은 30초 안에 잡은 위치를 다시 쓰는데(maximumAge), 흉내 낸 WebKit은 앞의 라스베이거스 위치를 계속 돌려준다.
+  await page.context().close();
+  ({ page } = await t.phone());
+  await prepare();
   await page.context().setGeolocation({ latitude: 37.5665, longitude: 126.978, accuracy: 30 });
   await page.goto('about:blank');
   await page.goto(`${URL}#/map/go/${encodeURIComponent(row.id)}`);
@@ -107,7 +113,7 @@ async (page) => {
   const fits360 = await page.evaluate(() => { const n = document.querySelector('.navbar'); return document.documentElement.scrollWidth <= 360 && [...n.querySelectorAll('.nav-actions .btn')].every((b) => b.getBoundingClientRect().height >= 44 && b.scrollWidth <= b.clientWidth + 1); });
   check(fits360, '띠의 단추 셋이 360px 안에 들고 글자가 잘리지 않는다 (누르는 곳 44px 이상)');
   await page.waitForTimeout(900);
-  await page.screenshot({ path: `${SHOTS}98b-nav-far.png` });
+  await t.shot(page, `98b-nav-far`);
   await page.getByRole('button', { name: '끝내기' }).click();
   await page.goto('about:blank');
   await page.goto(`${URL}#/map/at/${encodeURIComponent(row.id)}`);
@@ -133,7 +139,7 @@ async (page) => {
   await go(row.id);
   let p = await panel();
   check(p.sub === '위치를 못 쓴다. 가까운 부스 번호를 적는다.' && p.form && p.inputs === 1 && p.acts.join(' · ') === '끝내기' && p.blacks === 1 && p.inside && p.small === 0 && p.cut === 0, `위치를 못 쓰면 판이 한 줄로 말하고 판 안에 부스 번호 칸 + 맞추기(검정 하나) · 끝내기가 있다. 같은 칸은 화면에 하나다 (${p.sub} / ${p.acts.join(' · ')})`);
-  await page.screenshot({ path: `${SHOTS}202-guide-nogps-360.png` });
+  await t.shot(page, `202-guide-nogps-360`);
   await page.locator('.navbar input').fill('없는번호zz');
   await page.locator('.navbar .nav-form .btn').click();
   await page.waitForTimeout(300);
@@ -146,18 +152,15 @@ async (page) => {
   const fitted = await page.evaluate(() => ({ by: JSON.parse(localStorage.getItem('ces2027.where.v1') || 'null')?.by, lines: document.querySelectorAll('.route-nav polyline').length }));
   check(!p.form && p.inputs === 1 && fitted.by === 'booth' && fitted.lines >= 2 && p.acts.join(' · ') === '끝내기', `번호를 적고 맞추면(누른 수 2, 굴리지 않는다) 판이 거리 · 분으로 바뀌고 선이 그어진다 (${p.sub})`);
   await page.waitForTimeout(900);
-  await page.screenshot({ path: `${SHOTS}203-guide-fitted-360.png` });
+  await t.shot(page, `203-guide-fitted-360`);
 
-  // 8. 다른 캠퍼스: 판에 "구글맵으로 가기"(화면의 검정 단추 하나) + 글자 단추 "셔틀 보기" (편의성 점검 6절 4번. 예전에는 "끝내기"만 있고 구글맵 · 셔틀은 두 화면 아래였다)
+  // 8. 다른 캠퍼스: 판에 "구글맵으로 가기"(화면의 검정 단추 하나) + "끝내기". 셔틀 화면은 #129에서 없어져 그 단추도 없다.
   await page.evaluate((id) => localStorage.setItem('ces2027.interests.v1', JSON.stringify([{ id, day: 1 }])), others.far);
   await go(others.far);
   p = await panel();
-  const far = await page.evaluate(() => { const n = document.querySelector('.navbar'); const a = [...n.querySelectorAll('.nav-actions a')]; return { maps: a[0]?.href || '', black: a[0]?.className === 'btn', shuttle: a[1]?.getAttribute('href'), below: [...document.querySelectorAll('.panel a')].filter((x) => x.textContent === '구글맵 길찾기' && x.getBoundingClientRect().width > 0).length }; });
-  check(/다른 캠퍼스/.test(p.sub) && p.acts.join(' · ') === '구글맵으로 가기 · 셔틀 보기 · 끝내기' && /^https:\/\/www\.google\.com\/maps\/dir\//.test(far.maps) && far.black && far.shuttle === '#/transit' && p.blacks === 1 && p.inside && p.small === 0 && p.cut === 0 && far.below === 0, `다른 캠퍼스면 판에 구글맵으로 가기(검정 하나, Maps URLs) · 셔틀 보기 · 끝내기가 있고, 아래 묶음의 같은 구글맵 단추는 겹쳐 보이지 않는다 (${p.sub})`);
-  await page.screenshot({ path: `${SHOTS}204-guide-far-360.png` });
-  await page.locator('.navbar a', { hasText: '셔틀 보기' }).click();
-  await page.waitForFunction(() => location.hash === '#/transit');
-  check(true, '"셔틀 보기"는 셔틀 · 오가는 법 화면을 연다');
+  const far = await page.evaluate(() => { const n = document.querySelector('.navbar'); const a = [...n.querySelectorAll('.nav-actions a')]; return { maps: a[0]?.href || '', black: a[0]?.className === 'btn', below: [...document.querySelectorAll('.panel a')].filter((x) => x.textContent === '구글맵 길찾기' && x.getBoundingClientRect().width > 0).length }; });
+  check(/다른 캠퍼스/.test(p.sub) && p.acts.join(' · ') === '구글맵으로 가기 · 끝내기' && /^https:\/\/www\.google\.com\/maps\/dir\//.test(far.maps) && far.black && p.blacks === 1 && p.inside && p.small === 0 && p.cut === 0 && far.below === 0, `다른 캠퍼스면 판에 구글맵으로 가기(검정 하나, Maps URLs) · 끝내기가 있고, 아래 묶음의 같은 구글맵 단추는 겹쳐 보이지 않는다 (${p.sub})`);
+  await t.shot(page, `204-guide-far-360`);
 
   // 9. 360 · 390px × 밝게 · 어둡게 × 글자 네 단계: 두 판 모두 탭 위에 다 보이고, 옆으로 안 밀리고, 누르는 곳 44px 이상, 글자 안 잘림, 보이는 검정 단추 하나
   await page.addInitScript(() => { try { const l = JSON.parse(sessionStorage.getItem('__look') || 'null'); if (l) { localStorage.setItem('ces2027.theme.v1', JSON.stringify(l.theme)); localStorage.setItem('ces2027.text.v1', JSON.stringify(l.text)); } } catch { /* 없으면 그대로 */ } });
@@ -166,19 +169,18 @@ async (page) => {
     await page.evaluate((l) => { sessionStorage.setItem('__look', JSON.stringify(l)); localStorage.removeItem('ces2027.where.v1'); }, { theme, text: size });
     await go(row.id);
     const a = await panel();
-    if (W === 360 && ((theme === 'dark' && size === 1) || (theme === 'light' && size === 4))) await page.screenshot({ path: `${SHOTS}202-guide-nogps-${theme === 'dark' ? 'dark' : 'text4'}-360.png` });
+    if (W === 360 && ((theme === 'dark' && size === 1) || (theme === 'light' && size === 4))) await t.shot(page, `202-guide-nogps-${theme === 'dark' ? 'dark' : 'text4'}-360`);
     await page.locator('.navbar input').fill(others.near);
     await page.locator('.navbar input').press('Enter');
     await page.waitForFunction(() => /걸어서 \d+분/.test(document.querySelector('.navbar .nav-sub')?.textContent || ''), null, { timeout: 15000 });
     await go(others.far);
     const b = await panel();
-    if (W === 360 && ((theme === 'dark' && size === 1) || (theme === 'light' && size === 4))) await page.screenshot({ path: `${SHOTS}204-guide-far-${theme === 'dark' ? 'dark' : 'text4'}-360.png` });
+    if (W === 360 && ((theme === 'dark' && size === 1) || (theme === 'light' && size === 4))) await t.shot(page, `204-guide-far-${theme === 'dark' ? 'dark' : 'text4'}-360`);
     const ok = (x) => x.inside && x.small === 0 && x.cut === 0 && x.blacks === 1;
-    check(ok(a) && a.form && ok(b) && b.acts.length === 3, `${W}px ${theme === 'dark' ? '어둡게' : '밝게'} 글자 ${size}: 위치를 못 쓸 때의 판 · 다른 캠퍼스의 판이 탭 위에 다 보이고 44px 이상 · 안 잘림 · 검정 단추 하나`);
+    check(ok(a) && a.form && ok(b) && b.acts.length === 2, `${W}px ${theme === 'dark' ? '어둡게' : '밝게'} 글자 ${size}: 위치를 못 쓸 때의 판 · 다른 캠퍼스의 판이 탭 위에 다 보이고 44px 이상 · 안 잘림 · 검정 단추 하나`);
   }
   await page.evaluate(() => { sessionStorage.removeItem('__look'); localStorage.setItem('ces2027.text.v1', JSON.stringify(1)); });
   await page.setViewportSize({ width: 360, height: 740 });
   await page.context().grantPermissions(['geolocation']);
   await page.evaluate(() => { localStorage.removeItem('ces2027.interests.v1'); localStorage.removeItem('ces2027.where.v1'); });
-  return checks.map((c) => `됨 | ${c.what}`).join('\n');
-}
+});
