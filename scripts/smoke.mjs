@@ -1747,6 +1747,8 @@ if (await exists('data/meta.json')) {
     && findS.includes("'구글맵으로 길 찾기'") && findS.includes('구글맵 오프라인 지도를 미리 받아 두세요') && /\[data-offline\] \.fc-offline \{ display: block; \}/.test(cssS) && /\.fc-offline \{ display: none;/.test(cssS)
     && /\.fc-booth \{ font-size: calc\(30px/.test(cssS) && /\.fc-name \{ font-size: calc\(19px/.test(cssS) && /\.fc-hall \{ font-size: calc\(18px/.test(cssS) && findS.includes('#/map/at/'),
     '고른 회사 화면: 부스 번호 30px · 이름 19px · 홀 18px(글자 크기 단계를 따른다), 줄을 누르면 홀 지도의 부스 자리, 홀마다 "구글맵으로 길 찾기"와 인터넷이 없을 때만 보이는 "오프라인 지도를 미리 받아 두세요"');
+  check(/\.fc-page \{[^}]*word-break: keep-all; overflow-wrap: anywhere;/.test(cssS) && /\.note\.warn \{ color: var\(--warn\); font-weight: 700; \}/.test(cssS) && /saved\.classList\.toggle\('warn', \['late', 'none'\]/.test(findS),
+    '첫 화면: 글은 낱말을 지켜 줄을 바꾸고(긴 이름만 안에서 끊는다), 못 담았을 때만 담김 줄에 경고 꾸밈(.note.warn)이 붙는다');
   // 지우는 코드가 없다: 앱 뼈대 · 새 화면은 일기 · 후기 · 만난 사람 · 명함 칸을 비우지 않는다(지운 번역 설정 셋만 치운다).
   const removed = [...appS.matchAll(/removeItem\(([^)]*)\)/g)].map((x) => x[1]);
   check(!/clearMine|localStorage\.clear|indexedDB\.deleteDatabase/.test(appS + findS + cardS) && removed.every((r) => r.includes('ces2027.${k}')) && !/removeItem/.test(findS.replace("sessionStorage.removeItem(PICK_IN)", '')) && storeS.includes("load('diary.v1', [])"),

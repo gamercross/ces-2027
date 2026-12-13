@@ -15,6 +15,8 @@ const STEP = 40;
 // 찾던 글자와 펼친 수는 회사 지도를 보고 "뒤로" 와도 남는다. 폰 저장소에는 두지 않는다.
 const state = { q: '', shown: STEP };
 const PICK_IN = 'ces2027.pickIn';
+// 붙임표가 든 낱말(날짜 · "A-D")은 붙임표 뒤에서 줄이 바뀌지 않게 한 칸으로 묶는다(app.css의 .fc-tie). 글자는 그대로다.
+const tie = (s) => s.split(/(\S*-\S*)/).filter(Boolean).map((w) => (w.includes('-') ? el('span', { class: 'fc-tie', text: w }) : w));
 
 export async function render() {
   let data, places;
@@ -49,6 +51,8 @@ export async function render() {
     const st = savedState();
     const waiting = st.kind === 'saving' && !offline.checked && !!navigator.serviceWorker?.controller;
     saved.dataset.saved = offline.update ? 'update' : waiting ? 'checking' : st.kind;
+    // 못 담았을 때(못 담았다 · 담지 못하는 브라우저)만 경고 꾸밈. 다시 담기면 빠진다.
+    saved.classList.toggle('warn', ['late', 'none'].includes(saved.dataset.saved));
     if (offline.update) saved.replaceChildren('새 판이 있다 · ', again);
     else saved.textContent = waiting ? '' : st.line;
   }
@@ -77,9 +81,9 @@ export async function render() {
       el('span', { class: 'fc-name', text: name }),
       el('span', { class: 'fc-where' },
         code ? el('b', { class: /^\d{3,6}[A-Za-z]?$/.test(code) ? 'fc-booth' : 'fc-booth long', text: code }) : el('b', { class: 'fc-booth long', text: '부스 미정' }),
-        hallKo ? el('span', { class: 'fc-hall', text: hallKo }) : null),
+        hallKo ? el('span', { class: 'fc-hall' }, tie(hallKo)) : null),
       el('span', { class: 'sr-only', text: ', 부스 자리 지도에서 보기' }));
-    const more = booths.slice(1, 3).map((b) => { const w = splitBooth(b); return el('a', { class: 'fc-more', href: mapHref(row, b), text: `또 ${w.code} · ${placeBy.has(w.place) ? short(w.place) : '장소 모름'}` }); });
+    const more = booths.slice(1, 3).map((b) => { const w = splitBooth(b); return el('a', { class: 'fc-more', href: mapHref(row, b) }, el('span', {}, tie(`또 ${w.code} · ${placeBy.has(w.place) ? short(w.place) : '장소 모름'}`))); });
     return el('li', { class: 'fc-item' }, el('div', { class: 'fc-row' }, go, star), more.length ? el('div', { class: 'fc-mores' }, more) : null);
   }
 
@@ -166,7 +170,7 @@ export async function render() {
     el('h2', { class: 'fc-choose-title' }),
     el('label', { class: 'fc-field' }, input),
     found, clearBtn, listBox, moreBtn,
-    el('p', { class: 'note', text: `CES 공식 전시사 목록${meta?.v ? ` (${meta.v} 받음)` : ''} · 비공식 앱 · 부스 자리는 짐작` }));
+    el('p', { class: 'note' }, tie(`CES 공식 전시사 목록${meta?.v ? ` (${meta.v} 받음)` : ''} · 비공식 앱 · 부스 자리는 짐작`)));
 
   paintPicks();
   const has = getInterests().some((it) => rows.has(it.id));

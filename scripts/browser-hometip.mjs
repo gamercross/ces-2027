@@ -14,10 +14,11 @@ await run({ title: 'hometip' }, async (t) => {
   const check = t.check;
   let open = null;
   const hung = [];
-  // 새 폰 하나. sw: 'ok'(그대로) · 'hang'(서비스 워커 파일이 오지 않는다 = 담는 중) · 'fail'(파일이 없다 = 못 담았다) · 'none'(서비스 워커가 없는 브라우저).
+  // 새 폰 하나. sw: 'ok'(그대로) · 'hang'(서비스 워커 파일이 오지 않는다 = 담는 중) · 'fail'(파일이 없다 = 못 담았다) · 'full'(폰 저장 공간이 꽉 차 담다가 실패한다) · 'none'(서비스 워커가 없는 브라우저).
   async function phone({ w = 390, h = 780, theme = 'light', text = 1, sw = 'ok' } = {}) {
     if (open) await open.context.close();
     t.net.swap = sw === 'hang' ? (path, body) => (path === '/sw.js' ? new Promise((done) => hung.push(done)) : body)
+      : sw === 'full' ? (path, body) => (path === '/sw.js' ? `Cache.prototype.addAll = () => Promise.reject(new DOMException('꽉 찼다', 'QuotaExceededError'));\n${body}` : body)
       : sw === 'fail' ? (path, body) => (path === '/sw.js' ? null : body)
         : null;
     open = await t.phone({ width: w, height: h });
@@ -49,7 +50,13 @@ await run({ title: 'hometip' }, async (t) => {
     const saved = document.querySelector('.fc-saved');
     const color = (v) => { const i = document.createElement('i'); i.style.color = v; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; };
     const r = saved.getBoundingClientRect();
+    // 글자색과 바탕색의 대비(WCAG). 바탕은 색이 있는 가장 가까운 조상의 것.
+    const light = (c) => { const [x, y, z] = c.match(/[\d.]+/g).slice(0, 3).map((v) => { const u = v / 255; return u <= 0.04045 ? u / 12.92 : ((u + 0.055) / 1.055) ** 2.4; }); return 0.2126 * x + 0.7152 * y + 0.0722 * z; };
+    let back = saved;
+    while (back.parentElement && /, 0\)$|transparent/.test(getComputedStyle(back).backgroundColor)) back = back.parentElement;
+    const two = [light(getComputedStyle(saved).color), light(getComputedStyle(back).backgroundColor)].sort((a, b) => b - a);
     return {
+      contrast: Math.round(((two[0] + 0.05) / (two[1] + 0.05)) * 100) / 100,
       text: saved.textContent, kind: saved.dataset.saved, role: saved.getAttribute('role'),
       color: getComputedStyle(saved).color, warn: color('var(--warn)'), size: parseFloat(getComputedStyle(saved).fontSize),
       weight: Number(getComputedStyle(saved).fontWeight),
@@ -68,15 +75,33 @@ await run({ title: 'hometip' }, async (t) => {
   await t.shot(p, 'hometip-4-saved-saving-390');
   hung.splice(0).forEach((done) => done(null));
 
+  // 못 담은 줄은 경고 꾸밈(굵게 · --warn), 나머지는 조용한 보조 글자.
+  const loud = (s) => s.color === s.warn && s.weight === 700 && s.contrast >= 4.5;
+  const quiet = (s) => s.color !== s.warn && s.weight === 400;
+  check(quiet(v), `담는 중인 줄은 경고 꾸밈이 아니다(굵기 ${v.weight})`);
+
   // 못 담았다: 담다가 끊겼다. 눈에 띄게.
   p = await phone({ sw: 'fail' });
   await until(p, 'late', 40000);
   v = await line(p);
   check(v.text === LATE && v.kind === 'late', `못 담았다: "${v.text}"`);
-  // 알려진 것(2026-12-11): 옛 홈은 못 담은 줄을 굵은 경고색으로 보였는데, 첫 화면(.fc-saved)에는 그 꾸밈이 옮겨지지 않았다(app.css의 .homepage .saved만 있다).
-  t.known(v.color === v.warn && v.weight >= 700, `못 담았다 · 담지 못하는 브라우저의 줄은 눈에 띄게(굵은 경고색) 보인다 (지금 굵기 ${v.weight} · ${v.size}px)`);
+  check(loud(v), `못 담은 줄은 눈에 띄게(굵은 경고색) 보인다 (굵기 ${v.weight} · 대비 ${v.contrast})`);
   check(!(await p.evaluate(() => window.__saved)).some((s) => s.includes('다 담았다')), '담지 못한 폰에서는 "다 담았다"가 한 번도 보이지 않았다');
   await t.shot(p, 'hometip-6-saved-late-390');
+
+  // 폰 저장 공간이 꽉 차 못 담았다 → 자리가 난 뒤 다시 담기면 경고가 사라진다. 밝게 · 어둡게.
+  for (const theme of ['light', 'dark']) {
+    const ko = theme === 'light' ? '밝게' : '어둡게';
+    p = await phone({ theme, sw: 'full' });
+    await until(p, 'late', 40000);
+    v = await line(p);
+    check(v.text === LATE && loud(v), `저장 공간이 꽉 참 · ${ko}: "${v.text}" 굵은 경고색 (굵기 ${v.weight} · 대비 ${v.contrast})`);
+    t.net.swap = null;
+    await p.evaluate(() => window.dispatchEvent(new Event('online')));
+    await until(p, 'ready', 90000);
+    v = await line(p);
+    check(v.text === READY && quiet(v), `다시 담기면 · ${ko}: "${v.text}" 경고 꾸밈이 사라진다 (굵기 ${v.weight})`);
+  }
 
   // 다 담았다: 처음 여는 폰. "담는 중이다" → "다 담았다" 차례이고, "다 담았다"가 처음 보인 그때 담음에 파일이 다 들어 있었다.
   p = await phone();
@@ -100,7 +125,7 @@ await run({ title: 'hometip' }, async (t) => {
   // 서비스 워커가 없는 브라우저: 안 된다고 말한다(눈에 띄게).
   p = await phone({ sw: 'none' });
   v = await line(p);
-  check(v.text === NONE && v.kind === 'none', `담지 못하는 브라우저: "${v.text}"`);
+  check(v.text === NONE && v.kind === 'none' && loud(v), `담지 못하는 브라우저: "${v.text}" (굵은 경고색)`);
 
   // 360px · 가장 큰 글자 · 밝게 · 어둡게에서 넘침 0
   for (const theme of ['light', 'dark']) for (const text of [1, 4]) {
@@ -108,7 +133,7 @@ await run({ title: 'hometip' }, async (t) => {
       p = await phone({ w: 360, h: 740, theme, text, sw });
       if (sw === 'fail') await until(p, 'late', 40000);
       v = await line(p);
-      check(v.over <= 0 && v.seen, `360px · ${theme === 'light' ? '밝게' : '어둡게'} · 글자 ${text === 1 ? '기본' : '가장 크게'} · ${name}: 옆으로 넘치지 않고 담김 줄이 보인다`);
+      check(v.over <= 0 && v.seen && loud(v), `360px · ${theme === 'light' ? '밝게' : '어둡게'} · 글자 ${text === 1 ? '기본' : '가장 크게'} · ${name}: 옆으로 넘치지 않고 담김 줄이 굵은 경고색으로 보인다(대비 ${v.contrast})`);
     }
   }
   check(t.outside.length === 0, `밖으로 나간 요청 0 (${t.outside.slice(0, 3).join(' ')})`);
