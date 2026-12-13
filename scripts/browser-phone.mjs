@@ -3,7 +3,7 @@
 // #129(앱 줄이기) 뒤: 일기 쓰기 · 세션 일정 화면이 없어져, 거기서 찾은 1 · 8 · 9 · 10번은 지금 화면의 같은 일(명함 고치기의 적는 칸 · 첫 화면의 안내 글과 줄 단추)로 본다.
 // 쓰는 법: node scripts/browser-phone.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]  (틀: scripts/lib-browser.mjs)
 
-import { run } from './lib-browser.mjs';
+import { run, SPLIT_WORDS } from './lib-browser.mjs';
 
 await run({ title: 'phone' }, async (t) => {
   const { page } = await t.phone();
@@ -57,21 +57,15 @@ await run({ title: 'phone' }, async (t) => {
       await page.locator('.fc-row').first().waitFor({ timeout: 15000 });
       await settle(300);
       const s = await page.evaluate(() => {
-        // 줄이 바뀌는 자리마다 앞 글자가 띄어쓰기인지 본다
-        const p = [...document.querySelectorAll('.fc-choose > p.note')].pop();
-        const node = p.firstChild; const str = node.textContent; const r = document.createRange();
-        const top = (i) => { r.setStart(node, i); r.setEnd(node, i + 1); const b = r.getClientRects()[0]; return b ? Math.round(b.top) : null; };
-        const bad = [];
-        let last = top(0);
-        for (let i = 1; i < str.length; i++) { const t = top(i); if (t === null) continue; if (last !== null && t > last + 2 && !/\s/.test(str[i - 1]) && !/\s/.test(str[i])) bad.push(`${str.slice(Math.max(0, i - 4), i)} / ${str.slice(i, i + 3)}`); last = t; }
+        const str = [...document.querySelectorAll('.fc-choose > p.note')].pop().textContent;
         const rows = [...document.querySelectorAll('.fc-row')].slice(0, 10);
         const hit = rows.flatMap((row) => [...row.children].map((b) => { const q = b.getBoundingClientRect(); return { w: q.width, h: q.height }; }));
         const over = rows.filter((row) => { const [a, b] = [...row.children].map((x) => x.getBoundingClientRect()); return b.left < a.right - 0.5; }).length;
-        return { bad, str, small: hit.filter((b) => b.w < 43.5 || b.h < 43.5).length, n: hit.length, over };
+        return { str, small: hit.filter((b) => b.w < 43.5 || b.h < 43.5).length, n: hit.length, over };
       });
       check(s.str.includes('비공식 앱'), `${tag} 첫 화면: 맨 아래에 "비공식 앱" 안내 글이 있다`);
-      // 알려진 것(2026-12-11): 이 글은 낱말 가운데("받/음" · "부/스")에서 줄이 바뀌는 폭이 있다. 화면 모양을 고치는 일은 따로 한다.
-      t.known(s.bad.length === 0, `${tag} 첫 화면: 맨 아래 안내 글이 낱말 가운데서 줄이 바뀌지 않는다("${s.str.trim()}")${s.bad.length ? ` — ${s.bad.join(' , ')}` : ''}`);
+      const cut = await page.evaluate(SPLIT_WORDS, '.fc-choose > p.note');
+      check(cut.n > 0 && cut.bad.length === 0, `${tag} 첫 화면: 안내 글이 낱말 가운데서 줄이 바뀌지 않는다("${s.str.trim()}")${cut.bad.length ? ` — ${cut.bad.join(' , ')}` : ''}`);
       check(s.n >= 20 && s.small === 0, `${tag} 첫 화면: 줄의 누르는 곳(회사 · ★) ${s.n}개가 44px 이상이다`);
       check(s.over === 0, `${tag} 첫 화면: 회사 칸과 ★이 겹치지 않는다`);
       await noSideScroll(`${tag} 첫 화면`);

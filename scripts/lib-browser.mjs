@@ -16,6 +16,42 @@ export const pw = need(process.env.PLAYWRIGHT_CORE ? '.' : 'playwright-core');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' };
 const ENGINES = { chromium: '크롬', webkit: 'WebKit' };
 
+// 낱말 가운데서 줄이 바뀐 곳(화면 안에서 도는 함수: page.evaluate(SPLIT_WORDS, '.fc-page')). 글자마다 Range 사각형을 재서, 아래 줄로 내려간 글자의 앞이 띄어쓰기가 아니면 센다.
+// 칸보다 긴 낱말 하나(긴 영어 이름 · 주소)는 끊기는 것이 맞아서 세지 않는다. 안 보이는 글(sr-only) · 그림 안의 글은 뺀다. n은 본 글 덩이 수다(0이면 아무것도 못 본 것).
+export const SPLIT_WORDS = (sel) => {
+  const bad = new Set();
+  let n = 0;
+  const range = document.createRange();
+  for (const root of document.querySelectorAll(sel)) {
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const node = walk.currentNode, box = node.parentElement, str = node.nodeValue;
+      if (!str.trim() || !box.checkVisibility() || box.closest('.sr-only, svg, canvas')) continue;
+      n++;
+      let block = box;
+      while (getComputedStyle(block).display === 'inline') block = block.parentElement;
+      const cs = getComputedStyle(block);
+      const room = block.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      let last = null;
+      for (let i = 0; i < str.length; i++) {
+        range.setStart(node, i); range.setEnd(node, i + 1);
+        const q = range.getClientRects()[0];
+        if (!q || !q.width) continue;
+        if (last && q.top > last.top + last.height / 2 && !/\s/.test(str[i - 1]) && !/\s/.test(str[i])) {
+          let a = i, b = i;
+          while (a > 0 && !/\s/.test(str[a - 1])) a--;
+          while (b < str.length && !/\s/.test(str[b])) b++;
+          range.setStart(node, a); range.setEnd(node, b);
+          const wide = [...range.getClientRects()].reduce((w, r) => w + r.width, 0);
+          if (wide <= room) bad.add(`${str.slice(a, i)}/${str.slice(i, b)}`);
+        }
+        last = q;
+      }
+    }
+  }
+  return { bad: [...bad], n };
+};
+
 // 시험용 서버. net.up = false면 연결을 그냥 끊는다(비행기 모드처럼). net.swap(path, body)로 내용을 바꿔 줄 수 있고, net.cache로 담는 머리글을 바꾸며, net.served에 받은 길이 남는다.
 export async function serve(dist) {
   const net = { up: true, served: [], swap: null, cache: 'no-cache' };

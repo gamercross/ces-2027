@@ -2,7 +2,7 @@
 // #129(앱 줄이기) 뒤: 설정 화면이 없어져 글자 크기는 명함 화면 맨 아래에서 고른다. 화면도 지금 있는 것(첫 화면 · 지도 · 명함)을 본다.
 // 쓰는 법: node scripts/browser-text.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]  (틀: scripts/lib-browser.mjs)
 
-import { run } from './lib-browser.mjs';
+import { run, SPLIT_WORDS } from './lib-browser.mjs';
 
 const NAMES = ['기본', '크게', '더 크게', '가장 크게'];
 const RATIO = [1, 1.15, 1.3, 1.5];
@@ -100,4 +100,27 @@ await run({ title: 'text', timeout: 45000 }, async (t) => {
     }
   }
   check(problems.length === 0, `네 단계 × 360 · 390px × 화면 다섯(${audited}가지): 가로 넘침 0 · 글자 잘림 0 · 누르는 곳 44px 이상 · 탭이 안 가림${problems.length ? ` — 문제 ${problems.length}: ${problems.slice(0, 6).join(' | ')}` : ''}`);
+
+  // 3. 첫 화면의 글은 낱말 가운데서 줄이 바뀌지 않는다. 다섯 너비 × 네 단계 × (고른 회사 있음 · 인터넷 끊김의 안내까지 · 고른 것 없음 · 못 찾음).
+  const split = [];
+  let looked = 0, words = 0;
+  for (const W of [320, 360, 390, 430, 1280]) {
+    await page.setViewportSize({ width: W, height: 780 });
+    for (let n = 1; n <= 4; n++) {
+      for (const [ko, picks] of [['고른 회사 있음', interests], ['고른 것 없음', []]]) {
+        await page.evaluate(([v, it]) => { localStorage.setItem('ces2027.text.v1', JSON.stringify(v)); localStorage.setItem('ces2027.interests.v1', JSON.stringify(it)); }, [n, picks]);
+        await cold('#/find');
+        await page.locator(picks.length ? '.fc-group' : '.fc-row').first().waitFor();
+        // 인터넷이 없을 때만 보이는 줄("구글맵 오프라인 지도를…")도 같이 본다
+        await page.evaluate(() => document.documentElement.setAttribute('data-offline', ''));
+        if (!picks.length) { await page.locator('.fc-input').fill('zzqq'); await page.locator('.fc-clear').waitFor(); }
+        await settle(120);
+        const cut = await page.evaluate(SPLIT_WORDS, '.fc-page');
+        const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        looked++; words += cut.n;
+        if (!cut.n || cut.bad.length || over > 0) split.push(`${W}px ${NAMES[n - 1]} ${ko}: ${cut.bad.slice(0, 3).join(' , ') || (cut.n ? '' : '본 글 없음')}${over > 0 ? ` 넘침 ${over}px` : ''}`);
+      }
+    }
+  }
+  check(split.length === 0, `첫 화면 ${looked}가지(너비 다섯 × 글자 네 단계 × 고름 있음 · 없음, 글 ${words}덩이): 낱말 쪼개짐 0 · 가로 넘침 0${split.length ? ` — 문제 ${split.length}: ${split.slice(0, 6).join(' | ')}` : ''}`);
 });

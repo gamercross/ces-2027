@@ -768,7 +768,9 @@ body.scan-open { overflow: hidden; }
    현장에서 훑어 읽는 판이다. 부스 번호가 가장 크고(탑승구 번호처럼), 이름은 본문보다 크게, 홀은 보조색.
    깊이는 카드색 면뿐(선 · 그림자 없음). 강조색은 켠 ★ 하나에만 쓴다. 글자 크기 단계(--scale)를 받는다. */
 .tabs a { max-width: 160px; }
-.fc-page { gap: var(--s5); }
+/* 한글은 낱말을 지켜 줄을 바꾸고, 칸보다 긴 이름 · 주소만 낱말 안에서 끊는다(첫 화면 전체가 물려받는다). */
+.fc-page { gap: var(--s5); word-break: keep-all; overflow-wrap: anywhere; }
+.fc-tie { white-space: nowrap; }
 .fc-page h1 { text-wrap: balance; }
 .fc-page .note, .fc-said { text-wrap: pretty; }
 .fc-saved { min-height: calc(var(--fs-note) * var(--lh)); }
