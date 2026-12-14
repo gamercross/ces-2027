@@ -9,6 +9,7 @@ import { splitBooth } from './route.js';
 // nameOfPlace(장소 기호) → 보일 이름. now는 지금 보고 있는 부스("글@장소" 꼴)이고, pick(부스)을 주면 줄을 눌러 그 자리로 간다.
 // 열 곳이 넘는 큰 회사는 앞의 넷만 먼저 보이고, "나머지 보기"로 펼친다(지금 보는 부스는 늘 보인다).
 const FIRST_BOOTHS = 4;
+const tie = (s) => s.split(/(\S*-\S*)/).filter(Boolean).map((w) => (w.includes('-') ? el('span', { class: 'fc-tie', text: w }) : w));
 export function boothLines(booths, nameOfPlace, { now, pick } = {}) {
   if ((booths || []).length < 2) return null;
   const box = el('div', { class: 'card-booths' });
@@ -24,9 +25,9 @@ export function boothLines(booths, nameOfPlace, { now, pick } = {}) {
     const { code, place } = splitBooth(b);
     const text = `${nameOfPlace(place) || '장소 모름'} · 부스 ${code}`;
     const here = b === now;
-    if (!pick) return el('li', { class: 'pick-row static', text });
+    if (!pick) return el('li', { class: 'pick-row static' }, tie(text));
     return el('li', {}, el('button', { class: 'pick-row', type: 'button', 'aria-current': here ? 'true' : null, 'aria-label': `${text}${here ? ' (지금 보는 곳)' : ' 보기'}`, onclick: () => pick(b) },
-      el('b', { text }), here ? el('span', { text: '지금 보는 곳' }) : null));
+      el('b', {}, tie(text)), here ? el('span', { text: '지금 보는 곳' }) : null));
   };
   paint();
   return box;

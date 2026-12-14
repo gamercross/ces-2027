@@ -123,4 +123,55 @@ await run({ title: 'text', timeout: 45000 }, async (t) => {
     }
   }
   check(split.length === 0, `첫 화면 ${looked}가지(너비 다섯 × 글자 네 단계 × 고름 있음 · 없음, 글 ${words}덩이): 낱말 쪼개짐 0 · 가로 넘침 0${split.length ? ` — 문제 ${split.length}: ${split.slice(0, 6).join(' | ')}` : ''}`);
+
+  // 4. 지도 탭의 안내 글과 회사 카드도 낱말 가운데서 줄이 바뀌지 않는다. 다섯 너비 × 네 단계(20화면).
+  const mapTargets = await page.evaluate(async () => {
+    const d = await (await fetch('data/exhibitors.json')).json();
+    const two = d.ex.find((r) => r[1] === 'Abbott') || d.ex.find((r) => r[7]?.length === 2);
+    const one = d.ex.find((r) => r[7]?.length === 1 && /@LVCC_N$/.test(r[7][0]));
+    const ven = d.ex.find((r) => r[7]?.some((b) => /@VEN_/.test(b)));
+    return [one[0], two[0], ven?.[0]].filter(Boolean);
+  });
+  const mapSplit = [];
+  let mapScreens = 0, mapWords = 0;
+  for (const W of [320, 360, 390, 430, 1280]) {
+    await page.setViewportSize({ width: W, height: 780 });
+    for (let n = 1; n <= 4; n++) {
+      await page.evaluate((v) => {
+        localStorage.removeItem('ces2027.mapHint.v1');
+        localStorage.removeItem('ces2027.mapRough.v1');
+        localStorage.removeItem('ces2027.where.v1');
+        localStorage.setItem('ces2027.text.v1', JSON.stringify(v));
+      }, n);
+      await cold('#/map');
+      await page.locator('svg.map').waitFor();
+      await settle(300);
+      await page.evaluate(() => {
+        document.documentElement.setAttribute('data-offline', '');
+        document.querySelector('#view > .page').mapApi.menu('full');
+      });
+      await settle(150);
+      const cutMenu = await page.evaluate(SPLIT_WORDS, '.mapx');
+      let over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      const bad = new Set(cutMenu.bad);
+      let cnt = cutMenu.n;
+      for (const id of mapTargets) {
+        await page.evaluate(async (exId) => {
+          const m = document.querySelector('#view > .page').mapApi;
+          await m.ensureFull();
+          await m.openCompany(m.rows.get(exId));
+          m.sheet.setState('full');
+        }, id);
+        await settle(150);
+        const cutCard = await page.evaluate(SPLIT_WORDS, '.mapx');
+        const overCard = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        cutCard.bad.forEach((b) => bad.add(b));
+        cnt += cutCard.n;
+        if (overCard > over) over = overCard;
+      }
+      mapScreens++; mapWords += cnt;
+      if (!cnt || bad.size || over > 0) mapSplit.push(`${W}px ${NAMES[n - 1]}: ${[...bad].slice(0, 3).join(' , ') || (cnt ? '' : '본 글 없음')}${over > 0 ? ` 넘침 ${over}px` : ''}`);
+    }
+  }
+  check(mapSplit.length === 0, `지도 탭 안내 글 · 회사 카드 ${mapScreens}화면(너비 다섯 × 글자 네 단계, 글 ${mapWords}덩이): 낱말 쪼개짐 0 · 가로 넘침 0${mapSplit.length ? ` — 문제 ${mapSplit.length}: ${mapSplit.slice(0, 6).join(' | ')}` : ''}`);
 });

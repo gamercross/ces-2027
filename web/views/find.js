@@ -3,12 +3,13 @@
 // 줄을 누르면 그 홀 지도에서 부스 자리가 열린다(#/map/at/<id>/<부스>). 고른 것은 폰에만 남는다(store.js의 관심 목록).
 // 고른 것이 없으면 찾기 칸 + 전체 목록이 먼저 보인다. ?pick=<id>,<id>로 열면 그 회사들이 ★로 들어간다(app.js가 받아 두고 여기서 넣는다).
 
-import { el, out } from '../dom.js';
+import { chevron, el, out } from '../dom.js';
 import { getExhibitors, getFinder, getMeta, getPlaces } from '../data.js';
-import { getInterests, setInterests, toggleInterest } from '../store.js';
+import { getInterests, getPrepDone, getPrepExtra, getPrepList, setInterests, toggleInterest } from '../store.js';
 import { failed } from '../frame.js';
 import { compareKeys, placeTable, splitBooth, walkKey } from '../route.js';
 import { GATES, gateOf, mergePicks, parsePick, routeUrl } from '../picks.js';
+import { activePrep, prepCounts } from '../prep.js';
 import { offline, reopen, savedState } from '../offline.js';
 
 const STEP = 40;
@@ -177,7 +178,14 @@ export async function render() {
   chooser.querySelector('.fc-choose-title').textContent = has ? '회사 더 고르기' : '회사 찾기';
   search();
 
-  const head = el('section', { class: 'head' }, title, saved, said.textContent ? said : null,
+  const { doc: prepDoc } = activePrep(getPrepList());
+  const { left: prepLeft } = prepCounts(prepDoc, getPrepExtra(), getPrepDone());
+  const prepLink = el('a', { class: prepLeft === 0 ? 'fc-prep done' : 'fc-prep', href: '#/prep' },
+    el('span', { class: 'fc-prep-text', text: prepLeft === 0 ? '다 챙겼어요' : `가기 전 챙길 것 · ${prepLeft}개 남음` }),
+    prepLeft === 0 ? el('span', { class: 'sr-only', text: ', 가기 전 챙길 것 목록 보기' }) : null,
+    chevron());
+
+  const head = el('section', { class: 'head' }, prepLink, title, saved, said.textContent ? said : null,
     el('a', { class: 'fc-all-map', href: '#/map', text: '전체 지도 보기' }));
   // 고른 것이 있으면: 고른 회사 → 다른 홀까지 길 → 더 고르기. 없으면: 찾기 → 홀까지 길.
   return el('div', { class: 'page fc-page' }, head, ...(has ? [picksBox, routesBox, chooser] : [picksBox, chooser, routesBox]));

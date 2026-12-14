@@ -2,19 +2,20 @@
 // 앱은 지도와 명함 둘뿐이다: 지도 탭(고른 회사 → 홀 지도의 부스 자리)과 명함 탭(내 명함 QR).
 // 일기 · 갈 곳 · 설정 화면은 뺐다. 폰에 이미 남긴 일기 · 후기 · 만난 사람 자료는 그대로 둔다(지우는 코드가 없다).
 
-import { getInterests, getProfile } from './store.js';
+import { getInterests, getPrepDone, getPrepExtra, getPrepList, getProfile } from './store.js';
 import { getSettings } from './data.js';
 import { closeBand, healOnce, keepData, offline, reopen, startOffline } from './offline.js';
 import { failed, frame, loading, missing } from './frame.js';
 
 const VIEWS = {
   find: () => import('./views/find.js'),
+  prep: () => import('./views/prep.js'),
   map: () => import('./views/map.js'),
   card: () => import('./views/card.js'),
   got: () => import('./views/got.js'),
 };
-// 어느 탭 아래의 화면인가: 지도 탭(고른 회사 · 홀 지도) · 명함 탭(내 명함 · 받은 명함).
-const TAB_OF = { find: 'map', map: 'map', card: 'card', got: 'card' };
+// 어느 탭 아래의 화면인가: 지도 탭(고른 회사 · 챙길 것 · 홀 지도) · 명함 탭(내 명함 · 받은 명함).
+const TAB_OF = { find: 'map', prep: 'map', map: 'map', card: 'card', got: 'card' };
 
 // 아래 탭은 둘(지도 · 명함). 앱을 열면 지도 탭의 첫 화면(고른 회사).
 // 전체 지도(#/map)도 뒤로 없이 지도를 화면 가득 쓴다(고른 회사로는 지도 위 "목록" 칩 · 아래 탭으로 돌아간다).
@@ -111,8 +112,8 @@ async function show() {
     view.replaceChildren(node);
     if (name === 'got' && !getProfile()) return; // 명함만 보러 온 폰에는 앱을 담지 않는다
     startOffline();
-    // 남길 것(명함 · 고른 회사)이 생긴 뒤에만 폰에 "저절로 지우지 말아 달라"고 부탁한다.
-    if (getProfile() || getInterests().length) keepData();
+    // 남길 것(명함 · 고른 회사 · 챙길 것)이 생긴 뒤에만 폰에 "저절로 지우지 말아 달라"고 부탁한다.
+    if (getProfile() || getInterests().length || getPrepList() || getPrepExtra().length || Object.keys(getPrepDone()).length) keepData();
   } catch (e) {
     if (mine !== turn) return;
     view.replaceChildren(failed({ retry: show }));
