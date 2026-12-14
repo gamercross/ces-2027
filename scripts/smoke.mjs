@@ -521,7 +521,7 @@ const sw = await readFile(join(dist, 'sw.js'), 'utf8');
 const version = await json('version.json').catch(() => null);
 const swFiles = JSON.parse(`[${(sw.match(/const FILES = \[(.*)\];/) || [])[1] || ''}]`);
 check(!!version && sw.includes(JSON.stringify(version.v)) && !sw.includes('__VERSION__'), `판 이름이 찍혔다 (${version?.v})`);
-const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'tokens.js', 'frame.js', 'core.js', 'core.wasm', 'qr.js', 'route.js', 'map3d.js', 'views/card.js', 'views/got.js', 'cardcode.js', 'cardface.js', 'cardfile.js', 'cardstage.js', 'cardkeep.js', 'card.css', 'views/plan.js', 'plancard.js', 'people-ui.js', 'views/rec.js', 'views/map.js', 'mapfind.js', 'views/list.js', 'exlist.js', 'halfday.js', 'hallgroups.js', 'bands.js', 'views/settings.js', 'views/diary.js', 'views/days.js', 'views/listen.js', 'views/talk.js', 'talk.js', 'speech.js', 'talk-ui.js', 'audio-store.js', 'share.js', 'colors.js', 'days.js', 'recommend.js', 'guide.js', 'alerts.js', 'notify.js', 'diary.js', 'locate.js', 'maps.js', 'data/places.json', 'data/booth-spots.json', 'data/info.json', 'version.json', 'manifest.webmanifest', 'icon/icon-192.png'];
+const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'tokens.js', 'frame.js', 'core.js', 'core.wasm', 'qr.js', 'route.js', 'prep.js', 'views/prep.js', 'map3d.js', 'views/card.js', 'views/got.js', 'cardcode.js', 'cardface.js', 'cardfile.js', 'cardstage.js', 'cardkeep.js', 'card.css', 'views/plan.js', 'plancard.js', 'people-ui.js', 'views/rec.js', 'views/map.js', 'mapfind.js', 'views/list.js', 'exlist.js', 'halfday.js', 'hallgroups.js', 'bands.js', 'views/settings.js', 'views/diary.js', 'views/days.js', 'views/listen.js', 'views/talk.js', 'talk.js', 'speech.js', 'talk-ui.js', 'audio-store.js', 'share.js', 'colors.js', 'days.js', 'recommend.js', 'guide.js', 'alerts.js', 'notify.js', 'diary.js', 'locate.js', 'maps.js', 'data/places.json', 'data/booth-spots.json', 'data/info.json', 'version.json', 'manifest.webmanifest', 'icon/icon-192.png'];
 // 디자인 토큰: tokens.css가 값의 원본이고, 지도 코드가 쓰는 tokens.js의 기본값이 한 글자도 다르지 않아야 한다.
 // 화면 파일(app.css · views · 지도 코드)이 색을 직접 적지 않는 것도 본다 (design.md).
 {
@@ -545,13 +545,13 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   {
     const views = [...app.matchAll(/^  (\w+): \(\) => import\('\.\/views\/(\w+)\.js'\),$/gm)].map((m) => m[1]);
     const tabOf = Object.fromEntries([...(app.match(/const TAB_OF = \{([^}]*)\}/)?.[1] || '').matchAll(/(\w+): '(\w+)'/g)].map((m) => [m[1], m[2]]));
-    const want = { find: 'map', map: 'map', card: 'card', got: 'card' };
+    const want = { find: 'map', prep: 'map', map: 'map', card: 'card', got: 'card' };
     const gone = ['views/topics.js', 'views/askall.js', 'views/apply.js', 'views/onsite.js', 'views/info.js', 'askall.js', 'onsite.js', 'separate.js', 'topics.js', 'data/separate.json', 'data/onsite.json', 'data/topics.json', 'data/faq.json'];
     const stillThere = [];
     for (const f of gone) if (await exists(f)) stillThere.push(f);
     check(Object.entries(want).every(([k, v]) => tabOf[k] === v) && views.length === Object.keys(want).length && /replaceTo\('#\/find'\)/.test(app) && /new Set\(\['find', 'map', 'card'\]\)/.test(app) && html.includes('<a class="brand" href="#/find">') && /<a href="#\/find" data-tab="map">[\s\S]*?<a href="#\/card" data-tab="card">/.test(html)
       && !/views\/(home|plan|diary|settings|listen|talk|people|collect|rec|days|sessions|list|transit)\.js/.test(app) && stillThere.length === 0,
-      `탭 틀(앱 줄이기): 아래 탭은 지도 · 명함 둘. 앱을 열면 지도 탭의 "내가 고른 회사"이고 머리의 앱 이름도 그리로 간다. 화면은 ${views.length}개(고른 회사 · 홀 지도 · 명함 · 받은 명함)뿐이고 홈 · 갈 곳 · 일기 · 설정으로 가는 길이 없다. 옛 회사 · 주제 판 · 알아둘 것 · 따로 신청 · 현장 안내 · 물어보기의 코드와 자료는 지은 것에 없다 (남은 것 ${stillThere.join(' ') || '없음'})`);
+      `탭 틀(앱 줄이기): 아래 탭은 지도 · 명함 둘. 앱을 열면 지도 탭의 "내가 고른 회사"이고 머리의 앱 이름도 그리로 간다. 화면은 ${views.length}개(고른 회사 · 챙길 것 · 홀 지도 · 명함 · 받은 명함)뿐이고 홈 · 갈 곳 · 일기 · 설정으로 가는 길이 없다. 옛 회사 · 주제 판 · 알아둘 것 · 따로 신청 · 현장 안내 · 물어보기의 코드와 자료는 지은 것에 없다 (남은 것 ${stillThere.join(' ') || '없음'})`);
     const planV = await readFile(join(dist, 'views/plan.js'), 'utf8');
     const diaryV = await readFile(join(dist, 'views/diary.js'), 'utf8');
     const transitV = await readFile(join(dist, 'views/transit.js'), 'utf8');
@@ -1742,7 +1742,7 @@ if (await exists('data/meta.json')) {
     && urls.every((u) => u && u.startsWith('https://www.google.com/maps/dir/?api=1&destination=') && !/[?&]key=|travelmode/.test(u))
     && urls[1].includes(encodeURIComponent('Las Vegas Convention Center North Hall, 3150 Paradise Rd')) && urls[4].includes(encodeURIComponent('Venetian Expo, 201 Sands Ave')) && P.routeUrl(places, placeBy.get('BEACH')) === null,
     '홀까지 길: 다섯 큰 홀(LVCC 웨스트 · 노스 · 센트럴 · 사우스, 베네시안 엑스포)마다 구글맵 길 찾기 주소(Maps URLs, 키 없음, 가는 수단은 구글맵에서 고른다)');
-  const [appS, findS, cssS, cardS, storeS] = await Promise.all(['app.js', 'views/find.js', 'app.css', 'views/card.js', 'store.js'].map((f) => readFile(join(dist, f), 'utf8')));
+  const [appS, findS, cssS, cardS, storeS, prepS, prepViewS] = await Promise.all(['app.js', 'views/find.js', 'app.css', 'views/card.js', 'store.js', 'prep.js', 'views/prep.js'].map((f) => readFile(join(dist, f), 'utf8')));
   check(appS.includes("get('pick')") && appS.includes("sessionStorage.setItem('ces2027.pickIn', pick)") && appS.includes('history.replaceState') && findS.includes('mergePicks(getInterests(), parsePick(incoming)')
     && findS.includes("'구글맵으로 길 찾기'") && findS.includes('구글맵 오프라인 지도를 미리 받아 두세요') && /\[data-offline\] \.fc-offline \{ display: block; \}/.test(cssS) && /\.fc-offline \{ display: none;/.test(cssS)
     && /\.fc-booth \{ font-size: calc\(30px/.test(cssS) && /\.fc-name \{ font-size: calc\(19px/.test(cssS) && /\.fc-hall \{ font-size: calc\(18px/.test(cssS) && findS.includes('#/map/at/'),
@@ -1751,8 +1751,29 @@ if (await exists('data/meta.json')) {
     '첫 화면과 지도 탭(안내 글 · 회사 카드): 글은 낱말을 지켜 줄을 바꾸고(긴 이름만 안에서 끊는다), 못 담았을 때만 담김 줄에 경고 꾸밈(.note.warn)이 붙는다');
   // 지우는 코드가 없다: 앱 뼈대 · 새 화면은 일기 · 후기 · 만난 사람 · 명함 칸을 비우지 않는다(지운 번역 설정 셋만 치운다).
   const removed = [...appS.matchAll(/removeItem\(([^)]*)\)/g)].map((x) => x[1]);
-  check(!/clearMine|localStorage\.clear|indexedDB\.deleteDatabase/.test(appS + findS + cardS) && removed.every((r) => r.includes('ces2027.${k}')) && !/removeItem/.test(findS.replace("sessionStorage.removeItem(PICK_IN)", '')) && storeS.includes("load('diary.v1', [])"),
-    '폰에 남은 일기 · 후기 · 만난 사람 · 명함은 지우지 않는다(앱 뼈대 · 고른 회사 · 명함 화면에 지우는 코드가 없다)');
+  check(!/clearMine|localStorage\.clear|indexedDB\.deleteDatabase/.test(appS + findS + cardS + prepS + prepViewS) && removed.every((r) => r.includes('ces2027.${k}')) && !/removeItem/.test(findS.replace("sessionStorage.removeItem(PICK_IN)", '') + prepS + prepViewS) && storeS.includes("load('diary.v1', [])"),
+    '폰에 남은 일기 · 후기 · 만난 사람 · 명함은 지우지 않는다(앱 뼈대 · 고른 회사 · 챙길 것 · 명함 화면에 지우는 코드가 없다)');
+  // 가기 전 챙길 것(#/prep): 기본 목록 22줄 · 내 목록 검사 · HTML 미사용 · 밖으로 보내는 코드 없음.
+  {
+    const PR = await import('../web/prep.js');
+    const c0 = PR.prepCounts(PR.DEFAULT_PREP, [], {});
+    const c5 = PR.prepCounts(PR.DEFAULT_PREP, [{ id: 'e1', 글: '내 줄' }], { linkedin: true, passport: true, e1: true });
+    const good = PR.parsePrepList(JSON.stringify({ 이름: '시험 목록', 판: 'v1', 비공개: '무시', 만든_이: '무시', 묶음: [{ id: 'g1', 제목: '첫 묶음', 줄: [{ id: 'i1', 글: '여권', 더: '설명', 언제: '출발 전', 출처: '무시' }] }] }));
+    const bads = [
+      PR.parsePrepList('   '),
+      PR.parsePrepList('{깨진 JSON'),
+      PR.parsePrepList('{"이름":"시험"}'),
+      PR.parsePrepList('{"이름":"시험","묶음":[{"id":"g","제목":"묶음","줄":[{"id":"a","글":""}]}]}'),
+      PR.parsePrepList('{"이름":"시험","묶음":[{"id":"g","제목":"묶음","줄":[{"id":"a","글":"' + '가'.repeat(40000) + '"}]}]}'),
+      PR.parsePrepList(JSON.stringify({ 이름: '많음', 묶음: [{ id: 'g', 제목: '묶음', 줄: Array.from({ length: 201 }, (_, i) => ({ id: `r${i}`, 글: '줄' })) }] })),
+    ];
+    check(PR.DEFAULT_PREP.묶음.length === 3 && c0.total === 22 && c0.left === 22 && c5.total === 23 && c5.done === 3 && c5.left === 20
+      && good.ok && good.count === 1 && !('비공개' in good.doc) && !('만든_이' in good.doc) && !('출처' in good.doc.묶음[0].줄[0])
+      && bads.every((r) => !r.ok && typeof r.error === 'string' && r.error.length > 0 && !r.error.includes('\n'))
+      && !/innerHTML|outerHTML|insertAdjacentHTML|fetch\(|XMLHttpRequest|sendBeacon|WebSocket/.test(prepS + prepViewS)
+      && swFiles.includes('prep.js') && swFiles.includes('views/prep.js'),
+      '가기 전 챙길 것: 기본 목록 3묶음 22줄 · 모르는 칸 무시 · 틀린 꼴(빈 칸 · JSON 아님 · 묶음 없음 · 글 없음 · 100KB 넘음 · 200줄 넘음) 한 줄 거절 · HTML로 그리지 않고 밖으로 보내지 않으며 오프라인 목록에 담긴다');
+  }
 }
 
 // 브라우저 시험(scripts/browser-*.mjs)은 node로 돌리면 실제로 돈다. 전에는 playwright-cli용 조각(async (page) => …)이라 node에서는 아무것도 안 하고 성공으로 끝났다.

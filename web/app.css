@@ -811,3 +811,55 @@ body.scan-open { overflow: hidden; }
   .fc-go:hover, .fc-star:hover { background: var(--line); }
 }
 .fc-go:active, .fc-star:active { background: var(--line); }
+
+/* 첫 화면 맨 위 한 줄: 가기 전 챙길 것. 남은 것이 있으면 굵은 공지 한 줄, 다 챙겼으면 작고 조용한 한 줄(누르는 자리는 44px 이상). */
+.fc-prep { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-height: var(--tap-min); min-width: var(--tap-min); margin-bottom: var(--s2); padding: var(--s2) 0; border-bottom: 1px solid var(--line); font-size: calc(17px * var(--scale)); font-weight: 700; color: var(--ink); text-decoration: none; }
+.fc-prep svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.fc-prep.done { justify-content: flex-start; gap: var(--s1); margin-bottom: var(--s1); padding: var(--s1) 0; border-bottom: 0; font-size: var(--fs-small); font-weight: 400; color: var(--ink-2); }
+.fc-prep.done svg { width: 16px; height: 16px; }
+
+/* ---- 가기 전 챙길 것 (#/prep, views/prep.js) ----
+   묶음(제목 + 줄) 한 줄기 공지 목록. 카드 · 그림자 · 칩 없이 줄과 가는 선으로만 나눈다. */
+.prep-page { gap: var(--s4); word-break: keep-all; overflow-wrap: anywhere; }
+.prep-page h1 { text-wrap: balance; }
+.prep-page input::placeholder, .prep-page textarea::placeholder { color: var(--ink-2); opacity: 1; }
+.prep-count { font-size: var(--fs-body); font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.prep-sheet { display: grid; gap: var(--s5); padding: var(--s4); }
+.prep-sheet > * + * { margin-top: 0; }
+.prep-groups { display: grid; gap: var(--s5); }
+.prep-group { display: grid; gap: var(--s1); }
+.prep-group + .prep-group { padding-top: var(--s4); border-top: 2px solid var(--line); }
+.prep-group h2 { font-size: calc(19px * var(--scale-head)); line-height: 1.3; text-wrap: balance; }
+.prep-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.prep-item + .prep-item { border-top: 1px solid var(--line); }
+.prep-row { display: grid; grid-template-columns: var(--tap-min) minmax(0, 1fr); align-items: start; gap: var(--s2); min-height: var(--tap); padding: var(--s3) 0; cursor: pointer; }
+.prep-removable { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--s2); }
+.prep-box { position: relative; display: grid; place-items: center; width: var(--tap-min); min-height: var(--tap-min); margin: calc(-1 * var(--s1)) 0 calc(-1 * var(--s1)) calc(-1 * var(--s2)); }
+.prep-cb { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.prep-mark { display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--ink-2); border-radius: var(--radius-tag); background: transparent; }
+.prep-mark svg { width: 16px; height: 16px; fill: none; stroke: transparent; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.prep-cb:checked + .prep-mark { background: var(--accent); border-color: var(--accent); }
+.prep-cb:checked + .prep-mark svg { stroke: var(--on-accent); }
+.prep-cb:focus-visible + .prep-mark { outline: 3px solid var(--ink); outline-offset: 3px; }
+.prep-text { display: grid; gap: var(--s1); min-width: 0; padding-top: 2px; }
+.prep-line { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--s2); row-gap: 2px; }
+.prep-title { font-size: calc(18px * var(--scale)); font-weight: 700; line-height: 1.4; color: var(--ink); text-wrap: pretty; }
+.prep-when { font-size: var(--fs-small); font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.prep-more { display: block; font-size: var(--fs-small); font-weight: 400; line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
+.prep-more.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.prep-more-btn { display: grid; gap: var(--s1); justify-items: start; width: calc(100% - var(--tap-min) - var(--s2)); min-height: var(--tap-min); margin: calc(-1 * var(--s2)) 0 var(--s2) calc(var(--tap-min) + var(--s2)); padding: var(--s1) 0; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.prep-more-cue { font-size: var(--fs-note); font-weight: 700; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.prep-item.done .prep-title { color: var(--ink-2); text-decoration: line-through; }
+.prep-del { min-height: var(--tap-min); padding: 0 var(--s2); margin-top: var(--s2); font-size: var(--fs-small); white-space: nowrap; }
+.prep-add { padding-top: var(--s4); border-top: 2px solid var(--line); display: grid; gap: var(--s2); }
+.prep-add .inline { align-items: stretch; }
+.prep-add .field { min-width: 0; }
+.prep-add .field input { background: var(--panel-2); font-size: var(--fs-body); min-width: 0; }
+.prep-add .btn { white-space: nowrap; padding: 0 var(--s3); }
+.prep-foot { display: grid; gap: var(--s2); }
+.prep-foot-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.prep-open-import, .prep-reset { min-height: var(--tap-min); padding: 0 var(--s2); font-size: var(--fs-small); }
+.prep-import { display: grid; gap: var(--s3); }
+.prep-import > * + * { margin-top: 0; }
+.prep-import .actions { margin-top: 0; }
+.prep-paste { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-small); }

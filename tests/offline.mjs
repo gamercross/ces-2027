@@ -224,6 +224,19 @@ await step('고른 회사', '고른 회사 줄을 누르면 그 홀 지도에서
   await page.waitForFunction(() => location.hash === '#/find' && !!document.querySelector('.fc-picks .fc-group'), null, { timeout: 8000 });
   return { status: /^#\/map\/at\/[^/]+\/[A-Z0-9_]+\|/.test(at.hash) && at.svg && at.card ? '됨' : '안 됨', note: `${at.hash} · ${at.card}` };
 });
+await step('챙길 것', '끊은 채 첫 화면 맨 위 "가기 전 챙길 것 · 22개 남음"을 누르면 목록(#/prep)이 열리고 체크하면 폰에 남으며, 뒤로 가면 "21개 남음"으로 보인다', async () => {
+  const before = await page.locator('.fc-prep-text').textContent();
+  await page.locator('.fc-prep').click();
+  await page.locator('.prep-page .prep-item').first().waitFor({ timeout: 8000 });
+  await page.locator('.prep-page .prep-row').first().click();
+  await sleep(200);
+  const count = await page.locator('.prep-count').textContent();
+  await page.locator('#back').click();
+  await page.waitForFunction(() => location.hash === '#/find' && !!document.querySelector('.fc-prep'), null, { timeout: 8000 });
+  const after = await page.locator('.fc-prep-text').textContent();
+  const ok = before === '가기 전 챙길 것 · 22개 남음' && count === '22개 가운데 1개 했어요' && after === '가기 전 챙길 것 · 21개 남음';
+  return { status: ok ? '됨' : '안 됨', note: `"${before}" → "${count}" → "${after}"` };
+});
 
 // ================= 4. 지도 =================
 // 캠퍼스 이름 글자는 고른 회사의 번호 점에 밀려 숨을 수 있다(점이 글자보다 앞선다). 그래서 홀 칩으로 본다.
@@ -346,7 +359,7 @@ await step('명함', '끊은 채 받은 명함 주소(#card=…)를 열면 같�
 });
 
 // ================= 6. 끊은 채 모든 화면 한 바퀴 =================
-const ROUTES = ['#/find', '#/map', '#/card', '#/card/edit', '#/card/show'];
+const ROUTES = ['#/find', '#/prep', '#/map', '#/card', '#/card/edit', '#/card/show'];
 await step('끊은 채 한 바퀴', `화면 ${ROUTES.length}곳을 차례로 열어도 "화면을 불러오지 못했다"가 없다`, async () => {
   const bad = [];
   for (const h of ROUTES) { await go(h, `한 바퀴 ${h}`); await sleep(600); if (await failedView()) bad.push(h); }
