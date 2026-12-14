@@ -364,7 +364,7 @@ body:has(.mappage) .bar > * { pointer-events: auto; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 /* 지도 칸: 화면에 붙박여 있다. 위에 찾기 칸과 홀 바로 가기가 뜨고, 오른쪽 아래 엄지 자리에 단추 셋, 아래에 판 하나(살짝 · 반 · 거의 다).
    판 위 끝을 타는 것(단추 · 출처 줄 · 안내)은 판이 움직일 때 코드가 transform을 바로 적는다(물려받는 CSS 변수를 장면마다 바꾸면 지도 전체의 모양 셈이 다시 돈다). */
-.mapx { position: fixed; inset: 0 0 calc(var(--tabs) + env(safe-area-inset-bottom)) 0; overflow: hidden; overflow: clip; background: var(--bg); touch-action: none; --ride: transform 0.26s ease-out; --z-foot: 2; --z-ctl: 3; --z-top: 4; --z-sheet: 5; --side-col: min(360px, 46vw); }
+.mapx { position: fixed; inset: 0 0 calc(var(--tabs) + env(safe-area-inset-bottom)) 0; overflow: hidden; overflow: clip; background: var(--bg); touch-action: none; word-break: keep-all; overflow-wrap: anywhere; --ride: transform 0.26s ease-out; --z-foot: 2; --z-ctl: 3; --z-top: 4; --z-sheet: 5; --side-col: min(360px, 46vw); }
 /* 탭 위에 띠(새 판이 있다)가 떠 있는 동안은 판이 띠에 가리지 않게 그만큼 올린다. */
 body:has(> .update:not([hidden])) .mapx { bottom: calc(var(--tabs) + env(safe-area-inset-bottom) + 76px * var(--scale)); }
 .map-frame { position: absolute; inset: 0; }

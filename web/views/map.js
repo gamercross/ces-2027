@@ -42,6 +42,8 @@ function svg(tag, attrs, ...kids) {
 }
 const pts = (poly) => poly.map(([x, z]) => `${x.toFixed(1)},${z.toFixed(1)}`).join(' ');
 const boothKey = (booth) => { const { code, place } = splitBooth(booth); return `${place}|${code}`; };
+// 붙임표가 든 낱말(날짜 · "A-D")은 붙임표 뒤에서 줄이 바뀌지 않게 한 칸으로 묶는다(app.css의 .fc-tie). 글자는 그대로다.
+const tie = (s) => s.split(/(\S*-\S*)/).filter(Boolean).map((w) => (w.includes('-') ? el('span', { class: 'fc-tie', text: w }) : w));
 
 // 홀 바로 가기 칩: 눌러서 그 홀로 날아간다. 묶음은 전시사 목록의 "위치" 거르기와 같다(`hallgroups.js`).
 const HALL_CHIPS = HALL_GROUPS;
@@ -814,7 +816,7 @@ export async function render({ rest = [] } = {}) {
       el('h2', { text: name }),
       // 부스가 둘 이상인 회사는 자리마다 한 줄(눌러서 그 자리로), 하나뿐이면 한 줄
       boothLines(row[7], (k) => { const p = placeBy.get(k); return p ? shortName(p.ko) : ''; }, { now: bk ? row[7].find((b) => boothKey(b) === bk) : null, pick: (b) => openCompany(rows.get(id) || row, boothKey(b)) })
-        || el('p', { class: 'card-where', text: bk ? `부스 ${code} · ${place ? shortName(place.ko) : '장소 모름'}` : '부스 미정' }),
+        || el('p', { class: 'card-where' }, tie(bk ? `부스 ${code} · ${place ? shortName(place.ko) : '장소 모름'}` : '부스 미정')),
       el('p', { class: 'card-tags' },
         spot && !spot.official ? el('span', { class: 'tag', text: '자리는 짐작' }) : null,
         award ? el('span', { class: 'tag mint', text: award & 2 ? '최고 혁신상' : '혁신상' }) : null,
@@ -826,7 +828,7 @@ export async function render({ rest = [] } = {}) {
       guide || '', // 부스가 없는 회사는 길 안내 칸이 없다 (null을 그대로 붙이면 "null" 글자가 보인다)
       el('div', { class: 'row-actions' }, meta?.link ? out(meta.link.replace('{id}', encodeURIComponent(id)), '공식 링크') : null),
       logoBox,
-      el('p', { class: 'note card-src', text: `비공식 앱 · 공식 정보는 CES에서 확인${meta?.v ? ` (전시사 목록 ${meta.v} 받음)` : ''}` }));
+      el('p', { class: 'note card-src' }, tie(`비공식 앱 · 공식 정보는 CES에서 확인${meta?.v ? ` (전시사 목록 ${meta.v} 받음)` : ''}`)));
     return box;
   }
   const afterInterests = () => { pins = interestPins(rows, spots); drawPins(); drawBooths(); relayout(); drawMe(); };
@@ -840,7 +842,7 @@ export async function render({ rest = [] } = {}) {
     const sameHall = g.kind === 'same-place' || (g.kind === 'unknown' || g.kind === 'same-campus') && !!indoorPaths.halls[place?.k];
     return el('div', { class: 'card-way' },
       el('p', { class: 'label', text: '여기까지 길' }),
-      el('p', { class: 'note', text: g.lines[0] }),
+      el('p', { class: 'note' }, tie(g.lines[0])),
       el('div', { class: 'actions' },
         spot && row ? el('button', { class: 'btn', type: 'button', text: '길 안내 시작', onclick: () => startNav(row, key) }) : null,
         spot && place && (g.kind === 'same-place' || sameHall) && g.kind !== 'other-campus' ? el('button', { class: 'btn', type: 'button', text: at ? '내 자리에서 길 보기' : '홀 입구에서 길 보기', onclick: async () => {
@@ -1138,11 +1140,11 @@ export async function render({ rest = [] } = {}) {
         svg('circle', { cx: at[0], cy: at[1], r: (unit * 6).toFixed(1), fill: T.accent, stroke: T.panel, 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none' }));
     }
     sync3d();
-    if (!where) whereText.textContent = '아직 내 위치를 모른다.';
-    else if (where.by === 'booth') whereText.textContent = `${placeBy.get(where.place)?.ko || '장소 모름'} · 부스 ${where.code} 근처`;
-    else if (where.area) whereText.textContent = `${where.area.ko} 근처 (GPS, 짐작)`;
-    else if (where.inside) whereText.textContent = `${L.campuses.find((c) => c.k === where.campus)?.ko} 안 (GPS)`;
-    else whereText.textContent = `가장 가까운 곳은 ${L.campuses.find((c) => c.k === where.campus)?.ko}, 약 ${where.meters >= 1000 ? `${(where.meters / 1000).toFixed(where.meters >= 10000 ? 0 : 1)}km` : `${where.meters}m`} 떨어져 있다 (GPS)`;
+    if (!where) whereText.replaceChildren('아직 내 위치를 모른다.');
+    else if (where.by === 'booth') whereText.replaceChildren(...tie(`${placeBy.get(where.place)?.ko || '장소 모름'} · 부스 ${where.code} 근처`));
+    else if (where.area) whereText.replaceChildren(...tie(`${where.area.ko} 근처 (GPS, 짐작)`));
+    else if (where.inside) whereText.replaceChildren(`${L.campuses.find((c) => c.k === where.campus)?.ko} 안 (GPS)`);
+    else whereText.replaceChildren(`가장 가까운 곳은 ${L.campuses.find((c) => c.k === where.campus)?.ko}, 약 ${where.meters >= 1000 ? `${(where.meters / 1000).toFixed(where.meters >= 10000 ? 0 : 1)}km` : `${where.meters}m`} 떨어져 있다 (GPS)`);
     if (!next) {
       nextBox.replaceChildren(...(pins.length ? [el('p', { class: 'note', text: '이 날 갈 곳이 남아 있지 않다.' })] : []));
       return;
@@ -1153,7 +1155,7 @@ export async function render({ rest = [] } = {}) {
     const route = mapsLink(places, place, 'directions');
     nextBox.replaceChildren(
       el('h3', { text: `다음 갈 곳: ${row ? row[1] : '자료에서 빠진 회사'}` }),
-      el('p', { class: 'note', text: booth ? `${place ? place.ko : '장소 모름'} · 부스 ${booth.slice(0, booth.lastIndexOf('@'))} (자리는 짐작)` : '부스 미정' }),
+      el('p', { class: 'note' }, tie(booth ? `${place ? place.ko : '장소 모름'} · 부스 ${booth.slice(0, booth.lastIndexOf('@'))} (자리는 짐작)` : '부스 미정')),
       el('div', { class: 'actions' },
         route && navMaps !== next.id ? out(route, '구글맵 길찾기', 'btn') : null,
         nextPin ? el('button', { class: 'btn ghost', type: 'button', text: '지도에서 보기', onclick: () => { if (in3d()) mode(false); goBox([nextPin.x - 110, nextPin.z - 110, nextPin.x + 110, nextPin.z + 110]); } }) : null));
@@ -1575,11 +1577,11 @@ export async function render({ rest = [] } = {}) {
       el('div', { class: 'segs', role: 'group', 'aria-label': '부스 점 칠하기' }, colorButtons),
       legendBox,
       finePointer ? null : zoomRow,
-      el('p', { class: 'note', text: `부스 자리는 짐작이다 (${places.edition}판, 정식 배치도 전). 붉은 테두리는 명함 넣는 부스.` }),
+      el('p', { class: 'note' }, tie(`부스 자리는 짐작이다 (${places.edition}판, 정식 배치도 전). 붉은 테두리는 명함 넣는 부스.`)),
       el('p', { class: 'note', text: `건물 · 길 모양: © OpenStreetMap 기여자 (ODbL, ${osmDay()} 받음). 홀 이름 · 번호는 CES 공식 지도를 우리 말로.` }),
       ind.rooms?.length ? el('p', { class: 'note indoor-key' },
         el('span', { class: 'swatch' }, keyIcon('steps'), '에스컬레이터'), el('span', { class: 'swatch' }, keyIcon('lift'), '승강기'), el('span', { class: 'swatch' }, keyIcon('door'), '출입구'),
-        el('span', { text: ` · 회의실 방과 이 표시의 자리는 대략이다 (CES 공식 지도 ${ind.edition}판에서 읽음).` })) : null),
+        el('span', {}, tie(` · 회의실 방과 이 표시의 자리는 대략이다 (CES 공식 지도 ${ind.edition}판에서 읽음).`))) : null),
     mePanel]);
   page.append(mapx);
   // 지도 칸은 밀리지 않는다: 판 속(아직 안 보이는 곳)의 단추에 초점이 가도 브라우저가 지도 칸을 굴려 올리지 못하게 한다(overflow: clip을 모르는 브라우저를 위해).
