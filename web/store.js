@@ -92,7 +92,7 @@ export const setTopics = (list) => save('topics.v1', list);
 export const getTalks = () => load('talks.v1', []);
 export const setTalks = (list) => save('talks.v1', list);
 
-// 가기 전 챙길 것: 체크한 줄({ [id]: true }) · 내 목록 JSON(없으면 null = 기본 목록) · 내가 더한 줄([{ id, 글 }]) — 모두 이 폰에만 남는다.
+// 가기 전 준비: 체크한 줄({ [id]: true }) · 내 목록 JSON(없으면 null = 기본 목록. 챙길 것 묶음 + 일정 · 말하기 · 참관 · 정해진것) · 내가 더한 줄([{ id, 글 }]) — 모두 이 폰에만 남는다.
 export const getPrepDone = () => {
   const v = load('prepDone.v1', {});
   if (!v || typeof v !== 'object' || Array.isArray(v)) return {};

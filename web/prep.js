@@ -1,9 +1,17 @@
-// 가기 전 챙길 것: 기본 목록(공개판 22줄)과 내 목록(JSON) 검사 · 남은 수 셈.
+// 가기 전 준비: 기본 목록(공개판 22줄)과 내 목록(JSON) 검사 · 남은 수 셈 · 남은 날 · 다음 할 것.
+// 내 목록에는 챙길 것(묶음) 말고도 접는 갈래 넷(일정 · 말하기 · 참관 · 정해진것)과 떠나는 날을 넣을 수 있다. 모두 폰에만 남는다.
 // 화면과 따로 두어 첫 화면(남은 수 한 줄)과 Node 시험(scripts/smoke.mjs)이 함께 쓴다.
 
 export const MAX_PREP_BYTES = 100 * 1024;
 export const MAX_PREP_ROWS = 200;
 export const MORE_CLAMP = 120;
+// 접는 갈래: 내 목록의 열쇠 이름. 갈래마다 접는 묶음 60개까지, 갈래 넷의 줄은 모두 합쳐 600줄까지.
+export const FOLD_KEYS = ['일정', '말하기', '참관', '정해진것'];
+export const MAX_FOLDS = 60;
+export const MAX_FOLD_ROWS = 600;
+// CES 2027 공식 전시 날짜(data/info.json의 show.from · show.to와 같다 — scripts/smoke.mjs가 맞춰 본다). 떠나는 날이 없을 때 남은 날을 이것으로 센다.
+export const CES_FROM = '2027-01-06';
+export const CES_TO = '2027-01-09';
 
 export const DEFAULT_PREP = {
   "이름": "가기 전 챙길 것",
@@ -51,6 +59,79 @@ export const DEFAULT_PREP = {
   ]
 };
 
+// ---- 날짜 ----
+// 날짜는 "2027-01-05" 꼴 글자로 다룬다(폰의 시간대와 상관없이 같은 날).
+const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+const dayStamp = (s) => { const m = DAY.exec(String(s ?? '')); return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : NaN; };
+// 진짜 있는 날짜인가 (2027-02-30 같은 것은 아니다).
+export function validDay(s) {
+  const t = dayStamp(s);
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === s;
+}
+// 이 폰의 오늘.
+export function todayKey(now = new Date()) {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+// a에서 b까지 며칠 (b가 뒤면 +).
+export const daysBetween = (a, b) => Math.round((dayStamp(b) - dayStamp(a)) / 86400000);
+// "1/5 (화)"
+export function dayLabel(s) {
+  const t = dayStamp(s);
+  if (!Number.isFinite(t)) return '';
+  const d = new Date(t);
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()} (${WEEK[d.getUTCDay()]})`;
+}
+// 줄의 날짜: "날"이 있으면 그것, 없으면 "언제"의 첫 "12/31" 꼴을 읽는다(7 ~ 12월은 2026년, 1 ~ 6월은 2027년). 없으면 ''.
+export function rowDay(row) {
+  if (typeof row?.날 === 'string' && validDay(row.날)) return row.날;
+  const m = /(\d{1,2})\/(\d{1,2})/.exec(typeof row?.언제 === 'string' ? row.언제 : '');
+  if (!m) return '';
+  const month = Number(m[1]);
+  const day = `${month >= 7 ? 2026 : 2027}-${String(month).padStart(2, '0')}-${String(Number(m[2])).padStart(2, '0')}`;
+  return validDay(day) ? day : '';
+}
+
+// 접는 갈래 하나(일정 · 말하기 · 참관 · 정해진것)를 살핀다. 접는 묶음 = { id, 제목, 날?, 한줄?, 줄: [{ 때?, 글, 더? }] }.
+function parseFolds(key, list, budget) {
+  if (list == null) return { ok: true, folds: [] };
+  if (!Array.isArray(list)) return { ok: false, error: `"${key}"는 배열([...])이어야 한다.` };
+  if (list.length > MAX_FOLDS) return { ok: false, error: `"${key}"의 묶음이 ${MAX_FOLDS}개를 넘는다.` };
+  const seen = new Set();
+  const folds = [];
+  for (let i = 0; i < list.length; i += 1) {
+    const f = list[i];
+    if (!f || typeof f !== 'object' || Array.isArray(f)) return { ok: false, error: `"${key}" ${i + 1}번째 묶음의 꼴이 맞지 않는다.` };
+    if (typeof f.id !== 'string' || !f.id.trim()) return { ok: false, error: `"${key}" ${i + 1}번째 묶음에 "id"가 없다.` };
+    const id = f.id.trim();
+    if (seen.has(id)) return { ok: false, error: `"${key}"의 묶음 id "${id}"가 두 번 들어 있다.` };
+    seen.add(id);
+    if (typeof f.제목 !== 'string' || !f.제목.trim()) return { ok: false, error: `"${key}"의 "${id}" 묶음에 "제목"이 없다.` };
+    if (f.날 != null && !validDay(f.날)) return { ok: false, error: `"${key}"의 "${id}" 묶음의 "날"은 2027-01-05 꼴이어야 한다.` };
+    if (f.한줄 != null && typeof f.한줄 !== 'string') return { ok: false, error: `"${key}"의 "${id}" 묶음의 "한줄"은 글자여야 한다.` };
+    if (f.줄 != null && !Array.isArray(f.줄)) return { ok: false, error: `"${key}"의 "${id}" 묶음의 "줄"은 배열이어야 한다.` };
+    const rows = [];
+    for (let r = 0; r < (f.줄 || []).length; r += 1) {
+      const row = f.줄[r];
+      if (!row || typeof row !== 'object' || Array.isArray(row)) return { ok: false, error: `"${key}"의 "${id}" 묶음 ${r + 1}번째 줄의 꼴이 맞지 않는다.` };
+      if (typeof row.글 !== 'string' || !row.글.trim()) return { ok: false, error: `"${key}"의 "${id}" 묶음 ${r + 1}번째 줄에 "글"이 없다.` };
+      if (row.때 != null && typeof row.때 !== 'string') return { ok: false, error: `"${key}"의 "${id}" 묶음 ${r + 1}번째 줄의 "때"는 글자여야 한다.` };
+      if (row.더 != null && typeof row.더 !== 'string') return { ok: false, error: `"${key}"의 "${id}" 묶음 ${r + 1}번째 줄의 "더"는 글자여야 한다.` };
+      budget.rows += 1;
+      if (budget.rows > MAX_FOLD_ROWS) return { ok: false, error: `일정 · 말하기 · 참관 · 정해진것의 줄이 모두 ${MAX_FOLD_ROWS}개를 넘는다.` };
+      const clean = { 글: row.글.trim() };
+      if (typeof row.때 === 'string' && row.때.trim()) clean.때 = row.때.trim();
+      if (typeof row.더 === 'string' && row.더.trim()) clean.더 = row.더.trim();
+      rows.push(clean);
+    }
+    const fold = { id, 제목: f.제목.trim(), 줄: rows };
+    if (typeof f.날 === 'string') fold.날 = f.날;
+    if (typeof f.한줄 === 'string' && f.한줄.trim()) fold.한줄 = f.한줄.trim();
+    folds.push(fold);
+  }
+  return { ok: true, folds };
+}
+
 // 붙여 넣거나 파일로 고른 내 목록 JSON을 살핀다. 모르는 칸(출처 · 비공개 · 만든_이 등)은 버리고 필요한 칸만 남긴다.
 export function parsePrepList(raw, byteLength) {
   const text = typeof raw === 'string' ? raw : String(raw ?? '');
@@ -96,11 +177,13 @@ export function parsePrepList(raw, byteLength) {
       if (typeof r.글 !== 'string' || !r.글.trim()) return { ok: false, error: `"${gtitle}" 묶음 "${rid}" 줄에 "글"이 없다.` };
       if (r.더 != null && typeof r.더 !== 'string') return { ok: false, error: `"${rid}" 줄의 "더"는 글자여야 한다.` };
       if (r.언제 != null && typeof r.언제 !== 'string') return { ok: false, error: `"${rid}" 줄의 "언제"는 글자여야 한다.` };
+      if (r.날 != null && !validDay(r.날)) return { ok: false, error: `"${rid}" 줄의 "날"은 2027-01-05 꼴이어야 한다.` };
       count += 1;
       if (count > MAX_PREP_ROWS) return { ok: false, error: `줄이 ${MAX_PREP_ROWS}개를 넘는다. ${MAX_PREP_ROWS}개까지만 넣을 수 있다.` };
       const clean = { id: rid, 글: r.글.trim() };
       if (typeof r.더 === 'string') clean.더 = r.더.trim();
       if (typeof r.언제 === 'string' && r.언제.trim()) clean.언제 = r.언제.trim();
+      if (typeof r.날 === 'string') clean.날 = r.날;
       rows.push(clean);
     }
     groups.push({ id: gid, 제목: gtitle, 줄: rows });
@@ -108,7 +191,72 @@ export function parsePrepList(raw, byteLength) {
   if (count === 0) return { ok: false, error: '챙길 줄이 하나도 없다.' };
   const out = { 이름: name, 묶음: groups };
   if (edition) out.판 = edition;
+  // 떠나는 날 · 돌아오는 날(남은 날을 센다)과 그 아래 한 줄.
+  for (const k of ['떠나는_날', '돌아오는_날']) {
+    if (doc[k] == null) continue;
+    if (!validDay(doc[k])) return { ok: false, error: `"${k}"은 2027-01-05 꼴이어야 한다.` };
+    out[k] = doc[k];
+  }
+  if (doc.떠나는_글 != null) {
+    if (typeof doc.떠나는_글 !== 'string') return { ok: false, error: '"떠나는_글"은 글자여야 한다.' };
+    if (doc.떠나는_글.trim()) out.떠나는_글 = doc.떠나는_글.trim();
+  }
+  // 접는 갈래 넷. 없으면 넣지 않는다(그 갈래는 기본 꼴로 보인다).
+  const budget = { rows: 0 };
+  for (const key of FOLD_KEYS) {
+    const res = parseFolds(key, doc[key], budget);
+    if (!res.ok) return res;
+    if (res.folds.length) out[key] = res.folds;
+  }
   return { ok: true, doc: out, count };
+}
+
+// 남은 날 한 줄. 내 목록에 떠나는 날이 있으면 그날까지, 없으면 CES 공식 개막(CES_FROM)까지 센다.
+// { text(큰 한 줄), sub(그 아래 한 줄) }
+export function prepDday(doc, today) {
+  const go = validDay(doc?.떠나는_날) ? doc.떠나는_날 : '';
+  if (go) {
+    const back = validDay(doc?.돌아오는_날) && doc.돌아오는_날 >= go ? doc.돌아오는_날 : '';
+    const left = daysBetween(today, go);
+    const sub = typeof doc.떠나는_글 === 'string' && doc.떠나는_글.trim() ? doc.떠나는_글.trim() : `${dayLabel(go)} 출발`;
+    if (left > 0) return { text: `출발까지 ${left}일`, sub };
+    if (left === 0) return { text: '오늘 출발', sub };
+    if (back && today <= back) return { text: `떠난 지 ${1 - left}일째`, sub: `${dayLabel(back)} 돌아옴` };
+    return { text: '다녀왔어요', sub: back ? `${dayLabel(back)} 돌아옴` : sub };
+  }
+  const left = daysBetween(today, CES_FROM);
+  const sub = `${dayLabel(CES_FROM)} ~ ${dayLabel(CES_TO)} · 라스베이거스`;
+  if (left > 0) return { text: `CES 개막까지 ${left}일`, sub };
+  if (left === 0) return { text: '오늘 CES 개막', sub };
+  if (today <= CES_TO) return { text: `CES ${1 - left}일째`, sub };
+  return { text: 'CES가 끝났어요', sub };
+}
+
+// 다음 할 것: 안 한 줄 가운데 날짜가 이른 것부터 n개. 날짜 없는 줄은 목록 차례대로 그 뒤에 선다.
+// [{ row, day('' 또는 2026-12-31), late(날짜가 지났나) }]
+export function prepNext(doc, extra = [], doneMap = {}, today = todayKey(), n = 3) {
+  const open = [];
+  let at = 0;
+  for (const g of doc?.묶음 || []) for (const row of g.줄 || []) { if (!doneMap?.[row.id]) open.push({ row, day: rowDay(row), at }); at += 1; }
+  for (const row of extra || []) { if (row?.id && row?.글 && !doneMap?.[row.id]) open.push({ row, day: '', at }); at += 1; }
+  open.sort((a, b) => (a.day && b.day ? (a.day < b.day ? -1 : a.day > b.day ? 1 : a.at - b.at) : a.day ? -1 : b.day ? 1 : a.at - b.at));
+  return open.slice(0, n).map(({ row, day }) => ({ row, day, late: !!day && day < today }));
+}
+
+// 다음 일정: 접는 묶음 가운데 오늘이거나 오늘 뒤인 첫 날. 없으면 null.
+export function nextFold(folds, today = todayKey()) {
+  let best = null;
+  for (const f of folds || []) if (f?.날 && f.날 >= today && (!best || f.날 < best.날)) best = f;
+  return best;
+}
+
+// 공식 전시 날짜로 만든 기본 일정(내 목록에 "일정"이 없을 때). info는 data/info.json.
+export function officialSchedule(info) {
+  const show = info?.show;
+  if (!show || !Array.isArray(show.days)) return [];
+  const pre = (show.pre || []).filter((d) => validDay(d?.date)).map((d) => ({ id: `ces-${d.date}`, 날: d.date, 제목: String(d.hours || '사전 일정'), 줄: d.note ? [{ 글: String(d.note) }] : [] }));
+  const days = show.days.filter((d) => validDay(d?.date)).map((d) => ({ id: `ces-${d.date}`, 날: d.date, 제목: 'CES 전시', 한줄: String(d.hours || ''), 줄: [] }));
+  return [...pre, ...days];
 }
 
 // 저장된 내 목록이 바른 꼴이면 그것을, 아니면 기본 목록을 돌려준다.
