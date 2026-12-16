@@ -14,7 +14,7 @@ const VIEWS = {
   card: () => import('./views/card.js'),
   got: () => import('./views/got.js'),
 };
-// 어느 탭 아래의 화면인가: 지도 탭(고른 회사 · 챙길 것 · 홀 지도) · 명함 탭(내 명함 · 받은 명함).
+// 어느 탭 아래의 화면인가: 지도 탭(고른 회사 · 가기 전 준비 · 홀 지도) · 명함 탭(내 명함 · 받은 명함).
 const TAB_OF = { find: 'map', prep: 'map', map: 'map', card: 'card', got: 'card' };
 
 // 아래 탭은 둘(지도 · 명함). 앱을 열면 지도 탭의 첫 화면(고른 회사).

@@ -181,8 +181,8 @@ export async function render() {
   const { doc: prepDoc } = activePrep(getPrepList());
   const { left: prepLeft } = prepCounts(prepDoc, getPrepExtra(), getPrepDone());
   const prepLink = el('a', { class: prepLeft === 0 ? 'fc-prep done' : 'fc-prep', href: '#/prep' },
-    el('span', { class: 'fc-prep-text', text: prepLeft === 0 ? '다 챙겼어요' : `가기 전 챙길 것 · ${prepLeft}개 남음` }),
-    prepLeft === 0 ? el('span', { class: 'sr-only', text: ', 가기 전 챙길 것 목록 보기' }) : null,
+    el('span', { class: 'fc-prep-text', text: prepLeft === 0 ? '다 챙겼어요' : `가기 전 준비 · ${prepLeft}개 남음` }),
+    prepLeft === 0 ? el('span', { class: 'sr-only', text: ', 가기 전 준비 쪽 보기' }) : null,
     chevron());
 
   const head = el('section', { class: 'head' }, prepLink, title, saved, said.textContent ? said : null,

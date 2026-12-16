@@ -551,7 +551,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
     for (const f of gone) if (await exists(f)) stillThere.push(f);
     check(Object.entries(want).every(([k, v]) => tabOf[k] === v) && views.length === Object.keys(want).length && /replaceTo\('#\/find'\)/.test(app) && /new Set\(\['find', 'map', 'card'\]\)/.test(app) && html.includes('<a class="brand" href="#/find">') && /<a href="#\/find" data-tab="map">[\s\S]*?<a href="#\/card" data-tab="card">/.test(html)
       && !/views\/(home|plan|diary|settings|listen|talk|people|collect|rec|days|sessions|list|transit)\.js/.test(app) && stillThere.length === 0,
-      `탭 틀(앱 줄이기): 아래 탭은 지도 · 명함 둘. 앱을 열면 지도 탭의 "내가 고른 회사"이고 머리의 앱 이름도 그리로 간다. 화면은 ${views.length}개(고른 회사 · 챙길 것 · 홀 지도 · 명함 · 받은 명함)뿐이고 홈 · 갈 곳 · 일기 · 설정으로 가는 길이 없다. 옛 회사 · 주제 판 · 알아둘 것 · 따로 신청 · 현장 안내 · 물어보기의 코드와 자료는 지은 것에 없다 (남은 것 ${stillThere.join(' ') || '없음'})`);
+      `탭 틀(앱 줄이기): 아래 탭은 지도 · 명함 둘. 앱을 열면 지도 탭의 "내가 고른 회사"이고 머리의 앱 이름도 그리로 간다. 화면은 ${views.length}개(고른 회사 · 가기 전 준비 · 홀 지도 · 명함 · 받은 명함)뿐이고 홈 · 갈 곳 · 일기 · 설정으로 가는 길이 없다. 옛 회사 · 주제 판 · 알아둘 것 · 따로 신청 · 현장 안내 · 물어보기의 코드와 자료는 지은 것에 없다 (남은 것 ${stillThere.join(' ') || '없음'})`);
     const planV = await readFile(join(dist, 'views/plan.js'), 'utf8');
     const diaryV = await readFile(join(dist, 'views/diary.js'), 'utf8');
     const transitV = await readFile(join(dist, 'views/transit.js'), 'utf8');
@@ -1753,7 +1753,7 @@ if (await exists('data/meta.json')) {
   const removed = [...appS.matchAll(/removeItem\(([^)]*)\)/g)].map((x) => x[1]);
   check(!/clearMine|localStorage\.clear|indexedDB\.deleteDatabase/.test(appS + findS + cardS + prepS + prepViewS) && removed.every((r) => r.includes('ces2027.${k}')) && !/removeItem/.test(findS.replace("sessionStorage.removeItem(PICK_IN)", '') + prepS + prepViewS) && storeS.includes("load('diary.v1', [])"),
     '폰에 남은 일기 · 후기 · 만난 사람 · 명함은 지우지 않는다(앱 뼈대 · 고른 회사 · 챙길 것 · 명함 화면에 지우는 코드가 없다)');
-  // 가기 전 챙길 것(#/prep): 기본 목록 22줄 · 내 목록 검사 · HTML 미사용 · 밖으로 보내는 코드 없음.
+  // 가기 전 준비(#/prep): 기본 목록 22줄 · 내 목록 검사 · HTML 미사용 · 밖으로 보내는 코드 없음.
   {
     const PR = await import('../web/prep.js');
     const c0 = PR.prepCounts(PR.DEFAULT_PREP, [], {});
@@ -1772,7 +1772,50 @@ if (await exists('data/meta.json')) {
       && bads.every((r) => !r.ok && typeof r.error === 'string' && r.error.length > 0 && !r.error.includes('\n'))
       && !/innerHTML|outerHTML|insertAdjacentHTML|fetch\(|XMLHttpRequest|sendBeacon|WebSocket/.test(prepS + prepViewS)
       && swFiles.includes('prep.js') && swFiles.includes('views/prep.js'),
-      '가기 전 챙길 것: 기본 목록 3묶음 22줄 · 모르는 칸 무시 · 틀린 꼴(빈 칸 · JSON 아님 · 묶음 없음 · 글 없음 · 100KB 넘음 · 200줄 넘음) 한 줄 거절 · HTML로 그리지 않고 밖으로 보내지 않으며 오프라인 목록에 담긴다');
+      '가기 전 준비(챙길 것): 기본 목록 3묶음 22줄 · 모르는 칸 무시 · 틀린 꼴(빈 칸 · JSON 아님 · 묶음 없음 · 글 없음 · 100KB 넘음 · 200줄 넘음) 한 줄 거절 · HTML로 그리지 않고 밖으로 보내지 않으며 오프라인 목록에 담긴다');
+
+    // 남은 날 · 다음 할 것 셋 · 접는 갈래(일정 · 말하기 · 참관 · 정해진것) · 공식 날짜로 만든 기본 일정.
+    const groups = [{ id: 'g', 제목: '묶음', 줄: [
+      { id: 'far', 글: '나중', 날: '2027-01-03' },
+      { id: 'none', 글: '날짜 없음' },
+      { id: 'late', 글: '지남', 날: '2026-12-10' },
+      { id: 'mid', 글: '언제에서 읽음', 언제: '12/25까지' },
+      { id: 'soon', 글: '곧', 날: '2026-12-20' },
+    ] }];
+    const fold = (id, 날) => ({ id, 제목: '제목', ...(날 ? { 날 } : {}), 한줄: '한 줄', 줄: [{ 때: '10:30', 글: '글', 더: '더', 모르는_칸: '무시' }] });
+    const full = PR.parsePrepList(JSON.stringify({ 묶음: groups, 떠나는_날: '2027-01-05', 떠나는_글: '모이는 곳', 돌아오는_날: '2027-01-12',
+      일정: [fold('a', '2026-12-10'), fold('b', '2026-12-20')], 말하기: [fold('s')], 참관: [fold('p', '2027-01-06')], 정해진것: [{ id: 'o', 제목: '줄 없는 묶음' }] }));
+    const day = '2026-12-17';
+    const next = full.ok ? PR.prepNext(full.doc, [], {}, day).map((x) => `${x.row.id}${x.late ? '!' : ''}`).join() : '';
+    const nextDone = full.ok ? PR.prepNext(full.doc, [{ id: 'e1', 글: '내 줄' }], { late: true, soon: true, mid: true, far: true }, day).map((x) => x.row.id).join() : '';
+    const dd = (doc, d) => PR.prepDday(doc, d).text;
+    const foldBads = [
+      { 묶음: groups, 떠나는_날: '1월 5일' },
+      { 묶음: groups, 돌아오는_날: '2027-13-01' },
+      { 묶음: [{ id: 'g', 제목: '묶음', 줄: [{ id: 'a', 글: '줄', 날: '2027-02-30' }] }] },
+      { 묶음: groups, 일정: { id: 'x' } },
+      { 묶음: groups, 말하기: [{ id: 'x', 줄: [{ 글: '글' }] }] },
+      { 묶음: groups, 참관: [{ id: 'x', 제목: '제목', 줄: [{ 때: '10:00' }] }] },
+      { 묶음: groups, 정해진것: [fold('same'), fold('same')] },
+      { 묶음: groups, 일정: [{ id: 'x', 제목: '제목', 날: '12/24' }] },
+      { 묶음: groups, 일정: Array.from({ length: PR.MAX_FOLDS + 1 }, (_, i) => ({ id: `f${i}`, 제목: '제목' })) },
+    ].map((d) => PR.parsePrepList(JSON.stringify(d)));
+    const official = PR.officialSchedule(info);
+    check(full.ok && PR.FOLD_KEYS.every((k) => Array.isArray(full.doc[k]) && full.doc[k].length > 0) && !('모르는_칸' in full.doc.일정[0].줄[0])
+      && next === 'late!,soon,mid' && nextDone === 'none,e1'
+      && dd(full.doc, day) === '출발까지 19일' && dd(full.doc, '2027-01-05') === '오늘 출발' && dd(full.doc, '2027-01-08') === '떠난 지 4일째' && dd(full.doc, '2027-01-15') === '다녀왔어요'
+      && dd(PR.DEFAULT_PREP, day) === 'CES 개막까지 20일' && dd(PR.DEFAULT_PREP, PR.CES_FROM) === '오늘 CES 개막' && dd(PR.DEFAULT_PREP, '2027-01-08') === 'CES 3일째' && dd(PR.DEFAULT_PREP, '2027-01-10') === 'CES가 끝났어요'
+      && PR.nextFold(full.doc.일정, day)?.id === 'b' && PR.nextFold(full.doc.말하기, day) == null
+      && foldBads.every((r) => !r.ok && typeof r.error === 'string' && r.error.length > 0 && !r.error.includes('\n')),
+      `가기 전 준비(갈래): 다음 할 것은 날짜 이른 차례(${next}) · 남은 날 "${full.ok ? dd(full.doc, day) : ''}" / 기본 "${dd(PR.DEFAULT_PREP, day)}" · 접는 갈래 넷을 읽고 모르는 칸은 버리며, 틀린 꼴 ${foldBads.length}가지(날짜 아님 · 목록 아님 · 제목 없음 · 글 없음 · 같은 id · 너무 많음)는 한 줄로 거절한다`);
+    check(PR.CES_FROM === info.show.from && PR.CES_TO === info.show.to
+      && official.length === info.show.pre.length + info.show.days.length && official.every((x) => PR.validDay(x.날) && x.제목 && x.id)
+      && official.filter((x) => x.날 >= PR.CES_FROM).map((x) => x.날).join() === info.show.days.map((x) => x.date).join()
+      && /getInfo\(\)/.test(prepViewS) && /prep-src/.test(prepViewS),
+      `가기 전 준비(기본 일정): 공개판의 일정은 CES 공식 날짜(data/info.json, ${info.show.from} ~ ${info.show.to}) ${official.length}날뿐이고 남은 날 셈도 그 날짜와 같다. 확인한 날짜와 출처 줄을 같이 보인다`);
+    // 공개판 코드에 개인 일정이 박혀 있지 않다: 공항 · 편명 · 숙소 · 여권 번호 꼴의 낱말이 준비 쪽 코드에 없다.
+    check(!/인천공항|청사|카운터|KE ?\d{3}|Luxor|Sonesta|Residence Inn|ESTA 승인|[A-Z]\d{8}/.test(prepS + prepViewS),
+      '가기 전 준비(공개판): 모이는 곳 · 편명 · 숙소 같은 개인 일정은 코드에 없다(폰에서 내 목록으로 넣는다)');
   }
 }
 
