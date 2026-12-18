@@ -25,6 +25,9 @@ export function bundle(entries, profile, now = new Date(), talks = null, photos 
       booth: e.booth || '',
       saw: e.saw || '',
       felt: e.felt || '',
+      // "배운 것" · "영어 말"(내 기록)은 적은 기록에만 들어간다. 판 번호는 그대로 1이다.
+      ...(e.learned ? { learned: e.learned } : {}),
+      ...(e.phrase ? { phrase: e.phrase } : {}),
       ...(e.problem ? { problem: e.problem } : {}),
       for: Array.isArray(e.for) ? e.for : [],
       ...(photos?.[e.id] ? { photo: photos[e.id] } : {}),

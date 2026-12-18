@@ -159,7 +159,7 @@ await step('끊기', '시험이 맞는지: 서버로 직접 묻는 것은 실패
 const someIds = (re, n) => page.evaluate(async ({ src, n }) => { const d = await (await fetch('data/exhibitors.json')).json(); const r = new RegExp(src); return d.ex.filter((x) => (x[7] || []).length && r.test(x[7][0])).slice(0, n).map((x) => x[0]); }, { src: re.source, n });
 
 // ================= 3. 지도 탭 첫 화면: 고른 회사 =================
-await step('고른 회사', '앱을 열면(주소만) 지도 탭 첫 화면이다. 고른 회사가 없으면 "갈 회사 고르기" · 찾기 칸 · 전체 목록(이름순 40곳씩) · 홀까지 길 다섯이 보이고, 아래 탭은 지도 · 명함 둘이다', async () => {
+await step('고른 회사', '앱을 열면(주소만) 지도 탭 첫 화면이다. 고른 회사가 없으면 "갈 회사 고르기" · 찾기 칸 · 전체 목록(이름순 40곳씩) · 홀까지 길 다섯이 보이고, 아래 탭은 지도 · 내 기록 · 명함 셋이다', async () => {
   await go('', '첫 화면');
   await page.waitForFunction(() => location.hash === '#/find' && !!document.querySelector('.fc-page .fc-choose .fc-item'), null, { timeout: 10000 });
   const r = await page.evaluate(() => ({
@@ -170,7 +170,7 @@ await step('고른 회사', '앱을 열면(주소만) 지도 탭 첫 화면이�
     tabs: [...document.querySelectorAll('.tabs a')].map((a) => a.textContent.trim()).join(' '),
     cur: document.querySelector('.tabs a[aria-current=page]')?.dataset.tab,
   }));
-  const ok = r.h1 === '갈 회사 고르기' && r.input && r.items === 40 && r.gates === 5 && r.tabs === '지도 명함' && r.cur === 'map';
+  const ok = r.h1 === '갈 회사 고르기' && r.input && r.items === 40 && r.gates === 5 && r.tabs === '지도 내 기록 명함' && r.cur === 'map';
   return { status: ok ? '됨' : '안 됨', note: `제목 "${r.h1}" · 줄 ${r.items} · 홀까지 길 ${r.gates} · 탭 "${r.tabs}"` };
 });
 await step('고른 회사', '찾기: 회사 이름(samsung) · 부스 번호(14731) · 한글(삼성)로 찾는다', async () => {
@@ -362,16 +362,118 @@ await step('명함', '끊은 채 받은 명함 주소(#card=…)를 열면 같�
   return /물개 님의 명함/.test(await view()) && people?.some((p) => p.nick === '물개');
 });
 
+// ================= 5-2. 내 기록 =================
+// 시험에 적는 글은 모두 지어낸 것이다.
+const recToday = await page.evaluate(() => { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; });
+const idbPhotos = () => page.evaluate(() => new Promise((resolve) => { const req = indexedDB.open('ces2027'); req.onsuccess = () => { const db = req.result; if (!db.objectStoreNames.contains('photo')) { db.close(); resolve(0); return; } const c = db.transaction('photo').objectStore('photo').count(); c.onsuccess = () => { db.close(); resolve(c.result); }; }; req.onerror = () => resolve(-1); }));
+const recList = () => page.locator('.record-page').waitFor({ timeout: 8000 });
+// WebKit의 임시 창(시험 · 사생활 보호 창)은 IndexedDB에 사진(Blob)을 못 담는다. 그런 곳에서는 "까닭을 말한다"만 보고 사진 없이 이어 간다. 아이폰의 보통 창은 담는다.
+const canPhoto = await page.evaluate(() => new Promise((resolve) => { const req = indexedDB.open('ces-probe', 1); req.onupgradeneeded = () => req.result.createObjectStore('b'); req.onsuccess = () => { const db = req.result; try { const tx = db.transaction('b', 'readwrite'); tx.objectStore('b').put(new Blob(['x']), 1); tx.oncomplete = () => { db.close(); resolve(true); }; tx.onerror = tx.onabort = () => { db.close(); resolve(false); }; } catch { db.close(); resolve(false); } }; req.onerror = () => resolve(false); }));
+fact('이 시험 브라우저가 사진(Blob)을 폰 저장소에 담는가', canPhoto ? '담는다' : '못 담는다(임시 창)');
+await step('내 기록', '끊은 채 아래 탭 한 번으로 "내 기록"에 들어간다', async () => {
+  await go('#/find', '내 기록 탭');
+  await page.locator('.tabs a[data-tab="record"]').click();
+  await recList();
+  const r = await page.evaluate(() => ({ hash: location.hash, h1: document.querySelector('#view h1')?.textContent, cur: document.querySelector('.tabs a[aria-current=page]')?.dataset.tab, back: !document.getElementById('back').hidden }));
+  return { status: r.hash === '#/record' && r.h1 === '내 기록' && r.cur === 'record' && !r.back ? '됨' : '안 됨', note: `${r.hash} · ${r.h1}` };
+});
+await step('내 기록', '끊은 채 "기록 쓰기": 사진 · 본 것 · 배운 것 · 영어 말을 적어 남기면 오늘 날짜로 목록에 서고 폰에 남는다(사진은 줄여 IndexedDB에)', async () => {
+  await page.getByRole('button', { name: '기록 쓰기' }).click();
+  await page.locator('form.diary-form').waitFor({ timeout: 8000 });
+  await page.locator('input[type="file"]').setInputFiles(join(dist, 'icon/icon-512.png'));
+  await page.locator('.photo-pick.filled').waitFor({ timeout: 8000 });
+  await page.getByLabel('본 것').fill('시험 로봇 팔');
+  await page.getByLabel('배운 것').fill('시험으로 배운 한 줄');
+  await page.getByLabel('영어 말').fill('How does it work? (어떻게 움직이나요)');
+  // 사진을 다시 고르고 줄이기가 끝나기를 기다리지 않고 바로 남긴다: 그래도 새 사진이 든다
+  await page.getByRole('button', { name: '사진 빼기' }).click();
+  await page.evaluate(() => { const real = window.createImageBitmap.bind(window); window.createImageBitmap = (...a) => new Promise((done) => setTimeout(done, 700)).then(() => real(...a)); });
+  await page.locator('input[type="file"]').setInputFiles(join(dist, 'icon/icon-512.png'));
+  await page.getByRole('button', { name: '폰에 남기기' }).click();
+  let told = true;
+  if (!canPhoto) {
+    await page.waitForFunction(() => /사진을 이 폰에 담지 못했다/.test(document.querySelector('.diary-form .error')?.textContent || ''), null, { timeout: 8000 });
+    told = (await store('diary.v1')) === null;
+    await page.getByRole('button', { name: '사진 빼기' }).click();
+    await page.getByRole('button', { name: '폰에 남기기' }).click();
+  }
+  await recList();
+  const list = (await store('diary.v1')) || [];
+  const e = list.find((x) => x.saw === '시험 로봇 팔');
+  const photos = await idbPhotos();
+  const shown = /시험 로봇 팔/.test(await view()) && /시험으로 배운 한 줄/.test(await view());
+  const ok = list.length === 1 && e?.date === recToday && e.learned === '시험으로 배운 한 줄' && e.phrase.startsWith('How does it work?') && (canPhoto ? e.photo?.bytes > 0 && photos === 1 : !e.photo && told) && shown;
+  return { status: ok ? '됨' : '안 됨', note: `기록 ${list.length} · 날짜 ${e?.date} · 사진 ${photos}장` };
+});
+await step('내 기록', '아무것도 안 적고 "폰에 남기기"를 누르면 까닭을 말하고 남기지 않는다. 적던 글은 새로 열어도 돌아온다', async () => {
+  await page.getByRole('button', { name: '기록 쓰기' }).click();
+  await page.locator('form.diary-form').waitFor({ timeout: 8000 });
+  await page.getByRole('button', { name: '폰에 남기기' }).click();
+  const said = await page.locator('.diary-form .error').textContent();
+  await page.getByLabel('배운 것').fill('적다 만 글');
+  await go('#/record/new', '적다 만 글');
+  await page.locator('form.diary-form').waitFor({ timeout: 8000 });
+  const back = await page.getByLabel('배운 것').inputValue();
+  await page.getByRole('button', { name: '그만두기' }).click();
+  await recList();
+  const n = (await store('diary.v1')).length;
+  return { status: said === '사진을 넣거나 한 칸은 적는다.' && back === '적다 만 글' && n === 1 ? '됨' : '안 됨', note: `"${said}" · "${back}" · 기록 ${n}` };
+});
+await step('내 기록', '"내 미래에 뭐가 달라지나" 하루 한 줄은 적는 대로 폰에 남고, 끊은 채 새로 열어도 있다', async () => {
+  await page.locator('.record-page textarea').fill('시험: 만드는 순서가 바뀐다');
+  await page.locator('.record-page h1').click();
+  await go('#/record', '하루 한 줄');
+  await recList();
+  const v = await page.locator('.record-page textarea').inputValue();
+  const saved = (await store('future.v1'))?.[recToday];
+  return { status: v === '시험: 만드는 순서가 바뀐다' && saved === v ? '됨' : '안 됨', note: v };
+});
+await step('내 기록', '기록을 눌러 고치면 고친 것이 남고, 옛 일기의 다른 칸(회사 · 느낀 점)은 그대로다', async () => {
+  await page.evaluate(() => { const list = JSON.parse(localStorage.getItem('ces2027.diary.v1')); list.push({ id: 'old-rec', date: '2027-01-06', company: '시험 회사', exId: '', booth: '', saw: '옛 본 것', felt: '옛 느낀 점', for: ['stu'], sent: null }); localStorage.setItem('ces2027.diary.v1', JSON.stringify(list)); });
+  await go('#/record', '옛 일기 고치기');
+  await recList();
+  await page.locator('.stop-open', { hasText: '옛 본 것' }).click();
+  await page.locator('form.diary-form').waitFor({ timeout: 8000 });
+  const kept = await page.locator('.diary-form').innerText();
+  await page.getByLabel('배운 것').fill('나중에 더한 줄');
+  await page.getByRole('button', { name: '폰에 남기기' }).click();
+  await recList();
+  const e = (await store('diary.v1')).find((x) => x.id === 'old-rec');
+  const ok = /시험 회사/.test(kept) && /옛 느낀 점/.test(kept) && e.learned === '나중에 더한 줄' && e.felt === '옛 느낀 점' && e.company === '시험 회사' && e.date === '2027-01-06' && e.for.join() === 'stu';
+  return { status: ok ? '됨' : '안 됨', note: `${e.date} · ${e.learned}` };
+});
+await step('내 기록', '끊은 채 "파일로 받기": 기록 전부(사진 · 배운 것 · 영어 말 · 하루 한 줄)가 파일 하나에 든다', async () => {
+  const take = page.getByRole('button', { name: '파일로 받기' });
+  await page.waitForFunction(() => [...document.querySelectorAll('.record-page button')].some((b) => b.textContent === '파일로 받기' && !b.disabled), null, { timeout: 8000 });
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), take.click()]);
+  const data = JSON.parse(await readFile(await dl.path(), 'utf8'));
+  const e = data.entries.find((x) => x.saw === '시험 로봇 팔');
+  const ok = data.app === 'ces-2027-diary' && data.v === 1 && data.entries.length === 2 && e?.learned === '시험으로 배운 한 줄' && e.phrase.startsWith('How does it work?') && (canPhoto ? /^data:image\/jpeg;base64,/.test(e?.photo || '') : !e?.photo) && data.future?.[recToday] === '시험: 만드는 순서가 바뀐다' && !JSON.stringify(data).includes('10-1234-5678');
+  return { status: ok ? '됨' : '안 됨', note: `${dl.suggestedFilename()} · 기록 ${data.entries.length} · 사진 ${e?.photo ? '있음' : '없음'} · 하루 한 줄 ${Object.keys(data.future || {}).length}` };
+});
+await step('내 기록', '"이 기록 지우기"는 두 번 눌러야 지우고, 그 기록의 사진도 같이 지운다', async () => {
+  await page.locator('.stop-open', { hasText: '시험 로봇 팔' }).click();
+  await page.locator('form.diary-form').waitFor({ timeout: 8000 });
+  await page.getByRole('button', { name: '이 기록 지우기' }).click();
+  const still = (await store('diary.v1')).length;
+  await page.getByRole('button', { name: '정말 지우기' }).click();
+  await recList();
+  const n = (await store('diary.v1')).length, photos = await idbPhotos();
+  return { status: still === 2 && n === 1 && photos === 0 ? '됨' : '안 됨', note: `한 번 뒤 ${still} · 두 번 뒤 ${n} · 사진 ${photos}` };
+});
+
 // ================= 6. 끊은 채 모든 화면 한 바퀴 =================
-const ROUTES = ['#/find', '#/prep', '#/prep/sched', '#/prep/list', '#/prep/plan', '#/map', '#/card', '#/card/edit', '#/card/show'];
+const ROUTES = ['#/find', '#/prep', '#/prep/sched', '#/prep/list', '#/prep/plan', '#/map', '#/record', '#/record/new', '#/card', '#/card/edit', '#/card/show'];
 await step('끊은 채 한 바퀴', `화면 ${ROUTES.length}곳을 차례로 열어도 "화면을 불러오지 못했다"가 없다`, async () => {
   const bad = [];
   for (const h of ROUTES) { await go(h, `한 바퀴 ${h}`); await sleep(600); if (await failedView()) bad.push(h); }
   return { status: bad.length ? '안 됨' : '됨', note: bad.join(' ') };
 });
-await step('끊은 채 한 바퀴', '뺀 화면의 옛 주소(#/home · #/diary · #/settings)로 열어도 지도 탭 첫 화면이 열린다', async () => {
+await step('끊은 채 한 바퀴', '뺀 화면의 옛 주소(#/home · #/settings)로 열면 지도 탭 첫 화면, 옛 일기 주소(#/diary)는 내 기록이 열린다', async () => {
   const bad = [];
-  for (const h of ['#/home', '#/diary', '#/settings']) { await go(h, `옛 주소 ${h}`); await page.waitForFunction(() => location.hash === '#/find' && !!document.querySelector('.fc-page'), null, { timeout: 8000 }).catch(() => bad.push(h)); }
+  for (const h of ['#/home', '#/settings']) { await go(h, `옛 주소 ${h}`); await page.waitForFunction(() => location.hash === '#/find' && !!document.querySelector('.fc-page'), null, { timeout: 8000 }).catch(() => bad.push(h)); }
+  await go('#/diary', '옛 주소 #/diary');
+  await page.waitForFunction(() => location.hash === '#/record' && !!document.querySelector('.record-page'), null, { timeout: 8000 }).catch(() => bad.push('#/diary'));
   return { status: bad.length ? '안 됨' : '됨', note: bad.join(' ') };
 });
 await step('끊은 채 한 바퀴', '화면을 여는 동안 받지 못한 주소가 없다(받아 둔 것만으로 모두 열린다)', async () => {
@@ -393,13 +495,16 @@ await step('저장', '앱이 "지우지 마라"를 부탁한다(navigator.storag
   const called = /storage\.persist\s*\(/.test(text);
   return { status: called ? '됨' : '안 됨', note: called ? '' : '코드 어디에도 persist() 호출이 없다' };
 });
-await step('저장', '줄이기 전에 남긴 일기 · 후기는 폰에 그대로 있다(화면이 없어도 지우지 않는다)', async () => {
+await step('저장', '줄이기 전에 남긴 일기 · 후기는 폰에 그대로 있고, 일기는 "내 기록"에 보인다', async () => {
   const OLD = [{ id: 'old-offline', date: '2027-01-06', company: '시험 회사', saw: '옛 일기', felt: '', for: ['stu'], sent: null }];
   await page.evaluate((o) => { localStorage.setItem('ces2027.diary.v1', JSON.stringify(o)); localStorage.setItem('ces2027.review.v1', JSON.stringify({ closed: '2027-01-12' })); }, OLD);
   for (const h of ['', '#/find', '#/map', '#/card']) { await go(h, `일기 남음 ${h || '첫 화면'}`); await sleep(500); }
+  await go('#/record', '옛 일기 보임');
+  await page.locator('.record-page').waitFor({ timeout: 8000 });
+  const seen = /옛 일기/.test(await view());
   const d = await store('diary.v1'), r = await store('review.v1'), keys = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('ces2027.')));
   fact('localStorage 열쇠', keys.join(', '));
-  return { status: d?.[0]?.saw === '옛 일기' && r?.closed === '2027-01-12' && keys.includes('ces2027.profile.v1') && keys.includes('ces2027.interests.v1') ? '됨' : '안 됨' };
+  return { status: seen && d?.[0]?.saw === '옛 일기' && r?.closed === '2027-01-12' && keys.includes('ces2027.profile.v1') && keys.includes('ces2027.interests.v1') ? '됨' : '안 됨' };
 });
 
 // ================= 8. 가는 동안 판이 바뀌면 =================
@@ -486,9 +591,9 @@ await step('판 바뀜', '띠를 닫은 뒤에도 더 새 판을 받으면 띠�
   await ctx.setOffline(true); net.up = false; offlineNow = true;
   return { status: again && /-new1$/.test(v) && /-new3$/.test(now) ? '됨' : '안 됨', note: `닫은 뒤 더 새 판에서 띠 ${again ? '다시 뜸' : '안 뜸'} · 누르기 전 ${v} → 누른 뒤 ${now}` };
 });
-await step('판 바뀜', '새 판으로 바꾼 뒤 끊은 채 화면들이 열린다(고른 회사 · 지도 · 명함)', async () => {
+await step('판 바뀜', '새 판으로 바꾼 뒤 끊은 채 화면들이 열린다(고른 회사 · 지도 · 내 기록 · 명함)', async () => {
   const bad = [];
-  for (const h of ['#/find', '#/map', '#/card']) { await go(h, `새 판 ${h}`); await sleep(500); if (await failedView()) bad.push(h); }
+  for (const h of ['#/find', '#/map', '#/record', '#/card']) { await go(h, `새 판 ${h}`); await sleep(500); if (await failedView()) bad.push(h); }
   return { status: bad.length ? '안 됨' : '됨', note: bad.join(' ') };
 });
 

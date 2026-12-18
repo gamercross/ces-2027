@@ -2,7 +2,7 @@
 // 390 · 360px. 두 번째로 열 때도 본다.
 //   1. 처음 연 폰(명함 없음): 첫 화면은 "갈 회사 고르기", 명함 탭은 첫 실행 명함 화면(탭 표시 없음)
 //   2. 명함 화면에 내려받기 · 명함 고치기가 닿고 그동안 아래 탭은 "명함"
-//   3. 옛 주소(#/home · #/settings · #/diary …)는 지도 탭의 첫 화면으로 가고, 그 화면에 남긴 자료는 폰에 그대로다
+//   3. 옛 주소(#/home · #/settings …)는 지도 탭의 첫 화면으로, 옛 일기 주소(#/diary)는 내 기록으로 가고, 남긴 자료는 폰에 그대로다
 //   4. 명함 주소(#/card · #/card/show · #/card/edit)는 그대로 열린다
 //   5. 화면에 null · undefined · NaN 글자가 없다(두 번째로 열 때도)
 // #129(앱 줄이기) 뒤: 설정 · 홈 · 일기 · 모은 일기 · 후기 화면은 없어져, 그 화면만 보던 검사는 뺐다.
@@ -12,7 +12,7 @@ import { run } from './lib-browser.mjs';
 
 const CARD = { nick: '물개', tag: 'stu', line: '로봇을 보러 간다', github: 'octocat', lang: 'ko' };
 const DIARY = [{ id: 'old-1', date: '2027-01-06', exId: '', company: '물개 로봇', booth: '', saw: '물건을 집어 옮기는 팔을 봤다 (시험 글)', felt: '', for: ['stu'], sent: null }];
-const GONE = ['home', 'list', 'plan', 'rec', 'days', 'sessions', 'diary', 'people', 'settings', 'collect', 'transit', 'listen', 'talk'];
+const GONE = ['home', 'list', 'plan', 'rec', 'days', 'sessions', 'people', 'settings', 'collect', 'transit', 'listen', 'talk'];
 
 const BROKEN = () => {
   const out = [];
@@ -77,6 +77,10 @@ await run({ title: 'settings' }, async (t) => {
       if (s.hash !== '#/find' || s.current !== 'map') lost.push(`#/${name} → ${s.hash}`);
     }
     check(lost.length === 0, `${W} 옛 주소 ${GONE.length}개는 모두 지도 탭의 첫 화면으로 간다 ${lost.join(' · ')}`);
+    await go('#/diary', '.record-page');
+    const rec = await state();
+    check(rec.hash === '#/record' && rec.current === 'record' && (await page.locator('.stop-open', { hasText: '물건을 집어' }).count()) === 1, `${W} 옛 일기 주소(#/diary)는 내 기록으로 가고 옛 일기가 보인다 (${JSON.stringify(rec)})`);
+    await broken('내 기록');
     const kept = await page.evaluate(() => localStorage.getItem('ces2027.diary.v1'));
     check(kept === JSON.stringify(DIARY), `${W} 없앤 화면에 남긴 일기는 폰에 글자 하나 안 바뀌고 남아 있다`);
 

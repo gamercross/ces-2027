@@ -69,6 +69,10 @@ export function setWhere(where) {
 export const getDiary = () => load('diary.v1', []);
 export const setDiary = (list) => save('diary.v1', list);
 
+// 하루 한 줄 "내 미래에 뭐가 달라지나": { 'YYYY-MM-DD': 글 } — 폰에만 남는다.
+export const getFuture = () => { const v = load('future.v1', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
+export const setFuture = (map) => save('future.v1', map);
+
 // 하루에 볼 곳: 사람마다 정한다. 0이면 정하지 않음. "날짜 채우기"가 이 수를 넘기지 않게 날을 나눈다.
 export const getDayLimit = () => { const n = Number(load('dayLimit.v1', 0)); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
 export const setDayLimit = (n) => save('dayLimit.v1', n);
