@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<!-- 번역 시험 쪽만의 보안 머리글. 앱 첫 화면(../index.html)의 것은 그대로다. huggingface는 정해진 뒤 모델을 받을 때만 쓴다. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<title>번역 시험 (CES 준비 지도)</title>
+<link rel="icon" href="../icon/icon-192.png">
+<script src="../theme.js"></script>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../app.css">
+<style>table { width: 100%; border-collapse: collapse; } td { padding: 6px 4px; vertical-align: top; border-top: 1px solid var(--ink-2); overflow-wrap: anywhere; } td:last-child { white-space: nowrap; text-align: right; } textarea { width: 100%; }</style>
+</head>
+<body>
+<main>
+  <section class="panel">
+    <h1>번역 시험</h1>
+    <p class="lead">영어 스무 줄을 폰 안에서 한국어로 옮기며 시간을 잰다. 글은 밖으로 나가지 않는다.</p>
+    <p class="note" id="model"></p>
+    <p><label><input type="checkbox" id="real" disabled> 진짜 모델로 (끄면 가짜 모델)</label></p>
+    <p><button class="btn" type="button" id="get" disabled>받기</button> <button class="btn" type="button" id="run" disabled>스무 줄 돌리기</button> <button class="pick" type="button" id="drop" disabled>받은 것 지우기</button></p>
+    <p class="note" id="state" role="status">불러오는 중</p>
+  </section>
+  <section class="panel" id="out" hidden>
+    <ul id="sum"></ul>
+    <p><button class="btn" type="button" id="copy">글로 베끼기</button></p>
+    <table><tbody id="rows"></tbody></table>
+    <textarea id="text" rows="6" readonly aria-label="베낄 글"></textarea>
+  </section>
+</main>
+<script type="module" src="lab.js"></script>
+</body>
+</html>
