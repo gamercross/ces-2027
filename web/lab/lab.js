@@ -6,7 +6,7 @@ const KEEP = 'ces2027keep-lab-v1';
 const RUN_KEY = 'ces2027.labRun.v1';
 const GOT_KEY = 'ces2027.labGot.v1'; // 마지막으로 받은 크기 · 시간 (비행기 모드로 다시 열어도 표에 남게)
 const ROOT = new URL('../', document.baseURI);
-// 선 (물개 안, 재엽 님 확인 전). 초 단위.
+// 처음 잡은 선. 초 단위.
 const LINE = { median: 3, worst: 8, open: 10, right: 14 };
 
 // [영어, 가짜 답]. 앞 열은 참관계획서의 「물어볼 것」, 뒤 열은 부스에서 들을 법한 짧은 대답(지어낸 것).
@@ -154,7 +154,7 @@ function paint(run) {
     `한 줄 가운데값 ${sec(mid)} · 가장 느린 줄 ${sec(worst)} · ${times.length}/${LINES.length}줄`,
     `받은 크기 ${run.got ? `${mb(run.got.bytes)} (받는 데 ${sec(run.got.ms)})` : mb(0)} · 폰에 있는 것 ${mb(run.held)}`,
     run.error ? `멈춤: ${run.error}` : '',
-    run.fake ? '선과 견주지 않는다 (가짜 값)' : `숫자 선(물개 안): ${ok ? '통과 — 뜻이 맞는 줄을 세어 ' + LINE.right + '개 이상이면 Go' : '못 미침 — Hold'}`,
+    run.fake ? '선과 견주지 않는다 (가짜 값)' : `숫자 선: ${ok ? '통과 — 뜻이 맞는 줄을 세어 ' + LINE.right + '개 이상이면 Go' : '못 미침 — Hold'}`,
   ].filter(Boolean);
   $('sum').replaceChildren(...sum.map((s) => Object.assign(document.createElement('li'), { textContent: s })));
   report = [`번역 시험 ${run.when}`, `${navigator.userAgent}`, `인터넷 ${run.online ? '있음' : '없음'}`, ...sum, '', ...run.rows.map((r, i) => `${i + 1}\t${sec(r.ms)}\t${LINES[i][0]}\t${r.ko}`)].join('\n');

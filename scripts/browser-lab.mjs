@@ -101,7 +101,7 @@ await run({ title: '번역 시험 쪽', prepare: async (d) => ({ dist: await pre
   await b.page.click('#run');
   await finished(b.page);
   const off = await sumText(b.page);
-  t.check(/진짜 모델/.test(off) && /받는 데 \d/.test(off) && /20\/20줄/.test(off) && /숫자 선\(물개 안\): 통과/.test(off) && (await b.page.locator('#rows tr').first().innerText()).includes('가짜답'), `끊은 채로 일꾼이 담음만 읽고 스무 줄을 푼다 (${off.replace(/\n/g, ' / ').slice(0, 200)})`);
+  t.check(/진짜 모델/.test(off) && /받는 데 \d/.test(off) && /20\/20줄/.test(off) && /숫자 선: 통과/.test(off) && (await b.page.locator('#rows tr').first().innerText()).includes('가짜답'), `끊은 채로 일꾼이 담음만 읽고 스무 줄을 푼다 (${off.replace(/\n/g, ' / ').slice(0, 200)})`);
   await t.shot(b.page, 'lab-real-stub');
   t.net.up = true;
   await b.page.click('#drop');
