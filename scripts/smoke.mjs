@@ -225,6 +225,15 @@ const packText = JSON.stringify(pack);
 check(pack.app === 'ces-2027-diary' && pack.v === 1 && pack.entries.length === 3 && pack.author.nick === '물개' && !packText.includes('octocat') && !packText.includes('seal.bot') && !('sent' in pack.entries[0]), '일기 묶음에는 일기와 별명 · 태그만 들어간다 (깃허브 · 디스코드는 없다)');
 check(diary.collectorUrl({ collectorUrl: '' }) === '' && diary.collectorUrl({}) === '' && diary.collectorUrl({ collectorUrl: 'http://x.example/a' }) === '' && diary.collectorUrl({ collectorUrl: ' https://x.example/a ' }) === 'https://x.example/a', '모으는 곳 주소가 비어 있으면 보내는 길이 꺼진다 (https만 받는다)');
 check(diary.fileName(who, new Date(2027, 0, 7)) === 'ces2027-일기-물개-20270107.json' && diary.asText(wrote, who, (k) => ({ stu: '학생', job: '취준생', ret: '정년', mid: '장년' }[k])).includes('- Alpha Robotics (학생 · 취준생에게)'), '내보내는 파일 이름과 단톡방용 글');
+// 내 기록: "배운 것" · "영어 말"은 적은 기록에만 파일에 들어가고, 화면에는 밖으로 부르는 코드가 없다.
+{
+  const e = { id: 'r1', date: '2027-01-06', company: '', exId: '', booth: '', saw: '', felt: '', learned: '배운 것', phrase: 'How much? (얼마예요)', for: [] };
+  const [got] = diary.bundle([e], null).entries;
+  const [plain] = diary.bundle([{ ...e, learned: '', phrase: '' }], null).entries;
+  const view = await readFile(join(dist, 'views/record.js'), 'utf8');
+  check(got.learned === '배운 것' && got.phrase === e.phrase && !('learned' in plain) && !('phrase' in plain) && !/fetch\(|XMLHttpRequest|sendBeacon|WebSocket|https?:\/\//.test(view),
+    '내 기록: "배운 것" · "영어 말"은 적은 기록에만 파일에 들어가고, 화면에는 밖으로 보내는 코드가 없다');
+}
 // 누구의 어떤 문제를 푸나(R64): 적은 일기에만 "problem" 칸이 들어가고 판 번호는 그대로 1이다. 칸 없는 일기의 묶음은 전과 글자까지 같다.
 const wroteProblem = [{ ...wrote[0], problem: '물류 창고 직원 · 무거운 짐 나르기' }, wrote[1], wrote[2]];
 const packProblem = diary.bundle(wroteProblem, who, new Date('2027-01-07T03:00:00Z'));
@@ -521,7 +530,7 @@ const sw = await readFile(join(dist, 'sw.js'), 'utf8');
 const version = await json('version.json').catch(() => null);
 const swFiles = JSON.parse(`[${(sw.match(/const FILES = \[(.*)\];/) || [])[1] || ''}]`);
 check(!!version && sw.includes(JSON.stringify(version.v)) && !sw.includes('__VERSION__'), `판 이름이 찍혔다 (${version?.v})`);
-const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'tokens.js', 'frame.js', 'core.js', 'core.wasm', 'qr.js', 'route.js', 'prep.js', 'views/prep.js', 'map3d.js', 'views/card.js', 'views/got.js', 'cardcode.js', 'cardface.js', 'cardfile.js', 'cardstage.js', 'cardkeep.js', 'card.css', 'views/plan.js', 'plancard.js', 'people-ui.js', 'views/rec.js', 'views/map.js', 'mapfind.js', 'views/list.js', 'exlist.js', 'halfday.js', 'hallgroups.js', 'bands.js', 'views/settings.js', 'views/diary.js', 'views/days.js', 'views/listen.js', 'views/talk.js', 'talk.js', 'speech.js', 'talk-ui.js', 'audio-store.js', 'share.js', 'colors.js', 'days.js', 'recommend.js', 'guide.js', 'alerts.js', 'notify.js', 'diary.js', 'locate.js', 'maps.js', 'data/places.json', 'data/booth-spots.json', 'data/info.json', 'version.json', 'manifest.webmanifest', 'icon/icon-192.png'];
+const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'tokens.js', 'frame.js', 'core.js', 'core.wasm', 'qr.js', 'route.js', 'prep.js', 'views/prep.js', 'map3d.js', 'views/card.js', 'views/got.js', 'views/record.js', 'photo.js', 'photo-store.js', 'idb.js', 'handoff.js', 'cardcode.js', 'cardface.js', 'cardfile.js', 'cardstage.js', 'cardkeep.js', 'card.css', 'views/plan.js', 'plancard.js', 'people-ui.js', 'views/rec.js', 'views/map.js', 'mapfind.js', 'views/list.js', 'exlist.js', 'halfday.js', 'hallgroups.js', 'bands.js', 'views/settings.js', 'views/diary.js', 'views/days.js', 'views/listen.js', 'views/talk.js', 'talk.js', 'speech.js', 'talk-ui.js', 'audio-store.js', 'share.js', 'colors.js', 'days.js', 'recommend.js', 'guide.js', 'alerts.js', 'notify.js', 'diary.js', 'locate.js', 'maps.js', 'data/places.json', 'data/booth-spots.json', 'data/info.json', 'version.json', 'manifest.webmanifest', 'icon/icon-192.png'];
 // 디자인 토큰: tokens.css가 값의 원본이고, 지도 코드가 쓰는 tokens.js의 기본값이 한 글자도 다르지 않아야 한다.
 // 화면 파일(app.css · views · 지도 코드)이 색을 직접 적지 않는 것도 본다 (design.md).
 {
@@ -540,18 +549,18 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   const html = await readFile(join(dist, 'index.html'), 'utf8');
   const app = await readFile(join(dist, 'app.js'), 'utf8');
   const tabs = (html.match(/data-tab="/g) || []).length;
-  check(tabs === 2 && html.includes('id="back"') && html.includes('id="net"') && html.includes('href="frame.js"'), `메인 틀: 아래 탭 ${tabs}개(지도 · 명함) · 뒤로 · 인터넷 없음 줄이 있고 frame.js를 첫 화면과 같이 받는다`);
+  check(tabs === 3 && html.includes('id="back"') && html.includes('id="net"') && html.includes('href="frame.js"'), `메인 틀: 아래 탭 ${tabs}개(지도 · 내 기록 · 명함) · 뒤로 · 인터넷 없음 줄이 있고 frame.js를 첫 화면과 같이 받는다`);
   // 2단계(11/22): 탭 넷 틀. 첫 화면 · 회사 탭이 없고, 열면 지도, 합친 화면은 알맞은 탭 아래에 선다. 지운 화면의 파일은 지은 것에 없다.
   {
     const views = [...app.matchAll(/^  (\w+): \(\) => import\('\.\/views\/(\w+)\.js'\),$/gm)].map((m) => m[1]);
     const tabOf = Object.fromEntries([...(app.match(/const TAB_OF = \{([^}]*)\}/)?.[1] || '').matchAll(/(\w+): '(\w+)'/g)].map((m) => [m[1], m[2]]));
-    const want = { find: 'map', prep: 'map', map: 'map', card: 'card', got: 'card' };
+    const want = { find: 'map', prep: 'map', map: 'map', record: 'record', card: 'card', got: 'card' };
     const gone = ['views/topics.js', 'views/askall.js', 'views/apply.js', 'views/onsite.js', 'views/info.js', 'askall.js', 'onsite.js', 'separate.js', 'topics.js', 'data/separate.json', 'data/onsite.json', 'data/topics.json', 'data/faq.json'];
     const stillThere = [];
     for (const f of gone) if (await exists(f)) stillThere.push(f);
-    check(Object.entries(want).every(([k, v]) => tabOf[k] === v) && views.length === Object.keys(want).length && /replaceTo\('#\/find'\)/.test(app) && /new Set\(\['find', 'map', 'card'\]\)/.test(app) && html.includes('<a class="brand" href="#/find">') && /<a href="#\/find" data-tab="map">[\s\S]*?<a href="#\/card" data-tab="card">/.test(html)
+    check(Object.entries(want).every(([k, v]) => tabOf[k] === v) && views.length === Object.keys(want).length && /replaceTo\('#\/find'\)/.test(app) && /new Set\(\['find', 'map', 'record', 'card'\]\)/.test(app) && html.includes('<a class="brand" href="#/find">') && /<a href="#\/find" data-tab="map">[\s\S]*?<a href="#\/record" data-tab="record">[\s\S]*?<a href="#\/card" data-tab="card">/.test(html)
       && !/views\/(home|plan|diary|settings|listen|talk|people|collect|rec|days|sessions|list|transit)\.js/.test(app) && stillThere.length === 0,
-      `탭 틀(앱 줄이기): 아래 탭은 지도 · 명함 둘. 앱을 열면 지도 탭의 "내가 고른 회사"이고 머리의 앱 이름도 그리로 간다. 화면은 ${views.length}개(고른 회사 · 가기 전 준비 · 홀 지도 · 명함 · 받은 명함)뿐이고 홈 · 갈 곳 · 일기 · 설정으로 가는 길이 없다. 옛 회사 · 주제 판 · 알아둘 것 · 따로 신청 · 현장 안내 · 물어보기의 코드와 자료는 지은 것에 없다 (남은 것 ${stillThere.join(' ') || '없음'})`);
+      `탭 틀(앱 줄이기): 아래 탭은 지도 · 내 기록 · 명함 셋. 앱을 열면 지도 탭의 "내가 고른 회사"이고 머리의 앱 이름도 그리로 간다. 화면은 ${views.length}개(고른 회사 · 가기 전 준비 · 홀 지도 · 내 기록 · 명함 · 받은 명함)뿐이고 홈 · 갈 곳 · 옛 일기 화면 · 설정으로 가는 길이 없다. 옛 회사 · 주제 판 · 알아둘 것 · 따로 신청 · 현장 안내 · 물어보기의 코드와 자료는 지은 것에 없다 (남은 것 ${stillThere.join(' ') || '없음'})`);
     const planV = await readFile(join(dist, 'views/plan.js'), 'utf8');
     const diaryV = await readFile(join(dist, 'views/diary.js'), 'utf8');
     const transitV = await readFile(join(dist, 'views/transit.js'), 'utf8');
@@ -1047,7 +1056,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   check(headPos('src="theme.js"') > 0 && headPos('src="theme.js"') < headPos('href="tokens.css"') + 1000 && /prefers-color-scheme: dark/.test(themeJs) && /'light'/.test(themeJs) && /'dark'/.test(themeJs) && ['자동', '밝게', '어둡게'].every((w) => setrowsJs.includes(w)) && /ces2027\.theme\.v1/.test(themeJs) && setrowsJs.includes('setTheme') && !/location\.reload/.test(setrowsJs) && !/settings: \(\) => import/.test(app) && !html.includes('href="#/settings"'), '테마: theme.js가 첫 그림 전에 폰 설정(prefers-color-scheme)을 읽어 정한다. 설정 탭은 뺐고, 예전에 고른 밝게 · 어둡게는 그대로 따른다');
   check(!/askPermission|offline\.install/.test(mapV2) && /askPermission/.test(setrowsJs) && settingsJs.includes('notifyRow()') && ['명함', '인터넷 없이', '내보내기'].every((w) => settingsJs.includes(w)), '옛 설정 화면 파일의 명함 · 알림 · 인터넷 없이 · 내보내기 줄(설정 탭은 앱에서 뺐다, 알림 줄은 setrows.js)');
   const tabN = (html.match(/<a href="#\/[a-z]+" data-tab=/g) || []).length;
-  check(tabN === 2 && ['map', 'card'].every((k) => html.includes(`data-tab="${k}"`)) && /\.segs \{[^}]*overflow-x: auto/.test(appCss), `아래 탭은 둘(지도 · 명함, ${tabN}개)이고, 칩 줄은 한 줄 가로 스크롤이다`);
+  check(tabN === 3 && ['map', 'record', 'card'].every((k) => html.includes(`data-tab="${k}"`)) && /\.segs \{[^}]*overflow-x: auto/.test(appCss), `아래 탭은 셋(지도 · 내 기록 · 명함, ${tabN}개)이고, 칩 줄은 한 줄 가로 스크롤이다`);
 }
 const missing = mustCache.filter((f) => !swFiles.includes(f));
 const gone = [];

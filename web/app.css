@@ -729,6 +729,15 @@ body.scan-open { overflow: hidden; }
 .photo-field > * + * { margin-top: var(--s2); }
 .photo-field .row-actions { margin-top: var(--s2); }
 .photo-box > * + * { margin-top: var(--s2); }
+/* 내 기록: 낱말을 지켜 줄을 바꾸고, 긴 영어 · 주소만 낱말 안에서 끊는다. 목록의 제목은 한 줄. */
+.record-page, .diary-form { word-break: keep-all; overflow-wrap: anywhere; }
+.record-page .name.clamp { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.record-page .stop { grid-template-columns: minmax(0, 1fr); }
+.record-future { white-space: pre-line; }
+.record-page h2 { font-variant-numeric: tabular-nums; }
+/* 한 줄 기록이라 칸을 낮게: "폰에 남기기"가 한 화면 가까이에 있게. */
+.record-page textarea, .diary-form textarea { min-height: 0; }
+.diary-form .photo-pick:not(.filled) { min-height: 96px; }
 /* 글자가 커지면 회사 카드의 날짜 칩은 두 줄로 접는다("날짜 없음"이 옆으로 숨지 않게) */
 :root[data-text="3"] .pcard .segs, :root[data-text="4"] .pcard .segs { flex-wrap: wrap; overflow: visible; }
 

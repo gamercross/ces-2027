@@ -1,8 +1,8 @@
 // 뼈대: 주소(#/…)에 맞는 화면을 그때 불러와 그린다. 첫 화면은 가볍게 둔다.
-// 앱은 지도와 명함 둘뿐이다: 지도 탭(고른 회사 → 홀 지도의 부스 자리)과 명함 탭(내 명함 QR).
-// 일기 · 갈 곳 · 설정 화면은 뺐다. 폰에 이미 남긴 일기 · 후기 · 만난 사람 자료는 그대로 둔다(지우는 코드가 없다).
+// 아래 탭은 셋이다: 지도 탭(고른 회사 → 홀 지도의 부스 자리) · 내 기록 탭(한 줄 기록 · 파일로 받기) · 명함 탭(내 명함 QR).
+// 갈 곳 · 설정 화면은 뺐다. 폰에 이미 남긴 일기(내 기록에 그대로 보인다) · 후기 · 만난 사람 자료는 그대로 둔다.
 
-import { getInterests, getPrepDone, getPrepExtra, getPrepList, getProfile } from './store.js';
+import { getDiary, getFuture, getInterests, getPrepDone, getPrepExtra, getPrepList, getProfile } from './store.js';
 import { getSettings } from './data.js';
 import { closeBand, healOnce, keepData, offline, reopen, startOffline } from './offline.js';
 import { failed, frame, loading, missing } from './frame.js';
@@ -13,14 +13,15 @@ const VIEWS = {
   map: () => import('./views/map.js'),
   card: () => import('./views/card.js'),
   got: () => import('./views/got.js'),
+  record: () => import('./views/record.js'),
 };
-// 어느 탭 아래의 화면인가: 지도 탭(고른 회사 · 가기 전 준비 · 홀 지도) · 명함 탭(내 명함 · 받은 명함).
-const TAB_OF = { find: 'map', prep: 'map', map: 'map', card: 'card', got: 'card' };
+// 어느 탭 아래의 화면인가: 지도 탭(고른 회사 · 가기 전 준비 · 홀 지도) · 내 기록 탭 · 명함 탭(내 명함 · 받은 명함).
+const TAB_OF = { find: 'map', prep: 'map', map: 'map', record: 'record', card: 'card', got: 'card' };
 
-// 아래 탭은 둘(지도 · 명함). 앱을 열면 지도 탭의 첫 화면(고른 회사).
+// 아래 탭은 셋(지도 · 내 기록 · 명함). 앱을 열면 지도 탭의 첫 화면(고른 회사).
 // 전체 지도(#/map)도 뒤로 없이 지도를 화면 가득 쓴다(고른 회사로는 지도 위 "목록" 칩 · 아래 탭으로 돌아간다).
 // 그 아래 화면(회사 부스 자리 · 명함 크게 보기)은 위에 "뒤로"가 생기고, 돌아갈 곳은 TAB_OF의 탭이다.
-const ROOTS = new Set(['find', 'map', 'card']);
+const ROOTS = new Set(['find', 'map', 'record', 'card']);
 for (const k of Object.keys(VIEWS)) frame.views.add(k);
 
 // 한 번에 넣기(?pick=<id>,<id>): 받은 것을 이 탭에 맡겨 두고 주소에서 지운다(새로 고침해도 다시 넣지 않게). 넣는 일은 고른 회사 화면(views/find.js)이 한다.
@@ -39,7 +40,7 @@ for (const k of Object.keys(VIEWS)) frame.views.add(k);
 for (const k of ['translationModel.v1', 'translatorApp.v1', 'translatorPrep.v1']) { try { localStorage.removeItem(`ces2027.${k}`); } catch { /* 막힌 폰이면 그대로 둔다 */ } }
 
 // 줄이기 전에 있던 화면 이름. 저장해 둔 홈 화면 바로가기 · 옛 링크가 "없는 화면"으로 빠지지 않게 한다.
-const GONE = new Set(['home', 'list', 'plan', 'rec', 'days', 'sessions', 'diary', 'people', 'settings', 'collect', 'transit', 'listen', 'talk']);
+const GONE = new Set(['home', 'list', 'plan', 'rec', 'days', 'sessions', 'people', 'settings', 'collect', 'transit', 'listen', 'talk']);
 const view = document.getElementById('view');
 let turn = 0;
 
@@ -87,7 +88,9 @@ async function show() {
   const mine = ++turn;
   const { name, rest, lost } = route();
   // 앱을 열면(주소에 화면이 없으면) 지도 탭의 첫 화면(고른 회사). 명함은 명함 탭에서 만든다.
-  // 뺀 화면(홈 · 갈 곳 · 일기 · 설정 …)의 옛 주소로 들어와도 지도 탭으로 간다. 그 화면에 남긴 자료는 폰에 그대로 있다.
+  // 뺀 화면(홈 · 갈 곳 · 설정 …)의 옛 주소로 들어와도 지도 탭으로 간다. 그 화면에 남긴 자료는 폰에 그대로 있다.
+  // 옛 일기 주소(#/diary)는 내 기록으로 간다.
+  if (lost === 'diary') { replaceTo('#/record'); return; }
   if ((name === '' && !lost) || GONE.has(lost)) {
     replaceTo('#/find');
     return;
@@ -107,13 +110,13 @@ async function show() {
     let mod = null;
     // 화면 조각을 못 불러오면: 새 판과 옛 조각이 섞인 것일 수 있다. 새로 받아 한 번만 저절로 다시 연다.
     if (!lost) { try { mod = await VIEWS[name](); } catch (e) { if (await healOnce(e)) return; throw e; } }
-    const node = lost ? missing(lost) : await mod.render({ rest, go, reframe: () => frameFor(name, rest) });
+    const node = lost ? missing(lost) : await mod.render({ rest, go, replace: replaceTo, reframe: () => frameFor(name, rest) });
     if (mine !== turn) return;
     view.replaceChildren(node);
     if (name === 'got' && !getProfile()) return; // 명함만 보러 온 폰에는 앱을 담지 않는다
     startOffline();
-    // 남길 것(명함 · 고른 회사 · 챙길 것)이 생긴 뒤에만 폰에 "저절로 지우지 말아 달라"고 부탁한다.
-    if (getProfile() || getInterests().length || getPrepList() || getPrepExtra().length || Object.keys(getPrepDone()).length) keepData();
+    // 남길 것(명함 · 고른 회사 · 챙길 것 · 내 기록)이 생긴 뒤에만 폰에 "저절로 지우지 말아 달라"고 부탁한다.
+    if (getProfile() || getInterests().length || getPrepList() || getPrepExtra().length || Object.keys(getPrepDone()).length || getDiary().length || Object.keys(getFuture()).length) keepData();
   } catch (e) {
     if (mine !== turn) return;
     view.replaceChildren(failed({ retry: show }));
