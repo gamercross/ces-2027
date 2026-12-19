@@ -138,8 +138,9 @@ export function boothBoxes(places, exhibitors, official) {
     const numeric = p.kind === 'hall' ? codes.filter((c) => NUMERIC.test(c)) : [];
     let size = null;
     if (numeric.length) {
-      // 이 홀 모양 안에 그린 방(회의실)의 자리는 비운다.
-      const holes = places.places.filter((q) => q !== p && q.c === p.c && q.kind === 'room' && insidePoly(centerOf(q.poly), p.poly)).map((q) => bbox(q.poly));
+      // 이 홀 모양 안에 그린 방(회의실)과 로비 · 콘코스(places.indoor.zones, 공식 지도에서 읽은 대략의 자리)는 비운다.
+      const holes = [...places.places.filter((q) => q !== p && q.c === p.c && q.kind === 'room' && insidePoly(centerOf(q.poly), p.poly)).map((q) => bbox(q.poly)),
+        ...((places.indoor || {}).zones || []).filter(([pk]) => pk === p.k).map(([, , box]) => box)];
       const H = hallLayout(numeric, area, holes);
       if (H) {
         const e = H.s * (1 - GRID.gap);

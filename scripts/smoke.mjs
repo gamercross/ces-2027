@@ -848,7 +848,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       const hallSrc = await readFile(join(dist, 'hallgroups.js'), 'utf8');
       const htmlNow = await readFile(join(dist, 'index.html'), 'utf8');
       check((mapSrc.match(/getExhibitors\(/g) || []).length === 1 && !/getExhibitors\(/.test(appJs2) && !/^import .*map3d/m.test(mapSrc) && mapSrc.includes("import('../map3d.js')") && mapSrc.includes('HALL_GROUPS') && ['웨스트', '센트럴', '노스', '사우스', '베네시안'].every((w) => hallSrc.includes(w)) && /ensureHall\(/.test(mapSrc) && !htmlNow.includes('map3d'),
-        '지도 첫 열기: 전시사 전체 자료는 찾기 · 3D · 관심 회사가 있을 때만 받고(홀로 가까이 가면 그 홀 것만), 3D는 단추를 누를 때 불러오며, 홀 바로 가기 칩이 있다');
+        '지도 첫 열기: 전시사 전체 자료는 찾기 · 3D 단추 · 관심 회사가 있을 때만 받고(홀로 가까이 가면 그 홀 것만), 3D 조각은 첫 화면이 아니라 지도 화면에서 불러오며(R82: 지도는 3D로 먼저 열린다), 홀 바로 가기 칩이 있다');
       // 실제 좌표(R66): 장소 · 오픈스트리트맵 손질본이 같은 자(geoRef)를 쓰고, 홀 윤곽이 손질본과 같고, 출처 한 줄이 지도 · 설정에 있다
       {
         const pl0 = await json('data/places.json');
@@ -1043,20 +1043,131 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       '이름 단추: 읽어 주는 이름이 보이는 글("글로벌 어학연수 비공식")로 시작하고, 그림은 보이는 자리만 맨 앞이다');
   }
   // 무채색 테마(11/22): 회색 단계 + 강조색 하나. 탭마다 다른 강조색 · 파스텔 면이 없다. 회색이 아닌 값은 강조색 계열 · 상태색 · 고를 때만 쓰는 분야 칠하기, 그리고 명함 한 장의 색(nc-, R75. card.css와 명함 그림만 쓴다)뿐이다.
+  // R82(12/19): 3D 지도는 길 지도 꼴이라 지도 그림 안에서만 쓰는 색(m3-: 땅 · 길 · 건물 · CES 장소 · 모노레일)이 더 있다. 3D 지도 코드(map3d.js) 말고는 쓰지 않는다.
   const lightCss = tokCss.split(':root[data-theme="dark"]')[0];
   const tokVal = (css, n) => (css.match(new RegExp(`--${n}:\\s*(#[0-9a-fA-F]{6});`)) || [])[1];
   const isGray = (hex) => { const n = parseInt(hex.slice(1), 16); return (n >> 16) === ((n >> 8) & 255) && ((n >> 8) & 255) === (n & 255); };
   const chroma = [...lightCss.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6});/g)].filter((m) => !isGray(m[2])).map((m) => m[1]);
   const okChroma = new Set(['accent', 'accent-soft', 'mint', 'warn', 'map-korea', 'map-best', 'map-honoree', 'day-1', 'day-2', 'day-3', 'day-4', 'day-5']);
-  const strayChroma = chroma.filter((n) => !okChroma.has(n) && !n.startsWith('group-') && !n.startsWith('nc-'));
+  const strayChroma = chroma.filter((n) => !okChroma.has(n) && !n.startsWith('group-') && !n.startsWith('nc-') && !n.startsWith('m3-'));
+  const m3Users = [];
+  for (const f of ['app.css', 'card.css', 'views/map.js', 'colors.js', 'qr.js']) if (/--m3-|\bT\.m3[A-Z]/.test(await readFile(join(dist, f), 'utf8'))) m3Users.push(f);
   const accentHue = (hex) => { const n = parseInt(hex.slice(1), 16); const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255]; return b > g && g >= r; };
-  check(!/--tab-/.test(tokCss) && !/body\[data-tab=/.test(tokCss) && !/--tab:/.test(appCss) && strayChroma.length === 0 && ['accent', 'accent-soft', 'mint', 'map-korea', 'map-best', 'map-honoree', 'day-1', 'day-2', 'day-3', 'day-4', 'day-5'].every((n) => accentHue(tokVal(lightCss, n))) && tokCss.includes('--btn:') && tokCss.includes('--on-btn:') && app.includes('document.body.dataset.tab'),
-    `무채색 테마: 탭마다 다른 강조색이 없고, 회색이 아닌 색은 강조색 하나의 계열 · 상태색 · 분야 칠하기(고를 때만)뿐이다 (그 밖의 색 ${strayChroma.join(' ') || '없음'}), 단추는 검정 칠한 단추 + 글자 단추`);
+  check(!/--tab-/.test(tokCss) && !/body\[data-tab=/.test(tokCss) && !/--tab:/.test(appCss) && strayChroma.length === 0 && m3Users.length === 0 && ['accent', 'accent-soft', 'mint', 'map-korea', 'map-best', 'map-honoree', 'day-1', 'day-2', 'day-3', 'day-4', 'day-5'].every((n) => accentHue(tokVal(lightCss, n))) && tokCss.includes('--btn:') && tokCss.includes('--on-btn:') && app.includes('document.body.dataset.tab'),
+    `무채색 테마: 탭마다 다른 강조색이 없고, 회색이 아닌 색은 강조색 하나의 계열 · 상태색 · 분야 칠하기(고를 때만) · 3D 지도 그림의 길 지도 색(m3-, map3d.js만 쓴다 — 다른 파일 ${m3Users.join(' ') || '없음'})뿐이다 (그 밖의 색 ${strayChroma.join(' ') || '없음'}), 단추는 검정 칠한 단추 + 글자 단추`);
   const headPos = (needle) => html.indexOf(needle);
   check(headPos('src="theme.js"') > 0 && headPos('src="theme.js"') < headPos('href="tokens.css"') + 1000 && /prefers-color-scheme: dark/.test(themeJs) && /'light'/.test(themeJs) && /'dark'/.test(themeJs) && ['자동', '밝게', '어둡게'].every((w) => setrowsJs.includes(w)) && /ces2027\.theme\.v1/.test(themeJs) && setrowsJs.includes('setTheme') && !/location\.reload/.test(setrowsJs) && !/settings: \(\) => import/.test(app) && !html.includes('href="#/settings"'), '테마: theme.js가 첫 그림 전에 폰 설정(prefers-color-scheme)을 읽어 정한다. 설정 탭은 뺐고, 예전에 고른 밝게 · 어둡게는 그대로 따른다');
   check(!/askPermission|offline\.install/.test(mapV2) && /askPermission/.test(setrowsJs) && settingsJs.includes('notifyRow()') && ['명함', '인터넷 없이', '내보내기'].every((w) => settingsJs.includes(w)), '옛 설정 화면 파일의 명함 · 알림 · 인터넷 없이 · 내보내기 줄(설정 탭은 앱에서 뺐다, 알림 줄은 setrows.js)');
   const tabN = (html.match(/<a href="#\/[a-z]+" data-tab=/g) || []).length;
   check(tabN === 3 && ['map', 'record', 'card'].every((k) => html.includes(`data-tab="${k}"`)) && /\.segs \{[^}]*overflow-x: auto/.test(appCss), `아래 탭은 셋(지도 · 내 기록 · 명함, ${tabN}개)이고, 칩 줄은 한 줄 가로 스크롤이다`);
+}
+// R83(12/20): 걸으면 지도 속의 나도 걷는다. 걷기 · 타기 가르기와 지나온 길의 셈(web/motion.js)은 화면 없이 본다. 브라우저에서 보는 것은 scripts/browser-walk.mjs.
+{
+  const mo = await import('../web/motion.js');
+  const sim = await import('./measure-motion.mjs');
+  const moSrc = await readFile(join(dist, 'motion.js'), 'utf8');
+  const mapSrc83 = await readFile(join(dist, 'views/map.js'), 'utf8');
+  const m3Src83 = await readFile(join(dist, 'map3d.js'), 'utf8');
+  const M = mo.MOTION;
+  // 곧은 길: 초속 v로 n번, every초마다, 정확도 acc.
+  const road = (n, v, { every = 3, acc = 8, x0 = 0, t0 = 0 } = {}) => Array.from({ length: n }, (_, i) => ({ x: x0 + v * every * i, z: 0, acc, t: t0 + 1000 * every * i }));
+  const feed = (fixes, tr = mo.createTracker()) => fixes.map((f) => tr.push(f));
+  const walk = feed(road(16, 1.4)), bus = feed(road(16, 9)), still = feed(road(16, 0));
+  check(walk.at(-1).mode === 'walk' && bus.at(-1).mode === 'ride' && still.at(-1).mode === 'still' && walk[1].mode === 'unknown' && walk.every((r) => r.moved && r.why === 'ok'),
+    `걷기 · 타기 가르기: 초속 1.4m는 걷기, 9m는 타기, 0은 서 있음. 위치 ${M.MIN_FIXES}개 · ${M.MIN_SPAN_S}초가 모이기 전에는 가르지 않는다(모름)`);
+  // 한 번 튄 값 · 나쁜 정확도 · 오래 끊김.
+  const tr = mo.createTracker();
+  feed(road(10, 1.4), tr);
+  const spike = tr.push({ x: 3000, z: 0, acc: 8, t: 30000 });
+  const after = tr.push({ x: 1.4 * 33, z: 0, acc: 8, t: 33000 });
+  const bad = tr.push({ x: 90, z: 40, acc: 85, t: 36000 });
+  const none = tr.push({ x: NaN, z: 0, acc: 8, t: 37000 });
+  const gap = tr.push({ x: 500, z: 0, acc: 8, t: 36000 + 200000 });
+  check(spike.why === 'spike' && !spike.moved && spike.mode === 'walk' && after.moved && after.mode === 'walk',
+    '한 번 튄 값(3초에 3km)으로는 자리도 판정도 바꾸지 않고, 다음 위치부터 그대로 잇는다');
+  const tr2 = mo.createTracker();
+  feed(road(10, 1.4), tr2);
+  const far1 = tr2.push({ x: 3000, z: 0, acc: 8, t: 30000 }), far2 = tr2.push({ x: 3004, z: 0, acc: 8, t: 33000 });
+  check(far1.why === 'spike' && !far1.moved && far2.why === 'gap' && far2.moved && far2.mode === 'unknown', '멀리 간 위치가 두 번 이어지면(정말 옮겨 간 것) 그 자리로 옮기고 가르기는 처음부터 한다');
+  check(bad.why === 'accuracy' && !bad.moved && none.why === 'accuracy' && !none.moved && bad.mode === 'walk',
+    `정확도가 ${M.ACC_OK}m보다 나쁜 위치 · 값이 빠진 위치로는 자리를 옮기지 않는다(움직이는 척하지 않는다)`);
+  check(gap.why === 'gap' && gap.moved && gap.mode === 'unknown', `위치가 ${M.MAX_GAP_S}초 넘게 끊겼다 이어지면 자리는 옮기되 걷기 · 타기는 처음부터 다시 가른다`);
+  // 타다가 신호에 선 것 · 타다가 내려 걷는 것.
+  const tr3 = mo.createTracker();
+  feed(road(16, 9), tr3);
+  const light = feed(road(6, 0, { x0: 9 * 45, t0: 48000 }), tr3);
+  const off = feed(road(40, 1.4, { x0: 9 * 45, t0: 66000 }), tr3);
+  check(light.every((r) => r.mode === 'ride') && off.at(-1).mode === 'walk', `타다가 신호에 18초 서도 타는 중이고(내린 것으로 보려면 ${M.RIDE_LEAVE_S}초), 내려서 걸으면 걷기로 바뀐다`);
+  // 타는 것의 이름: 모노레일 줄 위일 때만.
+  const rails = [[[0, 0], [1000, 0]]];
+  check(mo.rideName(500, M.RAIL_NEAR - 5, rails) === '모노레일' && mo.rideName(500, M.RAIL_NEAR + 5, rails) === '' && mo.rideName(0, 0, []) === ''
+    && mo.modeText('ride', '모노레일') === '모노레일 타는 중' && mo.modeText('ride') === '타는 중' && mo.modeText('walk') === '걷는 중' && mo.modeText('still') === '서 있음' && mo.modeText('unknown') === '',
+    `타는 것의 이름: 모노레일 줄에서 ${M.RAIL_NEAR}m 안이면 「모노레일 타는 중」, 그 밖에는 이름 없이 「타는 중」(셔틀 · 버스는 노선 모양 자료가 없다)`);
+  // 가르는 숫자는 한 곳(MOTION)에: 화면 코드에 같은 숫자를 다시 적지 않는다.
+  check(Object.keys(M).length >= 20 && /MOTION\.ROUGH_MAX/.test(mapSrc83) && /MOTION\.ROUGH_HOP/.test(mapSrc83) && !/WALK_MAX\s*=|RIDE_MIN\s*=|ACC_OK\s*=/.test(mapSrc83) && /createTracker\(\)/.test(mapSrc83),
+    `가르는 숫자 ${Object.keys(M).length}개는 web/motion.js의 MOTION 한 곳에 있고, 지도 화면은 그것을 불러 쓴다`);
+  // 잘못 가른 수(지어낸 길 200번씩, 위치 3초마다): 걷기를 타기로 · 타기를 걷기로.
+  const rates = sim.CASES.map((one) => ({ name: one.name, ...sim.tally(one, 3) }));
+  const by = (word) => rates.find((r) => r.name.startsWith(word));
+  const say = (r) => `${r.bad}/${r.all}`;
+  check(by('걷기').bad === 0 && by('빠른 걸음').rate < 0.02 && by('버스').rate < 0.04 && by('모노레일').rate < 0.03 && by('서 있음').rate < 0.04,
+    `지어낸 길 200번씩(위치 3초마다)에서 잘못 가른 위치: 걷기를 타기로 ${say(by('걷기'))} · 빠른 걸음을 타기로 ${say(by('빠른 걸음'))} · 버스를 걷기로 ${say(by('버스'))} · 모노레일을 걷기로 ${say(by('모노레일'))} · 서 있음을 걷기로 ${say(by('서 있음'))}`);
+  check(by('막히는').rate > 0.2, `빠르기만으로는 못 가르는 것을 숨기지 않는다: 막히는 길에서 기어가는 버스는 걷기로 보인다(${say(by('막히는'))}) — 문서에 적어 둔다`);
+  // 지나온 길: 10m마다 한 점 · 끊긴 곳은 잇지 않는다 · 날 수 · 틀린 꼴.
+  const trail = { days: {} };
+  const T0 = new Date(2027, 0, 6, 10, 0, 0).getTime();
+  const added = [mo.trailAdd(trail, 0, 0, T0, 'walk'), mo.trailAdd(trail, 4, 0, T0 + 3000, 'walk'), mo.trailAdd(trail, 12, 0, T0 + 6000, 'walk'), mo.trailAdd(trail, 112, 0, T0 + 16000, 'ride'), mo.trailAdd(trail, 900, 0, T0 + 400000, 'walk'), mo.trailAdd(trail, 915, 0, T0 + 410000, 'walk')];
+  const day = trail.days[mo.dayKey(T0)];
+  const sum = mo.trailSummary(day), runs = mo.trailRuns(day);
+  check(added.join() === 'true,false,true,true,true,true' && day.length === 5 && sum.walk === 27 && sum.ride === 100 && runs.length === 2 && runs[0].length === 3 && runs[1].length === 2,
+    `지나온 길: ${M.TRAIL_STEP}m 넘게 움직였을 때만 점을 남기고, 걸은 거리 · 탄 거리를 따로 세며, 오래 끊기고 멀리 떨어진 곳은 잇지 않는다(걸은 ${sum.walk}m · 탄 ${sum.ride}m · 토막 ${runs.length})`);
+  for (let d = 1; d <= 9; d += 1) mo.trailAdd(trail, 0, 0, T0 + d * 86400000, 'walk');
+  const junk = mo.readTrail({ days: { '2027-01-06': [[1, 2, 3, 1], 'x', [NaN, 1, 2]], nope: [[1, 2, 3]], '2027-01-07': 5 } });
+  check(Object.keys(trail.days).length === M.TRAIL_DAYS && Object.keys(mo.readTrail(null).days).length === 0 && Object.keys(mo.readTrail([1]).days).length === 0 && Object.keys(junk.days).join() === '2027-01-06' && junk.days['2027-01-06'].length === 1,
+    `지나온 길은 ${M.TRAIL_DAYS}일 치만 남기고, 꼴이 틀린 저장값은 버린다`);
+  // 7일 치는 지난 7일이다(걸은 날 7개가 아니다): 오래 안 걷다가 다시 걸어도, 걷지 않고 열기만 해도 7일 지난 날은 지워진다.
+  const lull = { days: {} };
+  mo.trailAdd(lull, 0, 0, T0, 'walk');
+  mo.trailAdd(lull, 0, 0, T0 + 6 * 86400000, 'walk');
+  const six = Object.keys(lull.days).length;
+  mo.trailAdd(lull, 0, 0, T0 + 20 * 86400000, 'walk');
+  const stale = { days: { [mo.dayKey(T0)]: [[0, 0, 1, 1]], [mo.dayKey(T0 + 6 * 86400000)]: [[0, 0, 2, 1]] } };
+  const cut7 = mo.trailPrune(stale, T0 + 7 * 86400000), cut6 = mo.trailPrune({ days: { [mo.dayKey(T0)]: [] } }, T0 + 6 * 86400000);
+  check(six === 2 && Object.keys(lull.days).join() === mo.dayKey(T0 + 20 * 86400000) && cut7 === 1 && Object.keys(stale.days).join() === mo.dayKey(T0 + 6 * 86400000) && cut6 === 0 && mo.trailKeepFrom(T0) === mo.dayKey(T0 - 6 * 86400000),
+    `지나온 길은 오늘을 넣어 지난 ${M.TRAIL_DAYS}일만 남긴다: 엿새 전은 남고 이레 전은 지워진다(걸은 날 수로 세지 않는다)`);
+  // 부스 번호로 자리를 맞춘 뒤의 첫 점(끊김 표시)은 앞 점과 잇지 않는다: 떨어진 거리가 걸은 거리에 들어가지 않는다.
+  const hop = { days: {} };
+  mo.trailAdd(hop, 0, 0, T0, 'walk'); mo.trailAdd(hop, 20, 0, T0 + 3000, 'walk');
+  mo.trailAdd(hop, 220, 0, T0 + 9000, 'walk', M, true); mo.trailAdd(hop, 240, 0, T0 + 12000, 'walk');
+  const hopDay = hop.days[mo.dayKey(T0)], hopSum = mo.trailSummary(hopDay), hopRuns = mo.trailRuns(hopDay);
+  const first = { days: {} }; mo.trailAdd(first, 5, 5, T0, 'walk', M, true);
+  check(hopSum.walk === 40 && hopRuns.length === 2 && hopDay[2][4] === 1 && hopDay[3].length === 4 && first.days[mo.dayKey(T0)][0].length === 4 && mo.readTrail(JSON.parse(JSON.stringify(hop))).days[mo.dayKey(T0)][2][4] === 1,
+    `부스 번호로 맞춘 뒤의 첫 점은 앞 점과 잇지 않는다(200m 떨어진 두 토막: 걸은 ${hopSum.walk}m · 토막 ${hopRuns.length})`);
+  check(mo.readTrail({ days: {}, cleared: 123 }).cleared === 123 && !('cleared' in mo.readTrail({ days: {}, cleared: 'x' })) && /trailCut = true/.test(mapSrc83) && !/addTrail\(to, Date\.now\(\)/.test(mapSrc83) && /got > \(stored\.cleared \|\| 0\)/.test(mapSrc83) && /trailPrune\(trail, Date\.now\(\)\)/.test(mapSrc83),
+    '지도 화면: 부스 번호로 맞춘 점은 걸은 길에 남기지 않고 · 적기 전에 폰의 것을 다시 읽어 지우기 전의 점은 버리고 · 열 때 7일 지난 날을 지운다');
+  // 위치 · 지나온 길을 밖으로 보내지 않는다: 셈 모듈은 아무것도 불러오지도 보내지도 않고, 지도 화면은 폰 저장소(trail.v1)에만 적는다.
+  const sends = /fetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|import\(/;
+  const trailUse = mapSrc83.split('\n').filter((l) => /trail/i.test(l) && sends.test(l));
+  const others = [];
+  for (const f of swFiles.filter((x) => x.endsWith('.js') && !['views/map.js', 'motion.js', 'sw.js'].includes(x))) { const src = await readFile(join(dist, f), 'utf8').catch(() => ''); if (/trail\.v1/.test(src)) others.push(f); }
+  check(!/^import /m.test(moSrc) && !sends.test(moSrc) && !/localStorage|navigator\.|document\.|window\./.test(moSrc) && trailUse.length === 0 && mapSrc83.includes("save('trail.v1', trail)") && mapSrc83.includes("load('trail.v1', null)") && others.length === 0,
+    `위치 · 걸은 길을 밖으로 보내지 않는다: 셈 모듈(motion.js)은 불러오는 것도 보내는 것도 없고, 걸은 길은 폰 저장소(trail.v1)에만 적으며 다른 파일은 그것을 읽지 않는다 (${others.join(' ') || '없음'})`);
+  // 누르기 전에는 위치를 묻지 않는다: 지켜보기를 거는 곳은 하나, 그것을 켜는 곳은 따라가기 단추와 길 안내 시작뿐.
+  const asks = (mapSrc83.match(/watchPosition\(/g) || []).length, starts = (mapSrc83.match(/startFollow\(\)/g) || []).length;
+  let askers = 0;
+  for (const f of swFiles.filter((x) => x.endsWith('.js'))) { const src = await readFile(join(dist, f), 'utf8').catch(() => ''); if (/watchPosition\(/.test(src)) askers += 1; }
+  check(asks === 1 && askers === 1 && starts === 3 && /followButton\.addEventListener\('click', \(\) => \(following \? stopFollow\('따라가기를 껐다\.'\) : startFollow\(\)\)\)/.test(mapSrc83) && mapSrc83.includes("followOff.addEventListener('click', () => stopFollow("),
+    `위치 지켜보기를 거는 곳은 한 곳(views/map.js)이고, 켜는 것은 따라가기 단추와 길 안내 시작뿐이다. 끄기는 한 번(지도 위 끄기 · 판 속 단추)`);
+  check(mapSrc83.includes("const ROUGH_NOTE = '안쪽은 어림 — 가까운 부스 번호를 적으면 맞춰요'") && mapSrc83.includes('화면을 끄거나 다른 앱으로 가면 따라가기가 멈춘다') && mapSrc83.includes("document.addEventListener('visibilitychange'") && /prefers-reduced-motion: reduce/.test(mapSrc83),
+    '정확도가 나쁠 때의 말(안쪽은 어림 — 부스 번호) · 화면을 끄면 멈춘다는 말이 화면에 있고, 화면이 뒤로 가면 지켜보기를 풀며, "움직임 줄이기"를 켠 폰에서는 미끄러지지 않는다');
+  // 홀 안팎의 사실: CES 공식 안내에서 읽은 것만, 본 날과 함께, 글로만(자리를 모르니 지도에 찍지 않는다).
+  const pl83 = JSON.parse(await readFile(join(dist, 'data/places.json'), 'utf8'));
+  const keys83 = new Set(pl83.places.map((p) => p.k));
+  const facts83 = pl83.inside?.facts || [];
+  check(facts83.length >= 15 && facts83.every((f) => Array.isArray(f[0]) && f[0].length && f[0].every((k) => keys83.has(k)) && f[1] && f[2] && f.length === 3) && /^\d{4}-\d{2}-\d{2}$/.test(pl83.inside.read)
+    && pl83.inside.source.split(' · ').every((u) => u.startsWith('https://www.ces.tech/')) && !/\.inside\b/.test(m3Src83) && mapSrc83.includes('places.inside?.facts') && mapSrc83.includes('CES 공식 안내에서 읽었다 (${places.inside.read})'),
+    `홀 안팎의 사실 ${facts83.length}줄은 CES 공식 안내(ces.tech)에서 읽은 것이고 본 날(${pl83.inside?.read})과 함께 장소 카드에 글로만 보인다(자리를 몰라 지도에 찍지 않는다)`);
+  check(!/motion\.js/.test(m3Src83) && m3Src83.includes('setMe:') && m3Src83.includes('moveMe:') && m3Src83.includes('const standMe ='), '3D 지도는 「나」를 그리기만 한다(걷는 사람 · 탄 것 · 흐린 어림): 가르기 셈을 불러오지 않는다');
 }
 const missing = mustCache.filter((f) => !swFiles.includes(f));
 const gone = [];

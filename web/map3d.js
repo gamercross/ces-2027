@@ -1,18 +1,30 @@
-// 3D 지도: 지도 탭에서 "3D"를 누를 때만 불러온다. 바깥 3D 엔진 없이 캔버스에 직접 그린다.
+// 3D 지도: 지도 화면이 열릴 때 불러온다(첫 화면에는 싣지 않는다). 바깥 3D 엔진 없이 캔버스에 직접 그린다.
+// 꼴은 길 지도다(R82): 밝은 땅 · 테를 두른 흰 길(큰길은 옅은 노랑)과 길 이름 · 옅은 회색 건물 · CES 장소만 옅은 남색. 멀리 볼 때는 높이를 조금 키워 건물이 서 보이게 한다.
 // 장소를 실제 윤곽으로 세우고(홀은 낮게, 호텔은 높게), 2D와 같은 손짓으로 움직인다(한 손가락 = 옮기기, 두 손가락 = 벌리기 · 돌리기 · 기울이기. web/mapfeel.js). 둘레의 건물 · 길 · 모노레일 · 정거장 · 출입구는 오픈스트리트맵 손질본(data/osm-map.json)이다.
 // 건물 높이: 높이를 아는 건물은 그 높이, 층 수만 알면 층 수 × 3.5m, 모르면 낮은 기본 높이(어림). 먼 건물 · 돌리는 동안은 지붕만 그린다(그리는 수를 줄여 폰이 덜 뜨겁게).
 // 홀을 가까이 보거나 고르면 그 홀의 지붕을 벗기고 안의 부스 칸(web/boothgrid.js, 2D와 같은 자리 · 크기)을 낮은 상자로 세운다. 자리는 대략이다.
 // 2D와 같은 것을 같은 차례로 그린다: 그 날 차례 선 · 갈 곳 번호 · 길 안내 선 · 내 자리(views/map.js가 `set`으로 넘긴다).
-// 글자는 2D 규칙대로 놓는다: 13px 아래로 줄이지 않고, 겹치면 숨기고, 다음에 갈 곳 → 갈 곳 → 홀 차례로 남긴다. 돌려도 글자는 화면을 향한다.
+// 글자는 2D 규칙대로 놓되 14px 아래로 줄이지 않는다(R82): 겹치면 숨기고, 다음에 갈 곳 → 갈 곳 → 홀 차례로 남긴다. 돌려도 글자는 화면을 향한다.
 // 누르면 손가락 아래에 있는 것이 열린다: 갈 곳 번호 · 부스 점 → 회사, 홀 → 홀, (멀리 볼 때만) 캠퍼스 바닥 → 캠퍼스. 애매하면 아무것도 열지 않는다.
 
 import { T, DAY_COLORS, rgbOf, withAlpha } from './tokens.js';
-import { MIN_FONT, clip, layoutLabels, levelOf, nearPlaces } from './mapmath.js';
+import { MIN_FONT, clip, layoutLabels, levelOf, nearPlaces, zoneBands } from './mapmath.js';
 import { routeWidth } from './routepath.js';
 import { shortName } from './hallgroups.js';
 import { attachFeel } from './mapfeel.js';
 
-const FILL = { hall: rgbOf(T.hall), room: rgbOf(T.room), out: rgbOf(T.out), hotel: rgbOf(T.hotel) };
+const FILL = { hall: rgbOf(T.m3Hall), room: rgbOf(T.m3Room), out: rgbOf(T.m3Out), hotel: rgbOf(T.m3Hotel) };
+// 3D 글자의 가장 작은 크기(px). 2D의 13px보다 한 단계 크다(R82).
+export const LABEL_MIN = 14;
+// 멀리 볼 때 높이를 키우는 셈: 화면 짧은 변에 드는 미터(span)가 600을 넘으면 낮은 쪽 40m만 최대 2.5배까지 키운다(탑은 그만큼만 더 높아진다). 가까이(홀 안)에서는 실제 높이다.
+export const liftOf = (span) => Math.min(1.5, Math.max(0, (span - 600) / 900));
+// 멀리 볼 때(1m가 이 px보다 작을 때)는 큰 이름만 놓는다: 캠퍼스 이름 · 가장 큰 길 이름 · 고른 곳 · 갈 곳. 홀 · 호텔 이름은 가까이 가면 나온다(폰 폭에서 이름이 서로 붙어 보이지 않게).
+export const FAR_K = 0.15;
+// 이름 둘레에 비워 두는 칸(px): 멀리 10 · 캠퍼스 단계 6 · 가까이 3.
+export const FAR_PAD = 10, CAMPUS_PAD = 6;
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+// 옅은 글자(길 · 역 · 구역 이름)의 색: 글자색과 둘째 글자색의 가운데. 둘째 글자색 그대로는 홀 색 위에서 대비가 4.5:1에 못 미친다.
+export const SOFT_INK = `rgb(${mix(rgbOf(T.ink2), rgbOf(T.ink), 0.5).map(Math.round).join(',')})`;
 const DAY = DAY_COLORS;
 const FONT = 'system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif';
 const shade = ([r, g, b], k) => `rgb(${Math.round(r * k)},${Math.round(g * k)},${Math.round(b * k)})`;
@@ -23,8 +35,11 @@ const TIE = 3;
 const EDGE = 10;
 
 // 장소 하나의 바닥 높이와 꼭대기 높이. 공개 자료(오픈스트리트맵 높이 · 층 수)로 확인된 높이가 있으면 그 값을 쓰고, 없으면 어림(홀 16m · 회의실 8m).
+// 넓은 건물(바닥 12,000㎡ 넘음)은 60m까지만 세운다(R82): 윤곽이 건물 전체(낮은 단까지)라, 탑의 높이로 통째 세우면 둘레를 다 가리는 덩어리가 된다. 탑만 따로 세울 자료는 없다.
+export const WIDE_AREA = 12000, WIDE_MAX = 60;
+export const capHeight = (h, area) => (area > WIDE_AREA ? Math.min(h, WIDE_MAX) : h);
 function heights(p) {
-  if (p.kind === 'hotel') return [0, p.height || 40];
+  if (p.kind === 'hotel') return [0, capHeight(p.height || 40, Math.abs(signedArea(p.world || [])))];
   if (p.kind === 'room') return [p.floorY || 0, (p.floorY || 0) + (p.height || 8)];
   if (p.kind === 'hall') return [p.floorY || 0, (p.floorY || 0) + (p.height || 16)];
   return [0, p.height || 2];
@@ -41,7 +56,8 @@ export const WALL_H = 2.6;
 // 카메라의 한계: 화면 짧은 변에 드는 미터(span), 기울기(0 = 위에서 본 모습 ~ 60도), 처음 3D로 들어올 때의 기울기.
 const SPAN_MIN = 150, SPAN_MAX = 7000;
 export const TILT_MAX = Math.PI / 3;
-export const TILT_HOME = Math.PI / 2 - 0.95;
+// 처음 기울기는 42도다(R82: 비스듬히 내려다본 판이 먼저 보이게. 전에는 약 36도였다). 손으로 더 눕힐 몫(60도까지 18도)은 남긴다.
+export const TILT_HOME = (42 * Math.PI) / 180;
 // 길 · 모노레일: 등급별 너비(미터)와 모노레일이 뜬 높이.
 const ROAD_W = [0, 18, 13, 9, 6, 3];
 const RAIL_Y = 9;
@@ -134,7 +150,7 @@ export function create(L, places, on = {}) {
   // 2D와 같이 그릴 것: 갈 곳 번호 · 선(차례 · 길 안내) · 점(내 자리 · 가는 곳) · 다음에 갈 곳.
   let scene = { pins: [], lines: [], dots: [], next: null, quiet: false };
   const SCALE = on.scale || 1;
-  const LABEL = MIN_FONT * SCALE;
+  const LABEL = Math.max(LABEL_MIN, MIN_FONT * SCALE);
   // 부스: 가까이 볼 때(또는 홀을 골랐을 때) 그 홀의 지붕을 벗기고 칸을 상자로 세운다. 홀 바닥 높이에 놓는다.
   const BOOTH_SPAN = 620;
   const topOf = new Map(L.list.map((p) => [p.k, heights(p)[1]]));
@@ -142,6 +158,7 @@ export function create(L, places, on = {}) {
   const placeOf = new Map(L.list.map((p) => [p.k, p]));
   let booths = [];
   const boothsOf = new Map();
+  const zonesOf = new Map();
   function setBooths(rawList) {
     booths = (rawList || []).map((b) => {
       const k = b.key.slice(0, b.key.indexOf('|'));
@@ -151,6 +168,9 @@ export function create(L, places, on = {}) {
     });
     boothsOf.clear();
     for (const b of booths) { if (!boothsOf.has(b.k)) boothsOf.set(b.k, []); boothsOf.get(b.k).push(b); }
+    // 홀 안 구역(번호 대): 그 홀의 부스 칸에서 낸다(자리는 부스 칸과 같이 짐작이거나 정식이다).
+    zonesOf.clear();
+    for (const [k, list] of boothsOf) if (placeOf.get(k)?.kind === 'hall') zonesOf.set(k, zoneBands(list));
   }
   setBooths(on.booths || []);
   // 오픈스트리트맵: 장소로 이미 세운 건물(가운데가 장소 모양 안)은 빼고, 나머지를 실제 윤곽 · 높이로 세운다.
@@ -161,11 +181,20 @@ export function create(L, places, on = {}) {
     const A = signedArea(poly);
     const area = Math.abs(A);
     const c = [poly.reduce((a, p) => a + p[0], 0) / poly.length, poly.reduce((a, p) => a + p[1], 0) / poly.length];
-    return { id, ko, poly, ccw: A > 0, area, center: c, height: osmHeight(h, lv, area), known: Number.isFinite(h) || Number.isFinite(lv) };
+    return { id, ko, poly, ccw: A > 0, area, center: c, height: capHeight(osmHeight(h, lv, area), area), known: Number.isFinite(h) || Number.isFinite(lv) };
   }).filter((b) => !insideSome(b.center[0], b.center[1]));
   // 회의실 층(장소)을 품은 둘레 건물: 그 층의 지붕을 벗겼을 때는 세우지 않는다(안의 방 칸을 가리지 않게).
   for (const b of buildings) b.covers = L.list.filter((p) => p.kind === 'room' && inPoly(p.center[0], p.center[1], b.poly)).map((p) => p.k);
-  const osmRoads = (osm?.roads || []).map(([rank, , flat]) => ({ w: ROAD_W[rank] || 4, pts: pairs(flat) }));
+  const osmRoads = (osm?.roads || []).map(([rank, name, flat]) => ({ rank, name: name || '', w: ROAD_W[rank] || 4, pts: pairs(flat) }));
+  // 길 이름을 놓을 자리: 이름마다 그 길의 점들(큰길 · 가운데 길만).
+  const roadNames = new Map();
+  const roadRank = new Map();
+  for (const r of osmRoads) if (r.name && r.rank <= 3) { roadRank.set(r.name, Math.min(r.rank, roadRank.get(r.name) ?? 9)); if (!roadNames.has(r.name)) roadNames.set(r.name, []); const at = roadNames.get(r.name); for (let i = 0; i + 1 < r.pts.length; i += 1) at.push([(r.pts[i][0] + r.pts[i + 1][0]) / 2, (r.pts[i][1] + r.pts[i + 1][1]) / 2]); }
+  // 공식 캠퍼스 지도의 로비 · 콘코스(자리는 대략): 장소 → [{ ko, poly, center }]
+  const lobbiesOf = new Map();
+  for (const [pk, ko, [x0, z0, x1, z1]] of (places.indoor || {}).zones || []) { if (!lobbiesOf.has(pk)) lobbiesOf.set(pk, []); lobbiesOf.get(pk).push({ ko, poly: [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], center: [(x0 + x1) / 2, (z0 + z1) / 2] }); }
+  // 오가는 곳(셔틀 · 배지 · 역): 장소 자료의 landmarks 가운데 자리가 적힌 것.
+  const marks = (places.landmarks || []).filter((m) => m.at).map((m) => { const [x, z] = L.W(m.c, m.at[0], m.at[1]); return { x, z, kind: m.kind, ko: String(m.ko).replace(/ \(.*\)$/, '') }; });
   const rails = (osm?.rail || []).map(pairs);
   const stations = (osm?.stations || []).map(([name, x, z]) => ({ name, x, z }));
   // 실내 자료: ① 오픈스트리트맵(LVCC 통로 · 계단 · 승강기)
@@ -216,7 +245,7 @@ export function create(L, places, on = {}) {
   canvas.tabIndex = 0;
   canvas.setAttribute('aria-label', 'CES 2027 캠퍼스 3D 지도. 화살표로 옮기고 더하기 빼기로 크기를 바꾼다. 홀과 회사는 위의 홀 칩과 찾기 칸으로 고른다. 홀 안 부스 자리는 짐작이다.');
   const ctx = canvas.getContext('2d');
-  const cam = { yaw: 0, pitch: 0.95, cx: 0, cz: 0, span: 3000, top: 0, bottom: 0, right: 0, left: 0 };
+  const cam = { yaw: 0, pitch: Math.PI / 2 - TILT_HOME, cx: 0, cz: 0, span: 3000, top: 0, bottom: 0, right: 0, left: 0 };
   const size = () => [canvas.clientWidth || 328, canvas.clientHeight || 420];
 
   // box가 보이는 칸(위 찾기 칸 · 아래 카드나 띠 · 오른쪽 단추를 뺀 곳)의 가운데에 오게 본다.
@@ -235,23 +264,25 @@ export function create(L, places, on = {}) {
   }
 
   function draw() {
+    const t0 = performance.now();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const [w, h] = size();
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.globalAlpha = 1;
     ctx.setLineDash([]);
-    ctx.fillStyle = T.bg;
+    ctx.fillStyle = T.m3Land;
     ctx.fillRect(0, 0, w, h);
     const k = Math.min(w, h) / cam.span;
     const midX = cam.left + (w - cam.left - cam.right) / 2;
     const midY = cam.top + (h - cam.top - cam.bottom) / 2;
     const cos = Math.cos(cam.yaw), sin = Math.sin(cam.yaw), sp = Math.sin(cam.pitch), cp = Math.cos(cam.pitch);
-    // 세계 (x, 높이 y, z) → 화면. depth가 클수록 앞이다.
+    // 세계 (x, 높이 y, z) → 화면. depth가 클수록 앞이다. 멀리 볼 때는 낮은 쪽 40m를 키워(liftOf) 건물이 서 보이게 한다. 땅(y = 0)은 그대로다.
+    const lift = liftOf(cam.span);
     const project = (x, y, z) => {
       const dx = x - cam.cx, dz = z - cam.cz;
       const rx = dx * cos - dz * sin, rz = dx * sin + dz * cos;
-      return [midX + rx * k, midY + (rz * sp - y * cp) * k, rz];
+      return [midX + rx * k, midY + (rz * sp - (y + Math.min(y, 40) * lift) * cp) * k, rz];
     };
     const face = (points, color, stroke) => {
       ctx.beginPath();
@@ -262,29 +293,35 @@ export function create(L, places, on = {}) {
       if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1; ctx.stroke(); }
     };
 
-    const t0 = performance.now();
     const onScreen = (pts) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const [x, y] of pts) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; } return x1 > -20 && y1 > -20 && x0 < w + 20 && y0 < h + 20 ? Math.max(x1 - x0, y1 - y0) : -1; };
 
-    // 바닥: 길(오픈스트리트맵, 없으면 장소 자료의 큰길).
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = T.road;
-    const roadList = osmRoads.length ? osmRoads : places.roads.map((r) => ({ w: r.w, pts: r.pts.map(([x, z]) => L.W(r.c, x, z)) }));
-    for (const r of roadList) {
-      ctx.lineWidth = Math.max(1, r.w * k * 0.8);
-      ctx.beginPath();
-      r.pts.forEach(([x, z], i) => { const [sx, sy] = project(x, 0, z); if (i) ctx.lineTo(sx, sy); else ctx.moveTo(sx, sy); });
-      ctx.stroke();
-    }
-
-    // 캠퍼스 바닥: 멀리 볼 때 누르면 캠퍼스가 골라진다.
+    // 캠퍼스 터: 따로 칠하지 않는다(길 지도처럼 땅은 한 색). 멀리 볼 때 누르면 캠퍼스가 골라지는 칸으로만 쓴다.
     const level = levelOf(cam.span);
+    const far = k < FAR_K;
     const campuses = L.campuses.map((c) => {
       const [x0, z0, x1, z1] = [c.box[0] - 40, c.box[1] - 40, c.box[2] + 40, c.box[3] + 40];
       const poly = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => project(x, 0, z));
-      face(poly, withAlpha(T.panel2, 0.55));
       return { c, poly };
     });
+    // 길(오픈스트리트맵, 없으면 장소 자료의 큰길): 길 지도처럼 테를 먼저 긋고 그 위에 속을 긋는다. 큰길(등급 1 · 2)은 옅은 노랑, 나머지는 흰색.
+    // 등급마다 한 번에 긋는다(줄마다 긋지 않는다). 걷는 길(등급 5)은 가까이 볼 때만 가는 줄로.
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const roadList = osmRoads.length ? osmRoads : places.roads.map((r) => ({ rank: 2, name: '', w: r.w, pts: r.pts.map(([x, z]) => L.W(r.c, x, z)) }));
+    const roadPx = (rank) => (ROAD_W[rank] || 4) * k * 0.8;
+    const strokeRank = (rank, color, width) => {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      for (const r of roadList) {
+        if (r.rank !== rank) continue;
+        for (let i = 0; i < r.pts.length; i += 1) { const [sx, sy] = project(r.pts[i][0], 0, r.pts[i][1]); if (i) ctx.lineTo(sx, sy); else ctx.moveTo(sx, sy); }
+      }
+      ctx.stroke();
+    };
+    if (roadPx(5) >= 1) strokeRank(5, T.m3RoadEdge, 1);
+    for (const rank of [4, 3, 2, 1]) { const px = roadPx(rank); if (px >= 1) strokeRank(rank, rank <= 2 ? T.m3MainEdge : T.m3RoadEdge, Math.max(px, rank <= 2 ? 2.4 : 1.6) + 2); }
+    for (const rank of [4, 3, 2, 1]) { const px = roadPx(rank); strokeRank(rank, rank <= 2 ? T.m3Main : T.m3Road, px >= 1 ? Math.max(px, rank <= 2 ? 2.4 : 1.6) : rank <= 2 ? 2 : 1); }
     // 글자를 놓을 수 있는 칸: 위 찾기 칸 · 아래 카드나 띠를 뺀 곳.
     const inset = on.inset ? on.inset() : null;
     const band = { top: inset?.top ?? cam.top, width: w, height: 0 };
@@ -294,7 +331,8 @@ export function create(L, places, on = {}) {
     // 지붕을 벗길 홀 · 회의실 층: 가까이 보는 곳(가운데가 화면 안) · 고른 곳.
     const open = new Set();
     for (const p of L.list) {
-      const canOpen = (p.kind === 'hall' && (boothsOf.has(p.k) || roomsOf.has(p.k))) || (p.kind === 'room' && roomsOf.has(p.k));
+      // 홀은 부스 자료를 받기 전에도 지붕을 걷는다(3D가 먼저 열리면 그 홀의 자료는 지붕을 걷을 때 받는다, R82). 받으면 칸이 선다.
+      const canOpen = p.kind === 'hall' || (p.kind === 'room' && roomsOf.has(p.k));
       if (!canOpen) continue;
       const [sx, sy] = project(p.center[0], heights(p)[0], p.center[1]);
       // 1000m 안으로 볼 때 화면 가운데 쪽(가로 15 ~ 85%)에 든 홀, 620m 안이면 화면 안의 홀 · 회의실 모두.
@@ -328,12 +366,14 @@ export function create(L, places, on = {}) {
       ...L.list.map((p) => ({ p, depth: project(p.center[0], 0, p.center[1])[2] })),
       ...buildings.map((b) => ({ b, depth: project(b.center[0], 0, b.center[1])[2] })),
     ].sort((a, b) => a.depth - b.depth);
-    const OSM_FILL = rgbOf(T.decor);
-    const ROOM_FILL = rgbOf(T.room);
+    const OSM_FILL = rgbOf(T.m3Build);
+    const ROOM_FILL = rgbOf(T.m3Room);
+    const PANEL = rgbOf(T.panel);
+    const edgeOf = (base) => shade(base, 0.74);
     const boxDots = [];
     const mineKeys = new Set(scene.pins.map((p) => p.key));
     const openHalls = [...open].filter((k) => placeOf.get(k)?.kind === 'hall').map((k) => placeOf.get(k).world);
-    let drawnFaces = 0, drawnWalls = 0, drawnRooms = 0;
+    let drawnFaces = 0, drawnWalls = 0, drawnRooms = 0, drawnZones = 0;
     for (const item of solids) {
       if (item.b) {
         // 둘레 건물(장소가 아닌 것): 화면에 작으면 · 돌리는 중이면 지붕만.
@@ -342,11 +382,11 @@ export function create(L, places, on = {}) {
         const top = b.poly.map(([x, z]) => project(x, b.height, z));
         const px = onScreen(top);
         if (px < 0) continue;
-        if (px > 10 && !moving) {
+        if (px > (moving ? 26 : 8)) {
           const n = b.poly.length;
           for (let i = 0; i < n; i += 1) { const a = b.poly[i], c = b.poly[(i + 1) % n]; if (facing(a, c, b.ccw)) { wall(a, c, 0, b.height, OSM_FILL); drawnFaces += 1; } }
         }
-        face(top, shade(OSM_FILL, 1.02), withAlpha(T.road, 0.9));
+        face(top, shade(OSM_FILL, 1.02), edgeOf(OSM_FILL));
         drawnFaces += 1;
         continue;
       }
@@ -365,8 +405,30 @@ export function create(L, places, on = {}) {
         // 지붕 없는 홀 · 회의실 층: 안쪽 벽(먼 쪽) → 바닥 → 실내 방 · 낮은 벽 · 문 → 부스 칸 상자 → 가까운 벽(옅게).
         for (let i = 0; i < n; i += 1) { const a = p.world[i], b = p.world[(i + 1) % n]; if (!facing(a, b, ccw)) polys.push(wall(a, b, y0, y1, base)); }
         const floor = p.world.map(([x, z]) => project(x, y0, z));
-        face(floor, p.k === chosen ? T.mint : shade(base, 1.04), T.accent);
+        const floorTint = mix(base, PANEL, 0.62);
+        face(floor, shade(floorTint, 1), edgeOf(base));
         polys.push(floor);
+        // 구역: 공식 지도의 로비 · 콘코스(대략의 자리) → 번호 대(부스 칸에서 낸 띠, 번갈아 두 색). 부스 칸 아래에 깐다.
+        for (const lb of lobbiesOf.get(p.k) || []) {
+          const tile = lb.poly.map(([x, z]) => project(x, y0 + 0.05, z));
+          if (onScreen(tile) < 0) continue;
+          face(tile, shade(mix(base, PANEL, 0.25), 1), edgeOf(base));
+          const [lx, ly] = project(lb.center[0], y0 + 0.05, lb.center[1]);
+          if (cam.span <= 950) cands.push({ id: `iz:${p.k}:${lb.ko}`, x: lx, y: ly, text: lb.ko, size: LABEL, prio: 28, anchor: 'middle', soft: true });
+          drawnZones += 1;
+        }
+        (zonesOf.get(p.k) || []).forEach((zn, zi) => {
+          const tint = shade(mix(base, PANEL, zi % 2 ? 0.34 : 0.84), 1);
+          for (const [x0, z0, x1, z1] of zn.strips) {
+            const tile = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => project(x, y0 + 0.05, z));
+            if (onScreen(tile) < 0) continue;
+            face(tile, tint);
+            drawnFaces += 1;
+          }
+          const [zx, zy] = project(zn.at[0], y0 + BOOTH_H, zn.at[1]);
+          if (cam.span <= 1000 && zx > 0 && zy > 0 && zx < w && zy < h) cands.push({ id: `z:${p.k}:${zn.band}`, x: zx, y: zy, text: zn.label, alts: [String(zn.band)], size: LABEL, prio: level === 'booth' ? 12 : 34, anchor: 'middle', soft: true });
+          drawnZones += 1;
+        });
         // 이 층의 실내 방(낮은 벽 2.6m + 방 바닥 + 방 이름)
         const pRooms = (roomsOf.get(p.k) || []).map((rm) => ({ rm, d: project(rm.center[0], y0, rm.center[1])[2] })).sort((q, r) => q.d - r.d);
         for (const { rm } of pRooms) {
@@ -414,7 +476,8 @@ export function create(L, places, on = {}) {
           const topF = corners.map(([x, z]) => project(x, bx.floor + BOOTH_H, z));
           if (onScreen(topF) < 0) continue;
           const mine = mineKeys.has(bx.key);
-          const fill = mine ? rgbOf(T.accent) : rgbOf(on.colorOf ? on.colorOf(bx.key) : T.plain);
+          // 내 갈 곳은 강조색 그대로, 나머지는 칠한 색을 바닥 쪽으로 조금 풀어 밝게 세운다(길 지도 꼴: 칸이 바닥을 덮어 어둡지 않게).
+          const fill = mine ? rgbOf(T.accent) : mix(rgbOf(on.colorOf ? on.colorOf(bx.key) : T.plain), PANEL, 0.32);
           if (!moving) for (let i = 0; i < 4; i += 1) { const a = corners[i], c = corners[(i + 1) % 4]; if (facing(a, c, true)) wall(a, c, bx.floor, bx.floor + BOOTH_H, fill.map((v) => v * 0.82)); }
           face(topF, shade(fill, 1));
           const on1 = bx.key === chosenBooth, marked = on.isMarked ? on.isMarked(bx.key) : false;
@@ -427,12 +490,12 @@ export function create(L, places, on = {}) {
         for (let i = 0; i < n; i += 1) { const a = p.world[i], b = p.world[(i + 1) % n]; if (facing(a, b, ccw)) wall(a, b, y0, y1, base); }
         ctx.globalAlpha = baseAlpha;
         const rim = p.world.map(([x, z]) => project(x, y1, z));
-        ctx.beginPath(); rim.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.strokeStyle = p.k === chosen ? T.ink : T.accent; ctx.lineWidth = p.k === chosen ? 2.2 : 1; ctx.stroke();
+        ctx.beginPath(); rim.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.strokeStyle = p.k === chosen ? T.ink : edgeOf(base); ctx.lineWidth = p.k === chosen ? 2.2 : 1; ctx.stroke();
         shapes.push({ p, polys: [floor] });
       } else {
         for (let i = 0; i < n; i += 1) { const a = p.world[i], b = p.world[(i + 1) % n]; if (facing(a, b, ccw)) polys.push(wall(a, b, y0, y1, base)); }
         const top = p.world.map(([x, z]) => project(x, y1, z));
-        face(top, p.k === chosen ? T.mint : shade(base, 1), T.accent);
+        face(top, p.k === chosen ? T.mint : shade(base, 1), edgeOf(base));
         if (p.k === chosen) { ctx.lineWidth = 3; ctx.strokeStyle = T.ink; ctx.stroke(); }
         polys.push(top);
         shapes.push({ p, polys });
@@ -441,29 +504,67 @@ export function create(L, places, on = {}) {
       drawnFaces += n + 1;
       // 이름: 캠퍼스 단계에는 홀 · 호텔만, 가까이 가면 회의실 · 야외까지 (2D와 같다).
       const big = p.kind === 'hall' || p.kind === 'hotel';
-      if (big || (level !== 'campus' && cam.span <= 900)) {
+      if ((big && (!far || p.k === chosen)) || (level !== 'campus' && cam.span <= 900)) {
         const name = shortName(p.ko);
         const half = name.length * LABEL * 0.5 + 8;
         const at = project(p.center[0], isOpen ? y0 : y1, p.center[1]);
         const topPoly = polys[polys.length - 1];
         const x = Math.min(Math.max(at[0], half), w - half), y = Math.min(Math.max(at[1], band.top + LABEL), band.top + band.height - LABEL);
-        if ((x === at[0] && y === at[1]) || inPoly(x, y, topPoly)) cands.push({ id: `p:${p.k}`, x, y, text: name, size: LABEL, prio: big ? (level === 'hall' ? 60 : level === 'campus' ? 50 : 30) : 20, anchor: 'middle' });
+        if ((x === at[0] && y === at[1]) || inPoly(x, y, topPoly)) {
+          cands.push({ id: `p:${p.k}`, x, y, text: name, size: big ? LABEL + 1 : LABEL, prio: big ? (level === 'hall' ? 60 : level === 'campus' ? 50 : 30) : 20, anchor: 'middle' });
+          // 지붕을 걷은 홀에는 이름 아래에 무엇이 있는 홀인지(공식 지도의 제품 분야)를 한 줄 더 놓는다.
+          if (isOpen && p.kind === 'hall' && p.theme && level !== 'campus') cands.push({ id: `t:${p.k}`, x, y: y + (LABEL + 1) * 1.35, text: p.theme, alts: [clip(p.theme, 10)], size: LABEL, prio: 33, anchor: 'middle', soft: true });
+        }
       }
     }
     if (level === 'campus') {
       for (const { c, poly } of campuses) cands.push({ id: `c:${c.k}`, x: poly.reduce((a, q) => a + q[0], 0) / 4, y: Math.min(...poly.map((q) => q[1])) - LABEL, text: c.ko, size: LABEL + 1, prio: 100, anchor: 'middle' });
     }
     // 모노레일(점선, 뜬 높이) · 정거장 · 실내 통로 · 계단 · 에스컬레이터 · 승강기 · 화장실 · 출입구(홀 단계부터).
-    ctx.setLineDash([6, 4]);
-    ctx.strokeStyle = T.transit;
-    ctx.lineWidth = 2;
-    for (const r of rails) { ctx.beginPath(); r.forEach(([x, z], i) => { const [sx, sy] = project(x, RAIL_Y, z); if (i) ctx.lineTo(sx, sy); else ctx.moveTo(sx, sy); }); ctx.stroke(); }
+    // 모노레일: 밝은 테 위에 짙은 점선(뜬 높이). 정거장은 흰 테를 두른 점과 이름.
+    const railPath = () => { ctx.beginPath(); for (const r of rails) r.forEach(([x, z], i) => { const [sx, sy] = project(x, RAIL_Y, z); if (i) ctx.lineTo(sx, sy); else ctx.moveTo(sx, sy); }); ctx.stroke(); };
     ctx.setLineDash([]);
+    ctx.strokeStyle = T.panel;
+    ctx.lineWidth = 4.4;
+    railPath();
+    ctx.setLineDash([7, 4]);
+    ctx.strokeStyle = T.m3Rail;
+    ctx.lineWidth = 2.4;
+    railPath();
+    ctx.setLineDash([]);
+    const stationDots = [];
     for (const st of stations) {
       const [sx, sy] = project(st.x, RAIL_Y, st.z);
       if (sx < 0 || sy < 0 || sx > w || sy > h) continue;
-      ctx.beginPath(); ctx.arc(sx, sy, 5, 0, Math.PI * 2); ctx.fillStyle = T.transit; ctx.fill(); ctx.strokeStyle = T.panel; ctx.lineWidth = 1.5; ctx.stroke();
-      if (level !== 'campus') cands.push({ id: `s:${st.name}`, x: sx, y: sy, text: st.name, size: LABEL, prio: 25, anchor: 'start', dx: 8 });
+      stationDots.push([sx - 5, sy - 5, sx + 5, sy + 5]);
+      ctx.beginPath(); ctx.arc(sx, sy, 5.5, 0, Math.PI * 2); ctx.fillStyle = T.m3Rail; ctx.fill(); ctx.strokeStyle = T.panel; ctx.lineWidth = 2; ctx.stroke();
+      if (level !== 'campus') cands.push({ id: `s:${st.name}`, x: sx, y: sy, text: st.name, size: LABEL, prio: 25, anchor: 'start', dx: 9, soft: true });
+    }
+    // 오가는 곳(셔틀 · 배지 받는 곳): 홀 단계부터 작은 네모 점과 이름. 역은 위의 정거장 점이 맡는다.
+    if (level !== 'campus') {
+      for (const m of marks) {
+        if (m.kind === 'transit') continue;
+        const [sx, sy] = project(m.x, 1.5, m.z);
+        if (sx < 6 || sy < 6 || sx > w - 6 || sy > h - 6) continue;
+        ctx.fillStyle = m.kind === 'badge' ? T.badge : T.shuttle;
+        ctx.strokeStyle = T.panel;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.rect(sx - 4.5, sy - 4.5, 9, 9); ctx.fill(); ctx.stroke();
+        cands.push({ id: `m:${m.ko}:${Math.round(m.x)}`, x: sx, y: sy, text: m.ko, alts: [clip(m.ko, 8)], size: LABEL, prio: 24, anchor: 'start', dx: 9, flip: true, soft: true });
+      }
+    }
+    // 길 이름: 이름마다 하나, 화면 가운데에 가까운 자리부터 해 본다(겹치면 숨는다). 부스 단계에서는 놓지 않는다.
+    // 움직이는 동안에는 자리를 새로 고르지 않고, 멈춰 있을 때 놓였던 자리(roadAt)를 따라온다.
+    if (level !== 'booth' && moving) {
+      for (const [name, [x, z]] of roadAt) { const [sx, sy] = project(x, 0, z); cands.push({ id: `r:${name}`, x: sx, y: sy, text: name, size: LABEL, prio: 16, anchor: 'middle', soft: true }); }
+    } else if (level !== 'booth') {
+      for (const [name, pts] of roadNames) {
+        if (far && roadRank.get(name) > 1) continue;
+        const seen = [];
+        for (const [x, z] of pts) { const [sx, sy] = project(x, 0, z); if (sx > 30 && sx < w - 30 && sy > band.top + 10 && sy < band.top + band.height - 10) seen.push([sx, sy, Math.hypot(sx - midX, sy - midY), x, z]); }
+        seen.sort((a, b) => a[2] - b[2]);
+        for (const [sx, sy, , x, z] of [seen[0], seen[Math.floor(seen.length / 2)]].filter(Boolean)) cands.push({ id: `r:${name}`, group: `r:${name}`, x: sx, y: sy, text: name, size: LABEL, prio: level === 'campus' ? 18 : 16, anchor: 'middle', soft: true, at: [x, z] });
+      }
     }
     let drawnMarks = 0;
     if (cam.span <= 1300) {
@@ -559,6 +660,7 @@ export function create(L, places, on = {}) {
     canvas.dataset.indoorWalls = String(drawnWalls);
     canvas.dataset.indoorRooms = String(drawnRooms);
     canvas.dataset.indoorMarks = String(drawnMarks);
+    canvas.dataset.zones = String(drawnZones);
 
     // 선: 그 날 차례 · 길 안내 (2D와 같은 색 · 굵기 · 점선). 점마다 그 자리의 꼭대기 높이에 놓는다.
     // 길(rk가 있는 줄)의 굵기는 2D와 같은 규칙이다: 멀리 보면 가늘고 가까이 보면 조금 굵다(routeWidth, 1px이 몇 m인가 = 1 / k) + 흰 테(add).
@@ -585,8 +687,49 @@ export function create(L, places, on = {}) {
     ctx.setLineDash([]);
     ctx.globalAlpha = 1;
     // 점: 내 자리 · 가는 곳 (2D와 같은 크기).
-    for (const d of scene.dots) {
-      const [sx, sy] = project(d.x, topAt(d.x, d.z, d.k), d.z);
+    // 점 하나를 세운다(내 자리 · 가는 곳). 「나」를 다른 모습으로 세우려면 이 함수 하나를 고친다: d는 { x, z, k(장소), r, fill, stroke, width, pin(가는 곳 핀) }.
+    shownDots = [];
+    // 「나」의 모습(R83): 따라가는 동안에는 점 대신 걷는 사람 · 탈것이 선다. 발끝이 내 자리다. 크기는 화면 px로 늘 같다.
+    //   서 있음 = 선 사람, 걷는 중 = 다리 · 팔이 걸음(step 0 ~ 1)에 맞춰 벌어진 사람, 타는 중 = 창 셋 달린 탈것. 어림(rough)이면 흐리게 선 사람.
+    const standMe = (sx, sy, st) => {
+      const round = (x, y, w2, h2, r) => { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w2, y, x + w2, y + h2, r); ctx.arcTo(x + w2, y + h2, x, y + h2, r); ctx.arcTo(x, y + h2, x, y, r); ctx.arcTo(x, y, x + w2, y, r); ctx.closePath(); };
+      const stroke2 = (path, width) => { ctx.lineWidth = width + 3; ctx.strokeStyle = T.panel; path(); ctx.stroke(); ctx.lineWidth = width; ctx.strokeStyle = T.accent; path(); ctx.stroke(); };
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.scale(SCALE, SCALE);
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.ellipse(0, 0, 9, 3.4, 0, 0, Math.PI * 2); ctx.fillStyle = withAlpha(T.ink, 0.2); ctx.fill();
+      if (st.rough) ctx.globalAlpha = 0.5;
+      if (st.mode === 'ride' && !st.rough) {
+        round(-16, -21, 32, 16, 4.5); ctx.fillStyle = T.accent; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = T.panel; ctx.stroke();
+        ctx.fillStyle = T.panel;
+        for (const x of [-12, -3.5, 5]) { round(x, -17.5, 7, 5.5, 1.2); ctx.fill(); }
+        for (const x of [-9, 9]) { ctx.beginPath(); ctx.arc(x, -4, 3, 0, Math.PI * 2); ctx.fillStyle = T.ink; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = T.panel; ctx.stroke(); }
+      } else {
+        const walk = st.mode === 'walk' && !st.rough;
+        const swing = walk ? Math.sin((st.step || 0) * Math.PI * 2) * 5 : 0;
+        const feet = walk ? [swing, -swing] : [2.4, -2.4];
+        stroke2(() => { ctx.beginPath(); for (const fx of feet) { ctx.moveTo(0, -12); ctx.lineTo(fx, -0.5); } }, 3.2);
+        if (walk) stroke2(() => { ctx.beginPath(); for (const ax of [-swing * 0.8, swing * 0.8]) { ctx.moveTo(0, -21); ctx.lineTo(ax, -14); } }, 2.4);
+        stroke2(() => { ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(0, -22); }, 7.5);
+        ctx.beginPath(); ctx.arc(0, -29, 5, 0, Math.PI * 2); ctx.fillStyle = T.accent; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = T.panel; ctx.stroke();
+      }
+      ctx.restore();
+    };
+    shownMe = null;
+    const standDot = (d) => {
+      const mine = d.tag === 'me' || d.tag === 'ring';
+      const [wx, wz] = mine && mePos ? mePos : [d.x, d.z];
+      const [sx, sy] = project(wx, topAt(wx, wz, d.k), wz);
+      shownDots.push({ sx, sy, pin: !!d.pin, r: d.r || 0, tag: d.tag || '' });
+      if (d.tag === 'me' && meState) {
+        standMe(sx, sy, meState);
+        shownMe = { sx, sy, x: wx, z: wz, mode: meState.mode, rough: !!meState.rough, label: meState.label || '', step: meState.step || 0 };
+        // 무엇을 하는 중인지 한 줄(걷는 중 · 타는 중 · 어림). 다른 글자보다 먼저 놓는다.
+        if (meState.label) cands.push({ id: 'me', x: sx, y: sy - 16 * SCALE, text: meState.label, size: LABEL, prio: 98, anchor: 'start', dx: 20 * SCALE, flip: true, around: 26 * SCALE });
+        return;
+      }
       if (d.pin) {
         // 길 안내의 끝: 작은 핀 하나(2D와 같은 모양 · 크기). 끝이 부스 자리를 짚는다.
         ctx.save();
@@ -608,13 +751,14 @@ export function create(L, places, on = {}) {
         ctx.fillStyle = d.stroke;
         ctx.fill();
         ctx.restore();
-        continue;
+        return;
       }
       ctx.beginPath();
       ctx.arc(sx, sy, d.r * SCALE, 0, Math.PI * 2);
       if (d.fill) { ctx.fillStyle = d.fill; ctx.fill(); }
       if (d.stroke) { ctx.strokeStyle = d.stroke; ctx.lineWidth = d.width || 1.5; ctx.stroke(); }
-    }
+    };
+    for (const d of scene.dots) standDot(d);
 
     // 갈 곳 번호: 뒤에 있는 것부터, 다음에 갈 곳은 맨 위에 조금 크게.
     const next = scene.next;
@@ -654,6 +798,8 @@ export function create(L, places, on = {}) {
     // ---- 글자: 보이는 칸(위 찾기 칸 · 아래 카드 · 오른쪽 단추를 뺀 곳) 안에만 놓는다.
     const bandTop = band.top;
     for (const r of inset?.blocked || []) blocked.push(r);
+    // 정거장 점 위에는 다른 이름을 놓지 않는다(역 이름은 점 옆에 놓인다).
+    for (const r of stationDots) blocked.push(r);
     // 차례 선 · 길 안내 선 위에는 글자를 놓지 않는다(선이 이어져 보이게): 선을 따라 18px마다 작은 칸을 막는다.
     for (const l of lines) for (let i = 1; i < l.pts.length; i += 1) {
       const [ax, ay] = l.pts[i - 1], [bx2, by2] = l.pts[i];
@@ -661,14 +807,15 @@ export function create(L, places, on = {}) {
       for (let j = 0; j <= n; j += 1) { const x = ax + ((bx2 - ax) * j) / n, y = ay + ((by2 - ay) * j) / n; blocked.push([x - 3, y - 3, x + 3, y + 3]); }
     }
     const shifted = blocked.map(([x0, y0, x1, y1]) => [x0, y0 - bandTop, x1, y1 - bandTop]);
-    const text = (label, x, y, size, anchor, weight) => {
-      ctx.font = `${weight} ${size}px ${FONT}`;
+    // 글자: 밝은 테(카드색) 위에 글자색. soft(길 · 역 · 구역 이름)는 조금 옅은 글자색(SOFT_INK) · 덜 굵게.
+    const text = (label, x, y, size, anchor, weight, soft) => {
+      ctx.font = `${soft ? 600 : weight} ${size}px ${FONT}`;
       ctx.textAlign = anchor === 'start' ? 'left' : 'center';
       ctx.textBaseline = 'middle';
-      ctx.lineWidth = 3.2;
+      ctx.lineWidth = 3.6;
       ctx.strokeStyle = T.panel;
       ctx.strokeText(label, x, y);
-      ctx.fillStyle = T.ink;
+      ctx.fillStyle = soft ? SOFT_INK : T.ink;
       ctx.fillText(label, x, y);
     };
     // 다음에 갈 곳의 이름은 늘 읽히게 먼저 놓는다: 오른쪽 → 왼쪽(조금 아래 · 위로도) → 아래 → 위 → 대각선 가운데, 다른 번호를 가리지 않는 첫 자리.
@@ -727,28 +874,34 @@ export function create(L, places, on = {}) {
         if (!k) continue;
         const x = c.x + k.ox, y = c.y + k.oy;
         if (x < -40 || y < bandTop || x > w + 40 || y > bandTop + band.height) continue;
-        text(k.text, x, y, c.size, k.anchor, 700);
+        text(k.text, x, y, c.size, k.anchor, 700, c.soft);
         placed.push({ ...c, text: k.text, rect: [x, y - bandTop - c.size * 0.6, x + 1, y - bandTop + c.size * 0.6] });
       }
     } else {
-      placed = layoutLabels(cands.map((c) => ({ ...c, y: c.y - bandTop })), band, { blocked: shifted });
+      placed = layoutLabels(cands.map((c) => ({ ...c, y: c.y - bandTop })), band, { blocked: shifted, pad: far ? FAR_PAD : level === 'campus' ? CAMPUS_PAD : 3 });
       kept = new Map();
+      roadAt = new Map(placed.filter((c) => c.at).map((c) => [c.text, c.at]));
       for (const c of placed) {
         const fromRect = c.side === 'left' || c.side === 'above-left' || c.side === 'above-right' || c.side === 'below-left' || c.side === 'below-right';
         const vertical = c.side === 'above' || c.side === 'below';
         const tx = fromRect ? c.rect[0] + 3 : vertical ? c.x : c.x + (c.dx || 0), ty = (c.rect[1] + c.rect[3]) / 2 + bandTop;
         const anchor = fromRect ? 'start' : vertical ? 'middle' : c.anchor;
-        text(c.text, tx, ty, c.size, anchor, 700);
+        text(c.text, tx, ty, c.size, anchor, 700, c.soft);
         kept.set(c.id, { text: c.text, ox: tx - c.x, oy: ty - (c.y + bandTop), anchor });
       }
     }
     canvas.dataset.labels = String(placed.length + (nextRect ? 1 : 0));
     canvas.dataset.ms = (performance.now() - t0).toFixed(1);
     canvas.dataset.level = level;
+    canvas.dataset.far = far ? '1' : '0';
     on.onLevel?.(level);
-    shown = { lines, band: [bandTop, bandTop + band.height], nextRect, next: nextRect ? clip(next.name, 16) : null, labels: placed.map((c) => ({ id: c.id, text: c.text, size: c.size, rect: [c.rect[0], c.rect[1] + bandTop, c.rect[2], c.rect[3] + bandTop] })) };
+    shown = { lines, band: [bandTop, bandTop + band.height], nextRect, next: nextRect ? clip(next.name, 16) : null, labels: placed.map((c) => ({ id: c.id, text: c.text, size: c.size, soft: !!c.soft, rect: [c.rect[0], c.rect[1] + bandTop, c.rect[2], c.rect[3] + bandTop] })) };
   }
   let shown = { next: null, nextRect: null, band: [0, 0], lines: [], labels: [] };
+  let shownDots = [];
+  // 「나」의 모습과 옮겨 가는 중의 자리(views/map.js가 넣는다). meState가 없으면 전처럼 점이다.
+  let meState = null, mePos = null, shownMe = null;
+  let roadAt = new Map(); // 멈춰 있을 때 놓인 길 이름의 자리: 이름 → [x, z]
   let kept = new Map(); // 멈춰 있을 때 놓은 글자: id → { text, ox, oy(그 점에서 글자까지), anchor }
 
   // 손짓은 2D와 같은 모듈(web/mapfeel.js)이 받는다: 한 손가락 = 옮기기, 두 손가락 = 벌리기 · 돌리기 · 기울이기. 여기서는 카메라를 주고받기만 한다.
@@ -808,6 +961,14 @@ export function create(L, places, on = {}) {
     pinsOnScreen: () => hits.pins.map((p) => ({ ...p })),
     labelsOnScreen: () => ({ next: shown.next, nextRect: shown.nextRect, nextSize: LABEL + 2, band: shown.band, labels: shown.labels.map((l) => ({ ...l })) }),
     linesOnScreen: () => shown.lines.map((l) => ({ ...l })),
+    // 시험할 때 쓴다: 지금 서 있는 점(내 자리 · 가는 곳 핀)의 화면 자리.
+    dotsOnScreen: () => shownDots.map((d) => ({ ...d })),
+    // 「나」의 모습을 정한다: { mode: 'still' | 'walk' | 'ride' | 'unknown', label, rough } 또는 null(점으로).
+    setMe: (st) => { meState = st ? { step: meState?.step || 0, ...st } : null; if (!st) mePos = null; draw(); },
+    // 「나」를 그 자리로 옮겨 그린다(옮겨 가는 동안 장면마다 부른다). step은 걸음(0 ~ 1), center면 보는 곳도 같이 옮긴다(크기 · 방향 · 기울기는 그대로). null이면 받은 자리로 되돌린다.
+    moveMe: (at, { step = 0, center = false } = {}) => { mePos = at ? [at[0], at[1]] : null; if (meState) meState.step = step; if (at && center) { feel.stop(); cam.cx = at[0]; cam.cz = at[1]; } draw(); },
+    // 시험할 때 쓴다: 지금 서 있는 「나」.
+    meOnScreen: () => (shownMe ? { ...shownMe } : null),
     // 시험할 때 쓴다: 그 자리를 누르면 무엇이 열리나(열지는 않는다). floor는 그 자리의 캠퍼스 바닥.
     whatAt: (x, y) => { const hit = pickAt(x, y, hits); const floor = hits.campuses.find((c) => inPoly(x, y, c.poly))?.c.k || null; return { kind: hit?.kind || null, name: hit ? hit.id || hit.key || hit.p?.k || hit.c?.k : null, floor }; },
     // 시험할 때 쓴다: 장소 꼭대기 가운데의 화면 자리.

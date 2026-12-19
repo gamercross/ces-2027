@@ -17,6 +17,10 @@ export const DEFAULTS = {
   day0: ['--day-0', '#c4c4c4'], day1: ['--day-1', '#c6d0e3'], day2: ['--day-2', '#a5b5d2'], day3: ['--day-3', '#869bc0'], day4: ['--day-4', '#6f87b3'], day5: ['--day-5', '#dbe1ee'],
   gAi: ['--group-ai', '#94a7c9'], gMob: ['--group-mob', '#c9a48b'], gRob: ['--group-rob', '#c99496'], gHea: ['--group-hea', '#9dbba5'],
   gHom: ['--group-hom', '#cdbd85'], gEnt: ['--group-ent', '#b4a0c8'], gBiz: ['--group-biz', '#8fb8bc'],
+  // 3D 지도(R82): 길 지도 꼴의 땅 · 길(작은 길 · 큰길과 그 테) · 둘레 건물 · CES 장소(홀 · 회의실 · 호텔 · 야외) · 모노레일
+  m3Land: ['--m3-land', '#f2f0e9'], m3Road: ['--m3-road', '#fcfcfa'], m3RoadEdge: ['--m3-road-edge', '#c6cacd'],
+  m3Main: ['--m3-main', '#f7e8b4'], m3MainEdge: ['--m3-main-edge', '#d9c27c'], m3Build: ['--m3-build', '#dcdfe2'],
+  m3Hall: ['--m3-hall', '#c3d0e8'], m3Room: ['--m3-room', '#d6deef'], m3Hotel: ['--m3-hotel', '#d2d7e6'], m3Out: ['--m3-out', '#e7dfcd'], m3Rail: ['--m3-rail', '#66789f'],
 };
 
 const style = typeof document !== 'undefined' && document.documentElement ? getComputedStyle(document.documentElement) : null;

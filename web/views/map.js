@@ -1,4 +1,4 @@
-// 지도: 2D가 기본이다. 3D는 위 단추를 누를 때 불러온다.
+// 지도: 3D로 먼저 열린다(R82). 3D를 못 그리는 폰 · 느린 폰 · "2D"를 골라 둔 폰은 2D로 열리고, 단추 하나로 오간다. 3D 조각(map3d.js)은 이 화면이 열릴 때 불러온다.
 // 손짓은 2D · 3D가 같다(web/mapfeel.js, R74): 한 손가락 끌기 = 옮기기(떼면 미끄러짐), 두 손가락 = 벌리기 · 돌리기(3D는 기울이기도), 두 번 톡 = 확대, 두 손가락 톡 = 축소. 확대 단계 셋: 캠퍼스 셋 → 홀 → 부스.
 // 2D를 돌리면 그림 묶음(world)을 통째로 돌리고, 글자 · 번호 · 작은 표시는 그만큼 되돌려 늘 바로 선다. 보는 칸(view)은 돌린 뒤의 좌표로 적는다.
 // 좌표는 실제 미터다(data/places.json의 geoRef). 홀 · 길 · 건물은 오픈스트리트맵 윤곽(ODbL, data/osm-map.json)이고, 지도 아래에 "© OpenStreetMap 기여자"를 보인다.
@@ -29,6 +29,7 @@ import { findBox } from '../mapfind.js';
 import { createSheet } from '../mapsheet.js';
 import { attachFeel, groundAt } from '../mapfeel.js';
 import { estimate, fmtDistance } from '../nav.js';
+import { MOTION, along, createTracker, dayKey, modeText, readTrail, rideName, trailAdd, trailPrune, trailRuns as runsOf, trailSummary } from '../motion.js';
 import { BOOTH_BOXES, BOOTH_DOTS, MAX_W, MIN_FONT, MIN_W, clip, layoutLabels, levelOf, nearPlaces, widthOf } from '../mapmath.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -117,6 +118,12 @@ export async function render({ rest = [] } = {}) {
   const navbar = el('div', { class: 'navbar', hidden: true });
   let nav = null;            // 길 안내 중인 곳 { id, name, key, code, place, spot }
   let navFollow = true;      // 걸으면 지도가 따라온다 (손으로 끌면 멈춘다)
+  // 따라가기 속의 「나」(R83): 지금 화면에 선 자리 · 옮겨 가는 중인가 · 걸은 길을 보이는 중인가
+  let meShown = null;
+  let meMove = null;
+  let showTrail = false;
+  let following = false; // 따라가기를 켰나
+  let meLook = null;     // 3D에 넘긴 「나」의 모습 { mode, label, rough }
   let navOwnsFollow = false; // 따라가기를 안내가 켰나
 
   const addRows = (doc, only) => {
@@ -331,6 +338,7 @@ export async function render({ rest = [] } = {}) {
   }
   // 실제 길 그물(오픈스트리트맵 길 · 실내 통로). 지도가 뜬 뒤 한 번 만들고, 만들어지면 길을 다시 그린다. 없으면 곧게 잇는다.
   let roadNet = null;
+  let railLines = []; // 모노레일 줄(세계 좌표). 타고 있을 때 이름을 붙이는 데만 쓴다
   let navPath = null; // 길 안내 선: { pts: 길의 모든 점, meters: 길을 따라 잰 거리(곧게 이었으면 null) }
   const pathMeters = (list) => list.reduce((sum, p, i) => (i ? sum + Math.hypot(p[0] - list[i - 1][0], p[1] - list[i - 1][1]) : 0), 0);
   const roadCache = new Map();
@@ -343,6 +351,7 @@ export async function render({ rest = [] } = {}) {
   getOsm().then((m) => {
     if (!m?.roads?.length) return;
     // 그물 짓기는 한 번에 수십 ms가 든다. 첫 그림 · 첫 손짓과 겹치지 않게 브라우저가 쉴 때 짓는다.
+    railLines = (m.rail || []).map((flat) => { const out = []; for (let i = 0; i + 1 < flat.length; i += 2) out.push([flat[i], flat[i + 1]]); return out; });
     const build = () => {
       roadNet = roadGraph(m);
       mapx.dataset.roadnet = String(roadNet.edges.length / 2);
@@ -629,7 +638,7 @@ export async function render({ rest = [] } = {}) {
   const line3 = (points, color, width, dash) => { over.lines.push({ pts: points, color, width, dash }); };
   // 길 안내 선(굵기는 3D가 제 확대에 맞춰 routeWidth로 센다): 흰 테 + 색 줄
   const way3 = (points, style) => { over.lines.push({ pts: points, color: T.panel, rk: 1, add: ROUTE_CASE, style, case: true, nav: true }, { pts: points, color: T.accent, rk: 1, style, nav: true }); };
-  const dot3 = (at, r, fill, stroke, width) => { over.dots.push({ x: at[0], z: at[1], r, fill, stroke, width }); };
+  const dot3 = (at, r, fill, stroke, width, tag) => { over.dots.push({ x: at[0], z: at[1], r, fill, stroke, width, tag }); };
   function sync3d() {
     if (!three) return;
     const next = nextOfDay();
@@ -742,7 +751,7 @@ export async function render({ rest = [] } = {}) {
   }
   function goBox(box, { ms = 420, side = 12 } = {}) {
     // 3D의 "전체"는 그려진 장소만 본다(전시장 밖 점은 3D에 없다).
-    if (in3d()) { three?.look(box === all ? null : box, inset3d()); return; }
+    if (in3d()) { if (three) three.look(box === all ? null : box, inset3d()); else wanted3d = box; return; }
     feel.animateTo(fitCam(box, side), ms);
   }
   function flyTo(x, z, w = 140) {
@@ -902,7 +911,10 @@ export async function render({ rest = [] } = {}) {
   // 공식 지도의 홀별 부스 번호 범위 (data/places.json의 boothRules.numbers)
   const boothRange = (k) => (places.boothRules?.numbers || []).filter((r) => r.place === k).map((r) => `${r.from}–${r.to}`).join(' · ');
   // 홀(장소)을 누르면: 그 홀로 날아가 카드가 열린다.
+  // 그 장소 안팎에서 쓸모 있는 것(R83): CES 공식 안내에서 읽은 사실만. 자리는 몰라서 글로만 보인다.
+  const insideOf = (k) => (places.inside?.facts || []).filter((f) => f[0].includes(k));
   async function pickPlace(p) {
+    const inside = insideOf(p.k);
     chosenBooth = null;
     routeTarget = null;
     three?.choose(p.k);
@@ -917,6 +929,9 @@ export async function render({ rest = [] } = {}) {
         el('p', { class: 'card-tags' }, p.boothSpots === 'guess' ? el('span', { class: 'tag', text: '자리는 짐작' }) : null)),
       here.length ? el('p', { class: 'note', text: `내 관심 ${here.length}곳: ${here.map((h) => h.name).slice(0, 3).join(' · ')}${here.length > 3 ? ' …' : ''}` }) : null,
       el('div', { class: 'actions' }, link ? out(link, '구글맵에서 열기', 'btn ghost') : null, route ? out(route, '걸어서 길찾기', 'btn ghost') : null),
+      inside.length ? el('div', { class: 'card-inside' }, el('h3', { text: '이 안팎에서' }),
+        inside.map((f) => el('p', {}, el('b', { text: f[1] }), el('span', { text: ` ${f[2]}` }))),
+        el('p', { class: 'note', text: `CES 공식 안내에서 읽었다 (${places.inside.read}). 어느 홀인지만 알고 그 안의 자리는 모른다. 현장 표지판을 본다.` })) : null,
       listBox), 'half');
     goBox(wrapBox([p]));
     await ensureHall(p.k).catch(() => {});
@@ -969,17 +984,46 @@ export async function render({ rest = [] } = {}) {
   }
 
   // ---- 2D · 3D
+  // 지도는 3D로 먼저 열린다(R82). 2D로 여는 때는 셋: 폰이 3D를 못 그릴 때(캔버스가 없다) · 3D가 느릴 때(다 그리는 데 SLOW_MS 넘게 걸린다) · 사람이 "2D"를 골라 둔 때(mapMode.v1).
+  // 느린 폰은 이번에 연 동안만 2D로 둔다(sessionStorage). 한 번 버벅였다고 3D를 영영 끄지 않는다. 단추를 누르면 언제든 3D를 다시 해 본다.
+  const SLOW_MS = 90;
+  const can3d = () => { try { return typeof ResizeObserver === 'function' && !!document.createElement('canvas').getContext('2d'); } catch { return false; } };
+  const wasSlow = () => { try { return sessionStorage.getItem('ces2027.map3dSlow') === '1'; } catch { return false; } };
+  const startIn3d = () => load('mapMode.v1', '3d') !== '2d' && can3d() && !wasSlow();
+  let lib3d = null;
+  const load3d = () => (lib3d ||= import('../map3d.js').catch((e) => { lib3d = null; throw e; }));
+  // 3D로 열 폰이면 조각을 지금부터 받는다(화면이 붙기를 기다리지 않는다).
+  if (startIn3d()) load3d().catch(() => {});
+  // 3D를 불러오는 사이에 "여기를 보라"는 말이 오면 적어 두었다가 3D가 서면 그곳을 본다.
+  let wanted3d = null;
+  // 3D에서 가까이 보는 홀(셋까지)의 전시사 줄을 받는다(2D의 loadVisible과 같은 규칙). 멀리서는 받지 않는다.
+  function loadVisible3d() {
+    if (!three || !in3d()) return;
+    const c = three.getCam();
+    const { width, height } = boardSize();
+    if (width / c.k >= 1300) return;
+    const hw = width / c.k / 2, hh = height / c.k / 2;
+    const near = L.list.filter((p) => { const b = bbox(p.world); return b[2] > c.x - hw && b[0] < c.x + hw && b[3] > c.z - hh && b[1] < c.z + hh; })
+      .sort((a, b) => Math.hypot(a.center[0] - c.x, a.center[1] - c.z) - Math.hypot(b.center[0] - c.x, b.center[1] - c.z)).slice(0, 3);
+    for (const p of near) ensureHall(p.k).catch(() => {});
+  }
+  const slowNote = el('p', { class: 'map-slow', role: 'status', text: '3D가 느려 2D로 열었다', hidden: true });
+  credit.before(slowNote);
   const flat = el('button', { class: 'ctl ctl-wide', type: 'button', text: '2D', 'aria-pressed': 'true', 'aria-label': '2D 지도' });
-  const solid = el('button', { class: 'ctl ctl-wide', type: 'button', text: '3D', 'aria-pressed': 'false', 'aria-label': '3D 지도 (누를 때 불러온다)' });
+  const solid = el('button', { class: 'ctl ctl-wide', type: 'button', text: '3D', 'aria-pressed': 'false', 'aria-label': '3D 지도로 보기' });
   void flat;
-  async function mode(is3d) {
+  // first: 화면을 열 때 저절로 3D로 가는 길. 기다리는 글을 띄우지 않고, 전시사 전체를 기다리지 않으며(홀 자료는 지붕을 걷을 때 받는다), 기울이는 움직임 없이 바로 기울어진 채 선다.
+  async function mode(is3d, { first = false } = {}) {
     flat.setAttribute('aria-pressed', is3d ? 'false' : 'true');
     solid.setAttribute('aria-pressed', is3d ? 'true' : 'false');
     solid.textContent = is3d ? '2D' : '3D';
-    solid.setAttribute('aria-label', is3d ? '2D 지도로 돌아가기' : '3D 지도 (누를 때 불러온다)');
+    solid.setAttribute('aria-label', is3d ? '2D 지도로 보기' : '3D 지도로 보기');
+    mapx.dataset.mode = is3d ? '3d' : '2d';
+    if (!first) slowNote.hidden = true;
     if (!is3d) {
       // 3D에서 보던 곳 · 크기 · 방향 그대로 2D로(기울기만 없어진다).
       const c = three?.getCam();
+      board.style.visibility = '';
       frame.replaceChildren(board);
       if (c) { const { width } = boardSize(); view = viewOf({ ...c, k: Math.min(width / MIN_W, Math.max(width / MAX_W, c.k)), tilt: 0 }); }
       paintCompass?.();
@@ -988,32 +1032,63 @@ export async function render({ rest = [] } = {}) {
     }
     const from = camOf(view);
     coverCache = null;
-    frame.replaceChildren(el('p', { class: 'note map-wait', role: 'status', text: '3D를 불러오는 중이다.' }));
+    if (!first) frame.replaceChildren(el('p', { class: 'note map-wait', role: 'status', text: '3D를 불러오는 중이다.' }));
     try {
-      // 3D는 여기서 처음 불러온다. 첫 화면에는 싣지 않는다. 부스 점이 있어야 해서 전시사 자료를 다 받는다.
-      await ensureFull().catch(() => {});
+      // 단추로 3D를 켤 때는 부스 점이 바로 서게 전시사 자료를 다 받는다. 저절로 3D로 열릴 때는 기다리지 않는다(가까이 보는 홀 것만 그때 받는다).
+      if (!first) await ensureFull().catch(() => {});
       // 둘레 건물 · 길 · 모노레일(오픈스트리트맵). 2D가 이미 받은 것이라 새로 받지 않는다. 못 받았으면 장소만 세운다.
       const osm = await getOsm().catch(() => null);
-      three ??= (await import('../map3d.js')).create(L, places, { osm, bounds: pad(L.box, 120), onMoveEnd: () => paintCompass?.(), onLevel: (lv) => { if (in3d() && mapx.dataset.level !== lv) mapx.dataset.level = lv; }, onOpen: () => paintRough?.(), onPlace: (p) => pickPlace(p), onCampus: (c) => pickCampus(c), onBooth: (key) => pickBooth(key), onPin: (id) => openCompany(rows.get(id)), booths: boothList, colorOf: (key) => (colorOf ||= makeColorer())(key), isMarked: (key) => !!getMarks()[key], scale: LABEL / MIN_FONT, inset: () => inset3d() });
+      if (!can3d()) throw new Error('no canvas');
+      three ??= (await load3d()).create(L, places, { osm, bounds: pad(L.box, 120), onMoveEnd: () => { paintCompass?.(); loadVisible3d(); }, onLevel: (lv) => { if (in3d() && mapx.dataset.level !== lv) mapx.dataset.level = lv; }, onOpen: (keys) => { paintRough?.(); for (const k of keys || []) if (placeBy.get(k)?.kind === 'hall') ensureHall(k).catch(() => {}); }, onPlace: (p) => pickPlace(p), onCampus: (c) => pickCampus(c), onBooth: (key) => pickBooth(key), onPin: (id) => openCompany(rows.get(id)), booths: boothList, colorOf: (key) => (colorOf ||= makeColorer())(key), isMarked: (key) => !!getMarks()[key], scale: LABEL / MIN_FONT, inset: () => inset3d() });
       page.three = three;
+      three.setMe(following ? meLook : null); // 2D에서 따라가기를 켠 뒤 3D로 바꿔도 「나」가 걷는 사람으로 선다
       // 2D에서 보던 곳 · 크기 · 방향 그대로 3D로 들어가, 위에서 본 모습에서 부드럽게 기울어진다.
       const seen = inset3d();
+      // 기다리는 사이에 사람이 2D를 골랐으면 그대로 둔다.
+      if (!in3d()) return;
       frame.replaceChildren(three.node);
       drawMe();
       three.frame(seen);
-      three.setCam({ ...from, tilt: 0 });
-      three.to({ tilt: three.tiltHome }, 420);
+      if (first) {
+        // 저절로 열릴 때: 움직임 없이 바로 기울어진 채 선다(움직임은 누른 때만). 그 사이에 2D가 다른 곳으로 갔으면(회사 자리 · 그 날 갈 곳) 그곳을 본다.
+        three.setCam({ ...camOf(view), tilt: three.tiltHome });
+        if (wanted3d) three.look(wanted3d === all ? null : wanted3d, seen);
+        wanted3d = null;
+        three.chooseBooth(chosenBooth);
+        // 다 그리는 데 걸린 시간을 두 번 재서(처음은 준비가 섞인다) 빠른 쪽이 SLOW_MS를 넘으면 느린 폰이다: 2D로 열고 이번에 연 동안은 2D로 둔다.
+        const ms1 = Number(three.node.dataset.ms) || 0;
+        three.redraw();
+        const ms = Math.min(ms1, Number(three.node.dataset.ms) || 0);
+        mapx.dataset.ms3d = String(ms);
+        if (ms > SLOW_MS) {
+          try { sessionStorage.setItem('ces2027.map3dSlow', '1'); } catch { /* 못 적어도 2D로는 연다 */ }
+          await mode(false);
+          slowNote.hidden = false;
+          return;
+        }
+      } else {
+        three.setCam({ ...from, tilt: 0 });
+        three.to({ tilt: three.tiltHome }, 420);
+      }
+      board.style.visibility = '';
       paintCompass?.();
       paintRough?.();
+      loadVisible3d();
     } catch {
+      board.style.visibility = '';
       frame.replaceChildren(board);
       flat.setAttribute('aria-pressed', 'true');
       solid.setAttribute('aria-pressed', 'false');
       solid.textContent = '3D';
-      frame.prepend(el('p', { class: 'note map-wait', role: 'status', text: '3D를 불러오지 못했다. 2D로 본다.' }));
+      solid.setAttribute('aria-label', '3D 지도로 보기');
+      mapx.dataset.mode = '2d';
+      // 저절로 3D로 열다 못 열었으면 말없이 2D로 연다(지금의 2D 그대로). 단추로 켜다 못 열었을 때만 알린다.
+      if (!first) frame.prepend(el('p', { class: 'note map-wait', role: 'status', text: '3D를 불러오지 못했다. 2D로 본다.' }));
+      requestAnimationFrame(() => { if (mapx.isConnected) { draw(); settle(); } });
     }
   }
-  solid.addEventListener('click', () => mode(!in3d()));
+  // 단추로 고른 것은 폰에 남긴다: 다음에 지도를 열 때도 그 꼴로 열린다.
+  solid.addEventListener('click', () => { const to3d = !in3d(); save('mapMode.v1', to3d ? '3d' : '2d'); if (to3d) { try { sessionStorage.removeItem('ces2027.map3dSlow'); } catch { /* 없어도 된다 */ } } mode(to3d); });
   const zoomBy = (f) => { if (in3d()) three?.zoom(f); else feel.zoomBy(1 / f); };
   // 단추의 그림은 글자(+ · −)가 아니라 다른 단추와 같은 굵기의 선으로 그린다.
   const lineIcon = (d) => { const i = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); i.append(svg('path', { d })); return i; };
@@ -1089,13 +1164,19 @@ export async function render({ rest = [] } = {}) {
       if (p) return p;
       const c = L.campuses.find((x) => x.k === where.campus); return c ? [(c.box[0] + c.box[2]) / 2, (c.box[1] + c.box[3]) / 2] : null;
     }
+    // 따라가는 중에는 캠퍼스 둘레 밖이어도 지도 안이면 찍는다(캠퍼스 사이를 걷거나 타고 갈 때, R83).
+    if (where?.by === 'gps' && where.follow && Number.isFinite(where.lat)) {
+      const p = xzOf(places, where.lat, where.lng);
+      if (p && p[0] >= bounds[0] && p[0] <= bounds[2] && p[1] >= bounds[1] && p[1] <= bounds[3]) return p;
+    }
     return null;
   }
   function drawMe() {
     const where = getWhere();
     const next = nextOfDay();
     const nextPin = next ? pins.find((p) => p.id === next.id) : null;
-    const at = myPoint(where);
+    const at = meMove && meShown ? meShown : myPoint(where);
+    if (!meMove) meShown = at;
     const unit = (view[2] - view[0]) / 360;
     me.replaceChildren();
     navLayer.replaceChildren();
@@ -1133,11 +1214,18 @@ export async function render({ rest = [] } = {}) {
     if (at) {
       // 부스로 맞췄으면 작은 점, GPS(캠퍼스까지)면 넓은 고리로 보인다.
       const wide = where.by === 'gps';
-      dot3(at, wide ? (where.area ? 34 : 60) : 16, withAlpha(T.accent, 0.18), T.accent, 1.5);
-      dot3(at, 6, T.accent, T.panel, 2);
+      dot3(at, wide ? (where.area ? 34 : 60) : 16, withAlpha(T.accent, 0.18), T.accent, 1.5, 'ring');
+      dot3(at, 6, T.accent, T.panel, 2, 'me');
       me.append(
-        svg('circle', { cx: at[0], cy: at[1], r: (wide && Number.isFinite(where.accuracy) ? Math.max(unit * 16, Math.min(250, where.accuracy)) : unit * (wide ? (where.area ? 34 : 60) : 16)).toFixed(1), fill: withAlpha(T.accent, 0.18), stroke: T.accent, 'stroke-width': 1.5, 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none' }),
-        svg('circle', { cx: at[0], cy: at[1], r: (unit * 6).toFixed(1), fill: T.accent, stroke: T.panel, 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none' }));
+        svg('circle', { 'data-me': 'ring', cx: at[0], cy: at[1], r: (wide && Number.isFinite(where.accuracy) ? Math.max(unit * 16, Math.min(250, where.accuracy)) : unit * (wide ? (where.area ? 34 : 60) : 16)).toFixed(1), fill: withAlpha(T.accent, 0.18), stroke: T.accent, 'stroke-width': 1.5, 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none' }),
+        svg('circle', { 'data-me': 'dot', cx: at[0], cy: at[1], r: (unit * 6).toFixed(1), fill: T.accent, stroke: T.panel, 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none' }));
+    }
+    // 걸은 길(보기를 눌렀을 때만): 강조색 점선. 끊긴 곳(오래 위치가 없다가 먼 곳에서 이어진 곳)은 잇지 않는다.
+    if (showTrail) {
+      for (const run of trailRuns()) {
+        line3(run, T.accent, 3, '2 6');
+        me.prepend(svg('polyline', { class: 'trail', points: pts(run), fill: 'none', stroke: T.accent, 'stroke-width': 3, 'stroke-dasharray': '2 6', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none', 'aria-label': '걸은 길' }));
+      }
     }
     sync3d();
     if (!where) whereText.replaceChildren('아직 내 위치를 모른다.');
@@ -1168,9 +1256,10 @@ export async function render({ rest = [] } = {}) {
   // 위치를 받는 일의 지금 상태(받는 중 · 거부 · 못 받음 · 흔들림). 길 안내 띠에도 같은 말을 보인다.
   let gpsNote = '';
   const gpsSay = (text) => { whereNote.textContent = text; gpsNote = text; if (nav) paintNav(); };
-  function useFix(lat, lng, accuracy, following) {
+  // walk: 따라가기에서 온 위치({ seconds: 옮겨 가는 시간, first: 켜고 처음, road: 길을 따라 }). 튄 값 · 나쁜 정확도는 가르기(tracker)가 이미 걸렀다.
+  function useFix(lat, lng, accuracy, following, walk = null) {
     const now = Date.now();
-    const issue = fixProblem(acceptedFix, { lat, lng, accuracy, at: now }, 150, 3);
+    const issue = walk ? null : fixProblem(acceptedFix, { lat, lng, accuracy, at: now }, 150, 3);
     if (issue === 'accuracy') {
       gpsSay(`위치가 흔들린다 (정확도 약 ${Number.isFinite(accuracy) ? `${Math.round(accuracy)}m` : '모름'}). 자리를 바꾸지 않았다. 부스 번호로 맞춘다.`);
       return false;
@@ -1182,7 +1271,8 @@ export async function render({ rest = [] } = {}) {
     gpsNote = '';
     const near = nearestCampus(places, lat, lng);
     const area = near.inside && accuracy <= 100 ? nearestArea(places, lat, lng) : null;
-    const where = { by: 'gps', lat, lng, accuracy: Math.round(accuracy), campus: area ? area.c : near.k, inside: near.inside, meters: Math.round(near.meters), area: area ? { ko: area.ko, places: area.places, meters: Math.round(area.meters) } : null, at: Date.now() };
+    const where = { by: 'gps', lat, lng, accuracy: Math.round(accuracy), campus: area ? area.c : near.k, inside: near.inside, meters: Math.round(near.meters), area: area ? { ko: area.ko, places: area.places, meters: Math.round(area.meters) } : null, at: Date.now(), ...(walk ? { follow: true } : {}) };
+    const before = meShown;
     setWhere(where);
     acceptedFix = { lat, lng, accuracy, at: now };
     whereNote.textContent = !near.inside ? '캠퍼스 밖이다. 현장에 가면 다시 누른다.'
@@ -1190,10 +1280,24 @@ export async function render({ rest = [] } = {}) {
       : accuracy > 100 ? 'GPS 정확도가 낮아 캠퍼스까지만 맞췄다. 홀 안에서는 가까운 부스 번호를 적는다.'
         : 'GPS는 캠퍼스까지만 맞췄다. 홀 안에서는 가까운 부스 번호를 적는다.';
     const at = myPoint(where);
+    // 따라가는 중: 앞 자리에서 새 자리까지 옮겨 간다(길 안내 중에는 길 안내가 보는 곳을 맡는다).
+    meShown = before;
+    const moving = !!(walk && at && before && walkTo(at, walk.seconds, { road: walk.road, center: !nav }));
+    if (!moving) meShown = at;
     if (nav) { lastCampus = where.campus; drawMe(); if (navFollow) navView(at); return true; }
     if (!at) { drawMe(); return true; }
-    if (in3d()) { three?.look([at[0] - 260, at[1] - 260, at[0] + 260, at[1] + 260]); drawMe(); return true; }
-    if (following && lastCampus === where.campus) {
+    if (in3d()) {
+      // 따라가기를 켜고 처음(또는 한 번 찾기)에만 내 자리로 가까이 간다. 그 뒤에는 크기를 바꾸지 않고 보는 곳만 따라온다(손으로 끌면 그것도 멈춘다).
+      if (!walk || walk.first) three?.look([at[0] - 260, at[1] - 260, at[0] + 260, at[1] + 260]);
+      else if (!moving && navFollow && three) three.setCam({ ...three.getCam(), x: at[0], z: at[1] });
+      drawMe();
+      lastCampus = where.campus;
+      return true;
+    }
+    if (walk && following && !navFollow) {
+      // 손으로 지도를 끈 뒤: 보는 곳은 그대로 두고 내 점만 옮긴다(3D와 같다). "내 위치" 단추를 누르면 다시 따라온다.
+      drawMe();
+    } else if (following && lastCampus === where.campus) {
       // 따라가기: 보는 크기는 그대로 두고 내 자리를 가운데로.
       const w = view[2] - view[0], h = view[3] - view[1];
       const [ax, az] = R(at[0], at[1]);
@@ -1220,27 +1324,210 @@ export async function render({ rest = [] } = {}) {
       gpsError, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
   }
   const gpsButton = el('button', { class: 'btn', type: 'button', text: 'GPS로 찾기', onclick: findMe });
-  // 따라가기: 걸으면 지도가 나를 따라온다. 배터리를 아끼려고 20초에 한 번만 고치고, 화면이 꺼지거나 지도를 떠나면 멈춘다.
-  let FOLLOW_EVERY = 20000;
+  // ---- 따라가기(R83): 누르면 3D 안에 「나」가 서고, 위치를 받을 때마다 길을 따라 옮겨 간다. 걷는지 타는지는 web/motion.js가 가른다.
+  // 누르기 전에는 위치를 묻지도 지도를 움직이지도 않는다. 화면이 꺼지거나 지도를 떠나면 멈춘다. 웹앱은 뒤에서 위치를 못 받는다.
+  const FOLLOW_EVERY = 3000; // 내 자리를 옮기는 가장 짧은 사이(ms). 가르기는 받은 위치를 모두 본다
+  const ROUGH_NOTE = '안쪽은 어림 — 가까운 부스 번호를 적으면 맞춰요';
+  const FOLLOW_LIMIT = '화면을 끄거나 다른 앱으로 가면 따라가기가 멈춘다. 웹앱은 뒤에서 위치를 못 받는다. 돌아오면 다시 잇는다.';
   let watchId = null;
-  let lastFix = 0;
-  let following = false;
+  let lastFix = 0; // 마지막으로 자리를 옮긴 위치의 때
+  let firstFix = true;
+  const tracker = createTracker();
+  let trail = readTrail(load('trail.v1', null));
+  // 7일이 지난 날의 길은 지도를 열 때 지운다(폰에 적힌 것도 지운다).
+  if (trailPrune(trail, Date.now())) save('trail.v1', trail);
+  const trailNew = []; // 아직 폰에 적지 않은 점: [x, z, 위치의 때(ms), 걸음, 끊김, 받은 때(ms)]
+  let trailCut = false; // 부스 번호로 자리를 맞췄다: 다음에 남기는 점은 앞 점과 잇지 않는다
+  const calm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
   const followButton = el('button', { class: 'btn ghost', type: 'button', text: '따라가기 켜기', 'aria-pressed': 'false' });
+  const followState = el('p', { class: 'note follow-state', role: 'status', hidden: true });
+  // 지도 위의 한 줄(따라가는 동안만): 지금 무엇을 하는 중인지 · 한 번에 끄기 · 어림일 때는 부스 번호 칸으로 가기. 판이 접혀 있어도 보인다.
+  const followSay = el('p', { role: 'status' });
+  const followOff = el('button', { type: 'button', text: '끄기', 'aria-label': '따라가기 끄기 (지도 위)' });
+  const followBooth = el('button', { type: 'button', text: '부스 번호 적기', hidden: true });
+  const followBar = el('div', { class: 'map-follow', hidden: true }, followSay, followBooth, followOff);
+  credit.before(followBar);
+  followOff.addEventListener('click', () => stopFollow('따라가기를 껐다.'));
+  followBooth.addEventListener('click', () => { if (sheet.kind() !== 'menu') sheet.close(); sheet.setState('full'); boothInput.focus(); });
+  // 「나」의 모습을 정한다. rough면 정확도가 나빠 자리를 옮기지 않는 중이다.
+  function paintMode(mode, rough, ride = '') {
+    const label = rough ? '어림' : modeText(mode, ride);
+    mapx.dataset.me = rough ? 'rough' : mode;
+    mapx.dataset.ride = ride;
+    followState.hidden = !following;
+    followBar.hidden = !following;
+    followSay.textContent = rough ? ROUGH_NOTE : `따라가는 중${label ? ` · ${label}` : ''}`;
+    followBooth.hidden = !rough;
+    followBar.toggleAttribute('data-rough', rough);
+    followState.textContent = rough ? ROUGH_NOTE : label ? `지금: ${label}` : '지금: 위치를 모으는 중이다. 걷는지 타는지는 위치 셋을 받은 뒤에 가른다.';
+    if (meLook && meLook.mode === mode && meLook.label === label && meLook.rough === rough) return;
+    meLook = { mode, label, rough };
+    three?.setMe(following ? meLook : null);
+  }
+  // 「나」를 그 자리에 놓는다(옮겨 가는 동안 장면마다). 2D는 점 둘만 옮긴다.
+  function placeMe(at, step, center) {
+    meShown = at;
+    if (in3d() && three) three.moveMe(at, { step, center });
+    else for (const c of me.querySelectorAll('[data-me]')) { c.setAttribute('cx', at[0]); c.setAttribute('cy', at[1]); }
+  }
+  // 지금 선 자리에서 to까지 seconds 동안 옮겨 간다. road면 실제 길을 따라간다(너무 돌아가면 곧게). 움직였으면 true.
+  // "움직임 줄이기"를 켠 폰 · 화면이 뒤에 있을 때 · 너무 먼 곳은 바로 그 자리에 선다.
+  function walkTo(to, seconds, { road = false, center = false, as = null } = {}) {
+    const from = meShown;
+    // 옮겨 가던 중이면 거기서 멈추고 새로 간다(3D에 넘겨 둔 「옮겨 가는 중의 자리」도 푼다 — 안 풀면 바로 서는 경우에 옛 자리에 남는다).
+    if (meMove) { cancelAnimationFrame(meMove.raf); meMove = null; three?.moveMe(null); }
+    const d = from ? Math.hypot(to[0] - from[0], to[1] - from[1]) : 0;
+    if (!from || d < 0.5 || d > 2500 || !(seconds > 0) || calm() || document.hidden) return false;
+    let line = [from, to];
+    if (road && d > 25 && d < 600) {
+      const way = roadBetween(from, to);
+      const list = way ? [...way.lead, ...way.road, ...way.tail] : null;
+      if (list && list.length > 1 && pathMeters(list) <= d * 1.6 + 30) line = list;
+    }
+    // 부스 번호로 맞췄을 때: 가는 동안만 걷는 사람으로 세운다(따라가기를 켜지 않았어도).
+    if (as) three?.setMe({ mode: as, label: following ? modeText(as) : '', rough: false });
+    const move = { t0: performance.now(), raf: 0 };
+    const tick = (now) => {
+      if (meMove !== move) return;
+      if (!frame.isConnected) { meMove = null; return; }
+      const u = Math.min(1, (now - move.t0) / (seconds * 1000));
+      placeMe(along(line, u).at, (((now - move.t0) / 1000) * 1.7) % 1, center && navFollow && following);
+      if (u < 1) { move.raf = requestAnimationFrame(tick); return; }
+      meMove = null;
+      meShown = to;
+      if (three) { three.moveMe(null); if (as) three.setMe(following ? meLook : null); }
+      mapx.dataset.walked = String((Number(mapx.dataset.walked) || 0) + 1);
+      drawMe();
+    };
+    meMove = move;
+    move.raf = requestAnimationFrame(tick);
+    return true;
+  }
+  // 걸은 길: 폰에만 남긴다. 여섯 점마다, 그리고 멈출 때 적는다.
+  // 적기 전에 폰에 있는 것을 다시 읽어 거기에 새 점만 보탠다: 그 사이에 다른 지도(다시 그려진 지도 · 다른 창)가 길을 지웠으면 지운 것이 되살아나지 않는다.
+  // 지우기 전에 받은 점은 버린다(받은 때는 이 폰의 시계로 견준다).
+  const saveTrail = () => {
+    if (!trailNew.length) return;
+    const stored = readTrail(load('trail.v1', null));
+    for (const [x, z, t, mode, cut, got] of trailNew.splice(0)) if (got > (stored.cleared || 0)) trailAdd(stored, x, z, t, mode, MOTION, cut);
+    trail = stored;
+    save('trail.v1', trail);
+    if (frame.isConnected) paintTrail();
+  };
+  function addTrail(at, t, mode) {
+    if (!at || !trailAdd(trail, at[0], at[1], t, mode, MOTION, trailCut)) return;
+    trailNew.push([at[0], at[1], t, mode, trailCut, Date.now()]);
+    trailCut = false;
+    if (trailNew.length >= 6) saveTrail();
+    paintTrail();
+    if (showTrail && !meMove) drawMe();
+  }
+  // 보여 줄 날: 오늘 걸은 길이 있으면 오늘, 없으면 가장 최근 날.
+  function trailDay() {
+    const today = dayKey(Date.now());
+    const keys = Object.keys(trail.days).filter((k) => trail.days[k].length > 1).sort();
+    const key = keys.includes(today) ? today : keys[keys.length - 1] || '';
+    return { key, today: key === today, list: key ? trail.days[key] : [] };
+  }
+  const trailRuns = () => runsOf(trailDay().list);
+  const trailText = el('p', { class: 'note', role: 'status' });
+  const trailButton = el('button', { class: 'btn ghost', type: 'button', 'aria-pressed': 'false' });
+  const trailClear = el('button', { class: 'btn ghost', type: 'button', text: '걸은 길 지우기' });
+  let clearArmed = 0;
+  function paintTrail() {
+    const { key, today, list } = trailDay();
+    const sum = trailSummary(list);
+    const day = today ? '오늘' : key ? `${Number(key.slice(5, 7))}월 ${Number(key.slice(8))}일` : '';
+    trailText.textContent = sum.n < 2 ? '걸은 길이 아직 없다. 따라가기를 켜고 다니면 이 폰에만 남는다.'
+      : `${day} 걸은 길 ${fmtDistance(sum.walk)}${sum.ride >= 50 ? ` · 타고 간 길 ${fmtDistance(sum.ride)}` : ''}. 이 폰에만 있고 밖으로 보내지 않는다.`;
+    if (sum.n < 2) showTrail = false;
+    trailButton.hidden = sum.n < 2;
+    trailButton.textContent = `${today || !key ? '오늘 걸은 길' : `${day} 걸은 길`} ${showTrail ? '숨기기' : '보기'}`;
+    trailButton.setAttribute('aria-pressed', showTrail ? 'true' : 'false');
+    trailClear.hidden = !Object.keys(trail.days).length;
+    if (!clearArmed) trailClear.textContent = '걸은 길 지우기';
+    mapx.dataset.trail = String(sum.n);
+  }
+  trailButton.addEventListener('click', () => {
+    showTrail = !showTrail;
+    paintTrail();
+    drawMe();
+    if (showTrail) { const all = trailRuns().flat(); if (all.length > 1) goBox(pad(bbox(all), 60)); }
+  });
+  // 지우기는 두 번 눌러야 한다(잘못 눌러 하루치가 사라지지 않게). 지우면 남겨 둔 날 모두가 지워진다.
+  trailClear.addEventListener('click', () => {
+    if (!clearArmed) {
+      trailClear.textContent = '한 번 더 누르면 지운다';
+      clearArmed = setTimeout(() => { clearArmed = 0; paintTrail(); }, 5000);
+      return;
+    }
+    clearTimeout(clearArmed);
+    clearArmed = 0;
+    trail = { days: {}, cleared: Date.now() }; // 지운 때를 남긴다: 다른 지도가 그 전에 받아 둔 점을 뒤늦게 적지 못한다
+    trailNew.length = 0;
+    save('trail.v1', trail);
+    showTrail = false;
+    paintTrail();
+    drawMe();
+    trailText.textContent = '걸은 길을 지웠다.';
+  });
   function stopFollow(note) {
     if (watchId != null) navigator.geolocation.clearWatch(watchId);
     watchId = null;
     following = false;
     followButton.textContent = '따라가기 켜기';
     followButton.setAttribute('aria-pressed', 'false');
+    if (meMove) { cancelAnimationFrame(meMove.raf); meMove = null; three?.moveMe(null); }
+    tracker.reset();
+    meLook = null;
+    three?.setMe(null);
+    followState.hidden = true;
+    followBar.hidden = true;
+    mapx.dataset.me = '';
+    mapx.dataset.follow = '0';
+    saveTrail();
     if (note) whereNote.textContent = note;
+    if (frame.isConnected) drawMe();
+  }
+  // 위치 하나를 받았다: 가르고(걷기 · 타기 · 튄 값 · 나쁜 정확도) 옮길 만하면 옮긴다.
+  function followFix(pos) {
+    const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+    // 위치의 때가 없거나 지금과 하루 넘게 어긋나면(시계가 다른 기기) 지금 때로 본다: 걸은 길의 날짜가 틀리지 않게.
+    const t = Number.isFinite(pos.timestamp) && Math.abs(pos.timestamp - Date.now()) < 86400000 ? pos.timestamp : Date.now();
+    const p = Number.isFinite(lat) && Number.isFinite(lng) ? xzOf(places, lat, lng) : null;
+    const r = tracker.push({ x: p?.[0], z: p?.[1], acc: accuracy, t });
+    mapx.dataset.fixes = String((Number(mapx.dataset.fixes) || 0) + 1);
+    if (r.why === 'accuracy') {
+      // 실내처럼 정확도가 나쁜 위치: 움직이는 척하지 않는다. 부스 번호로 맞추게 알린다.
+      paintMode(tracker.mode, true);
+      // 어디쯤인지는 알 만한 정확도(ROUGH_MAX 안)이고, 아직 선 자리가 없거나 지금 선 자리에서 분명히 멀면: 걷는 모습 없이 흐린 모습으로 한 번에 옮겨 세운다.
+      const far = p && Number.isFinite(accuracy) && accuracy <= MOTION.ROUGH_MAX
+        && (!meShown || Math.hypot(p[0] - meShown[0], p[1] - meShown[1]) > 2 * accuracy + MOTION.ROUGH_HOP);
+      const hopped = far && useFix(lat, lng, accuracy, true, { seconds: 0, first: firstFix, road: false });
+      if (hopped) { firstFix = false; lastFix = 0; mapx.dataset.hops = String((Number(mapx.dataset.hops) || 0) + 1); }
+      gpsSay(`${ROUGH_NOTE} (위치 정확도 약 ${Number.isFinite(accuracy) ? `${Math.round(accuracy)}m` : '모름'}, ${hopped ? '어림한 자리에 세웠다' : '자리를 옮기지 않았다'})`);
+      return;
+    }
+    if (r.why === 'spike') { gpsSay('위치가 한 번 튀었다. 자리를 바꾸지 않았다. 다음 위치를 기다린다.'); return; }
+    const ride = r.mode === 'ride' ? rideName(p[0], p[1], railLines) : '';
+    paintMode(r.mode, false, ride);
+    if (!r.moved || (r.why !== 'gap' && lastFix && t - lastFix < FOLLOW_EVERY)) return;
+    // 옮겨 가는 시간은 앞 위치와의 사이만큼(0.5 ~ 2.5초). 오래 끊겼다 이어진 것은 걷는 모습 없이 바로 옮긴다.
+    const seconds = r.why === 'gap' || !lastFix ? 0 : Math.min(2.5, Math.max(0.5, (t - lastFix) / 1000));
+    if (useFix(lat, lng, accuracy, true, { seconds, first: firstFix, road: ride !== '모노레일' })) {
+      lastFix = t;
+      firstFix = false;
+      mapx.dataset.moves = String((Number(mapx.dataset.moves) || 0) + 1);
+      addTrail(p, t, r.mode);
+    }
   }
   function watchFollow() {
     if (!following || document.hidden || !('geolocation' in navigator)) return;
     watchId = navigator.geolocation.watchPosition((pos) => {
       // 지도를 떠났으면 멈춘다.
       if (!frame.isConnected) { stopFollow(); return; }
-      if (document.hidden || Date.now() - lastFix < FOLLOW_EVERY) return;
-      if (useFix(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, true)) lastFix = Date.now();
+      if (document.hidden || !following) return; // 끈 뒤에 늦게 온 위치는 받지 않는다
+      followFix(pos);
     }, (error) => {
       // 권한을 거부했을 때만 끈다. 잠깐 못 받은 것(실내 · 터널)은 계속 기다린다.
       if (error?.code === 1) { stopFollow(); gpsSay(NO_GPS); }
@@ -1251,9 +1538,15 @@ export async function render({ rest = [] } = {}) {
     if (!('geolocation' in navigator)) return noGps();
     following = true;
     lastFix = 0;
+    firstFix = true;
+    navFollow = true;
+    tracker.reset();
     followButton.textContent = '따라가기 끄기';
     followButton.setAttribute('aria-pressed', 'true');
-    whereNote.textContent = `따라가기를 켰다. 위치 정확도를 살펴 ${FOLLOW_EVERY / 1000}초에 한 번 내 자리를 고친다.`;
+    mapx.dataset.follow = '1';
+    whereNote.textContent = '따라가기를 켰다. 위치를 받을 때마다 내 자리를 옮긴다. 화면을 끄거나 다른 앱으로 가면 멈춘다.';
+    meLook = null;
+    paintMode('unknown', false);
     watchFollow();
   }
   followButton.addEventListener('click', () => (following ? stopFollow('따라가기를 껐다.') : startFollow()));
@@ -1262,62 +1555,106 @@ export async function render({ rest = [] } = {}) {
     if (document.hidden) {
       if (watchId != null) navigator.geolocation.clearWatch(watchId);
       watchId = null;
+      saveTrail();
     } else if (following) {
-      lastFix = 0;
+      whereNote.textContent = '돌아왔다. 다시 따라간다. 뒤에 있던 동안의 길은 모른다.';
       watchFollow();
     }
   });
-  window.addEventListener('hashchange', () => {
-    if (!location.hash.startsWith('#/map')) stopFollow();
-  });
+  window.addEventListener('pagehide', saveTrail);
+  // 주소가 바뀌면 이 지도는 떠나거나 다시 그려진다(앱은 주소가 바뀔 때마다 화면을 새로 그린다). 어느 쪽이든 바로 멈추고 걸은 길을 적는다:
+  // 다음 위치가 올 때까지 옛 지켜보기를 살려 두면, 그 사이에 새 지도에서 지운 길을 옛 지도가 다시 적는다.
+  window.addEventListener('hashchange', () => { if (following || watchId != null) stopFollow(); else saveTrail(); });
+  // 손으로 지도를 끌면 보는 곳이 나를 따라오지 않는다(「나」는 계속 옮겨 간다). "내 위치" 단추를 누르면 다시 따라온다.
+  frame.addEventListener('pointerdown', () => { navFollow = false; }, true);
   const boothInput = el('input', { type: 'text', inputmode: 'text', autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false', placeholder: '가까운 부스 번호 (예: 14731)', 'aria-label': '가까운 부스 번호', 'aria-describedby': 'map-where-note' });
   const boothForm = el('form', { class: 'inline' }, el('label', { class: 'field' }, boothInput), el('button', { class: 'btn ghost', type: 'submit', text: '맞추기' }));
-  // 가까운 부스 번호로 내 자리를 맞춘다. 맞춘 자리(hit)와 알릴 말(note)을 돌려준다. 못 찾으면 hit이 없다.
+  // 가까운 부스 번호로 내 자리를 맞춘다. 맞춘 자리(hit)와 알릴 말(note), 앞 자리(from)를 돌려준다. 못 찾으면 hit이 없다.
   function fitBooth(text) {
     const exact = findBooth(spots, text);
     const hit = exact[0] || nearBooth(spots, text);
     if (!hit) return { hit: null, note: '그 부스를 찾지 못했다. 번호를 다시 본다.' };
+    const from = meShown || myPoint(getWhere());
     setWhere({ by: 'booth', campus: placeBy.get(hit.place)?.c, place: hit.place, code: hit.code, x: hit.x, z: hit.z, at: Date.now() });
-    return { hit, note: exact.length > 1 ? `같은 이름의 부스가 ${exact.length}곳 있어 첫 곳으로 맞췄다.` : exact.length ? '부스 번호로 맞췄다. 자리는 짐작이다.' : `그 번호는 자료에 없어 가장 가까운 ${hit.code}로 맞췄다.` };
+    return { hit, from, note: exact.length > 1 ? `같은 이름의 부스가 ${exact.length}곳 있어 첫 곳으로 맞췄다.` : exact.length ? '부스 번호로 맞췄다. 자리는 짐작이다.' : `그 번호는 자료에 없어 가장 가까운 ${hit.code}로 맞췄다.` };
   }
-  boothForm.addEventListener('submit', (ev) => {
+  // 숫자 부스 번호가 어느 홀의 것인가(공식 번호 범위). 범위 밖이거나 숫자가 아니면 null.
+  const hallOfNumber = (text) => { const m = text.match(/^(\d+)[a-zA-Z]?$/); const n = m ? parseInt(m[1], 10) : null; return n == null ? null : (places.boothRules?.numbers || []).find((r) => n >= r.from && n <= r.to)?.place || null; };
+  // 맞추기 전에: 그 번호의 홀 자료를 아직 안 받았으면 받고 나서 찾는다(지도를 열자마자 적은 있는 번호를 「찾지 못했다」고 하지 않게). 받는 동안 say로 알린다.
+  async function fitBoothLoaded(text, say) {
+    const hall = findBooth(spots, text).length ? null : hallOfNumber(text);
+    let missed = false;
+    if (hall && !fullDone && !loaded.has(hall)) {
+      say('그 홀의 부스 자료를 받는 중이다.');
+      await ensureHall(hall).catch(() => { missed = true; });
+    }
+    if (!frame.isConnected) return { hit: null, note: '' };
+    const got = fitBooth(text);
+    if (!got.hit && missed) got.note = '그 홀의 부스 자료를 받지 못했다. 인터넷이 될 때 다시 맞춘다.';
+    return got;
+  }
+  // 부스 번호로 맞췄을 때: 앞 자리를 알고 600m 안이면 거기서 새 자리까지 걸어가는 모습으로 잇는다(홀 안의 길은 모르니 곧게).
+  // 걸은 길에는 남기지 않는다: 번호를 적어 자리를 고친 것이지 걸은 것이 아니다. 그 뒤에 다시 걸어서 남기는 첫 점은 앞 점과 잇지 않는다.
+  function walkToBooth(hit, from) {
+    const to = [hit.x, hit.z];
+    tracker.reset();
+    lastFix = 0;
+    if (meLook?.rough) { meLook = null; paintMode('unknown', false); }
+    const d = from ? Math.hypot(to[0] - from[0], to[1] - from[1]) : Infinity;
+    if (from && d <= 600) { meShown = from; walkTo(to, Math.min(2.5, Math.max(0.8, d / 40)), { as: 'walk' }); }
+    else meShown = to;
+    trailCut = true;
+  }
+  boothForm.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const text = boothInput.value.trim();
     if (!text) return;
-    const { hit, note } = fitBooth(text);
+    const { hit, note, from } = await fitBoothLoaded(text, (s) => { whereNote.textContent = s; });
+    if (!frame.isConnected) return;
     whereNote.textContent = note;
     if (!hit) return;
-    if (solid.getAttribute('aria-pressed') === 'true') mode(false);
+    gpsNote = '';
+    walkToBooth(hit, from);
     goBox([hit.x - 120, hit.z - 120, hit.x + 120, hit.z + 120]);
+    drawMe();
   });
   // 길 안내 판 안의 같은 칸: 위치를 못 쓸 때 판에서 바로 맞춘다(아래 묶음까지 굴리지 않게). 맞추면 판이 거리 · 분으로 바뀐다.
   const navInput = el('input', { type: 'text', inputmode: 'text', autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false', placeholder: '가까운 부스 번호', 'aria-label': '가까운 부스 번호' });
   const navForm = el('form', { class: 'inline nav-form', hidden: true }, el('label', { class: 'field' }, navInput), el('button', { class: 'btn', type: 'submit', text: '맞추기' }));
-  navForm.addEventListener('submit', (ev) => {
+  navForm.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const text = navInput.value.trim();
     if (!text) return;
-    const { hit, note } = fitBooth(text);
+    const { hit, note, from } = await fitBoothLoaded(text, gpsSay);
+    if (!frame.isConnected) return;
     if (!hit) { gpsSay(note); return; }
     navInput.value = '';
     navInput.blur();
     whereNote.textContent = note;
     gpsNote = '';
     navFollow = true;
+    walkToBooth(hit, from);
     drawMe();
     navView();
   });
   const navHead = el('div', { class: 'nav-head', role: 'status', 'aria-live': 'polite' }); // 읽어 주는 것은 이름 · 한 줄뿐(칸 · 단추는 읽어 주는 자리 밖)
   const navActs = el('div', { class: 'nav-actions' });
   navbar.append(navHead, navForm, navActs);
-  const mePanel = el('section', { class: 'sheet-part' },
+  paintTrail();
+  const mePanel = el('section', { class: 'sheet-part me-part' },
     el('h2', { text: '내 위치' }),
     whereText,
     el('div', { class: 'actions' }, gpsButton, followButton),
+    followState,
+    el('p', { class: 'note', text: FOLLOW_LIMIT }),
     boothForm,
     whereNote,
     nextBox,
-    el('p', { class: 'note', text: '위치는 이 폰 안에서만 쓴다. 홀 안은 부스 번호로 맞춘다.' }));
+    el('h3', { text: '걸은 길' }),
+    trailText,
+    el('div', { class: 'actions' }, trailButton, trailClear),
+    el('p', { class: 'note', text: `걸은 길은 ${MOTION.TRAIL_DAYS}일 동안 남고 그 뒤에는 저절로 지워진다.` }),
+    el('p', { class: 'note', text: '위치와 걸은 길은 이 폰 안에서만 쓴다. 홀 안은 부스 번호로 맞춘다.' }));
 
 
 
@@ -1396,7 +1733,7 @@ export async function render({ rest = [] } = {}) {
     navFollow = true;
     three?.chooseBooth(key);
     // 걸을 때 따라오게 위치를 받는다 (안내를 끝내면 같이 끈다).
-    if (!following && 'geolocation' in navigator) { FOLLOW_EVERY = 5000; navOwnsFollow = true; startFollow(); }
+    if (!following && 'geolocation' in navigator) { navOwnsFollow = true; startFollow(); }
     // 내 자리를 아직 모르면 띠가 "받는 중"부터 말한다(첫 위치가 오면 바뀐다).
     if (!myPoint(getWhere())) gpsNote = 'geolocation' in navigator ? '위치를 받는 중이다. 위치를 묻는 창이 뜨면 허락한다.' : NO_GPS;
     navKey = '';
@@ -1409,7 +1746,7 @@ export async function render({ rest = [] } = {}) {
     routeTarget = null;
     chosenBooth = null;
     navKey = '';
-    if (navOwnsFollow) { navOwnsFollow = false; stopFollow('길 안내를 끝냈다. 따라가기도 껐다.'); FOLLOW_EVERY = 20000; }
+    if (navOwnsFollow) { navOwnsFollow = false; stopFollow('길 안내를 끝냈다. 따라가기도 껐다.'); }
     drawBooths();
     drawMe();
   }
@@ -1627,6 +1964,8 @@ export async function render({ rest = [] } = {}) {
     { const c = cover(); seenAt = [c.ax, c.ay]; }
     draw();
     settle();
+    // 3D로 열 폰이면 2D 그림을 보이지 않게 둔 채 3D를 불러 바꾼다(2D가 잠깐 비쳤다 바뀌지 않게). 못 열면 2D가 그대로 보인다.
+    if (startIn3d()) { board.style.visibility = 'hidden'; mode(true, { first: true }); } else mapx.dataset.mode = '2d';
     const idle = window.requestIdleCallback || ((f) => setTimeout(f, 300));
     // 관심 회사가 있으면 번호 점을 그리려고 전체 자료를 첫 그림 뒤에 받는다.
     if (getInterests().length) idle(() => { ensureFull().catch(() => {}); });
