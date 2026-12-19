@@ -18,7 +18,7 @@ await run({ title: 'map3dfirst', timeout: 25000 }, async (t) => {
   const lookLvcc = async (page) => { await three(page, (th, m) => { const c = m.L.campuses.find((x) => x.k === 'lvcc'); m.goBox(m.pad(c.box, 60), { ms: 0 }); }); await settle(page, 900); };
   const overlaps = (rects) => { let n = 0; for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) { const a = rects[i], b = rects[j]; if (a[0] < b[2] - 0.5 && b[0] < a[2] - 0.5 && a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5) n++; } return n; };
   // 지금 화면의 글자: 가장 작은 크기 · 겹친 쌍 · 글.
-  const letters = async (page) => { const l = await three(page, (th) => th.labelsOnScreen()); const rects = [...l.labels.map((x) => x.rect), ...(l.nextRect ? [l.nextRect] : [])]; return { n: rects.length, min: Math.min(...l.labels.map((x) => x.size), l.nextRect ? l.nextSize : Infinity), clash: overlaps(rects), texts: l.labels.map((x) => x.text) }; };
+  const letters = async (page) => { const l = await three(page, (th) => th.labelsOnScreen()); const rects = [...l.labels.map((x) => x.rect), ...(l.nextRect ? [l.nextRect] : [])]; return { n: rects.length, min: Math.min(...l.labels.map((x) => x.size), l.nextRect ? l.nextSize : Infinity), clash: overlaps(rects), texts: l.labels.map((x) => x.text), ids: l.labels.map((x) => x.id) }; };
   const sheet = (page) => page.evaluate(() => { const s = document.querySelector('.sheet'); return { state: s.dataset.state, title: s.querySelector('.sheet-body h2')?.innerText || '', text: s.innerText, maps: [...s.querySelectorAll('a[href]')].map((a) => a.href).filter((h) => h.startsWith('https://www.google.com/maps')) }; });
   const tapAt = async (page, x, y) => { const b = await page.locator('canvas.map').boundingBox(); await page.mouse.click(b.x + x, b.y + y); await settle(page, 800); };
   const sameCam = (a, b) => ['x', 'z', 'k', 'rot', 'tilt'].every((k) => Math.abs(a[k] - b[k]) < 1e-6);
@@ -56,6 +56,9 @@ await run({ title: 'map3dfirst', timeout: 25000 }, async (t) => {
   check(sameCam(cam0, cam1.cam) && !cam1.busy && Math.abs(cam0.tilt - cam1.home) < 1e-6, `열릴 때 저절로 움직이지 않는다 (처음부터 ${Math.round((cam0.tilt * 180) / Math.PI)}도 기울어진 채 서고 1.6초 뒤에도 같은 자리)`);
   let l = await letters(page);
   check(l.n >= 3 && l.min >= 14 && l.clash === 0, `390 전체: 글자 ${l.n}개 · 가장 작은 글자 ${l.min}px(14px 이상) · 겹침 ${l.clash}`);
+  // 멀리서는 큰 이름만: 폰 폭에서 전체를 볼 때는 캠퍼스 이름과 가장 큰 길 이름만 놓는다(홀 · 호텔 이름은 가까이 가면 나온다).
+  const farOn = await three(page, (th) => th.node.dataset.far);
+  check(farOn === '1' && l.ids.length >= 2 && l.ids.every((id) => /^(c|r):/.test(id)) && l.ids.some((id) => id.startsWith('c:')), `390 전체: 멀리서는 큰 이름만 보인다 (${l.texts.join(' / ')})`);
   await contrast(page, '밝게');
   check(await page.locator('.map-credit').isVisible() && /OpenStreetMap/.test(await page.locator('.map-credit').innerText()), '지도 아래에 "© OpenStreetMap 기여자"가 그대로 있다');
   await t.shot(page, '390-all');

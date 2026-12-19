@@ -18,6 +18,10 @@ const FILL = { hall: rgbOf(T.m3Hall), room: rgbOf(T.m3Room), out: rgbOf(T.m3Out)
 export const LABEL_MIN = 14;
 // 멀리 볼 때 높이를 키우는 셈: 화면 짧은 변에 드는 미터(span)가 600을 넘으면 낮은 쪽 40m만 최대 2.5배까지 키운다(탑은 그만큼만 더 높아진다). 가까이(홀 안)에서는 실제 높이다.
 export const liftOf = (span) => Math.min(1.5, Math.max(0, (span - 600) / 900));
+// 멀리 볼 때(1m가 이 px보다 작을 때)는 큰 이름만 놓는다: 캠퍼스 이름 · 가장 큰 길 이름 · 고른 곳 · 갈 곳. 홀 · 호텔 이름은 가까이 가면 나온다(폰 폭에서 이름이 서로 붙어 보이지 않게).
+export const FAR_K = 0.15;
+// 이름 둘레에 비워 두는 칸(px): 멀리 10 · 캠퍼스 단계 6 · 가까이 3.
+export const FAR_PAD = 10, CAMPUS_PAD = 6;
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 // 옅은 글자(길 · 역 · 구역 이름)의 색: 글자색과 둘째 글자색의 가운데. 둘째 글자색 그대로는 홀 색 위에서 대비가 4.5:1에 못 미친다.
 export const SOFT_INK = `rgb(${mix(rgbOf(T.ink2), rgbOf(T.ink), 0.5).map(Math.round).join(',')})`;
@@ -184,7 +188,8 @@ export function create(L, places, on = {}) {
   const osmRoads = (osm?.roads || []).map(([rank, name, flat]) => ({ rank, name: name || '', w: ROAD_W[rank] || 4, pts: pairs(flat) }));
   // 길 이름을 놓을 자리: 이름마다 그 길의 점들(큰길 · 가운데 길만).
   const roadNames = new Map();
-  for (const r of osmRoads) if (r.name && r.rank <= 3) { if (!roadNames.has(r.name)) roadNames.set(r.name, []); const at = roadNames.get(r.name); for (let i = 0; i + 1 < r.pts.length; i += 1) at.push([(r.pts[i][0] + r.pts[i + 1][0]) / 2, (r.pts[i][1] + r.pts[i + 1][1]) / 2]); }
+  const roadRank = new Map();
+  for (const r of osmRoads) if (r.name && r.rank <= 3) { roadRank.set(r.name, Math.min(r.rank, roadRank.get(r.name) ?? 9)); if (!roadNames.has(r.name)) roadNames.set(r.name, []); const at = roadNames.get(r.name); for (let i = 0; i + 1 < r.pts.length; i += 1) at.push([(r.pts[i][0] + r.pts[i + 1][0]) / 2, (r.pts[i][1] + r.pts[i + 1][1]) / 2]); }
   // 공식 캠퍼스 지도의 로비 · 콘코스(자리는 대략): 장소 → [{ ko, poly, center }]
   const lobbiesOf = new Map();
   for (const [pk, ko, [x0, z0, x1, z1]] of (places.indoor || {}).zones || []) { if (!lobbiesOf.has(pk)) lobbiesOf.set(pk, []); lobbiesOf.get(pk).push({ ko, poly: [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], center: [(x0 + x1) / 2, (z0 + z1) / 2] }); }
@@ -292,6 +297,7 @@ export function create(L, places, on = {}) {
 
     // 캠퍼스 터: 따로 칠하지 않는다(길 지도처럼 땅은 한 색). 멀리 볼 때 누르면 캠퍼스가 골라지는 칸으로만 쓴다.
     const level = levelOf(cam.span);
+    const far = k < FAR_K;
     const campuses = L.campuses.map((c) => {
       const [x0, z0, x1, z1] = [c.box[0] - 40, c.box[1] - 40, c.box[2] + 40, c.box[3] + 40];
       const poly = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => project(x, 0, z));
@@ -498,7 +504,7 @@ export function create(L, places, on = {}) {
       drawnFaces += n + 1;
       // 이름: 캠퍼스 단계에는 홀 · 호텔만, 가까이 가면 회의실 · 야외까지 (2D와 같다).
       const big = p.kind === 'hall' || p.kind === 'hotel';
-      if (big || (level !== 'campus' && cam.span <= 900)) {
+      if ((big && (!far || p.k === chosen)) || (level !== 'campus' && cam.span <= 900)) {
         const name = shortName(p.ko);
         const half = name.length * LABEL * 0.5 + 8;
         const at = project(p.center[0], isOpen ? y0 : y1, p.center[1]);
@@ -526,9 +532,11 @@ export function create(L, places, on = {}) {
     ctx.lineWidth = 2.4;
     railPath();
     ctx.setLineDash([]);
+    const stationDots = [];
     for (const st of stations) {
       const [sx, sy] = project(st.x, RAIL_Y, st.z);
       if (sx < 0 || sy < 0 || sx > w || sy > h) continue;
+      stationDots.push([sx - 5, sy - 5, sx + 5, sy + 5]);
       ctx.beginPath(); ctx.arc(sx, sy, 5.5, 0, Math.PI * 2); ctx.fillStyle = T.m3Rail; ctx.fill(); ctx.strokeStyle = T.panel; ctx.lineWidth = 2; ctx.stroke();
       if (level !== 'campus') cands.push({ id: `s:${st.name}`, x: sx, y: sy, text: st.name, size: LABEL, prio: 25, anchor: 'start', dx: 9, soft: true });
     }
@@ -551,6 +559,7 @@ export function create(L, places, on = {}) {
       for (const [name, [x, z]] of roadAt) { const [sx, sy] = project(x, 0, z); cands.push({ id: `r:${name}`, x: sx, y: sy, text: name, size: LABEL, prio: 16, anchor: 'middle', soft: true }); }
     } else if (level !== 'booth') {
       for (const [name, pts] of roadNames) {
+        if (far && roadRank.get(name) > 1) continue;
         const seen = [];
         for (const [x, z] of pts) { const [sx, sy] = project(x, 0, z); if (sx > 30 && sx < w - 30 && sy > band.top + 10 && sy < band.top + band.height - 10) seen.push([sx, sy, Math.hypot(sx - midX, sy - midY), x, z]); }
         seen.sort((a, b) => a[2] - b[2]);
@@ -751,6 +760,8 @@ export function create(L, places, on = {}) {
     // ---- 글자: 보이는 칸(위 찾기 칸 · 아래 카드 · 오른쪽 단추를 뺀 곳) 안에만 놓는다.
     const bandTop = band.top;
     for (const r of inset?.blocked || []) blocked.push(r);
+    // 정거장 점 위에는 다른 이름을 놓지 않는다(역 이름은 점 옆에 놓인다).
+    for (const r of stationDots) blocked.push(r);
     // 차례 선 · 길 안내 선 위에는 글자를 놓지 않는다(선이 이어져 보이게): 선을 따라 18px마다 작은 칸을 막는다.
     for (const l of lines) for (let i = 1; i < l.pts.length; i += 1) {
       const [ax, ay] = l.pts[i - 1], [bx2, by2] = l.pts[i];
@@ -829,7 +840,7 @@ export function create(L, places, on = {}) {
         placed.push({ ...c, text: k.text, rect: [x, y - bandTop - c.size * 0.6, x + 1, y - bandTop + c.size * 0.6] });
       }
     } else {
-      placed = layoutLabels(cands.map((c) => ({ ...c, y: c.y - bandTop })), band, { blocked: shifted });
+      placed = layoutLabels(cands.map((c) => ({ ...c, y: c.y - bandTop })), band, { blocked: shifted, pad: far ? FAR_PAD : level === 'campus' ? CAMPUS_PAD : 3 });
       kept = new Map();
       roadAt = new Map(placed.filter((c) => c.at).map((c) => [c.text, c.at]));
       for (const c of placed) {
@@ -844,6 +855,7 @@ export function create(L, places, on = {}) {
     canvas.dataset.labels = String(placed.length + (nextRect ? 1 : 0));
     canvas.dataset.ms = (performance.now() - t0).toFixed(1);
     canvas.dataset.level = level;
+    canvas.dataset.far = far ? '1' : '0';
     on.onLevel?.(level);
     shown = { lines, band: [bandTop, bandTop + band.height], nextRect, next: nextRect ? clip(next.name, 16) : null, labels: placed.map((c) => ({ id: c.id, text: c.text, size: c.size, soft: !!c.soft, rect: [c.rect[0], c.rect[1] + bandTop, c.rect[2], c.rect[3] + bandTop] })) };
   }
