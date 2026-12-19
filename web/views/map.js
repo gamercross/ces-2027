@@ -29,7 +29,7 @@ import { findBox } from '../mapfind.js';
 import { createSheet } from '../mapsheet.js';
 import { attachFeel, groundAt } from '../mapfeel.js';
 import { estimate, fmtDistance } from '../nav.js';
-import { MOTION, along, createTracker, dayKey, modeText, readTrail, rideName, trailAdd, trailPrune, trailRuns as runsOf, trailSummary } from '../motion.js';
+import { MOTION, along, createTracker, dayKey, modeText, readTrail, rideName, trailAdd, trailRuns as runsOf, trailSummary } from '../motion.js';
 import { BOOTH_BOXES, BOOTH_DOTS, MAX_W, MIN_FONT, MIN_W, clip, layoutLabels, levelOf, nearPlaces, widthOf } from '../mapmath.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -1333,10 +1333,10 @@ export async function render({ rest = [] } = {}) {
   let lastFix = 0; // 마지막으로 자리를 옮긴 위치의 때
   let firstFix = true;
   const tracker = createTracker();
+  // 지도를 열 때는 걸은 길을 읽기만 한다. 오래된 날은 새 점을 적을 때 지운다(motion.js의 trailAdd): 날짜가 앞선 폰으로 열기만 해서 길이 사라지지 않는다.
   let trail = readTrail(load('trail.v1', null));
-  // 7일이 지난 날의 길은 지도를 열 때 지운다(폰에 적힌 것도 지운다).
-  if (trailPrune(trail, Date.now())) save('trail.v1', trail);
   const trailNew = []; // 아직 폰에 적지 않은 점: [x, z, 위치의 때(ms), 걸음, 끊김, 받은 때(ms)]
+  let trailHeld = 0; // 폰에 적지 못해(저장 공간이 꽉 참) 들고 있는 점 수. 0이 아니면 걸은 길 칸에 알린다
   let trailCut = false; // 부스 번호로 자리를 맞췄다: 다음에 남기는 점은 앞 점과 잇지 않는다
   const calm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
   const followButton = el('button', { class: 'btn ghost', type: 'button', text: '따라가기 켜기', 'aria-pressed': 'false' });
@@ -1405,20 +1405,27 @@ export async function render({ rest = [] } = {}) {
   }
   // 걸은 길: 폰에만 남긴다. 여섯 점마다, 그리고 멈출 때 적는다.
   // 적기 전에 폰에 있는 것을 다시 읽어 거기에 새 점만 보탠다: 그 사이에 다른 지도(다시 그려진 지도 · 다른 창)가 길을 지웠으면 지운 것이 되살아나지 않는다.
-  // 지우기 전에 받은 점은 버린다(받은 때는 이 폰의 시계로 견준다).
+  // 지우기 전에 받은 점은 버린다(받은 때는 이 폰의 시계로 견준다. 지운 때가 지금보다 뒤면 믿지 않는다: readTrail).
+  // 폰에 적지 못하면(저장 공간이 꽉 참) 점을 버리지 않고 들고 있다가 다음에 다시 적어 보고, 걸은 길 칸에 알린다.
   const saveTrail = () => {
     if (!trailNew.length) return;
     const stored = readTrail(load('trail.v1', null));
-    for (const [x, z, t, mode, cut, got] of trailNew.splice(0)) if (got > (stored.cleared || 0)) trailAdd(stored, x, z, t, mode, MOTION, cut);
-    trail = stored;
-    save('trail.v1', trail);
+    for (const [x, z, t, mode, cut, got] of trailNew) if (got > (stored.cleared || 0)) trailAdd(stored, x, z, t, mode, MOTION, cut);
+    if (save('trail.v1', stored)) {
+      trail = stored;
+      trailNew.length = 0;
+      trailHeld = 0;
+    } else {
+      if (trailNew.length > MOTION.TRAIL_MAX) trailNew.splice(0, trailNew.length - MOTION.TRAIL_MAX);
+      trailHeld = trailNew.length;
+    }
     if (frame.isConnected) paintTrail();
   };
   function addTrail(at, t, mode) {
     if (!at || !trailAdd(trail, at[0], at[1], t, mode, MOTION, trailCut)) return;
     trailNew.push([at[0], at[1], t, mode, trailCut, Date.now()]);
     trailCut = false;
-    if (trailNew.length >= 6) saveTrail();
+    if (trailNew.length - trailHeld >= 6) saveTrail();
     paintTrail();
     if (showTrail && !meMove) drawMe();
   }
@@ -1433,6 +1440,7 @@ export async function render({ rest = [] } = {}) {
   const trailText = el('p', { class: 'note', role: 'status' });
   const trailButton = el('button', { class: 'btn ghost', type: 'button', 'aria-pressed': 'false' });
   const trailClear = el('button', { class: 'btn ghost', type: 'button', text: '걸은 길 지우기' });
+  const trailFull = el('p', { class: 'note trail-full', role: 'status', hidden: true, text: '폰 저장 공간이 꽉 차 새로 걸은 길을 폰에 적지 못하고 있다. 지도를 닫으면 그 길은 사라진다. "걸은 길 지우기"를 눌러 옛 길을 지우면 그 뒤의 길부터 다시 적는다.' });
   let clearArmed = 0;
   function paintTrail() {
     const { key, today, list } = trailDay();
@@ -1440,6 +1448,7 @@ export async function render({ rest = [] } = {}) {
     const day = today ? '오늘' : key ? `${Number(key.slice(5, 7))}월 ${Number(key.slice(8))}일` : '';
     trailText.textContent = sum.n < 2 ? '걸은 길이 아직 없다. 따라가기를 켜고 다니면 이 폰에만 남는다.'
       : `${day} 걸은 길 ${fmtDistance(sum.walk)}${sum.ride >= 50 ? ` · 타고 간 길 ${fmtDistance(sum.ride)}` : ''}. 이 폰에만 있고 밖으로 보내지 않는다.`;
+    trailFull.hidden = !trailHeld;
     if (sum.n < 2) showTrail = false;
     trailButton.hidden = sum.n < 2;
     trailButton.textContent = `${today || !key ? '오늘 걸은 길' : `${day} 걸은 길`} ${showTrail ? '숨기기' : '보기'}`;
@@ -1465,6 +1474,7 @@ export async function render({ rest = [] } = {}) {
     clearArmed = 0;
     trail = { days: {}, cleared: Date.now() }; // 지운 때를 남긴다: 다른 지도가 그 전에 받아 둔 점을 뒤늦게 적지 못한다
     trailNew.length = 0;
+    trailHeld = 0;
     save('trail.v1', trail);
     showTrail = false;
     paintTrail();
@@ -1652,8 +1662,9 @@ export async function render({ rest = [] } = {}) {
     nextBox,
     el('h3', { text: '걸은 길' }),
     trailText,
+    trailFull,
     el('div', { class: 'actions' }, trailButton, trailClear),
-    el('p', { class: 'note', text: `걸은 길은 ${MOTION.TRAIL_DAYS}일 동안 남고 그 뒤에는 저절로 지워진다.` }),
+    el('p', { class: 'note', text: `걸은 길은 ${MOTION.TRAIL_DAYS}일 동안 남는다. 더 오래된 길은 새로 걸을 때 지워진다.` }),
     el('p', { class: 'note', text: '위치와 걸은 길은 이 폰 안에서만 쓴다. 홀 안은 부스 번호로 맞춘다.' }));
 
 

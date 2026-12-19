@@ -530,6 +530,39 @@ const sw = await readFile(join(dist, 'sw.js'), 'utf8');
 const version = await json('version.json').catch(() => null);
 const swFiles = JSON.parse(`[${(sw.match(/const FILES = \[(.*)\];/) || [])[1] || ''}]`);
 check(!!version && sw.includes(JSON.stringify(version.v)) && !sw.includes('__VERSION__'), `판 이름이 찍혔다 (${version?.v})`);
+// 파일 지문: 담아 둘 파일마다 하나씩 찍혀 있고 지은 파일과 맞다. 서비스 워커는 받은 파일의 지문이 다르면 담지 않는다(배포 직후에 섞여 온 옛 파일).
+{
+  const { sumOf, resum } = await import('./sums.mjs');
+  const swSums = JSON.parse(`[${(sw.match(/const SUMS = \[(.*)\];/) || [])[1] || ''}]`);
+  const off = [];
+  for (const [i, f] of swFiles.entries()) if (sumOf(await readFile(join(dist, f === './' ? 'index.html' : f))) !== swSums[i]) off.push(f);
+  const again = JSON.parse(`[${resum(sw, { 'store.js': 'x', 'index.html': 'y' }).match(/const SUMS = \[(.*)\];/)[1]}]`);
+  const moved = swFiles.filter((f, i) => again[i] !== swSums[i]).sort().join();
+  check(swFiles.length > 0 && swSums.length === swFiles.length && off.length === 0 && !sw.includes('__SUMS__') && !/cache\.addAll\(/.test(sw) && moved === './,index.html,store.js',
+    `파일 지문이 담아 둘 파일마다 찍혔고 지은 파일과 맞다 (${swSums.length}개 · 어긋난 것 ${off.slice(0, 3).join(' ') || '없음'})`);
+  // 담기(install)를 꾸민 서버로 돌려 본다: 모두 맞으면 담고, 하나라도 그 판의 것이 아니면 하나도 담지 않고 실패로 끝낸다. 쓰고 있는 담음은 건드리지 않는다.
+  const vm = await import('node:vm');
+  const { webcrypto } = await import('node:crypto');
+  const fresh = { 'a.js': 'aaa', 'b.js': 'bbb' };
+  const trial = async (served, { using = '' } = {}) => {
+    const store = new Map();
+    if (using) { store.set('ces2027use', new Map([['use', { text: async () => using }]])); store.set(using, new Map([['old', 1]])); }
+    const fakeCaches = { keys: async () => [...store.keys()], has: async (n) => store.has(n), delete: async (n) => store.delete(n), open: async (n) => { if (!store.has(n)) store.set(n, new Map()); const m = store.get(n); return { keys: async () => [...m.keys()].map((url) => ({ url })), match: async (k) => m.get(k), put: async (req, res) => { m.set(req.url, res); } }; } };
+    const handlers = {};
+    const res = (body) => ({ ok: body != null, status: body == null ? 404 : 200, clone() { return res(body); }, arrayBuffer: async () => new TextEncoder().encode(body).buffer });
+    const ctx = { self: { addEventListener: (k, f) => { handlers[k] = f; }, skipWaiting: async () => {}, crypto: webcrypto, clients: { claim: async () => {} }, registration: { scope: 'https://x/' }, location: { origin: 'https://x' } }, crypto: webcrypto, caches: fakeCaches, Request: class { constructor(url) { this.url = url; } }, Response: class {}, URL, Uint8Array,
+      fetch: async (req) => res(served[req.url]) };
+    const text = sw.replace(/const VERSION = [^;\n]+;/, "const VERSION = 'v';").replace(/const FILES = \[[^\n]*\];/, `const FILES = ${JSON.stringify(Object.keys(fresh))};`).replace(/const SUMS = \[[^\n]*\];/, `const SUMS = ${JSON.stringify(Object.values(fresh).map((b) => sumOf(b)))};`);
+    vm.runInNewContext(text, ctx);
+    let pending;
+    handlers.install({ waitUntil: (p) => { pending = p; } });
+    const failed = await pending.then(() => '', (e) => String(e.message || e));
+    return { failed, held: store.has('ces2027-v') ? [...store.get('ces2027-v').keys()].sort().join() : null };
+  };
+  const good = await trial(fresh), mixed = await trial({ ...fresh, 'b.js': '옛 bbb' }), missing = await trial({ 'a.js': 'aaa' }), inUse = await trial({ ...fresh, 'b.js': '옛 bbb' }, { using: 'ces2027-v' });
+  check(good.failed === '' && good.held === 'a.js,b.js' && /이 판의 파일이 아니다: b\.js/.test(mixed.failed) && mixed.held === null && /못 받았다: b\.js/.test(missing.failed) && missing.held === null && inUse.failed !== '' && inUse.held === 'old',
+    `서비스 워커: 받은 파일이 모두 이 판의 것일 때만 담는다. 하나라도 옛 파일이 섞였거나 못 받았으면 하나도 담지 않고 실패로 끝내고(다음에 다시 담는다), 쓰고 있는 담음은 건드리지 않는다 (섞임 "${mixed.failed}")`);
+}
 const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'tokens.js', 'frame.js', 'core.js', 'core.wasm', 'qr.js', 'route.js', 'prep.js', 'views/prep.js', 'map3d.js', 'views/card.js', 'views/got.js', 'views/record.js', 'photo.js', 'photo-store.js', 'idb.js', 'handoff.js', 'cardcode.js', 'cardface.js', 'cardfile.js', 'cardstage.js', 'cardkeep.js', 'card.css', 'views/plan.js', 'plancard.js', 'people-ui.js', 'views/rec.js', 'views/map.js', 'mapfind.js', 'views/list.js', 'exlist.js', 'halfday.js', 'hallgroups.js', 'bands.js', 'views/settings.js', 'views/diary.js', 'views/days.js', 'views/listen.js', 'views/talk.js', 'talk.js', 'speech.js', 'talk-ui.js', 'audio-store.js', 'share.js', 'colors.js', 'days.js', 'recommend.js', 'guide.js', 'alerts.js', 'notify.js', 'diary.js', 'locate.js', 'maps.js', 'data/places.json', 'data/booth-spots.json', 'data/info.json', 'version.json', 'manifest.webmanifest', 'icon/icon-192.png'];
 // 디자인 토큰: tokens.css가 값의 원본이고, 지도 코드가 쓰는 tokens.js의 기본값이 한 글자도 다르지 않아야 한다.
 // 화면 파일(app.css · views · 지도 코드)이 색을 직접 적지 않는 것도 본다 (design.md).
@@ -1121,20 +1154,31 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   const sum = mo.trailSummary(day), runs = mo.trailRuns(day);
   check(added.join() === 'true,false,true,true,true,true' && day.length === 5 && sum.walk === 27 && sum.ride === 100 && runs.length === 2 && runs[0].length === 3 && runs[1].length === 2,
     `지나온 길: ${M.TRAIL_STEP}m 넘게 움직였을 때만 점을 남기고, 걸은 거리 · 탄 거리를 따로 세며, 오래 끊기고 멀리 떨어진 곳은 잇지 않는다(걸은 ${sum.walk}m · 탄 ${sum.ride}m · 토막 ${runs.length})`);
-  for (let d = 1; d <= 9; d += 1) mo.trailAdd(trail, 0, 0, T0 + d * 86400000, 'walk');
+  for (let d = 1; d <= M.TRAIL_DAYS + 2; d += 1) mo.trailAdd(trail, 0, 0, T0 + d * 86400000, 'walk');
   const junk = mo.readTrail({ days: { '2027-01-06': [[1, 2, 3, 1], 'x', [NaN, 1, 2]], nope: [[1, 2, 3]], '2027-01-07': 5 } });
   check(Object.keys(trail.days).length === M.TRAIL_DAYS && Object.keys(mo.readTrail(null).days).length === 0 && Object.keys(mo.readTrail([1]).days).length === 0 && Object.keys(junk.days).join() === '2027-01-06' && junk.days['2027-01-06'].length === 1,
     `지나온 길은 ${M.TRAIL_DAYS}일 치만 남기고, 꼴이 틀린 저장값은 버린다`);
-  // 7일 치는 지난 7일이다(걸은 날 7개가 아니다): 오래 안 걷다가 다시 걸어도, 걷지 않고 열기만 해도 7일 지난 날은 지워진다.
+  // 30일 치는 지난 30일이다(걸은 날 30개가 아니다): 오래 안 걷다가 다시 걸으면(새 점을 적으면) 30일 지난 날은 지워진다.
+  // 열흘 연수(1/5 ~ 1/14)의 첫날 길이 다녀와서 후기를 쓸 때(1/21)까지 남아야 한다.
+  const D = M.TRAIL_DAYS, DAY = 86400000;
   const lull = { days: {} };
   mo.trailAdd(lull, 0, 0, T0, 'walk');
-  mo.trailAdd(lull, 0, 0, T0 + 6 * 86400000, 'walk');
-  const six = Object.keys(lull.days).length;
-  mo.trailAdd(lull, 0, 0, T0 + 20 * 86400000, 'walk');
-  const stale = { days: { [mo.dayKey(T0)]: [[0, 0, 1, 1]], [mo.dayKey(T0 + 6 * 86400000)]: [[0, 0, 2, 1]] } };
-  const cut7 = mo.trailPrune(stale, T0 + 7 * 86400000), cut6 = mo.trailPrune({ days: { [mo.dayKey(T0)]: [] } }, T0 + 6 * 86400000);
-  check(six === 2 && Object.keys(lull.days).join() === mo.dayKey(T0 + 20 * 86400000) && cut7 === 1 && Object.keys(stale.days).join() === mo.dayKey(T0 + 6 * 86400000) && cut6 === 0 && mo.trailKeepFrom(T0) === mo.dayKey(T0 - 6 * 86400000),
-    `지나온 길은 오늘을 넣어 지난 ${M.TRAIL_DAYS}일만 남긴다: 엿새 전은 남고 이레 전은 지워진다(걸은 날 수로 세지 않는다)`);
+  mo.trailAdd(lull, 0, 0, T0 + (D - 1) * DAY, 'walk');
+  const both = Object.keys(lull.days).length;
+  mo.trailAdd(lull, 0, 0, T0 + (2 * D + 13) * DAY, 'walk');
+  const stale = { days: { [mo.dayKey(T0)]: [[0, 0, 1, 1]], [mo.dayKey(T0 + (D - 1) * DAY)]: [[0, 0, 2, 1]] } };
+  const cutD = mo.trailPrune(stale, T0 + D * DAY), cutLast = mo.trailPrune({ days: { [mo.dayKey(T0)]: [] } }, T0 + (D - 1) * DAY);
+  const trip = { days: {} };
+  mo.trailAdd(trip, 0, 0, new Date(2027, 0, 5, 15).getTime(), 'walk');
+  mo.trailAdd(trip, 0, 0, new Date(2027, 0, 14, 9).getTime(), 'walk');
+  mo.trailAdd(trip, 0, 0, new Date(2027, 0, 21, 20).getTime(), 'walk');
+  check(D === 30 && both === 2 && Object.keys(lull.days).join() === mo.dayKey(T0 + (2 * D + 13) * DAY) && cutD === 1 && Object.keys(stale.days).join() === mo.dayKey(T0 + (D - 1) * DAY) && cutLast === 0 && mo.trailKeepFrom(T0) === mo.dayKey(T0 - (D - 1) * DAY)
+    && Object.keys(trip.days).sort().join() === '2027-01-05,2027-01-14,2027-01-21',
+    `지나온 길은 오늘을 넣어 지난 ${D}일만 남긴다: ${D - 1}일 전은 남고 ${D}일 전은 새 점을 적을 때 지워진다(걸은 날 수로 세지 않는다). 1/5에 걸은 길은 1/21에 걸어도 남아 있다`);
+  // 읽기만 할 때는 지우지 않는다(날짜가 앞선 폰으로 열기만 해서 길이 사라지지 않게). 지운 때가 지금보다 뒤면 믿지 않는다.
+  const far = mo.readTrail({ days: { '2026-01-01': [[1, 2, 3, 1]], '2027-01-05': [[1, 2, 3, 1]] } }, new Date(2027, 5, 1).getTime());
+  check(Object.keys(far.days).length === 2 && !('cleared' in mo.readTrail({ days: {}, cleared: 2000 }, 1000)) && mo.readTrail({ days: {}, cleared: 1000 }, 2000).cleared === 1000 && mo.readTrail({ days: {}, cleared: 1000 }, 1000).cleared === 1000,
+    '지나온 길: 읽기만 할 때는 오래된 날도 지우지 않고, 지운 때가 지금보다 뒤면 버린다(지금이거나 앞이면 그대로)');
   // 부스 번호로 자리를 맞춘 뒤의 첫 점(끊김 표시)은 앞 점과 잇지 않는다: 떨어진 거리가 걸은 거리에 들어가지 않는다.
   const hop = { days: {} };
   mo.trailAdd(hop, 0, 0, T0, 'walk'); mo.trailAdd(hop, 20, 0, T0 + 3000, 'walk');
@@ -1143,8 +1187,8 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   const first = { days: {} }; mo.trailAdd(first, 5, 5, T0, 'walk', M, true);
   check(hopSum.walk === 40 && hopRuns.length === 2 && hopDay[2][4] === 1 && hopDay[3].length === 4 && first.days[mo.dayKey(T0)][0].length === 4 && mo.readTrail(JSON.parse(JSON.stringify(hop))).days[mo.dayKey(T0)][2][4] === 1,
     `부스 번호로 맞춘 뒤의 첫 점은 앞 점과 잇지 않는다(200m 떨어진 두 토막: 걸은 ${hopSum.walk}m · 토막 ${hopRuns.length})`);
-  check(mo.readTrail({ days: {}, cleared: 123 }).cleared === 123 && !('cleared' in mo.readTrail({ days: {}, cleared: 'x' })) && /trailCut = true/.test(mapSrc83) && !/addTrail\(to, Date\.now\(\)/.test(mapSrc83) && /got > \(stored\.cleared \|\| 0\)/.test(mapSrc83) && /trailPrune\(trail, Date\.now\(\)\)/.test(mapSrc83),
-    '지도 화면: 부스 번호로 맞춘 점은 걸은 길에 남기지 않고 · 적기 전에 폰의 것을 다시 읽어 지우기 전의 점은 버리고 · 열 때 7일 지난 날을 지운다');
+  check(mo.readTrail({ days: {}, cleared: 123 }).cleared === 123 && !('cleared' in mo.readTrail({ days: {}, cleared: 'x' })) && /trailCut = true/.test(mapSrc83) && !/addTrail\(to, Date\.now\(\)/.test(mapSrc83) && /got > \(stored\.cleared \|\| 0\)/.test(mapSrc83) && !/trailPrune/.test(mapSrc83) && /if \(save\('trail\.v1', stored\)\) \{/.test(mapSrc83) && /trailHeld = trailNew\.length;/.test(mapSrc83) && /trailFull\.hidden = !trailHeld;/.test(mapSrc83),
+    '지도 화면: 부스 번호로 맞춘 점은 걸은 길에 남기지 않고 · 적기 전에 폰의 것을 다시 읽어 지우기 전의 점은 버리고 · 열 때는 지우지 않고 · 폰에 못 적으면 점을 들고 있다가 알린다');
   // 위치 · 지나온 길을 밖으로 보내지 않는다: 셈 모듈은 아무것도 불러오지도 보내지도 않고, 지도 화면은 폰 저장소(trail.v1)에만 적는다.
   const sends = /fetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|import\(/;
   const trailUse = mapSrc83.split('\n').filter((l) => /trail/i.test(l) && sends.test(l));

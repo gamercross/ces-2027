@@ -13,6 +13,7 @@ import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { join, extname } from 'node:path';
+import { resum } from '../scripts/sums.mjs';
 
 const args = process.argv.slice(2);
 const dist = args.find((a) => !a.startsWith('--')) || 'dist';
@@ -38,7 +39,11 @@ const server = createServer(async (req, res) => {
     if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
     let body = await readFile(file);
     // 새 판 흉내: 판 이름만 바꾼다(담는 목록은 그대로). 현장에서 새 판이 올라온 것과 같은 모양이다.
-    if (net.variant && (path === '/sw.js' || path === '/version.json')) body = Buffer.from(String(body).split(await baseVersion()).join(`${await baseVersion()}-new${net.variant}`));
+    // version.json의 내용이 바뀌므로 sw.js에 찍힌 그 파일의 지문도 맞춘다(안 맞추면 서비스 워커가 "이 판의 파일이 아니다"로 보고 담지 않는다).
+    if (net.variant && (path === '/sw.js' || path === '/version.json')) {
+      const base = await baseVersion(), renamed = (text) => String(text).split(base).join(`${base}-new${net.variant}`);
+      body = Buffer.from(path === '/sw.js' ? resum(renamed(body), { 'version.json': renamed(await readFile(join(dist, 'version.json'), 'utf8')) }) : renamed(body));
+    }
     net.served.push(path);
     res.writeHead(200, { 'content-type': types[extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
     res.end(body);

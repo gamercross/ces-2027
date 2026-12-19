@@ -1,9 +1,12 @@
 // 지은 것(dist)에 판 이름을 찍고, 서비스 워커가 담아 둘 파일 목록을 채운다.
 // 쓰는 법: node scripts/stamp.mjs dist
 // 판 이름 = 자료 받은 날짜 + 커밋 앞 일곱 글자. 자료나 코드가 바뀌면 판 이름이 바뀌고 폰이 새로 담는다.
+// 담아 둘 파일마다 지문(scripts/sums.mjs)도 찍는다. 서비스 워커는 받은 파일의 지문이 다르면 그 판의 것이 아니라고 보고 담지 않는다.
+// 이 뒤에 dist의 파일을 고치면 지문이 어긋나 폰이 담지 못한다: 찍기는 맨 끝에 한다.
 
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { sumOf } from './sums.mjs';
 
 const dist = process.argv[2] || 'dist';
 
@@ -32,6 +35,7 @@ const files = (await walk(dist))
 const list = ['./', ...files];
 const swPath = join(dist, 'sw.js');
 const sw = await readFile(swPath, 'utf8');
-if (!sw.includes("'__VERSION__'") || !sw.includes('/*__FILES__*/')) throw new Error('sw.js에 채울 자리가 없다 (이미 찍었거나 꼴이 바뀌었다)');
-await writeFile(swPath, sw.replace("'__VERSION__'", JSON.stringify(version)).replace('/*__FILES__*/', list.map((f) => JSON.stringify(f)).join(', ')));
-console.log(`판 이름 ${version} · 담아 둘 파일 ${list.length}개`);
+if (!sw.includes("'__VERSION__'") || !sw.includes('/*__FILES__*/') || !sw.includes('/*__SUMS__*/')) throw new Error('sw.js에 채울 자리가 없다 (이미 찍었거나 꼴이 바뀌었다)');
+const sums = await Promise.all(list.map(async (f) => sumOf(await readFile(join(dist, f === './' ? 'index.html' : f)))));
+await writeFile(swPath, sw.replace("'__VERSION__'", JSON.stringify(version)).replace('/*__FILES__*/', list.map((f) => JSON.stringify(f)).join(', ')).replace('/*__SUMS__*/', sums.map((x) => JSON.stringify(x)).join(', ')));
+console.log(`판 이름 ${version} · 담아 둘 파일 ${list.length}개 · 지문 ${sums.length}개`);
