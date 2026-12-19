@@ -29,7 +29,7 @@ import { findBox } from '../mapfind.js';
 import { createSheet } from '../mapsheet.js';
 import { attachFeel, groundAt } from '../mapfeel.js';
 import { estimate, fmtDistance } from '../nav.js';
-import { MOTION, along, createTracker, dayKey, modeText, readTrail, rideName, trailAdd, trailRuns as runsOf, trailSummary } from '../motion.js';
+import { MOTION, along, createTracker, dayKey, modeText, readTrail, rideName, trailAdd, trailPrune, trailRuns as runsOf, trailSummary } from '../motion.js';
 import { BOOTH_BOXES, BOOTH_DOTS, MAX_W, MIN_FONT, MIN_W, clip, layoutLabels, levelOf, nearPlaces, widthOf } from '../mapmath.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -1294,7 +1294,10 @@ export async function render({ rest = [] } = {}) {
       lastCampus = where.campus;
       return true;
     }
-    if (following && lastCampus === where.campus) {
+    if (walk && following && !navFollow) {
+      // 손으로 지도를 끈 뒤: 보는 곳은 그대로 두고 내 점만 옮긴다(3D와 같다). "내 위치" 단추를 누르면 다시 따라온다.
+      drawMe();
+    } else if (following && lastCampus === where.campus) {
       // 따라가기: 보는 크기는 그대로 두고 내 자리를 가운데로.
       const w = view[2] - view[0], h = view[3] - view[1];
       const [ax, az] = R(at[0], at[1]);
@@ -1331,7 +1334,10 @@ export async function render({ rest = [] } = {}) {
   let firstFix = true;
   const tracker = createTracker();
   let trail = readTrail(load('trail.v1', null));
-  let trailUnsaved = 0;
+  // 7일이 지난 날의 길은 지도를 열 때 지운다(폰에 적힌 것도 지운다).
+  if (trailPrune(trail, Date.now())) save('trail.v1', trail);
+  const trailNew = []; // 아직 폰에 적지 않은 점: [x, z, 위치의 때(ms), 걸음, 끊김, 받은 때(ms)]
+  let trailCut = false; // 부스 번호로 자리를 맞췄다: 다음에 남기는 점은 앞 점과 잇지 않는다
   const calm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
   const followButton = el('button', { class: 'btn ghost', type: 'button', text: '따라가기 켜기', 'aria-pressed': 'false' });
   const followState = el('p', { class: 'note follow-state', role: 'status', hidden: true });
@@ -1398,11 +1404,21 @@ export async function render({ rest = [] } = {}) {
     return true;
   }
   // 걸은 길: 폰에만 남긴다. 여섯 점마다, 그리고 멈출 때 적는다.
-  const saveTrail = () => { if (trailUnsaved) { trailUnsaved = 0; save('trail.v1', trail); } };
+  // 적기 전에 폰에 있는 것을 다시 읽어 거기에 새 점만 보탠다: 그 사이에 다른 지도(다시 그려진 지도 · 다른 창)가 길을 지웠으면 지운 것이 되살아나지 않는다.
+  // 지우기 전에 받은 점은 버린다(받은 때는 이 폰의 시계로 견준다).
+  const saveTrail = () => {
+    if (!trailNew.length) return;
+    const stored = readTrail(load('trail.v1', null));
+    for (const [x, z, t, mode, cut, got] of trailNew.splice(0)) if (got > (stored.cleared || 0)) trailAdd(stored, x, z, t, mode, MOTION, cut);
+    trail = stored;
+    save('trail.v1', trail);
+    if (frame.isConnected) paintTrail();
+  };
   function addTrail(at, t, mode) {
-    if (!at || !trailAdd(trail, at[0], at[1], t, mode)) return;
-    trailUnsaved += 1;
-    if (trailUnsaved >= 6) saveTrail();
+    if (!at || !trailAdd(trail, at[0], at[1], t, mode, MOTION, trailCut)) return;
+    trailNew.push([at[0], at[1], t, mode, trailCut, Date.now()]);
+    trailCut = false;
+    if (trailNew.length >= 6) saveTrail();
     paintTrail();
     if (showTrail && !meMove) drawMe();
   }
@@ -1447,8 +1463,8 @@ export async function render({ rest = [] } = {}) {
     }
     clearTimeout(clearArmed);
     clearArmed = 0;
-    trail = { days: {} };
-    trailUnsaved = 0;
+    trail = { days: {}, cleared: Date.now() }; // 지운 때를 남긴다: 다른 지도가 그 전에 받아 둔 점을 뒤늦게 적지 못한다
+    trailNew.length = 0;
     save('trail.v1', trail);
     showTrail = false;
     paintTrail();
@@ -1546,9 +1562,9 @@ export async function render({ rest = [] } = {}) {
     }
   });
   window.addEventListener('pagehide', saveTrail);
-  window.addEventListener('hashchange', () => {
-    if (!location.hash.startsWith('#/map')) stopFollow();
-  });
+  // 주소가 바뀌면 이 지도는 떠나거나 다시 그려진다(앱은 주소가 바뀔 때마다 화면을 새로 그린다). 어느 쪽이든 바로 멈추고 걸은 길을 적는다:
+  // 다음 위치가 올 때까지 옛 지켜보기를 살려 두면, 그 사이에 새 지도에서 지운 길을 옛 지도가 다시 적는다.
+  window.addEventListener('hashchange', () => { if (following || watchId != null) stopFollow(); else saveTrail(); });
   // 손으로 지도를 끌면 보는 곳이 나를 따라오지 않는다(「나」는 계속 옮겨 간다). "내 위치" 단추를 누르면 다시 따라온다.
   frame.addEventListener('pointerdown', () => { navFollow = false; }, true);
   const boothInput = el('input', { type: 'text', inputmode: 'text', autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false', placeholder: '가까운 부스 번호 (예: 14731)', 'aria-label': '가까운 부스 번호', 'aria-describedby': 'map-where-note' });
@@ -1562,7 +1578,23 @@ export async function render({ rest = [] } = {}) {
     setWhere({ by: 'booth', campus: placeBy.get(hit.place)?.c, place: hit.place, code: hit.code, x: hit.x, z: hit.z, at: Date.now() });
     return { hit, from, note: exact.length > 1 ? `같은 이름의 부스가 ${exact.length}곳 있어 첫 곳으로 맞췄다.` : exact.length ? '부스 번호로 맞췄다. 자리는 짐작이다.' : `그 번호는 자료에 없어 가장 가까운 ${hit.code}로 맞췄다.` };
   }
-  // 부스 번호로 맞췄을 때: 앞 자리를 알고 600m 안이면 거기서 새 자리까지 걸어가는 모습으로 잇는다(홀 안의 길은 모르니 곧게). 걸은 길에는 새 자리만 남긴다.
+  // 숫자 부스 번호가 어느 홀의 것인가(공식 번호 범위). 범위 밖이거나 숫자가 아니면 null.
+  const hallOfNumber = (text) => { const m = text.match(/^(\d+)[a-zA-Z]?$/); const n = m ? parseInt(m[1], 10) : null; return n == null ? null : (places.boothRules?.numbers || []).find((r) => n >= r.from && n <= r.to)?.place || null; };
+  // 맞추기 전에: 그 번호의 홀 자료를 아직 안 받았으면 받고 나서 찾는다(지도를 열자마자 적은 있는 번호를 「찾지 못했다」고 하지 않게). 받는 동안 say로 알린다.
+  async function fitBoothLoaded(text, say) {
+    const hall = findBooth(spots, text).length ? null : hallOfNumber(text);
+    let missed = false;
+    if (hall && !fullDone && !loaded.has(hall)) {
+      say('그 홀의 부스 자료를 받는 중이다.');
+      await ensureHall(hall).catch(() => { missed = true; });
+    }
+    if (!frame.isConnected) return { hit: null, note: '' };
+    const got = fitBooth(text);
+    if (!got.hit && missed) got.note = '그 홀의 부스 자료를 받지 못했다. 인터넷이 될 때 다시 맞춘다.';
+    return got;
+  }
+  // 부스 번호로 맞췄을 때: 앞 자리를 알고 600m 안이면 거기서 새 자리까지 걸어가는 모습으로 잇는다(홀 안의 길은 모르니 곧게).
+  // 걸은 길에는 남기지 않는다: 번호를 적어 자리를 고친 것이지 걸은 것이 아니다. 그 뒤에 다시 걸어서 남기는 첫 점은 앞 점과 잇지 않는다.
   function walkToBooth(hit, from) {
     const to = [hit.x, hit.z];
     tracker.reset();
@@ -1571,13 +1603,14 @@ export async function render({ rest = [] } = {}) {
     const d = from ? Math.hypot(to[0] - from[0], to[1] - from[1]) : Infinity;
     if (from && d <= 600) { meShown = from; walkTo(to, Math.min(2.5, Math.max(0.8, d / 40)), { as: 'walk' }); }
     else meShown = to;
-    addTrail(to, Date.now(), 'walk');
+    trailCut = true;
   }
-  boothForm.addEventListener('submit', (ev) => {
+  boothForm.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const text = boothInput.value.trim();
     if (!text) return;
-    const { hit, note, from } = fitBooth(text);
+    const { hit, note, from } = await fitBoothLoaded(text, (s) => { whereNote.textContent = s; });
+    if (!frame.isConnected) return;
     whereNote.textContent = note;
     if (!hit) return;
     gpsNote = '';
@@ -1588,11 +1621,12 @@ export async function render({ rest = [] } = {}) {
   // 길 안내 판 안의 같은 칸: 위치를 못 쓸 때 판에서 바로 맞춘다(아래 묶음까지 굴리지 않게). 맞추면 판이 거리 · 분으로 바뀐다.
   const navInput = el('input', { type: 'text', inputmode: 'text', autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false', placeholder: '가까운 부스 번호', 'aria-label': '가까운 부스 번호' });
   const navForm = el('form', { class: 'inline nav-form', hidden: true }, el('label', { class: 'field' }, navInput), el('button', { class: 'btn', type: 'submit', text: '맞추기' }));
-  navForm.addEventListener('submit', (ev) => {
+  navForm.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const text = navInput.value.trim();
     if (!text) return;
-    const { hit, note, from } = fitBooth(text);
+    const { hit, note, from } = await fitBoothLoaded(text, gpsSay);
+    if (!frame.isConnected) return;
     if (!hit) { gpsSay(note); return; }
     navInput.value = '';
     navInput.blur();
@@ -1619,6 +1653,7 @@ export async function render({ rest = [] } = {}) {
     el('h3', { text: '걸은 길' }),
     trailText,
     el('div', { class: 'actions' }, trailButton, trailClear),
+    el('p', { class: 'note', text: `걸은 길은 ${MOTION.TRAIL_DAYS}일 동안 남고 그 뒤에는 저절로 지워진다.` }),
     el('p', { class: 'note', text: '위치와 걸은 길은 이 폰 안에서만 쓴다. 홀 안은 부스 번호로 맞춘다.' }));
 
 

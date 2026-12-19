@@ -8,13 +8,64 @@ await run({ title: 'map3dfirst', timeout: 25000 }, async (t) => {
   const URL = t.url;
   const check = t.check;
   const consoleErrors = [];
-  const watch = (page) => page.on('console', (m) => { if (m.type() === 'error' && page.url().startsWith(URL) && !t.left(m.text()) && !/Failed to load resource/.test(m.text())) consoleErrors.push(m.text().slice(0, 160)); });
+  // ---- 새로 고친 뒤 앱이 스스로 한 번 더 여는 것: 첫 쪽(index.html)이 "새로 고침인데 적어 둔 판이 없으면" 새 파일을 받고 한 번 다시 연다(main에도 있는 동작).
+  // 그 순간 앱은 자기 지도 화면이 받던 data/places.json을 끊고, app.js가 그것을 콘솔에 "TypeError: Load failed"로 적는다(WebKit에서 다섯 번에 네 번까지 봤다).
+  // 시험이 기다린다고 없어지는 오류가 아니라서, 아래가 모두 맞는 오류만 세지 않는다. 그 밖의 콘솔 오류는 그대로 센다(reloadSettled가 쓴다).
+  //   ① 시험의 새로 고침부터 앱의 두 번째 열림까지의 사이에 났다  ② 그 사이에 data/places.json 요청이 cancelled로 끊긴 것을 봤다(다른 주소가 끊긴 것으로는 빼지 않는다)
+  //   ③ 글이 정확히 "TypeError: Load failed"다  ④ 두 번째 열림 뒤에 장소 자료를 받고 지도가 그려졌다(회복되지 않았으면 앱의 흠이라 그대로 붉다)
+  //   끊긴 요청 하나에 오류 하나만 뺀다. 앱 쪽에서 고칠 것(이 PR에서는 안 고친다): 스스로 다시 열 때 끊긴 받기를 app.js가 오류로 적는다.
+  const LOAD_FAILED = 'TypeError: Load failed';
+  const isPlacesCut = (url, why) => { try { return new globalThis.URL(url).pathname === '/data/places.json' && /cancel/i.test(why || ''); } catch { return false; } };
+  // 사이에 모은 것 가운데 셀 오류 수. held = 사이에 난 "TypeError: Load failed" · cut = 끊긴 places.json(다른 주소는 세지 않는다).
+  const countHeld = ({ held, cut, reopened, recovered }) => held - (reopened && recovered ? Math.min(held, cut) : 0);
+  let gap = null; // 지금 열려 있는 사이: { page, open, held, cut, other }
+  const watch = (page) => page.on('console', (m) => {
+    if (!(m.type() === 'error' && page.url().startsWith(URL) && !t.left(m.text()) && !/Failed to load resource/.test(m.text()))) return;
+    if (gap?.open && gap.page === page && m.text() === LOAD_FAILED) { gap.held += 1; return; } // 사이가 닫힐 때 셀지 정한다
+    consoleErrors.push(m.text().slice(0, 160));
+  });
   const three = (page, fn, arg) => page.evaluate(([src, a]) => { const p = document.querySelector('#view > .page'); return new Function('t', 'm', 'a', `return (${src})(t, m, a)`)(p.three, p.mapApi, a); }, [fn.toString(), arg]);
   // 그 쪽이 3D 조각을 불러왔나(서비스 워커가 미리 담아 두는 것은 세지 않는다).
   const got3d = (page) => page.evaluate(() => performance.getEntriesByType('resource').some((e) => /\/map3d\.js(\?|$)/.test(e.name)));
   const settle = (page, ms = 600) => page.waitForTimeout(ms);
   const state = (page) => page.evaluate(() => { const x = document.querySelector('.mapx'), c = document.querySelector('.map-frame canvas.map'); return { mode: x?.dataset.mode, canvas: !!c, svg: !!document.querySelector('.map-frame svg.map'), faces: Number(c?.dataset.faces || 0), labels: Number(c?.dataset.labels || 0), ms: Number(x?.dataset.ms3d || 0), slow: !document.querySelector('.map-slow')?.hidden, stored: localStorage.getItem('ces2027.mapMode.v1') }; });
   const open = async (page, hash = '#/map') => { await page.goto('about:blank'); await page.goto(`${URL}${hash}`); await page.locator('.map-frame .map').waitFor(); };
+  // 새로 고치고, 앱이 스스로 한 번 더 열면 그것이 끝날 때까지 기다린다. 다시 열지는 새로 고치기 전에 첫 쪽의 글과 같은 물음으로 미리 안다
+  // (서비스 워커가 이 쪽을 맡고 있고 · 적어 둔 판이 지금 판과 다르고 · 지금 판을 담아 두었나. 맡을 때까지 3초는 기다려 본다).
+  const reloadSettled = async (page) => {
+    const again = await page.evaluate(async () => {
+      if (!window.caches || !navigator.serviceWorker) return false;
+      const j = await fetch('version.json', { cache: 'reload' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      if (!j?.v) return false;
+      const cur = `ces2027-${j.v}`;
+      if (localStorage.getItem('ces2027.boot.v1') === cur) return false;
+      for (let i = 0; i < 60; i += 1) { if (navigator.serviceWorker.controller && (await caches.has(cur))) return true; await new Promise((done) => setTimeout(done, 50)); }
+      return false;
+    });
+    const mine = { page, open: true, held: 0, cut: 0, other: 0, otherUrl: '' };
+    let loads = 0;
+    const onLoad = () => { loads += 1; if (loads >= 2) mine.open = false; };
+    const onFail = (r) => { if (!mine.open) return; if (isPlacesCut(r.url(), r.failure()?.errorText)) mine.cut += 1; else { mine.other += 1; mine.otherUrl ||= r.url().replace(URL, '').slice(0, 60); } };
+    page.on('load', onLoad);
+    page.on('requestfailed', onFail);
+    gap = mine;
+    await page.reload();
+    const end = Date.now() + 15000;
+    while (again && loads < 2 && Date.now() < end) await page.waitForTimeout(50);
+    mine.open = false;
+    page.off('load', onLoad);
+    page.off('requestfailed', onFail);
+    const reopened = loads >= 2;
+    // 회복됐나: 다시 열린 쪽이 장소 자료를 받았고 지도가 그려져 있다.
+    await page.locator('.map-frame .map').waitFor().catch(() => {});
+    await settle(page, 900);
+    const now = await page.evaluate(() => { const p = document.querySelector('#view > .page'); return { places: p?.mapApi?.places?.places?.length || 0, shapes: document.querySelectorAll('.map-frame svg.map polygon').length + Number(document.querySelector('.map-frame canvas.map')?.dataset.faces || 0), failed: !!document.querySelector('#view .panel.notice[role="alert"]') }; });
+    const recovered = now.places > 0 && now.shapes > 0 && !now.failed;
+    check(recovered, `새로 고친 뒤${reopened ? '(앱이 스스로 한 번 더 연 뒤)' : ''} 장소 자료를 받고 지도가 그려져 있다 (장소 ${now.places}곳 · 그린 면 ${now.shapes}${now.failed ? ' · "화면을 불러오지 못했다"' : ''})`);
+    const counted = countHeld({ ...mine, reopened, recovered });
+    for (let i = 0; i < counted; i += 1) consoleErrors.push(LOAD_FAILED);
+    t.info(`새로 고침 뒤 앱이 스스로 한 번 더 열었나: ${again ? (reopened ? '열었다' : '열 줄 알았는데 15초 안에 열지 않았다') : '열지 않는다'} · 그 사이에 끊긴 data/places.json ${mine.cut}개 · 그 밖에 실패한 요청 ${mine.other}개${mine.otherUrl ? `(${mine.otherUrl})` : ''} · "${LOAD_FAILED}" ${mine.held}개 가운데 센 것 ${counted}개`);
+  };
   const lookLvcc = async (page) => { await three(page, (th, m) => { const c = m.L.campuses.find((x) => x.k === 'lvcc'); m.goBox(m.pad(c.box, 60), { ms: 0 }); }); await settle(page, 900); };
   const overlaps = (rects) => { let n = 0; for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) { const a = rects[i], b = rects[j]; if (a[0] < b[2] - 0.5 && b[0] < a[2] - 0.5 && a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5) n++; } return n; };
   // 지금 화면의 글자: 가장 작은 크기 · 겹친 쌍 · 글.
@@ -240,6 +291,19 @@ await run({ title: 'map3dfirst', timeout: 25000 }, async (t) => {
     CanvasRenderingContext2D.prototype.fillRect = function (x, y, w, h) { if (x === 0 && y === 0 && w > 300 && this.canvas.classList.contains('map')) { const end = Date.now() + 150; while (Date.now() < end); } return fillRect.call(this, x, y, w, h); };
   } });
   watch(slow.page);
+  // 거름이 다른 것을 가리지 않는지 일부러 넣어 본다(이때는 붉어야 맞다): --inject=other는 사이 안에서 다른 주소를 끊고 같은 글을 적고, --inject=late는 두 번째 열림 뒤에 같은 글을 적는다.
+  const inject = (process.argv.find((a) => a.startsWith('--inject=')) || '').slice(9);
+  if (inject) {
+    if (inject === 'other') await slow.page.route('**/data/osm-map.json', (route) => route.abort()); // 다른 주소(길 · 건물 자료)를 끊는다. 앱은 이것 없이도 지도를 그린다
+    await slow.context.addInitScript((kind) => {
+      // 이 폰이 연 쪽의 차례: 1 = 처음 연 쪽 · 2 = 시험이 새로 고친 쪽(사이 안) · 3 = 앱이 스스로 다시 연 쪽.
+      const n = Number(sessionStorage.getItem('test.docs') || 0) + 1;
+      sessionStorage.setItem('test.docs', String(n));
+      if (kind === 'other' && n === 2) console.error('TypeError: Load failed');
+      if (kind === 'late' && n === 3) addEventListener('load', () => setTimeout(() => console.error('TypeError: Load failed'), 300));
+    }, inject);
+    t.info(`일부러 넣음(--inject=${inject}): 이 판은 "콘솔 오류 0"이 붉어야 맞다`);
+  }
   await slow.page.goto(`${URL}#/map`);
   await slow.page.locator('.map-frame svg.map').waitFor();
   await settle(slow.page, 900);
@@ -247,7 +311,7 @@ await run({ title: 'map3dfirst', timeout: 25000 }, async (t) => {
   const flag = await slow.page.evaluate(() => sessionStorage.getItem('ces2027.map3dSlow'));
   check(s.mode === '2d' && s.svg && !s.canvas && s.ms > 90 && flag === '1', `느린 폰(한 장 ${s.ms}ms)에서는 2D 지도가 열린다`);
   check(s.slow && (await slow.page.locator('.map-slow').innerText()) === '3D가 느려 2D로 열었다' && s.stored !== '"2d"', '"3D가 느려 2D로 열었다"가 보이고, 사람이 고른 것으로 남기지는 않는다');
-  await slow.page.reload();
+  await reloadSettled(slow.page);
   await slow.page.locator('.map-frame svg.map').waitFor();
   await settle(slow.page, 900);
   s = await state(slow.page);
@@ -258,5 +322,10 @@ await run({ title: 'map3dfirst', timeout: 25000 }, async (t) => {
   check(s.mode === '3d' && !s.slow, '그래도 3D 단추를 누르면 3D를 연다(고르는 것은 사람이다)');
   await slow.context.close();
 
+  // 거름의 셈: 조건이 하나라도 어긋나면 센다.
+  const yes = { held: 1, cut: 1, reopened: true, recovered: true };
+  check(countHeld(yes) === 0 && countHeld({ ...yes, held: 2 }) === 1 && countHeld({ ...yes, cut: 0 }) === 1 && countHeld({ ...yes, reopened: false }) === 1 && countHeld({ ...yes, recovered: false }) === 1
+    && isPlacesCut(`${URL}data/places.json`, 'cancelled') && !isPlacesCut(`${URL}data/osm-map.json`, 'cancelled') && !isPlacesCut(`${URL}data/places.json`, 'Could not connect to the server.') && !isPlacesCut(`${URL}x/data/places.json`, 'cancelled'),
+    '거름의 셈: 끊긴 places.json 하나에 "TypeError: Load failed" 하나만 빼고, 둘째 오류 · places.json이 안 끊긴 때(다른 주소만 끊긴 때) · 다시 열지 않은 때 · 회복되지 않은 때는 센다');
   check(consoleErrors.length === 0, `콘솔 오류 0 (${consoleErrors.length}개${consoleErrors.length ? `: ${consoleErrors.slice(0, 3).join(' | ')}` : ''})`);
 });

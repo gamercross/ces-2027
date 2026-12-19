@@ -24,7 +24,7 @@ export const MOTION = {
   RAIL_NEAR: 35, // 모노레일 줄에서 이 거리(m) 안에서 타고 있으면 모노레일이다
   TRAIL_STEP: 10, // 지나온 길은 이만큼(m) 움직였을 때 한 점을 남긴다
   TRAIL_MAX: 1500, // 하루에 남기는 점 수(넘으면 오래된 점을 하나 걸러 하나 솎는다)
-  TRAIL_DAYS: 7, // 남겨 두는 날 수
+  TRAIL_DAYS: 7, // 남겨 두는 날: 오늘을 넣어 지난 7일. 그보다 오래된 날은 지운다(걸은 날 7개가 아니다)
   TRAIL_GAP_M: 50, // 지나온 길의 두 점이 MAX_GAP_S 넘게 끊기고 이만큼(m) 넘게 떨어졌으면 잇지 않는다(그 사이는 모르는 길이다)
 };
 
@@ -158,27 +158,38 @@ export function along(pts, u) {
   return { at: pts[pts.length - 1], dir: [0, 0], meters: total };
 }
 
-// ---- 지나온 길: { days: { 'YYYY-MM-DD': [[x, z, 초, 걸음(0 모름 · 1 걷기 · 2 타기)], …] } }. 폰에만 남긴다.
+// ---- 지나온 길: { days: { 'YYYY-MM-DD': [[x, z, 초, 걸음(0 모름 · 1 걷기 · 2 타기), 끊김(1이면 앞 점과 잇지 않는다)?], …] }, cleared?: 지운 때(ms) }. 폰에만 남긴다.
 export const dayKey = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const MODE_CODE = { walk: 1, ride: 2 };
 const cleanTrail = (trail) => (trail && typeof trail === 'object' && trail.days && typeof trail.days === 'object' && !Array.isArray(trail.days) ? trail : { days: {} });
 
+// 남겨 두는 가장 오래된 날: now(ms)의 날을 넣어 TRAIL_DAYS일.
+export const trailKeepFrom = (now, M = MOTION) => { const d = new Date(now); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() - (M.TRAIL_DAYS - 1)); return dayKey(d.getTime()); };
+// 그보다 오래된 날을 지운다. 지운 날 수를 돌려준다. trail을 고쳐 쓴다.
+export function trailPrune(trail, now, M = MOTION) {
+  const from = trailKeepFrom(now, M);
+  let n = 0;
+  for (const k of Object.keys(trail.days)) if (k < from) { delete trail.days[k]; n += 1; }
+  return n;
+}
+
 // 점 하나를 더한다(앞 점에서 TRAIL_STEP 넘게 움직였을 때만). 더했으면 true. trail을 고쳐 쓴다.
-export function trailAdd(trail, x, z, t, mode, M = MOTION) {
+// cut이면 앞 점과 잇지 않는다(부스 번호로 자리를 맞춘 뒤의 첫 점: 그 사이는 걸은 길이 아니다).
+export function trailAdd(trail, x, z, t, mode, M = MOTION, cut = false) {
   const days = trail.days;
   const key = dayKey(t);
   const list = (days[key] ||= []);
   const last = list[list.length - 1];
   if (last && Math.hypot(x - last[0], z - last[1]) < M.TRAIL_STEP) return false;
-  list.push([Math.round(x * 10) / 10, Math.round(z * 10) / 10, Math.round(t / 1000), MODE_CODE[mode] || 0]);
+  list.push([Math.round(x * 10) / 10, Math.round(z * 10) / 10, Math.round(t / 1000), MODE_CODE[mode] || 0, ...(cut && last ? [1] : [])]);
   if (list.length > M.TRAIL_MAX) days[key] = list.filter((_, i) => i % 2 === 0 || i >= list.length - 200);
-  const keys = Object.keys(days).sort();
-  for (const old of keys.slice(0, Math.max(0, keys.length - M.TRAIL_DAYS))) delete days[old];
+  trailPrune(trail, t, M);
   return true;
 }
 
 // 두 점 사이가 끊겼나: 오래 끊기고(MAX_GAP_S) 멀리 떨어졌으면(TRAIL_GAP_M) 그 사이는 모르는 길이라 잇지 않는다. 한자리에 오래 서 있던 것은 끊긴 것이 아니다.
-const broken = (a, b, M) => b[2] - a[2] > M.MAX_GAP_S && Math.hypot(b[0] - a[0], b[1] - a[1]) > M.TRAIL_GAP_M;
+// 끊김 표시가 달린 점(부스 번호로 맞춘 뒤의 첫 점)도 앞 점과 잇지 않는다.
+const broken = (a, b, M) => b[4] === 1 || (b[2] - a[2] > M.MAX_GAP_S && Math.hypot(b[0] - a[0], b[1] - a[1]) > M.TRAIL_GAP_M);
 
 // 그 날 길을 이어진 토막들로 나눈다(그릴 때 쓴다). [[[x, z], …], …] — 점이 둘 이상인 토막만.
 export function trailRuns(list, M = MOTION) {
@@ -208,5 +219,6 @@ export function trailSummary(list, M = MOTION) {
 export function readTrail(raw) {
   const t = cleanTrail(raw);
   for (const [k, list] of Object.entries(t.days)) if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !Array.isArray(list)) delete t.days[k]; else t.days[k] = list.filter((p) => Array.isArray(p) && p.slice(0, 3).every(Number.isFinite));
+  if (!Number.isFinite(t.cleared)) delete t.cleared;
   return t;
 }

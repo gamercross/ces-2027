@@ -1125,6 +1125,26 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   const junk = mo.readTrail({ days: { '2027-01-06': [[1, 2, 3, 1], 'x', [NaN, 1, 2]], nope: [[1, 2, 3]], '2027-01-07': 5 } });
   check(Object.keys(trail.days).length === M.TRAIL_DAYS && Object.keys(mo.readTrail(null).days).length === 0 && Object.keys(mo.readTrail([1]).days).length === 0 && Object.keys(junk.days).join() === '2027-01-06' && junk.days['2027-01-06'].length === 1,
     `지나온 길은 ${M.TRAIL_DAYS}일 치만 남기고, 꼴이 틀린 저장값은 버린다`);
+  // 7일 치는 지난 7일이다(걸은 날 7개가 아니다): 오래 안 걷다가 다시 걸어도, 걷지 않고 열기만 해도 7일 지난 날은 지워진다.
+  const lull = { days: {} };
+  mo.trailAdd(lull, 0, 0, T0, 'walk');
+  mo.trailAdd(lull, 0, 0, T0 + 6 * 86400000, 'walk');
+  const six = Object.keys(lull.days).length;
+  mo.trailAdd(lull, 0, 0, T0 + 20 * 86400000, 'walk');
+  const stale = { days: { [mo.dayKey(T0)]: [[0, 0, 1, 1]], [mo.dayKey(T0 + 6 * 86400000)]: [[0, 0, 2, 1]] } };
+  const cut7 = mo.trailPrune(stale, T0 + 7 * 86400000), cut6 = mo.trailPrune({ days: { [mo.dayKey(T0)]: [] } }, T0 + 6 * 86400000);
+  check(six === 2 && Object.keys(lull.days).join() === mo.dayKey(T0 + 20 * 86400000) && cut7 === 1 && Object.keys(stale.days).join() === mo.dayKey(T0 + 6 * 86400000) && cut6 === 0 && mo.trailKeepFrom(T0) === mo.dayKey(T0 - 6 * 86400000),
+    `지나온 길은 오늘을 넣어 지난 ${M.TRAIL_DAYS}일만 남긴다: 엿새 전은 남고 이레 전은 지워진다(걸은 날 수로 세지 않는다)`);
+  // 부스 번호로 자리를 맞춘 뒤의 첫 점(끊김 표시)은 앞 점과 잇지 않는다: 떨어진 거리가 걸은 거리에 들어가지 않는다.
+  const hop = { days: {} };
+  mo.trailAdd(hop, 0, 0, T0, 'walk'); mo.trailAdd(hop, 20, 0, T0 + 3000, 'walk');
+  mo.trailAdd(hop, 220, 0, T0 + 9000, 'walk', M, true); mo.trailAdd(hop, 240, 0, T0 + 12000, 'walk');
+  const hopDay = hop.days[mo.dayKey(T0)], hopSum = mo.trailSummary(hopDay), hopRuns = mo.trailRuns(hopDay);
+  const first = { days: {} }; mo.trailAdd(first, 5, 5, T0, 'walk', M, true);
+  check(hopSum.walk === 40 && hopRuns.length === 2 && hopDay[2][4] === 1 && hopDay[3].length === 4 && first.days[mo.dayKey(T0)][0].length === 4 && mo.readTrail(JSON.parse(JSON.stringify(hop))).days[mo.dayKey(T0)][2][4] === 1,
+    `부스 번호로 맞춘 뒤의 첫 점은 앞 점과 잇지 않는다(200m 떨어진 두 토막: 걸은 ${hopSum.walk}m · 토막 ${hopRuns.length})`);
+  check(mo.readTrail({ days: {}, cleared: 123 }).cleared === 123 && !('cleared' in mo.readTrail({ days: {}, cleared: 'x' })) && /trailCut = true/.test(mapSrc83) && !/addTrail\(to, Date\.now\(\)/.test(mapSrc83) && /got > \(stored\.cleared \|\| 0\)/.test(mapSrc83) && /trailPrune\(trail, Date\.now\(\)\)/.test(mapSrc83),
+    '지도 화면: 부스 번호로 맞춘 점은 걸은 길에 남기지 않고 · 적기 전에 폰의 것을 다시 읽어 지우기 전의 점은 버리고 · 열 때 7일 지난 날을 지운다');
   // 위치 · 지나온 길을 밖으로 보내지 않는다: 셈 모듈은 아무것도 불러오지도 보내지도 않고, 지도 화면은 폰 저장소(trail.v1)에만 적는다.
   const sends = /fetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|import\(/;
   const trailUse = mapSrc83.split('\n').filter((l) => /trail/i.test(l) && sends.test(l));
