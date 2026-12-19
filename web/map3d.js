@@ -689,9 +689,47 @@ export function create(L, places, on = {}) {
     // 점: 내 자리 · 가는 곳 (2D와 같은 크기).
     // 점 하나를 세운다(내 자리 · 가는 곳). 「나」를 다른 모습으로 세우려면 이 함수 하나를 고친다: d는 { x, z, k(장소), r, fill, stroke, width, pin(가는 곳 핀) }.
     shownDots = [];
+    // 「나」의 모습(R83): 따라가는 동안에는 점 대신 걷는 사람 · 탈것이 선다. 발끝이 내 자리다. 크기는 화면 px로 늘 같다.
+    //   서 있음 = 선 사람, 걷는 중 = 다리 · 팔이 걸음(step 0 ~ 1)에 맞춰 벌어진 사람, 타는 중 = 창 셋 달린 탈것. 어림(rough)이면 흐리게 선 사람.
+    const standMe = (sx, sy, st) => {
+      const round = (x, y, w2, h2, r) => { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w2, y, x + w2, y + h2, r); ctx.arcTo(x + w2, y + h2, x, y + h2, r); ctx.arcTo(x, y + h2, x, y, r); ctx.arcTo(x, y, x + w2, y, r); ctx.closePath(); };
+      const stroke2 = (path, width) => { ctx.lineWidth = width + 3; ctx.strokeStyle = T.panel; path(); ctx.stroke(); ctx.lineWidth = width; ctx.strokeStyle = T.accent; path(); ctx.stroke(); };
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.scale(SCALE, SCALE);
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.ellipse(0, 0, 9, 3.4, 0, 0, Math.PI * 2); ctx.fillStyle = withAlpha(T.ink, 0.2); ctx.fill();
+      if (st.rough) ctx.globalAlpha = 0.5;
+      if (st.mode === 'ride' && !st.rough) {
+        round(-16, -21, 32, 16, 4.5); ctx.fillStyle = T.accent; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = T.panel; ctx.stroke();
+        ctx.fillStyle = T.panel;
+        for (const x of [-12, -3.5, 5]) { round(x, -17.5, 7, 5.5, 1.2); ctx.fill(); }
+        for (const x of [-9, 9]) { ctx.beginPath(); ctx.arc(x, -4, 3, 0, Math.PI * 2); ctx.fillStyle = T.ink; ctx.fill(); ctx.lineWidth = 1.4; ctx.strokeStyle = T.panel; ctx.stroke(); }
+      } else {
+        const walk = st.mode === 'walk' && !st.rough;
+        const swing = walk ? Math.sin((st.step || 0) * Math.PI * 2) * 5 : 0;
+        const feet = walk ? [swing, -swing] : [2.4, -2.4];
+        stroke2(() => { ctx.beginPath(); for (const fx of feet) { ctx.moveTo(0, -12); ctx.lineTo(fx, -0.5); } }, 3.2);
+        if (walk) stroke2(() => { ctx.beginPath(); for (const ax of [-swing * 0.8, swing * 0.8]) { ctx.moveTo(0, -21); ctx.lineTo(ax, -14); } }, 2.4);
+        stroke2(() => { ctx.beginPath(); ctx.moveTo(0, -13); ctx.lineTo(0, -22); }, 7.5);
+        ctx.beginPath(); ctx.arc(0, -29, 5, 0, Math.PI * 2); ctx.fillStyle = T.accent; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = T.panel; ctx.stroke();
+      }
+      ctx.restore();
+    };
+    shownMe = null;
     const standDot = (d) => {
-      const [sx, sy] = project(d.x, topAt(d.x, d.z, d.k), d.z);
-      shownDots.push({ sx, sy, pin: !!d.pin, r: d.r || 0 });
+      const mine = d.tag === 'me' || d.tag === 'ring';
+      const [wx, wz] = mine && mePos ? mePos : [d.x, d.z];
+      const [sx, sy] = project(wx, topAt(wx, wz, d.k), wz);
+      shownDots.push({ sx, sy, pin: !!d.pin, r: d.r || 0, tag: d.tag || '' });
+      if (d.tag === 'me' && meState) {
+        standMe(sx, sy, meState);
+        shownMe = { sx, sy, x: wx, z: wz, mode: meState.mode, rough: !!meState.rough, label: meState.label || '', step: meState.step || 0 };
+        // 무엇을 하는 중인지 한 줄(걷는 중 · 타는 중 · 어림). 다른 글자보다 먼저 놓는다.
+        if (meState.label) cands.push({ id: 'me', x: sx, y: sy - 16 * SCALE, text: meState.label, size: LABEL, prio: 98, anchor: 'start', dx: 20 * SCALE, flip: true, around: 26 * SCALE });
+        return;
+      }
       if (d.pin) {
         // 길 안내의 끝: 작은 핀 하나(2D와 같은 모양 · 크기). 끝이 부스 자리를 짚는다.
         ctx.save();
@@ -861,6 +899,8 @@ export function create(L, places, on = {}) {
   }
   let shown = { next: null, nextRect: null, band: [0, 0], lines: [], labels: [] };
   let shownDots = [];
+  // 「나」의 모습과 옮겨 가는 중의 자리(views/map.js가 넣는다). meState가 없으면 전처럼 점이다.
+  let meState = null, mePos = null, shownMe = null;
   let roadAt = new Map(); // 멈춰 있을 때 놓인 길 이름의 자리: 이름 → [x, z]
   let kept = new Map(); // 멈춰 있을 때 놓은 글자: id → { text, ox, oy(그 점에서 글자까지), anchor }
 
@@ -923,6 +963,12 @@ export function create(L, places, on = {}) {
     linesOnScreen: () => shown.lines.map((l) => ({ ...l })),
     // 시험할 때 쓴다: 지금 서 있는 점(내 자리 · 가는 곳 핀)의 화면 자리.
     dotsOnScreen: () => shownDots.map((d) => ({ ...d })),
+    // 「나」의 모습을 정한다: { mode: 'still' | 'walk' | 'ride' | 'unknown', label, rough } 또는 null(점으로).
+    setMe: (st) => { meState = st ? { step: meState?.step || 0, ...st } : null; if (!st) mePos = null; draw(); },
+    // 「나」를 그 자리로 옮겨 그린다(옮겨 가는 동안 장면마다 부른다). step은 걸음(0 ~ 1), center면 보는 곳도 같이 옮긴다(크기 · 방향 · 기울기는 그대로). null이면 받은 자리로 되돌린다.
+    moveMe: (at, { step = 0, center = false } = {}) => { mePos = at ? [at[0], at[1]] : null; if (meState) meState.step = step; if (at && center) { feel.stop(); cam.cx = at[0]; cam.cz = at[1]; } draw(); },
+    // 시험할 때 쓴다: 지금 서 있는 「나」.
+    meOnScreen: () => (shownMe ? { ...shownMe } : null),
     // 시험할 때 쓴다: 그 자리를 누르면 무엇이 열리나(열지는 않는다). floor는 그 자리의 캠퍼스 바닥.
     whatAt: (x, y) => { const hit = pickAt(x, y, hits); const floor = hits.campuses.find((c) => inPoly(x, y, c.poly))?.c.k || null; return { kind: hit?.kind || null, name: hit ? hit.id || hit.key || hit.p?.k || hit.c?.k : null, floor }; },
     // 시험할 때 쓴다: 장소 꼭대기 가운데의 화면 자리.

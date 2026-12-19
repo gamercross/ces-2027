@@ -247,6 +247,28 @@ pub fn check(json: &Value) -> Vec<String> {
             }
         }
     }
+    // 홀 안팎의 사실(R83): 출처 · 본 날이 있고, 줄마다 [장소들, 갈래, 글]이며 장소는 있는 것이어야 한다.
+    if let Some(ins) = json.get("inside") {
+        if str_of(ins, "source").is_empty() || str_of(ins, "read").is_empty() {
+            bad.push("inside: source(출처) 또는 read(본 날)가 없다".to_string());
+        }
+        for (i, fact) in ins["facts"].as_array().into_iter().flatten().enumerate() {
+            let keys: Vec<&str> = fact.get(0).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
+            if keys.is_empty() {
+                bad.push(format!("inside.facts[{i}]: 장소가 없다"));
+            }
+            for pk in keys {
+                if !places.contains(pk) {
+                    bad.push(format!("inside.facts[{i}]: 없는 장소 `{pk}`"));
+                }
+            }
+            for at in [1, 2] {
+                if fact.get(at).and_then(Value::as_str).unwrap_or("").trim().is_empty() {
+                    bad.push(format!("inside.facts[{i}]: {}이(가) 비었다", if at == 1 { "갈래" } else { "글" }));
+                }
+            }
+        }
+    }
     bad
 }
 
