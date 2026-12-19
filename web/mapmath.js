@@ -133,3 +133,33 @@ export function viewFor(box, W, H, { top = 0, bottom = 0, side = 12 } = {}) {
   const centerY = top + visH / 2;
   return [cx - w / 2, cz - centerY * unit, cx + w / 2, cz - centerY * unit + h];
 }
+
+// 홀 안 구역(번호 대): 숫자 부스 칸을 천 번대로 묶어, 줄(긴 통로)마다 바닥 띠 하나씩을 낸다. 3D 지도가 홀 지붕을 걷었을 때 바닥에 깐다(R82).
+// 자리는 부스 칸에서 나온다: 칸이 짐작이면 띠도 짐작이고, 정식 배치도가 들어오면 띠도 그 자리로 간다.
+// boxes: [{ code, x, z, w, d }] → [{ band(3000 같은 수), label('3000번대'), strips: [[x0, z0, x1, z1]], at: [x, z](가장 큰 띠의 가운데), n(칸 수) }] (번호 차례)
+export function zoneBands(boxes) {
+  const nums = (boxes || []).filter((b) => /^\d+[a-zA-Z]?$/.test(String(b.code)) && Number.isFinite(b.x) && Number.isFinite(b.z));
+  if (!nums.length) return [];
+  // 긴 통로의 방향: 줄 수가 적은 쪽이 줄을 가르는 축이다(동서로 긴 통로면 z가 몇 가지뿐이다).
+  const key = (v) => Math.round(v * 2) / 2;
+  const alongX = new Set(nums.map((b) => key(b.z))).size <= new Set(nums.map((b) => key(b.x))).size;
+  const bands = new Map();
+  for (const b of nums) {
+    const band = Math.floor(parseInt(b.code, 10) / 1000) * 1000;
+    if (!bands.has(band)) bands.set(band, []);
+    bands.get(band).push(b);
+  }
+  return [...bands].sort((a, b) => a[0] - b[0]).map(([band, list]) => {
+    const rows = new Map();
+    for (const b of list) {
+      const row = key(alongX ? b.z : b.x);
+      const r = rows.get(row) || [Infinity, Infinity, -Infinity, -Infinity];
+      // 통로 쪽으로 칸 반 개만큼 넓혀, 통로를 사이에 둔 두 줄이 한 띠로 붙어 보이게 한다.
+      const px = alongX ? b.w * 0.5 : b.w, pz = alongX ? b.d : b.d * 0.5;
+      rows.set(row, [Math.min(r[0], b.x - px), Math.min(r[1], b.z - pz), Math.max(r[2], b.x + px), Math.max(r[3], b.z + pz)]);
+    }
+    const strips = [...rows.values()];
+    const big = strips.reduce((a, s) => ((s[2] - s[0]) * (s[3] - s[1]) > (a[2] - a[0]) * (a[3] - a[1]) ? s : a), strips[0]);
+    return { band, label: `${band}번대`, strips, at: [(big[0] + big[2]) / 2, (big[1] + big[3]) / 2], n: list.length };
+  });
+}

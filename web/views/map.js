@@ -1,4 +1,4 @@
-// 지도: 2D가 기본이다. 3D는 위 단추를 누를 때 불러온다.
+// 지도: 3D로 먼저 열린다(R82). 3D를 못 그리는 폰 · 느린 폰 · "2D"를 골라 둔 폰은 2D로 열리고, 단추 하나로 오간다. 3D 조각(map3d.js)은 이 화면이 열릴 때 불러온다.
 // 손짓은 2D · 3D가 같다(web/mapfeel.js, R74): 한 손가락 끌기 = 옮기기(떼면 미끄러짐), 두 손가락 = 벌리기 · 돌리기(3D는 기울이기도), 두 번 톡 = 확대, 두 손가락 톡 = 축소. 확대 단계 셋: 캠퍼스 셋 → 홀 → 부스.
 // 2D를 돌리면 그림 묶음(world)을 통째로 돌리고, 글자 · 번호 · 작은 표시는 그만큼 되돌려 늘 바로 선다. 보는 칸(view)은 돌린 뒤의 좌표로 적는다.
 // 좌표는 실제 미터다(data/places.json의 geoRef). 홀 · 길 · 건물은 오픈스트리트맵 윤곽(ODbL, data/osm-map.json)이고, 지도 아래에 "© OpenStreetMap 기여자"를 보인다.
@@ -742,7 +742,7 @@ export async function render({ rest = [] } = {}) {
   }
   function goBox(box, { ms = 420, side = 12 } = {}) {
     // 3D의 "전체"는 그려진 장소만 본다(전시장 밖 점은 3D에 없다).
-    if (in3d()) { three?.look(box === all ? null : box, inset3d()); return; }
+    if (in3d()) { if (three) three.look(box === all ? null : box, inset3d()); else wanted3d = box; return; }
     feel.animateTo(fitCam(box, side), ms);
   }
   function flyTo(x, z, w = 140) {
@@ -969,17 +969,46 @@ export async function render({ rest = [] } = {}) {
   }
 
   // ---- 2D · 3D
+  // 지도는 3D로 먼저 열린다(R82). 2D로 여는 때는 셋: 폰이 3D를 못 그릴 때(캔버스가 없다) · 3D가 느릴 때(다 그리는 데 SLOW_MS 넘게 걸린다) · 사람이 "2D"를 골라 둔 때(mapMode.v1).
+  // 느린 폰은 이번에 연 동안만 2D로 둔다(sessionStorage). 한 번 버벅였다고 3D를 영영 끄지 않는다. 단추를 누르면 언제든 3D를 다시 해 본다.
+  const SLOW_MS = 90;
+  const can3d = () => { try { return typeof ResizeObserver === 'function' && !!document.createElement('canvas').getContext('2d'); } catch { return false; } };
+  const wasSlow = () => { try { return sessionStorage.getItem('ces2027.map3dSlow') === '1'; } catch { return false; } };
+  const startIn3d = () => load('mapMode.v1', '3d') !== '2d' && can3d() && !wasSlow();
+  let lib3d = null;
+  const load3d = () => (lib3d ||= import('../map3d.js').catch((e) => { lib3d = null; throw e; }));
+  // 3D로 열 폰이면 조각을 지금부터 받는다(화면이 붙기를 기다리지 않는다).
+  if (startIn3d()) load3d().catch(() => {});
+  // 3D를 불러오는 사이에 "여기를 보라"는 말이 오면 적어 두었다가 3D가 서면 그곳을 본다.
+  let wanted3d = null;
+  // 3D에서 가까이 보는 홀(셋까지)의 전시사 줄을 받는다(2D의 loadVisible과 같은 규칙). 멀리서는 받지 않는다.
+  function loadVisible3d() {
+    if (!three || !in3d()) return;
+    const c = three.getCam();
+    const { width, height } = boardSize();
+    if (width / c.k >= 1300) return;
+    const hw = width / c.k / 2, hh = height / c.k / 2;
+    const near = L.list.filter((p) => { const b = bbox(p.world); return b[2] > c.x - hw && b[0] < c.x + hw && b[3] > c.z - hh && b[1] < c.z + hh; })
+      .sort((a, b) => Math.hypot(a.center[0] - c.x, a.center[1] - c.z) - Math.hypot(b.center[0] - c.x, b.center[1] - c.z)).slice(0, 3);
+    for (const p of near) ensureHall(p.k).catch(() => {});
+  }
+  const slowNote = el('p', { class: 'map-slow', role: 'status', text: '3D가 느려 2D로 열었다', hidden: true });
+  credit.before(slowNote);
   const flat = el('button', { class: 'ctl ctl-wide', type: 'button', text: '2D', 'aria-pressed': 'true', 'aria-label': '2D 지도' });
-  const solid = el('button', { class: 'ctl ctl-wide', type: 'button', text: '3D', 'aria-pressed': 'false', 'aria-label': '3D 지도 (누를 때 불러온다)' });
+  const solid = el('button', { class: 'ctl ctl-wide', type: 'button', text: '3D', 'aria-pressed': 'false', 'aria-label': '3D 지도로 보기' });
   void flat;
-  async function mode(is3d) {
+  // first: 화면을 열 때 저절로 3D로 가는 길. 기다리는 글을 띄우지 않고, 전시사 전체를 기다리지 않으며(홀 자료는 지붕을 걷을 때 받는다), 기울이는 움직임 없이 바로 기울어진 채 선다.
+  async function mode(is3d, { first = false } = {}) {
     flat.setAttribute('aria-pressed', is3d ? 'false' : 'true');
     solid.setAttribute('aria-pressed', is3d ? 'true' : 'false');
     solid.textContent = is3d ? '2D' : '3D';
-    solid.setAttribute('aria-label', is3d ? '2D 지도로 돌아가기' : '3D 지도 (누를 때 불러온다)');
+    solid.setAttribute('aria-label', is3d ? '2D 지도로 보기' : '3D 지도로 보기');
+    mapx.dataset.mode = is3d ? '3d' : '2d';
+    if (!first) slowNote.hidden = true;
     if (!is3d) {
       // 3D에서 보던 곳 · 크기 · 방향 그대로 2D로(기울기만 없어진다).
       const c = three?.getCam();
+      board.style.visibility = '';
       frame.replaceChildren(board);
       if (c) { const { width } = boardSize(); view = viewOf({ ...c, k: Math.min(width / MIN_W, Math.max(width / MAX_W, c.k)), tilt: 0 }); }
       paintCompass?.();
@@ -988,32 +1017,62 @@ export async function render({ rest = [] } = {}) {
     }
     const from = camOf(view);
     coverCache = null;
-    frame.replaceChildren(el('p', { class: 'note map-wait', role: 'status', text: '3D를 불러오는 중이다.' }));
+    if (!first) frame.replaceChildren(el('p', { class: 'note map-wait', role: 'status', text: '3D를 불러오는 중이다.' }));
     try {
-      // 3D는 여기서 처음 불러온다. 첫 화면에는 싣지 않는다. 부스 점이 있어야 해서 전시사 자료를 다 받는다.
-      await ensureFull().catch(() => {});
+      // 단추로 3D를 켤 때는 부스 점이 바로 서게 전시사 자료를 다 받는다. 저절로 3D로 열릴 때는 기다리지 않는다(가까이 보는 홀 것만 그때 받는다).
+      if (!first) await ensureFull().catch(() => {});
       // 둘레 건물 · 길 · 모노레일(오픈스트리트맵). 2D가 이미 받은 것이라 새로 받지 않는다. 못 받았으면 장소만 세운다.
       const osm = await getOsm().catch(() => null);
-      three ??= (await import('../map3d.js')).create(L, places, { osm, bounds: pad(L.box, 120), onMoveEnd: () => paintCompass?.(), onLevel: (lv) => { if (in3d() && mapx.dataset.level !== lv) mapx.dataset.level = lv; }, onOpen: () => paintRough?.(), onPlace: (p) => pickPlace(p), onCampus: (c) => pickCampus(c), onBooth: (key) => pickBooth(key), onPin: (id) => openCompany(rows.get(id)), booths: boothList, colorOf: (key) => (colorOf ||= makeColorer())(key), isMarked: (key) => !!getMarks()[key], scale: LABEL / MIN_FONT, inset: () => inset3d() });
+      if (!can3d()) throw new Error('no canvas');
+      three ??= (await load3d()).create(L, places, { osm, bounds: pad(L.box, 120), onMoveEnd: () => { paintCompass?.(); loadVisible3d(); }, onLevel: (lv) => { if (in3d() && mapx.dataset.level !== lv) mapx.dataset.level = lv; }, onOpen: (keys) => { paintRough?.(); for (const k of keys || []) if (placeBy.get(k)?.kind === 'hall') ensureHall(k).catch(() => {}); }, onPlace: (p) => pickPlace(p), onCampus: (c) => pickCampus(c), onBooth: (key) => pickBooth(key), onPin: (id) => openCompany(rows.get(id)), booths: boothList, colorOf: (key) => (colorOf ||= makeColorer())(key), isMarked: (key) => !!getMarks()[key], scale: LABEL / MIN_FONT, inset: () => inset3d() });
       page.three = three;
       // 2D에서 보던 곳 · 크기 · 방향 그대로 3D로 들어가, 위에서 본 모습에서 부드럽게 기울어진다.
       const seen = inset3d();
+      // 기다리는 사이에 사람이 2D를 골랐으면 그대로 둔다.
+      if (!in3d()) return;
       frame.replaceChildren(three.node);
       drawMe();
       three.frame(seen);
-      three.setCam({ ...from, tilt: 0 });
-      three.to({ tilt: three.tiltHome }, 420);
+      if (first) {
+        // 저절로 열릴 때: 움직임 없이 바로 기울어진 채 선다(움직임은 누른 때만). 그 사이에 2D가 다른 곳으로 갔으면(회사 자리 · 그 날 갈 곳) 그곳을 본다.
+        three.setCam({ ...camOf(view), tilt: three.tiltHome });
+        if (wanted3d) three.look(wanted3d === all ? null : wanted3d, seen);
+        wanted3d = null;
+        three.chooseBooth(chosenBooth);
+        // 다 그리는 데 걸린 시간을 두 번 재서(처음은 준비가 섞인다) 빠른 쪽이 SLOW_MS를 넘으면 느린 폰이다: 2D로 열고 이번에 연 동안은 2D로 둔다.
+        const ms1 = Number(three.node.dataset.ms) || 0;
+        three.redraw();
+        const ms = Math.min(ms1, Number(three.node.dataset.ms) || 0);
+        mapx.dataset.ms3d = String(ms);
+        if (ms > SLOW_MS) {
+          try { sessionStorage.setItem('ces2027.map3dSlow', '1'); } catch { /* 못 적어도 2D로는 연다 */ }
+          await mode(false);
+          slowNote.hidden = false;
+          return;
+        }
+      } else {
+        three.setCam({ ...from, tilt: 0 });
+        three.to({ tilt: three.tiltHome }, 420);
+      }
+      board.style.visibility = '';
       paintCompass?.();
       paintRough?.();
+      loadVisible3d();
     } catch {
+      board.style.visibility = '';
       frame.replaceChildren(board);
       flat.setAttribute('aria-pressed', 'true');
       solid.setAttribute('aria-pressed', 'false');
       solid.textContent = '3D';
-      frame.prepend(el('p', { class: 'note map-wait', role: 'status', text: '3D를 불러오지 못했다. 2D로 본다.' }));
+      solid.setAttribute('aria-label', '3D 지도로 보기');
+      mapx.dataset.mode = '2d';
+      // 저절로 3D로 열다 못 열었으면 말없이 2D로 연다(지금의 2D 그대로). 단추로 켜다 못 열었을 때만 알린다.
+      if (!first) frame.prepend(el('p', { class: 'note map-wait', role: 'status', text: '3D를 불러오지 못했다. 2D로 본다.' }));
+      requestAnimationFrame(() => { if (mapx.isConnected) { draw(); settle(); } });
     }
   }
-  solid.addEventListener('click', () => mode(!in3d()));
+  // 단추로 고른 것은 폰에 남긴다: 다음에 지도를 열 때도 그 꼴로 열린다.
+  solid.addEventListener('click', () => { const to3d = !in3d(); save('mapMode.v1', to3d ? '3d' : '2d'); if (to3d) { try { sessionStorage.removeItem('ces2027.map3dSlow'); } catch { /* 없어도 된다 */ } } mode(to3d); });
   const zoomBy = (f) => { if (in3d()) three?.zoom(f); else feel.zoomBy(1 / f); };
   // 단추의 그림은 글자(+ · −)가 아니라 다른 단추와 같은 굵기의 선으로 그린다.
   const lineIcon = (d) => { const i = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); i.append(svg('path', { d })); return i; };
@@ -1627,6 +1686,8 @@ export async function render({ rest = [] } = {}) {
     { const c = cover(); seenAt = [c.ax, c.ay]; }
     draw();
     settle();
+    // 3D로 열 폰이면 2D 그림을 보이지 않게 둔 채 3D를 불러 바꾼다(2D가 잠깐 비쳤다 바뀌지 않게). 못 열면 2D가 그대로 보인다.
+    if (startIn3d()) { board.style.visibility = 'hidden'; mode(true, { first: true }); } else mapx.dataset.mode = '2d';
     const idle = window.requestIdleCallback || ((f) => setTimeout(f, 300));
     // 관심 회사가 있으면 번호 점을 그리려고 전체 자료를 첫 그림 뒤에 받는다.
     if (getInterests().length) idle(() => { ensureFull().catch(() => {}); });

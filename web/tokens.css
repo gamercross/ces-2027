@@ -106,6 +106,18 @@
   --group-hom: #cdbd85;
   --group-ent: #b4a0c8;
   --group-biz: #8fb8bc;
+  /* 3D 지도(R82): 길 지도 꼴. 밝은 땅 · 흰 길(큰길은 옅은 노랑) · 옅은 회색 건물 · CES 장소만 옅은 남색 */
+  --m3-land: #f2f0e9;
+  --m3-road: #fcfcfa;
+  --m3-road-edge: #c6cacd;
+  --m3-main: #f7e8b4;
+  --m3-main-edge: #d9c27c;
+  --m3-build: #dcdfe2;
+  --m3-hall: #c3d0e8;
+  --m3-room: #d6deef;
+  --m3-hotel: #d2d7e6;
+  --m3-out: #e7dfcd;
+  --m3-rail: #66789f;
 }
 
 :root[data-text="2"] { --scale: 1.15; --scale-head: 1.083; --scale-map: 1.15; }
@@ -153,6 +165,17 @@
   --day-3: #546690;
   --day-4: #596b94;
   --day-5: #38405a;
+  --m3-land: #1c1d1e;
+  --m3-road: #383c40;
+  --m3-road-edge: #111213;
+  --m3-main: #4c4631;
+  --m3-main-edge: #2a2618;
+  --m3-build: #2d3034;
+  --m3-hall: #3b4762;
+  --m3-room: #343e54;
+  --m3-hotel: #363b4c;
+  --m3-out: #343029;
+  --m3-rail: #93a5cc;
   --group-ai: #5a6b8f;
   --group-mob: #8a6c58;
   --group-rob: #8a5f61;

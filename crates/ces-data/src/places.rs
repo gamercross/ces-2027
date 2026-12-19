@@ -238,7 +238,7 @@ pub fn check(json: &Value) -> Vec<String> {
         if str_of(ind, "source").is_empty() || str_of(ind, "read").is_empty() {
             bad.push("indoor: source(출처) 또는 read(본 날)가 없다".to_string());
         }
-        for k in ["rooms", "walls", "doors", "corridors", "steps", "elevators", "entrances"] {
+        for k in ["rooms", "walls", "doors", "corridors", "steps", "elevators", "entrances", "zones"] {
             for (i, item) in ind[k].as_array().into_iter().flatten().enumerate() {
                 let pk = item.get(0).and_then(Value::as_str).unwrap_or("");
                 if !places.contains(pk) {
