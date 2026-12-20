@@ -57,6 +57,34 @@ const TRAIL_FULL = {
   blocked: '이 폰의 저장이 막혀 있어 걸은 길을 폰에 적지 못한다. 쿠키를 막아 두었거나 사생활 보호 창이면 그렇다. 지금 보이는 길은 앱을 닫으면 사라진다. 막은 것을 풀거나 보통 창으로 다시 열면 그 뒤의 길부터 적는다.',
 };
 
+// 날이 바뀐 것을 알아채는 길(앱에 하나). 「오늘」이라는 글은 그린 때의 날짜로 적혀서, 앱을 켠 채 밤을 넘기면 어제 길이 「오늘 걸은 길」로 남는다.
+//   화면으로 돌아올 때 · 쪽이 통째로 되살아날 때 · 창이 다시 앞에 올 때 날짜를 다시 본다(잠근 폰의 시계는 멈추거나 늦게 울린다).
+//   화면을 켜 둔 채로는 다음 자정에 한 번 울리는 시계 하나가 맡는다. 되풀이해 묻지 않는다: 하루에 한 번이고, 화면이 뒤에 있거나 지도를 떠나면 걸지 않는다.
+//   look: 지금 지도의 「날짜를 다시 보고, 바뀌었으면 걸은 길 글을 다시 적기」. 지도가 화면에 없으면 false. 지도가 새로 그려지면 이것만 갈아 끼운다(듣는 것은 앱에 한 번만 건다).
+const DAY_TURN = { look: null, timer: 0, on: false };
+function armDayTurn() {
+  clearTimeout(DAY_TURN.timer);
+  const now = new Date();
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime(); // 폰의 시간대로 다음 자정
+  DAY_TURN.timer = setTimeout(dayTurn, Math.max(1000, next - now.getTime()) + 500, true);
+}
+// 시계가 울렸거나(rang) 화면이 돌아왔다. 지도가 화면에 있고 앞에 있을 때만 다음 자정의 시계를 다시 건다.
+// 돌아온 것만으로는 걸려 있는 시계를 풀지 않는다(지도가 화면에 붙기 전에 불릴 수 있다).
+function dayTurn(rang) {
+  if (rang === true) DAY_TURN.timer = 0;
+  if (DAY_TURN.look?.() && !document.hidden) armDayTurn();
+}
+function watchDayTurn(look) {
+  DAY_TURN.look = look;
+  if (!DAY_TURN.on) {
+    DAY_TURN.on = true;
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) dayTurn(); });
+    window.addEventListener('pageshow', dayTurn);
+    window.addEventListener('focus', dayTurn);
+  }
+  armDayTurn(); // 지도는 이 뒤에 화면에 붙는다: 처음에는 묻지 않고 건다
+}
+
 // 홀 바로 가기 칩: 눌러서 그 홀로 날아간다. 묶음은 전시사 목록의 "위치" 거르기와 같다(`hallgroups.js`).
 const HALL_CHIPS = HALL_GROUPS;
 
@@ -1447,6 +1475,7 @@ export async function render({ rest = [] } = {}) {
   //   사람이 날 칩을 눌러 고른 지난 날이 있으면 그 날이다. 걸어도(새 점은 오늘에 쌓인다) · 지도가 다시 그려져도(주소가 바뀜) · 자정을 넘겨도 그대로다.
   //   고른 적이 없으면 오늘을 따라간다: 오늘 걸은 길이 있으면 오늘, 없으면 가장 최근 날. 아침에 어제가 보이다가 오늘 길이 생기는 때(점 둘)에 글 · 칩 · 그려진 길이 오늘로 넘어간다.
   //   그때 지도는 옮기거나 키우지 않는다. 「오늘」 칩을 누른 것은 날짜를 고른 것이 아니라 다시 오늘을 따라가게 한 것이다: 자정을 넘기면 새 날의 길이 생길 때 새 날로 넘어간다.
+  //   「오늘」은 폰의 지금 날짜다. 앱을 켠 채 자정을 넘기면 걷지 않아도 어제 길은 날짜(「1월 7일」)로 불린다(위의 DAY_TURN이 그때 글을 다시 적는다).
   // 날의 이름(열쇠)은 걸을 때 폰의 날짜로 적어 둔 것을 그대로 읽는다. 지금 폰의 시간대로 다시 세지 않는다: 현지에서 걸은 날이 돌아와서도 그 날로 나온다.
   function trailDay() {
     const today = dayKey(Date.now());
@@ -1477,7 +1506,7 @@ export async function render({ rest = [] } = {}) {
     dayChipShown = seen;
   }).observe(trailDays);
   function pickTrailDay(key) {
-    TRAIL_KEEP.day = key === dayKey(Date.now()) ? '' : key; // 「오늘」을 누르면 다시 오늘을 따라간다
+    TRAIL_KEEP.day = !key || key === dayKey(Date.now()) ? '' : key; // 「오늘」을 누르면 다시 오늘을 따라간다
     showTrail = true; // 날을 고르면 그 날의 길이 지도에 나온다
     paintTrail();
     drawMe();
@@ -1495,7 +1524,8 @@ export async function render({ rest = [] } = {}) {
       dayChips.clear();
       trailDays.replaceChildren(...keys.map((k) => {
         const name = el('span', { class: 'dc-day' }), far = el('span', { class: 'dc-n' });
-        const node = el('button', { class: 'seg daychip', type: 'button', 'data-day': k, onclick: () => pickTrailDay(k) }, name, far);
+        // 누른 때에 칩이 「오늘」이라고 적혀 있었으면 오늘을 따라가라는 뜻이다. 자정을 막 넘겨 그 칩의 날이 어제가 됐어도 어제에 묶지 않는다.
+        const node = el('button', { class: 'seg daychip', type: 'button', 'data-day': k, onclick: () => pickTrailDay(dayChips.get(k)?.today ? '' : k) }, name, far);
         dayChips.set(k, { node, name, far, n: -1, today: null });
         return node;
       }));
@@ -1518,8 +1548,11 @@ export async function render({ rest = [] } = {}) {
   }
   let clearArmed = 0;
   let clearDays = 0; // 길이 남은 날 수(지우기 단추와 묻는 글에 적는다)
+  let paintedDay = '', paintedKey = ''; // 글을 적은 때의 폰 날짜 · 그때 보여 준 날
   function paintTrail() {
     const { key, keys, now, today, list } = trailDay();
+    paintedDay = now;
+    paintedKey = key;
     const sum = trailSummary(list);
     const day = today ? '오늘' : key ? dayKo(key) : '';
     trailText.textContent = sum.n < 2 ? '걸은 길이 아직 없다. 따라가기를 켜고 다니면 이 폰에만 남는다.'
@@ -1737,6 +1770,16 @@ export async function render({ rest = [] } = {}) {
   // 앞 지도가 못 적고 넘긴 점이 있으면 한 번 더 적어 본다(그 사이에 자리가 났을 수 있다).
   if (trailNew.length) saveTrail();
   paintTrail();
+  // 날이 바뀌었으면 글 · 칩 · 단추를 다시 적는다. 지도는 옮기지 않는다. 그려진 길은 보여 줄 날이 달라졌을 때만 다시 그린다(걷는 모습 중에는 그 끝에 그린다).
+  watchDayTurn(() => {
+    if (!mapx.isConnected) return false;
+    if (dayKey(Date.now()) !== paintedDay) {
+      const was = paintedKey;
+      paintTrail();
+      if (showTrail && paintedKey !== was && !meMove) drawMe();
+    }
+    return true;
+  });
   const mePanel = el('section', { class: 'sheet-part me-part' },
     el('h2', { text: '내 위치' }),
     whereText,

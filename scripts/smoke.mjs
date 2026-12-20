@@ -1191,10 +1191,17 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
     '지도 화면: 부스 번호로 맞춘 점은 걸은 길에 남기지 않고 · 적기 전에 폰의 것을 다시 읽어 지우기 전의 점은 버리고 · 열 때는 지우지 않고 · 폰에 못 적으면 점을 들고 있다가 알린다');
   // 못 적은 점과 보는 날은 지도 하나가 아니라 앱에 하나로 든다(주소가 바뀌어 지도가 다시 그려져도 남는다). 꽉 찬 폰의 알림은 까닭마다 다르고, 적힌 길이 없을 때는 "걸은 길 지우기"를 권하지 않는다.
   const fullText = (k) => (mapSrc83.match(new RegExp(`\\n  ${k}: '([^']+)'`)) || [])[1] || '';
-  check(/^const TRAIL_KEEP = \{ points: \[\], held: 0, why: '', day: '' \};$/m.test(mapSrc83) && /const trailNew = TRAIL_KEEP\.points;/.test(mapSrc83) && /const key = TRAIL_KEEP\.day \|\| \(keys\.includes\(today\) \? today : keys\[keys\.length - 1\] \|\| ''\);/.test(mapSrc83) && /TRAIL_KEEP\.day = key === dayKey\(Date\.now\(\)\) \? '' : key;/.test(mapSrc83) && /\`한 번 더 누르면 \$\{clearDays\}일 치를 모두 지운다\`/.test(mapSrc83)
+  check(/^const TRAIL_KEEP = \{ points: \[\], held: 0, why: '', day: '' \};$/m.test(mapSrc83) && /const trailNew = TRAIL_KEEP\.points;/.test(mapSrc83) && /const key = TRAIL_KEEP\.day \|\| \(keys\.includes\(today\) \? today : keys\[keys\.length - 1\] \|\| ''\);/.test(mapSrc83) && /TRAIL_KEEP\.day = !key \|\| key === dayKey\(Date\.now\(\)\) \? '' : key;/.test(mapSrc83) && /\`한 번 더 누르면 \$\{clearDays\}일 치를 모두 지운다\`/.test(mapSrc83)
     && /"걸은 길 지우기"를 누르면/.test(fullText('full')) && /지우기"로는 자리가 나지 않는다/.test(fullText('empty')) && !/누르면|눌러/.test(fullText('empty')) && /"내 기록"에서/.test(fullText('empty')) && /저장이 막혀/.test(fullText('blocked')) && !/꽉 차/.test(fullText('blocked')),
     '지도 화면: 못 적은 점과 보는 날은 앱에 하나로 들고(지도가 다시 그려져도 남는다), 꽉 찬 폰의 알림은 까닭마다 다르다(적힌 길이 없으면 "걸은 길 지우기"를 권하지 않는다)');
   // 위치 · 지나온 길을 밖으로 보내지 않는다: 셈 모듈은 아무것도 불러오지도 보내지도 않고, 지도 화면은 폰 저장소(trail.v1)에만 적는다.
+  // 「오늘」은 폰의 지금 날짜다: 앱을 켠 채 자정을 넘기면 걷지 않아도 글을 다시 적는다. 알아채는 길은 앱에 하나이고(화면으로 돌아올 때 · 쪽이 되살아날 때 · 창이 앞에 올 때 · 다음 자정에 한 번 울리는 시계),
+  // 되풀이해 묻는 시계는 없다. 「오늘」이라고 적힌 칩을 누른 것은 오늘을 따라가라는 뜻이다(그 칩의 날이 어제가 됐어도).
+  const turnSrc = mapSrc83.slice(mapSrc83.indexOf('const DAY_TURN'), mapSrc83.indexOf('// 홀 바로 가기 칩'));
+  check(/^const DAY_TURN = \{ look: null, timer: 0, on: false \};$/m.test(mapSrc83) && /addEventListener\('visibilitychange'/.test(turnSrc) && /addEventListener\('pageshow', dayTurn\)/.test(turnSrc) && /addEventListener\('focus', dayTurn\)/.test(turnSrc)
+    && /setTimeout\(dayTurn, Math\.max\(1000, next - now\.getTime\(\)\) \+ 500, true\)/.test(turnSrc) && !/setInterval/.test(mapSrc83) && /if \(dayKey\(Date\.now\(\)\) !== paintedDay\)/.test(mapSrc83)
+    && /onclick: \(\) => pickTrailDay\(dayChips\.get\(k\)\?\.today \? '' : k\)/.test(mapSrc83) && !/goBox|goTo|scroll/.test(mapSrc83.slice(mapSrc83.indexOf('watchDayTurn(() => {'), mapSrc83.indexOf('watchDayTurn(() => {') + 400)),
+    '지도 화면: 켠 채 자정을 넘기면 「오늘」을 다시 센다(화면으로 돌아올 때 · 다음 자정에 한 번 울리는 시계, 되풀이 시계 없음). 그때 지도는 옮기지 않고, 「오늘」이라고 적힌 칩을 누른 것은 오늘을 따라간다');
   const sends = /fetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|import\(/;
   const trailUse = mapSrc83.split('\n').filter((l) => /trail/i.test(l) && sends.test(l));
   const others = [];
