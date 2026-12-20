@@ -33,6 +33,9 @@ export function floorOf(code, place) {
   return place;
 }
 
+// 옛 기호로 적힌 한 층(정식 배치도)이 앱의 어느 장소들인가. WYNN은 「층을 모르는 스위트」라 배치도의 층에 걸지 않는다.
+export const splitPlaces = (place, found) => (ROOMS[place] ? [...found].filter((k) => k !== 'WYNN') : [place]);
+
 // 폰에 남은 열쇠 "장소|부스 글"도 새 층으로 읽는다.
 export function floorKey(key) {
   const bar = key.indexOf('|');

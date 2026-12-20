@@ -31,7 +31,22 @@ const hallDocs = new Map();
 export const getHall = (k) => { if (!hallDocs.has(k)) hallDocs.set(k, getJson(`data/halls/${k}.json`).catch(() => null)); return hallDocs.get(k); };
 export const getCategories = () => cached('categories', () => getJson('data/categories.json'));
 // 정식 배치도에서 옮긴 부스 자리. 없거나 비어 있으면 모든 자리가 짐작이다.
-export const getOfficialSpots = () => cached('officialSpots', () => getJson('data/booth-spots.json').catch(() => ({ places: {} })));
+// 사람이 폰에 넣은 정식 배치도(web/floorplan.js)가 있으면 그 부스 자리(plan)가 먼저다.
+export const getOfficialSpots = () => cached('officialSpots', async () => {
+  const [doc, plan] = await Promise.all([getJson('data/booth-spots.json').catch(() => ({ places: {} })), getPlan()]);
+  return plan ? { ...doc, plan } : doc;
+});
+// 폰에 넣은 정식 배치도. 안 넣었거나 못 읽으면 null(지도는 짐작 자리로 그린다).
+export const getPlan = () => cached('plan', async () => {
+  try {
+    const { loadPlanDoc, openPlan, parsePlan } = await import('./floorplan.js');
+    const doc = await loadPlanDoc();
+    const got = doc ? parsePlan(doc) : null;
+    return got?.ok ? openPlan(got.doc) : null;
+  } catch { return null; }
+});
+// 배치도를 넣거나 뺀 뒤: 다음에 읽을 때 폰에서 다시 읽는다.
+export const forgetPlan = () => { once.delete('plan'); once.delete('officialSpots'); };
 export const getIndoorPaths = () => cached('indoorPaths', () => getJson('data/indoor-paths-guess.json'));
 export const getTransit = () => cached('transit', () => getJson('data/transit.json'));
 

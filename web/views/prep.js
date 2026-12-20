@@ -6,7 +6,8 @@
 // 체크 · 내 목록 · 내가 더한 줄은 모두 이 폰(localStorage)에만 남는다. 글은 모두 글자(textContent)로만 그린다.
 
 import { chevron, el, out } from '../dom.js';
-import { getInfo } from '../data.js';
+import { forgetPlan, getInfo, getPlan } from '../data.js';
+import { MAX_PLAN_BYTES, dropPlanDoc, looksLikePlan, parsePlan, savePlanDoc } from '../floorplan.js';
 import { getInterests, getPrepDone, getPrepExtra, getPrepList, getStops, setPrepDone, setPrepExtra, setPrepList, setStops } from '../store.js';
 import { watchDayTurn } from '../dayturn.js';
 import { dayKeyOf } from '../days.js';
@@ -264,7 +265,7 @@ export async function render({ rest = [] } = {}) {
     importError,
     el('div', { class: 'actions' }, applyBtn, fileBtn, closeImportBtn),
     fileInput,
-    el('p', { class: 'note', text: '넣은 목록은 이 폰에만 남는다. 챙길 것 · 일정 · 말하기 · 참관 · 정해진 것 · 동선이 한 번에 들어간다. 같은 id의 체크와 내가 더한 줄은 그대로 남는다. 동선만 든 파일은 목록을 바꾸지 않는다.' }));
+    el('p', { class: 'note', text: '넣은 목록은 이 폰에만 남는다. 챙길 것 · 일정 · 말하기 · 참관 · 정해진 것 · 동선이 한 번에 들어간다. 같은 id의 체크와 내가 더한 줄은 그대로 남는다. 동선만 든 파일은 목록을 바꾸지 않는다. 정식 배치도 파일도 여기에 넣는다.' }));
 
   const showImportError = (msg) => {
     importError.textContent = msg;
@@ -313,10 +314,45 @@ export async function render({ rest = [] } = {}) {
       applyRaw(pasteInput.value);
     }
   });
+  // ---- 정식 배치도(장부 797): 같은 「파일 고르기」로 폰에 한 번 넣는다. 목록 · 체크 · 동선 · 기록은 건드리지 않는다. 빼면 지도가 짐작 자리로 돌아간다.
+  const planLine = el('p', { class: 'note', role: 'status' });
+  const planDrop = el('button', { class: 'btn ghost prep-plan-drop', type: 'button', text: '배치도 빼기' });
+  const planBox = el('div', { class: 'prep-plan', hidden: true }, planLine, el('div', { class: 'actions' }, planDrop, el('a', { class: 'btn ghost', href: '#/map', text: '지도에서 보기' })));
+  async function paintPlanBox(said = '') {
+    const plan = await getPlan();
+    planBox.hidden = !plan && !said;
+    planDrop.hidden = !plan;
+    planLine.textContent = said || (plan ? `정식 배치도가 들어 있다 (받은 날 ${dayLabel(plan.got)}, 건물 ${plan.buildings.length}곳 · 층 ${plan.floors.size}개). 이 폰에만 있다.` : '');
+  }
+  async function applyPlan(text) {
+    const res = parsePlan(text);
+    if (!res.ok) { showImportError(res.error); return; }
+    try { await savePlanDoc(res.doc); } catch { showImportError(BLOCKED); return; }
+    forgetPlan();
+    showImportError('');
+    toggleImport(false);
+    importStatus.textContent = '정식 배치도를 넣었다. 목록 · 체크 · 동선은 그대로다.';
+    importLinks.replaceChildren();
+    await paintPlanBox();
+  }
+  planDrop.addEventListener('click', async () => {
+    try { await dropPlanDoc(); } catch { planLine.textContent = BLOCKED; return; }
+    forgetPlan();
+    importStatus.textContent = '';
+    await paintPlanBox('배치도를 뺐다. 지도는 짐작 자리로 돌아간다. 목록 · 체크 · 동선은 그대로다.');
+  });
+  paintPlanBox();
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files?.[0];
     fileInput.value = '';
     if (!file) return;
+    // 배치도인지 먼저 본다(목록보다 크다). 처음 200바이트만 읽어 가른다.
+    const head = await file.slice(0, 200).text().catch(() => '');
+    if (looksLikePlan(head)) {
+      if (file.size > MAX_PLAN_BYTES) { showImportError('배치도 파일이 너무 크다.'); return; }
+      try { await applyPlan(await file.text()); } catch { showImportError('파일을 읽지 못했다. 다시 골라 본다.'); }
+      return;
+    }
     if (file.size > MAX_PREP_BYTES) {
       showImportError('파일 크기가 100KB를 넘는다. 100KB 안으로 줄여 넣는다.');
       return;
@@ -345,6 +381,7 @@ export async function render({ rest = [] } = {}) {
     el('div', { class: 'prep-foot-acts' }, openBtn, resetBtn),
     importStatus,
     importLinks,
+    planBox,
     importPanel);
 
   function paintList() {

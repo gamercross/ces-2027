@@ -6,7 +6,7 @@
 // 모은 일기 열기 · 후기(마지막 날) → 일기 탭 아래 줄(web/views/diary.js). 옛 주소(#/card · #/card/show · #/card/edit · #/collect)는 그대로 열린다.
 
 import { el, num, out } from '../dom.js';
-import { getInfo, getMeta, getPlaces } from '../data.js';
+import { getInfo, getMeta, getPlaces, getPlan } from '../data.js';
 import { clearMine, getDiary, getInterests, getProfile, getTalks } from '../store.js';
 import { getPeople } from '../people-store.js';
 import { dropAllAudio } from '../audio-store.js';
@@ -99,7 +99,7 @@ function exportRow() {
 }
 
 // 이 폰의 내 자료 지우기: 두 번 확인한다. 첫 확인에서 먼저 내보내기를 권하고, 둘째 확인 뒤에 지운다.
-// 지우는 것: 명함 · 관심 · 갈 곳 · 일기 · 만난 사람 · 대화 · 일정 · 설정 · 녹음. 남기는 것: 인터넷 없이 열리게 담아 둔 앱 껍데기.
+// 지우는 것: 명함 · 관심 · 갈 곳 · 일기 · 만난 사람 · 대화 · 일정 · 설정 · 녹음 · 폰에 넣은 정식 배치도. 남기는 것: 인터넷 없이 열리게 담아 둔 앱 껍데기.
 // 다 지우면 처음 들어온 것처럼 첫 실행 명함부터 시작한다.
 function mineCounts() {
   const diary = getDiary().length, people = getPeople().length, plan = getInterests().length;
@@ -112,9 +112,11 @@ function mineRow(shell) {
   const header = (title) => el('div', { class: 'pcard-top' }, el('h2', { class: 'pcard-tools-title', text: title }), el('button', { class: 'btn ghost pcard-close', type: 'button', text: '닫기', onclick: () => shell.close() }));
   const list = () => {
     const n = mineCounts();
-    return el('ul', { class: 'dots', 'aria-label': '지워지는 것' },
+    const ul = el('ul', { class: 'dots', 'aria-label': '지워지는 것' },
       el('li', { text: `일기 ${n.diary}개(넣은 사진 포함) · 만난 사람 ${n.people}명 · 갈 곳 ${n.plan}곳` }),
       el('li', { text: '내 명함과 설정(글자 크기 · 화면 색 · 표시한 것)' }));
+    getPlan().then((plan) => { if (plan) ul.append(el('li', { text: '폰에 넣은 정식 배치도(파일을 다시 넣으면 돌아온다)' })); }).catch(() => {});
+    return ul;
   };
   // 첫 확인: 먼저 내보내기를 권한다.
   const first = () => {
