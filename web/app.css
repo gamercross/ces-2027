@@ -828,9 +828,9 @@ body.scan-open { overflow: hidden; }
 
 /* ---- 통역 판(#/interpret): 인터넷이 있을 때의 묶음과 없을 때의 묶음 ---- */
 .it-off, [data-offline] .it-on { display: none; }
-.interpret-page .big { word-break: keep-all; overflow-wrap: break-word; }
+.interpret-page { word-break: keep-all; overflow-wrap: break-word; }
 [data-offline] .it-off { display: block; }
-.it-line { -webkit-user-select: text; user-select: text; word-break: keep-all; overflow-wrap: break-word; }
+.it-line { -webkit-user-select: text; user-select: text; }
 .it-steps { padding-left: var(--s4); list-style: decimal; }
 .it-say { -webkit-user-select: text; user-select: text; }
 .fc-gates { display: grid; gap: var(--s3); }

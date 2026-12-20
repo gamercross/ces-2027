@@ -9,8 +9,10 @@ const WANT = {
   영어: '영어로 말하는 사람과 이야기하게 실시간 통역을 열어 줘. 나는 한국어로 말하고, 상대는 영어로 말해.',
   스페인어: '스페인어로 말하는 사람과 이야기하게 실시간 통역을 열어 줘. 나는 한국어로 말하고, 상대는 스페인어로 말해.',
   프랑스어: '프랑스어로 말하는 사람과 이야기하게 실시간 통역을 열어 줘. 나는 한국어로 말하고, 상대는 프랑스어로 말해.',
-  '다른 말': '다른 말을 쓰는 사람과 이야기하게 실시간 통역을 열어 줘. 나는 한국어로 말해. 상대의 말을 알아서 알아듣고 통역해 줘.',
+  '다른 말': '다른 말을 쓰는 사람과 이야기하게 실시간 통역을 열어 줘. 나는 한국어로 말해. 상대의 말은 카드에서 내가 고를게.',
 };
+const WEAK = '신호가 약해 안 되면 아이폰 「번역」 앱 → 대화를 쓴다.';
+const NOT_OPEN = '앱이 안 열리거나 글 칸이 비면 클로드 앱을 직접 열어 새 채팅에 붙여 넣는다.';
 
 await run({ title: 'interpret' }, async (t) => {
   const check = t.check;
@@ -66,6 +68,35 @@ await run({ title: 'interpret' }, async (t) => {
   check(s.wide <= 390 && !s.small.length && s.open <= s.tabs, `390에서 옆으로 안 밀리고 누르는 곳 44px 이상, "클로드 열기"가 첫 화면에 있다 (${JSON.stringify(s)})`);
   await t.shot(page, 'interpret-panel');
 
+  check((await page.locator('.interpret-page .head .note').textContent()).startsWith('클로드를 열어 실시간 통역을 시작한다.'), '머리 글은 본 만큼만 말한다("클로드를 열어 … 시작한다")');
+
+  // 2-1. 약한 신호에 쓸 "번역 앱" 줄: 상태 줄 바로 아래에 하나만, 누르기 전후 모두 첫 화면에 (사파리의 위아래 막대가 있는 390x664에서도)
+  const first = () => page.evaluate((weak) => {
+    const lines = [...document.querySelectorAll('.interpret-page p')].filter((n) => n.textContent === weak);
+    const tabs = document.querySelector('.tabs').getBoundingClientRect().top;
+    const status = document.querySelector('.interpret-page [role="status"]');
+    const bottom = (n) => (n ? Math.round(n.getBoundingClientRect().bottom) : null);
+    return { count: lines.length, under: !!lines[0] && status.nextElementSibling === lines[0], line: bottom(lines[0]), status: bottom(status), open: bottom(document.querySelector('.interpret-page a')), tabs: Math.round(tabs), said: status.textContent };
+  }, WEAK);
+  const fitsFirst = (v) => v.count === 1 && v.under && v.line <= v.tabs && v.open <= v.tabs;
+  for (const height of [844, 664]) {
+    await page.setViewportSize({ width: 390, height });
+    const v = await first();
+    check(fitsFirst(v), `390x${height} 누르기 전: "번역 앱" 줄이 상태 줄 바로 아래 하나만, 첫 화면에 있다 (${JSON.stringify({ ...v, said: undefined })})`);
+  }
+  // 2-2. 누른 뒤: 앱이 안 열릴 때 할 일이 누른 자리에 보인다
+  await tap(ctx);
+  for (const height of [844, 664]) {
+    await page.setViewportSize({ width: 390, height });
+    const v = await first();
+    check(v.said === `시킬 말을 복사했다. ${NOT_OPEN}` && v.status <= v.tabs, `390x${height} 누른 뒤: 앱이 안 열릴 때 할 일이 첫 화면에 보인다 (${v.said})`);
+    check(fitsFirst(v), `390x${height} 누른 뒤에도 단추와 "번역 앱" 줄이 첫 화면에 있다 (${JSON.stringify({ ...v, said: undefined })})`);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  // 2-3. 카드의 내 말이 한국어인지 먼저 확인시킨다
+  const steps = await page.locator('.it-steps li').allTextContents();
+  check(steps[1] === '카드의 내 말이 한국어인지 먼저 보고, 상대 말을 확인한다. 다르면 눌러 바꾼다.' && steps[2] === '「시작」을 누른다.', `「시작」 앞에서 카드의 내 말이 한국어인지 확인시킨다 (${steps[1]})`);
+
   // 3. 말 네 가지: 열리는 주소와 복사한 글
   for (const [name, line] of Object.entries(WANT)) {
     await page.getByRole('button', { name, exact: true }).click();
@@ -79,6 +110,22 @@ await run({ title: 'interpret' }, async (t) => {
   }
   check((await page.locator('.interpret-page [role="status"]').textContent()).startsWith('시킬 말을 복사했다'), '누른 뒤 복사했다고 알리고, 비어 있으면 붙여 넣으라고 한다');
   check(await page.evaluate(() => location.hash === '#/interpret') && (await page.getByRole('button', { name: '다른 말' }).getAttribute('aria-pressed')) === 'true', '클로드를 연 뒤 앱은 그 판 · 고른 말 그대로다');
+
+  // 3-1. 고른 말은 폰에 남는다: 새로 열어도 그 말, 알 수 없는 값이면 영어
+  const pressed = () => page.evaluate(() => ({ seg: document.querySelector('.interpret-page [aria-pressed="true"]')?.textContent, line: document.querySelector('.it-line')?.textContent }));
+  await page.getByRole('button', { name: '스페인어', exact: true }).click();
+  // 한 번 열어 둔 폰처럼: 이 판을 본 적이 있다고 적어 둔다(안 적으면 index.html이 새 판인 줄 알고 스스로 한 번 더 열어 시험의 새로 고침과 겹친다).
+  await page.evaluate(async () => localStorage.setItem('ces2027.boot.v1', `ces2027-${(await (await fetch('version.json')).json()).v}`));
+  await page.reload();
+  await panel(page).waitFor();
+  let kept = await pressed();
+  check(kept.seg === '스페인어' && kept.line === WANT['스페인어'], `스페인어를 고르고 새로 열어도 스페인어다 (${kept.seg})`);
+  await page.evaluate(() => localStorage.setItem('ces2027.interpretLang.v1', JSON.stringify('없는말')));
+  await page.reload();
+  await panel(page).waitFor();
+  kept = await pressed();
+  check(kept.seg === '영어' && kept.line === WANT['영어'], `폰에 알 수 없는 값이 있으면 영어다 (${kept.seg})`);
+  await page.getByRole('button', { name: '다른 말', exact: true }).click();
 
   // 4. 상대에게 알리기: 크게 띄우기 + 읽어 주기
   await page.getByRole('button', { name: '크게 띄우기 · 읽어 주기' }).click();
@@ -116,8 +163,6 @@ await run({ title: 'interpret' }, async (t) => {
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.waitForFunction(async () => !!(await caches.match('views/interpret.js')), null, { timeout: 30000 });
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
-  // 한 번 열어 둔 폰처럼: 이 판을 본 적이 있다고 적어 둔다(안 적으면 index.html이 새 판인 줄 알고 스스로 한 번 더 열어 시험의 새로 고침과 겹친다).
-  await page.evaluate(async () => localStorage.setItem('ces2027.boot.v1', `ces2027-${(await (await fetch('version.json')).json()).v}`));
   t.net.up = false;
   await ctx.context.setOffline(t.engine === 'chromium');
   const cold = await page.reload().then(() => panel(page).waitFor().then(() => true), (e) => e.message.split('\n')[0]);
@@ -135,7 +180,8 @@ await run({ title: 'interpret' }, async (t) => {
     await panel(b.page).waitFor();
     await tap(b);
     check(b.sent.length === 1 && new URL(b.sent[0]).searchParams.get('q') === WANT['영어'], `복사 ${clipboard === 'none' ? '기능이 없는' : '가 막힌'} 폰에서도 클로드 주소가 열린다`);
-    check((await b.page.locator('.interpret-page [role="status"]').textContent()).startsWith('복사하지 못했다') && !b.errors.length, '복사하지 못했다고 알리고 콘솔 오류가 없다');
+    const said = await b.page.locator('.interpret-page [role="status"]').textContent();
+    check(said === '복사하지 못했다. 위의 시킬 말을 길게 눌러 복사해 클로드 앱의 새 채팅에 붙여 넣는다.' && !b.errors.length, `복사하지 못했다고 알리고 어디에 붙일지 말한다, 콘솔 오류가 없다 (${said})`);
   }
 
   const elsewhere = t.outside.filter((u) => !u.startsWith('https://claude.ai/'));
