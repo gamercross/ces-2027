@@ -8,6 +8,7 @@
     { "what": "C Space 캠퍼스 지도", "url": "https://www.ces.tech/media/brxhbspe/c-space-map-ces2027.pdf", "edition": "2026-09-29" },
     { "what": "홀마다 이야기 · 오가는 법", "url": "https://www.ces.tech/explore-ces/maps-and-locations/", "edition": "2026-11-20 읽음" },
     { "what": "건물 윤곽 · 높이 · 실내(통로 · 계단 · 승강기) · 길 · 모노레일 · 출입구 (오픈스트리트맵, ODbL · © OpenStreetMap 기여자). 손질본은 data/osm-map.json", "url": "https://www.openstreetmap.org/copyright", "edition": "2026-11-30" },
+    { "what": "루프의 길(땅속 · 땅 위) (오픈스트리트맵, ODbL · © OpenStreetMap 기여자)", "url": "https://www.openstreetmap.org/copyright", "edition": "2026-12-21" },
     { "what": "CES Foundry 참가사 안내 (퐁텐블로 4층 · 남쪽 에스컬레이터 · 배지)", "url": "https://www.ces.tech/media/xn1llpwy/ces-2026-foundry-exhibitor-guide.pdf", "edition": "2026판 (2025-11-14), 2026-12-20 읽음" },
     { "what": "퐁텐블로 층 지도 사본 (방 자리, 대략)", "url": "https://vegasfoodandfun.com/fontainebleau-map/", "edition": "2024-12 사본, 2026-12-20 읽음" },
     { "what": "윈 회의장 배치도 · 방 크기표", "url": "https://www.visitwynn.com/documents/Wynn_Capacity_Chart.pdf", "edition": "2026-10-01, 2026-12-20 읽음" },
@@ -123,8 +124,8 @@
     { "c": "lvcc", "kind": "transit", "at": [658, -133], "ko": "루프 센트럴역" },
     { "c": "lvcc", "kind": "transit", "at": [22, -330], "ko": "루프 웨스트 홀역" },
     { "c": "lvcc", "kind": "badge", "at": [-79, -702], "ko": "배지 받는 곳" },
-    { "c": "ven", "kind": "shuttle", "at": [-346, 963], "ko": "Tech Express (LVCC행 무료 셔틀)" },
-    { "c": "ven", "kind": "shuttle", "at": [-376, 848], "ko": "C Space 셔틀" },
+    { "c": "ven", "kind": "shuttle", "at": [-346, 963], "ko": "Tech Express (LVCC행 무료 셔틀)", "board": "ground", "src": "https://www.ces.tech/media/ujcpm5xz/final-ces-2027-transportation-flyer_1022.pdf" },
+    { "c": "ven", "kind": "shuttle", "at": [-376, 848], "ko": "C Space 셔틀", "board": "under", "src": "https://www.ces.tech/media/ujcpm5xz/final-ces-2027-transportation-flyer_1022.pdf" },
     { "c": "ven", "kind": "badge", "at": [-668, 854], "ko": "배지 받는 곳" },
     { "c": "lvcc", "kind": "door", "at": [107, -709], "ko": "퐁텐블로 남쪽 입구" },
     { "c": "lvcc", "kind": "shuttle", "at": [178, -705], "ko": "퐁텐블로 차 부르는 곳 (사우스 발레)" },
@@ -135,6 +136,23 @@
     { "c": "ven", "kind": "stairs", "at": [-568, 995], "ko": "홀 G ↔ 홀 A-D 에스컬레이터" },
     { "c": "ven", "kind": "showcase", "booth": "50243", "place": "VEN_AD", "ko": "혁신상 쇼케이스 (부스 50243)" }
   ],
+  "rides": {
+    "about": "타고 다니는 것의 역. board는 타는 곳의 높이(under 지하 · ground 지상 · high 고가)이고, 역마다 오픈스트리트맵의 층 값(layer · tunnel · bridge)과 시설 쪽 글을 맞춰 보고 적었다. 확인하지 못하면 board를 비운다(화면은 「모름」). 다니는 길이 지하여도 타는 곳은 지상인 역이 많다. net이 같은 역끼리만 갈아타지 않고 이어진다.",
+    "read": "2026-12-21",
+    "list": [
+      {"ko": "루프 센트럴역", "k": "loop", "net": "main", "at": [658,-133], "board": "under", "how": "에스컬레이터나 승강기로 내려간다", "src": ["https://www.openstreetmap.org/node/7041812971", "https://www.buildersshow.com/las-vegas-loop", "https://www.lvcva.com/loop/"]},
+      {"ko": "루프 센트럴 플라자역", "k": "loop", "net": "encore", "at": [599,-92], "board": "ground", "how": "센트럴 홀 정문 길 건너. 앙코르로 가는 차만 선다", "src": ["https://www.openstreetmap.org/node/13056321360", "https://www.buildersshow.com/las-vegas-loop"]},
+      {"ko": "루프 웨스트 홀역", "k": "loop", "net": "main", "at": [22,-330], "board": "ground", "how": "웨스트 홀 남서쪽 바깥", "src": ["https://www.openstreetmap.org/node/7041812979", "https://www.buildersshow.com/las-vegas-loop"]},
+      {"ko": "루프 사우스 홀역", "k": "loop", "net": "main", "at": [1209,179], "board": "ground", "how": "사우스 홀 남동쪽 바깥", "src": ["https://www.openstreetmap.org/node/7041812968", "https://www.buildersshow.com/las-vegas-loop"]},
+      {"ko": "루프 리비에라역", "k": "loop", "net": "main", "at": [32,-653], "board": "ground", "how": "웨스트 홀 북서쪽 바깥. 리조트 월드 · 퐁텐블로 · 웨스트게이트로 갈아탄다", "src": ["https://www.openstreetmap.org/node/13056321362", "https://www.buildersshow.com/las-vegas-loop"]},
+      {"ko": "루프 리조트 월드역", "k": "loop", "net": "main", "at": [-524,-395], "board": "under", "how": "컨벤션 센터 길 쪽 입구 가까이에서 내려간다", "src": ["https://lasvegassun.com/news/2022/jun/30/underground-transit-station-opens-at-resorts-world/", "https://www.openstreetmap.org/way/1470169991"]},
+      {"ko": "루프 퐁텐블로역", "k": "loop", "net": "main", "at": [203,-736], "board": "under", "how": "사우스 발레 V-1층(건물 아래층)", "src": ["https://www.openstreetmap.org/node/14305097761", "https://www.fox5vegas.com/2026/01/27/vegas-loop-adds-stop-las-vegas-strip-casino-hotel-with-free-access-rideshare-services/"]},
+      {"ko": "루프 앙코르역", "k": "loop", "net": "encore", "at": [-288,87], "board": "ground", "how": "앙코르 호텔의 바깥 주차장 쪽", "src": ["https://www.openstreetmap.org/node/13077889802", "https://www.openstreetmap.org/way/1423019334"]},
+      {"ko": "루프 웨스트게이트역", "k": "loop", "net": "main", "at": [658,-650], "board": "ground", "how": "웨스트게이트 정문 차 대는 곳 가까이", "src": ["https://www.openstreetmap.org/node/13056321361", "https://www.casino.org/vitalvegas/vegas-loop-stations-open-at-encore-and-westgate-airports-next/"]},
+      {"ko": "모노레일 컨벤션 센터역", "k": "rail", "net": "mono", "at": [512,62], "board": "high", "how": "승강장이 기둥 위에 있다", "src": ["https://www.openstreetmap.org/way/915600075"]},
+      {"ko": "모노레일 웨스트게이트역", "k": "rail", "net": "mono", "at": [633,-792], "board": "high", "how": "승강장이 기둥 위에 있다", "src": ["https://www.openstreetmap.org/way/915600074"]}
+    ]
+  },
   "links": [
     { "from": { "c": "lvcc", "at": [566, -18] }, "to": { "c": "ven", "at": [-346, 963] }, "ko": "Tech Express" },
     { "from": { "c": "lvcc", "at": [267, 363] }, "to": { "c": "cs", "at": [-1493, 2530] }, "ko": "C Space 셔틀 (7번)" },

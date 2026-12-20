@@ -38,7 +38,7 @@ pub fn query(a: &Area) -> String {
         "[out:json][timeout:90];(way[\"building\"]({b});relation[\"building\"]({b});way[\"indoor\"=\"area\"][\"name\"]({b});\
 way[\"highway\"~\"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|pedestrian|corridor|steps|elevator)$\"]({b});\
 node[\"highway\"=\"elevator\"]({b});\
-way[\"railway\"=\"monorail\"]({b});node[\"railway\"~\"^(station|subway_entrance)$\"]({b});way[\"railway\"=\"station\"]({b});node[\"public_transport\"=\"station\"]({b});\
+way[\"ref\"=\"Loop\"]({b});way[\"operator\"=\"The Boring Company\"]({b});way[\"railway\"=\"monorail\"]({b});node[\"railway\"~\"^(station|subway_entrance)$\"]({b});way[\"railway\"=\"station\"]({b});node[\"public_transport\"=\"station\"]({b});\
 node[\"entrance\"]({b}););out geom;"
     )
 }
@@ -153,6 +153,17 @@ const KO: [(&str, &str); 36] = [
     ("LVCC West Station", "루프 웨스트 홀역"),
     ("West Station", "루프 웨스트 홀역"), // 오픈스트리트맵의 지금 이름 (2026-12-20에 봄, node 8780119524)
 ];
+
+/// 베가스 루프(테슬라가 다니는 굴과 그 앞 찻길)인가. 사람이 걷는 길이 아니라서 길(roads)에 넣지 않는다.
+/// 오픈스트리트맵은 이 굴을 보통 찻길(highway=unclassified)로 적어 두어, 가르지 않으면 땅속 굴이 땅 위의 걷는 길이 된다(장부 797).
+fn is_loop(tags: &Value) -> bool {
+    tags["ref"] == "Loop" || tags["operator"] == "The Boring Company" || tags["name"] == "Vegas Loop"
+}
+
+/// 땅속인가: 굴(tunnel=yes)이거나 땅 아래 층(layer가 음수)이다. 건물 밑을 지나는 길(building_passage)은 땅 위다.
+fn is_under(tags: &Value) -> bool {
+    tags["tunnel"] == "yes" || tags["layer"].as_str().and_then(|s| s.trim().parse::<i64>().ok()).is_some_and(|n| n < 0)
+}
 
 /// 층 글("0", "1", "0;1", "-1;0")에서 대표 층 정수를 읽는다.
 fn level_of(tags: &Value) -> i64 {
@@ -319,6 +330,7 @@ pub fn shrink(answers: &[String], g: &GeoRef, fetched_at: &str) -> Result<Value,
     let mut areas = Vec::new();
     let mut roads = Vec::new();
     let mut rail = Vec::new();
+    let mut loops = Vec::new();
     let mut stations: Vec<(&str, (f64, f64))> = Vec::new();
     let mut doors = Vec::new();
     let mut corridors = Vec::new();
@@ -390,6 +402,11 @@ pub fn shrink(answers: &[String], g: &GeoRef, fetched_at: &str) -> Result<Value,
                 let esc = i64::from(t["conveying"].as_str().is_some_and(|c| c != "no"));
                 steps.push(json!([lv, esc, flat(&pts)]));
             }
+        } else if t["highway"].is_string() && kind == "way" && is_loop(t) {
+            let pts = simplify(&pts_of(&e["geometry"], g), 2.0);
+            if pts.len() > 1 {
+                loops.push(json!([i64::from(is_under(t)), flat(&pts)]));
+            }
         } else if let Some(hw) = t["highway"].as_str().filter(|_| kind == "way" && t["indoor"] != "yes") {
             if matches!(hw, "corridor" | "steps" | "elevator") {
                 continue;
@@ -439,6 +456,7 @@ pub fn shrink(answers: &[String], g: &GeoRef, fetched_at: &str) -> Result<Value,
             "withHeight": with_h,
             "roads": roads.len(),
             "rail": rail.len(),
+            "loop": loops.len(),
             "stations": stations.len(),
             "entrances": entrances.len(),
             "corridors": corridors.len(),
@@ -449,6 +467,7 @@ pub fn shrink(answers: &[String], g: &GeoRef, fetched_at: &str) -> Result<Value,
             "buildings": "[OSM id, 우리 말 이름, 높이 m, 층 수, [x, z, x, z, ...]]",
             "roads": "[등급 1 큰길 ~ 4 작은 길 · 5 걷는 길, 우리 말 이름, [x, z, ...]]",
             "rail": "모노레일 선 [x, z, ...]",
+            "loop": "베가스 루프 [땅속이면 1 · 땅 위면 0, [x, z, ...]]. 걷는 길이 아니다",
             "stations": "[이름, x, z]",
             "entrances": "출입구 [x, z]",
             "areas": "큰 실내 영역 [OSM id, 이름, [x, z, ...]]",
@@ -463,6 +482,7 @@ pub fn shrink(answers: &[String], g: &GeoRef, fetched_at: &str) -> Result<Value,
         "elevators": elevators.iter().map(|(lv, p)| json!([lv, p.0.round() as i64, p.1.round() as i64])).collect::<Vec<_>>(),
         "roads": roads,
         "rail": rail,
+        "loop": loops,
         "stations": stations.iter().map(|(n, p)| json!([n, p.0.round() as i64, p.1.round() as i64])).collect::<Vec<_>>(),
         "entrances": entrances.iter().map(|p| json!([p.0.round() as i64, p.1.round() as i64])).collect::<Vec<_>>(),
     }))
@@ -517,6 +537,9 @@ mod tests {
             { "type": "way", "id": 3, "tags": { "building": "house" }, "geometry": sq(36.12, -115.16, 0.0001) },
             { "type": "way", "id": 4, "tags": { "highway": "primary", "name": "Sands Avenue" }, "geometry": [{ "lat": 36.123, "lon": -115.17 }, { "lat": 36.123, "lon": -115.16 }] },
             { "type": "way", "id": 5, "tags": { "railway": "monorail" }, "geometry": [{ "lat": 36.124, "lon": -115.17 }, { "lat": 36.124, "lon": -115.16 }] },
+            { "type": "way", "id": 14, "tags": { "highway": "unclassified", "name": "Vegas Loop", "ref": "Loop", "tunnel": "yes", "layer": "-1" }, "geometry": [{ "lat": 36.132, "lon": -115.159 }, { "lat": 36.131, "lon": -115.153 }] },
+            { "type": "way", "id": 15, "tags": { "highway": "service", "operator": "The Boring Company" }, "geometry": [{ "lat": 36.132, "lon": -115.159 }, { "lat": 36.1325, "lon": -115.159 }] },
+            { "type": "way", "id": 16, "tags": { "highway": "unclassified", "ref": "Loop", "layer": "-2" }, "geometry": [{ "lat": 36.128, "lon": -115.146 }, { "lat": 36.129, "lon": -115.146 }] },
             { "type": "node", "id": 6, "lat": 36.124, "lon": -115.165, "tags": { "railway": "station", "name": "Westgate" } },
             { "type": "node", "id": 7, "lat": 36.12, "lon": -115.164, "tags": { "entrance": "main" } },
             { "type": "node", "id": 8, "lat": 36.10, "lon": -115.10, "tags": { "entrance": "yes" } },
@@ -533,6 +556,8 @@ mod tests {
         assert_eq!(v["buildings"][0][1], "베네시안 엑스포");
         assert_eq!(v["buildings"][0][2], 30.0);
         assert_eq!(v["roads"][0][1], "샌즈 길");
+        assert_eq!(v["roads"].as_array().unwrap().len(), 1, "루프의 굴은 걷는 길이 아니다");
+        assert_eq!(v["loop"].as_array().unwrap().iter().map(|l| l[0].as_i64().unwrap()).collect::<Vec<_>>(), [1, 0, 1], "굴 · 땅 위의 앞길 · 굴 표시 없이 층만 음수인 길");
         assert_eq!(v["stations"][0][0], "모노레일 웨스트게이트역");
         assert_eq!(v["entrances"].as_array().unwrap().len(), 1, "큰 건물 가까이 있는 출입구만 남는다");
         assert!(v.get("walls").is_none() && v.get("rooms").is_none(), "실내 벽 · 방은 넣지 않는다");
