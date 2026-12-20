@@ -221,7 +221,7 @@ export async function render({ rest = [] } = {}) {
   const indoorLayer = svg('g', { class: 'indoor', 'pointer-events': 'none' });
   const indoorMarks = [];
   const ind = places.indoor || {};
-  const indoorRooms = (ind.rooms || []).map(([k, ko, box]) => { const poly = roomPoly(box); return { k, ko, poly, center: [(poly[0][0] + poly[2][0]) / 2, (poly[0][1] + poly[2][1]) / 2] }; });
+  const indoorRooms = (ind.rooms || []).map(([k, ko, box]) => { const poly = roomPoly(box); return { k, ko, box, poly, center: [(poly[0][0] + poly[2][0]) / 2, (poly[0][1] + poly[2][1]) / 2] }; });
   // 퐁텐블로 · 윈에서 한 층을 고르면 같은 건물의 다른 층은 방 칸 · 방 이름 · 부스 칸을 감춘다(floors.js).
   let coveredFloors = new Set();
   const choosePlace = (k) => {
@@ -243,7 +243,9 @@ export async function render({ rest = [] } = {}) {
     const osmLines = (m?.corridors || []).map(([, f]) => f).filter((f) => { for (let i = 0; i + 1 < f.length; i += 2) if (near(f[i], f[i + 1])) return true; return false; });
     indoorMarks.length = 0;
     indoorLayer.replaceChildren(
-      svg('g', { fill: 'none', stroke: T.ink2, 'stroke-width': 1, 'stroke-opacity': 0.7, 'vector-effect': 'non-scaling-stroke' }, ...indoorRooms.map((r) => svg('polygon', { points: pts(r.poly), 'data-floor': r.k, 'vector-effect': 'non-scaling-stroke' }))),
+      svg('g', { fill: 'none', stroke: T.ink2, 'stroke-width': 1, 'stroke-opacity': 0.7, 'vector-effect': 'non-scaling-stroke' }, ...indoorRooms.map((r) => (r.box.length === 4
+        ? svg('rect', { x: r.box[0], y: r.box[1], width: r.box[2] - r.box[0], height: r.box[3] - r.box[1], 'data-floor': r.k, 'vector-effect': 'non-scaling-stroke' })
+        : svg('polygon', { points: pts(r.poly), 'data-floor': r.k, 'vector-effect': 'non-scaling-stroke' })))),
       svg('g', { fill: 'none', stroke: T.ink2, 'stroke-width': 1.8, 'stroke-dasharray': '5 3', 'vector-effect': 'non-scaling-stroke' }, ...[...osmLines, ...(ind.corridors || []).map(([, f]) => f)].map((f) => svg('polyline', { points: flatPts(f), 'vector-effect': 'non-scaling-stroke' }))),
       ...(m?.steps || []).map(([, , f]) => mid(f)).filter(([x, z]) => near(x, z)).map(([x, z]) => mark('steps', x, z)),
       ...(ind.steps || []).map(([, , [x0, z0, x1, z1]]) => mark('steps', (x0 + x1) / 2, (z0 + z1) / 2)),
