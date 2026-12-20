@@ -106,10 +106,12 @@
     { "c": "ven", "w": 20, "pts": [[-833, 494], [-1180, 482]], "name": "스프링 마운틴 길" }
   ],
   "landmarks": [
-    { "c": "lvcc", "kind": "shuttle", "at": [334, 20], "ko": "Tech Express (베네시안행 무료 셔틀)" },
+    { "c": "lvcc", "kind": "shuttle", "at": [566, -18], "ko": "Tech Express (베네시안행 무료 셔틀)" },
     { "c": "lvcc", "kind": "shuttle", "at": [267, 363], "ko": "C Space 셔틀" },
     { "c": "lvcc", "kind": "badge", "at": [421, 48], "ko": "배지 받는 곳" },
     { "c": "lvcc", "kind": "transit", "at": [512, 62], "ko": "모노레일 LVCC역" },
+    { "c": "lvcc", "kind": "transit", "at": [658, -133], "ko": "루프 센트럴역" },
+    { "c": "lvcc", "kind": "transit", "at": [22, -330], "ko": "루프 웨스트 홀역" },
     { "c": "lvcc", "kind": "badge", "at": [-79, -702], "ko": "배지 받는 곳" },
     { "c": "ven", "kind": "shuttle", "at": [-346, 963], "ko": "Tech Express (LVCC행 무료 셔틀)" },
     { "c": "ven", "kind": "shuttle", "at": [-376, 848], "ko": "C Space 셔틀" },
@@ -118,7 +120,7 @@
     { "c": "ven", "kind": "showcase", "booth": "50243", "place": "VEN_AD", "ko": "혁신상 쇼케이스 (부스 50243)" }
   ],
   "links": [
-    { "from": { "c": "lvcc", "at": [334, 20] }, "to": { "c": "ven", "at": [-346, 963] }, "ko": "Tech Express" },
+    { "from": { "c": "lvcc", "at": [566, -18] }, "to": { "c": "ven", "at": [-346, 963] }, "ko": "Tech Express" },
     { "from": { "c": "lvcc", "at": [267, 363] }, "to": { "c": "cs", "at": [-1493, 2530] }, "ko": "C Space 셔틀 (7번)" },
     { "from": { "c": "ven", "at": [-376, 848] }, "to": { "c": "cs", "at": [-1493, 2530] }, "ko": "C Space 셔틀 (7번)" }
   ],

@@ -9,13 +9,14 @@
 import { el, out } from '../dom.js';
 import { getCategories, getExhibitors, getHall, getIndoorPaths, getInfo, getOfficialSpots, getOsm, getPlaces } from '../data.js';
 import { boothColorer, legend, MODES } from '../colors.js';
-import { getInterests, getWhere, hasInterest, load, save, setInterests, setWhere, storeOpen, toggleInterest } from '../store.js';
+import { getInterests, getStops, getStopsSeen, getWhere, hasInterest, load, save, setInterests, setStopsSeen, setWhere, storeOpen, toggleInterest } from '../store.js';
 import { bbox, inside, layout, xzOf } from '../geo.js';
 import { boothSpots, spotOf } from '../spots.js';
 import { mapsLink } from '../maps.js';
 import { findBooth, fixProblem, nearBooth, nearestArea, nearestCampus } from '../locate.js';
 import { nextStop, splitBooth } from '../route.js';
 import { dayByKey, dayKeyOf, dayList, dayRank } from '../days.js';
+import { placed, stopPins, underground } from '../stops.js';
 import { attachImage } from '../company-image.js';
 import { boothLines } from '../company-extra.js';
 import { farText, guideTo } from '../guide.js';
@@ -123,6 +124,8 @@ export async function render({ rest = [] } = {}) {
   let fullOnce = null;
   const pending = new Map();
   let pins = [];
+  let stopList = [];               // 넣은 동선의 정류장(R85). 자리를 모르는 줄까지 모두. 지도에 찍는 것은 pins에 든다
+  let focusToday = false;          // 고른 날이 고를 때의 「오늘」이었나: 자정을 넘기면 새 오늘로 넘어간다(turnStops)
   let dayFocus = rest[0] === 'day' && rest[1] != null && Number.isFinite(Number(rest[1])) ? Number(rest[1]) : null; // 갈 곳 탭에서 "지도에서 보기"로 왔을 때 그 날
   let colorMode = MODES.some((m) => m.k === load('mapColor.v1', 'plain')) ? load('mapColor.v1', 'plain') : 'plain';
   const mapx = el('div', { class: 'mapx', 'data-level': 'campus' });
@@ -195,7 +198,8 @@ export async function render({ rest = [] } = {}) {
     })().catch((e) => { fullOnce = null; throw e; });
     return fullOnce;
   }
-  getInfo().then((i) => { info = i; }).catch(() => {});
+  // 날 번호(1/6 → 1)를 알아야 넣은 동선을 찍는다.
+  const infoReady = getInfo().then((i) => { info = i; if (getStops().length) afterData(); }).catch(() => {});
 
   // ---- 그림 층
   const roads = svg('g', { fill: 'none', stroke: T.road, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
@@ -599,8 +603,22 @@ export async function render({ rest = [] } = {}) {
   }
 
   // ---- 자료가 들어온 뒤: 관심 회사 번호 점과 선, 랜드마크, 점 · 글자
+  // 지도의 번호: 그 날의 동선(R85)이 먼저, 그 날로 정해 둔 관심 회사는 그 뒤 번호로 잇는다. 동선에 든 부스의 관심 회사는 번호를 두 번 찍지 않는다.
+  const stopPlaceOf = (k) => placeBy.get(k) || L.city.find((p) => p.k === k); // 전시장 밖 공개 장소(places.json의 cityPlaces)도 장소 기호로 받는다
+  function readPins() {
+    stopList = stopPins(getStops(), { info, places, spotOf: (b) => spotOf(spots, b), placeOf: stopPlaceOf, seen: getStopsSeen() });
+    const here = stopList.filter(placed);
+    const taken = new Set(stopList.map((p) => p.stop.부스).filter(Boolean));
+    const last = new Map(stopList.map((p) => [p.day, p.no]));
+    pins = [...here, ...interestPins(rows, spots).filter((p) => !taken.has(p.booth)).map((p) => {
+      if (!last.has(p.day)) return p;
+      last.set(p.day, last.get(p.day) + 1);
+      return { ...p, no: last.get(p.day) };
+    })];
+    paintStops();
+  }
   function afterData() {
-    pins = interestPins(rows, spots);
+    readPins();
     drawPins();
     drawMarks();
     if (!mapx.isConnected) return;
@@ -609,36 +627,46 @@ export async function render({ rest = [] } = {}) {
     drawMe?.();
     rebuildChips();
   }
+  // 넣은 동선이 있는 날을 골랐으면 그 날 것만 보인다(정류장이 많아 다른 날 번호 · 선이 겹치면 길이 안 읽힌다). 아니면 다른 날은 흐리게 둔다.
+  const shownPins = () => (stopList.some((p) => p.day === dayFocus) ? pins.filter((p) => p.day === dayFocus) : pins);
   function drawPins() {
-    pinLayer.replaceChildren(...pins.map((pin) => {
+    pinLayer.replaceChildren(...shownPins().map((pin) => {
       const g = svg('g', { 'data-pin': pin.id, 'data-bw': pin.w || 0, 'data-bd': pin.d || 0, role: 'button', tabindex: 0, 'aria-label': `${pin.no}번 ${pin.name}` },
         svg('circle', { cx: pin.x, cy: pin.z, fill: T.accent, stroke: T.panel, 'stroke-width': 1.5, 'vector-effect': 'non-scaling-stroke', opacity: dayFocus != null && pin.day !== dayFocus ? 0.25 : pin.seen ? 0.5 : 1 }));
       const text = svg('text', { x: pin.x, y: pin.z, 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: T.panel, 'font-weight': 800, 'pointer-events': 'none' });
       text.textContent = String(pin.no);
       g.append(text);
-      g.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openCompany(rows.get(pin.id)); } });
+      g.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openPin(pin.id); } });
       return g;
     }));
     // 오늘 동선(전시 기간이면 오늘, 아니면 번호가 있는 첫 날)은 굵은 실선, 다른 날은 얇은 점선. 관심 · 동선만 강조색 하나로 그린다.
     const today = todayIndex();
     const byDay = new Map();
-    for (const p of pins) if (p.day) { if (!byDay.has(p.day)) byDay.set(p.day, []); byDay.get(p.day).push(p); }
+    for (const p of shownPins()) if (p.day) { if (!byDay.has(p.day)) byDay.set(p.day, []); byDay.get(p.day).push(p); }
     // 홀이 다른 두 곳 사이는 실제 길을 따라 잇는다(건물 · 도시를 곧게 가로지르지 않는다). 같은 홀 안은 곧게.
     // stops에는 길의 점들 가운데 회사가 있는 점의 차례를 적는다(3D와 시험이 "몇 번째 점이 회사인가"를 안다).
-    const along = (list, stops) => {
-      const out = [];
+    // 넣은 동선(R85)에서 길 자료로 이을 수 없는 걸음(땅속 루프 · 길을 못 찾은 곳)은 거기서 줄을 끊고 짐작 점선으로 곧게 잇는다.
+    const along = (list) => {
+      const runs = [{ pts: [], stopIdx: [] }];
+      const put = (p, k) => { const r = runs[runs.length - 1]; r.stopIdx.push(r.pts.length); r.pts.push([p.x, p.z, k]); };
       list.forEach((p, i) => {
         const k = splitBooth(p.booth).place;
-        const q = list[i - 1];
-        const way = q && splitBooth(q.booth).place !== k ? roadBetween([q.x, q.z], [p.x, p.z]) : null;
-        if (way) out.push(...way.road.map(([x, z]) => [x, z]));
-        stops.push(out.length);
-        out.push([p.x, p.z, k]);
+        const q = list[i - 1], from = q && splitBooth(q.booth).place;
+        const apart = q && (from !== k || !k);
+        const way = apart && !underground(p.stop) ? roadBetween([q.x, q.z], [p.x, p.z]) : null;
+        if (way) runs[runs.length - 1].pts.push(...way.road.map(([x, z]) => [x, z]));
+        else if (apart && p.stop) {
+          runs.push({ pts: [], stopIdx: [], guess: true });
+          put(q, from);
+          put(p, k);
+          runs.push({ pts: [], stopIdx: [] });
+        }
+        put(p, k);
       });
-      return out;
+      return runs.filter((r) => r.pts.length > 1);
     };
     // 그 날 차례는 실선 + 흰 테, 다른 날은 더 가늘고 흐린 끊은 선(테 없음).
-    const routes = [...byDay].filter(([, list]) => list.length > 1).map(([day, list]) => { const stopIdx = []; return { pts: along(list, stopIdx), stopIdx, color: T.accent, today: day === today, rk: day === today ? 1 : 0.6, cased: day === today, style: day === today ? 'solid' : 'dash', alpha: day === today ? 0.95 : dayFocus != null ? 0.15 : 0.45 }; });
+    const routes = [...byDay].flatMap(([day, list]) => along(list).map(({ pts: run, stopIdx, guess }) => ({ pts: run, stopIdx, color: T.accent, today: day === today, rk: day === today ? 1 : 0.6, cased: day === today, style: day !== today ? 'dash' : guess ? 'dots' : 'solid', alpha: day === today ? 0.95 : dayFocus != null ? 0.15 : 0.45 })));
     routeLayer.replaceChildren(...routes.flatMap((r) => routeNodes(r.pts, { color: r.color, k: r.rk, cased: r.cased, style: r.style, alpha: r.alpha, today: r.today })));
     over.routes = routes.flatMap((r) => (r.cased ? [{ ...r, color: T.panel, add: ROUTE_CASE, today: false, case: true }, r] : [r]));
     routeSized = 0;
@@ -656,12 +684,13 @@ export async function render({ rest = [] } = {}) {
     const next = nextOfDay();
     const pin = next ? pins.find((p) => p.id === next.id && !p.seen) : null;
     three.set({
-      pins: pins.map((p) => { const b = splitBooth(p.booth); return { id: p.id, key: `${b.place}|${b.code}`, x: p.x, z: p.z, k: b.place, no: p.no, day: p.day, name: p.name, alpha: dayFocus != null && p.day !== dayFocus ? 0.25 : p.seen ? 0.5 : 1 }; }),
+      pins: shownPins().map((p) => { const b = splitBooth(p.booth); return { id: p.id, key: `${b.place}|${b.code}`, x: p.x, z: p.z, k: b.place, no: p.no, day: p.day, name: p.name, alpha: dayFocus != null && p.day !== dayFocus ? 0.25 : p.seen ? 0.5 : 1 }; }),
       lines: [...(nav ? over.routes.map((r) => ({ ...r, alpha: (r.alpha ?? 1) * 0.28 })) : over.routes), ...over.lines],
       dots: over.dots,
       // 다음에 갈 곳: 길 안내 중이면 가는 곳, 아니면 그 날의 다음 곳.
       next: nav ? { id: nav.id, name: nav.name, x: nav.spot.x, z: nav.spot.z, k: nav.place?.k } : pin ? { id: pin.id, name: pin.name, x: pin.x, z: pin.z, k: splitBooth(pin.booth).place } : null,
       quiet: !!nav,
+      route: shownPins() !== pins,
     });
   }
   // 3D에서 지도가 가려지는 곳: 위 찾기 칸 · 아래 카드나 띠 · 오른쪽 단추. 3D는 그 안쪽(보이는 칸)에 맞춰 보고 글자도 거기에만 놓는다.
@@ -678,14 +707,13 @@ export async function render({ rest = [] } = {}) {
     let day = dayFocus;
     if (day == null) { try { const saved = sessionStorage.getItem('ces2027.planDay'); if (saved !== null && Number.isFinite(Number(saved))) day = Number(saved); } catch { /* 저장이 막혀도 지도는 된다 */ } }
     if (day == null) { const d = new Date(); day = info ? dayKeyOf(info, `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`) : null; }
-    if (day == null) day = list.filter((it) => !it.seen).map((it) => it.day || 0).sort((a, b) => dayRank(a) - dayRank(b))[0] ?? null;
-    return day == null ? null : nextStop(list, day);
+    if (day == null) day = [...stopList.filter(placed), ...list].filter((it) => !it.seen).map((it) => it.day || 0).sort((a, b) => dayRank(a) - dayRank(b))[0] ?? null;
+    return day == null ? null : stopList.find((p) => p.day === day && !p.seen && placed(p)) || nextStop(list, day);
   }
+  const nowDay = () => (info ? dayKeyOf(info, dayKey(Date.now())) : null); // 폰의 오늘이 전시 날이면 그 번호
   function todayIndex() {
     if (dayFocus != null) return dayFocus;
-    const d = new Date();
-    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const key = info ? dayKeyOf(info, iso) : null;
+    const key = nowDay();
     if (key) return key;
     return pins.filter((p) => p.day).map((p) => p.day).sort((a, b) => dayRank(a) - dayRank(b))[0] ?? 9;
   }
@@ -854,7 +882,100 @@ export async function render({ rest = [] } = {}) {
       el('p', { class: 'note card-src' }, tie(`비공식 앱 · 공식 정보는 CES에서 확인${meta?.v ? ` (전시사 목록 ${meta.v} 받음)` : ''}`)));
     return box;
   }
-  const afterInterests = () => { pins = interestPins(rows, spots); drawPins(); drawBooths(); relayout(); drawMe(); };
+  const afterInterests = () => { readPins(); drawPins(); drawBooths(); relayout(); drawMe(); };
+
+  // ---- 넣은 동선(R85): 정류장의 글 · 카드 · 판의 차례 · 날 고르기. 번호 · 차례 선 · 다음 갈 곳은 관심 회사와 같은 것을 쓴다.
+  const openPin = (id) => { const p = pins.find((x) => x.id === id); return p?.stop ? openStop(p) : openCompany(rows.get(id)); };
+  const stopPlace = (p) => stopPlaceOf(splitBooth(p.booth).place);
+  function stopWhere(p) {
+    const place = stopPlace(p), code = splitBooth(p.booth).code;
+    return [code ? `부스 ${code}` : '', place ? shortName(place.ko) : ''].filter(Boolean).join(' · ') || (placed(p) ? '' : '자리는 지도에 없다');
+  }
+  // 구글맵 길찾기: 위치를 적은 줄은 그 좌표로, 아니면 그 장소로. 차로 가는 곳이면 걷는 길로 묶지 않는다.
+  function stopMaps(p) {
+    const url = p.stop.위치 ? places.mapsUrls.directions.replace('{query}', encodeURIComponent(p.stop.위치.join(','))) : mapsLink(places, stopPlace(p), 'directions');
+    return url && /차|택시|우버|리프트/.test(p.stop.탈것 || '') ? url.replace('&travelmode=walking', '') : url;
+  }
+  const targetOf = (p) => { const b = splitBooth(p.booth); return { id: p.id, name: p.name, key: `${b.place}|${b.code}`, code: b.code, place: placeBy.get(b.place), spot: { x: p.x, z: p.z }, pin: p.stop ? p : null }; };
+  function markSeen(target, on = true) {
+    if (!target.pin) { setInterests(getInterests().map((x) => (x.id === target.id ? { ...x, seen: on } : x))); return; }
+    const next = { ...getStopsSeen() };
+    if (on) next[target.pin.stop.id] = true; else delete next[target.pin.stop.id];
+    setStopsSeen(next);
+  }
+  function openStop(p) {
+    const s = p.stop, t = targetOf(p), has = spots.has(t.key);
+    chosenBooth = has ? t.key : null;
+    routeTarget = null;
+    three?.chooseBooth(chosenBooth);
+    const maps = stopMaps(p);
+    sheet.open(el('div', { class: 'card stop-card' },
+      el('div', { class: 'card-head' }, el('h2', { text: `${p.no} · ${s.글}` }),
+        el('p', { class: 'card-where' }, tie([s.때, stopWhere(p)].filter(Boolean).join(' · '))),
+        el('p', { class: 'card-tags' },
+          s.공식 ? el('span', { class: 'tag mint', text: '공식 일정' }) : null,
+          p.seen ? el('span', { class: 'tag', text: '다녀옴' }) : null,
+          s.부스 && !p.official ? el('span', { class: 'tag', text: '자리는 짐작' }) : null)),
+      s.탈것 ? el('p', { class: 'note' }, tie(`여기까지: ${s.탈것}`)) : null,
+      s.더 ? el('p', { class: 'note' }, tie(s.더)) : null,
+      fullDone && p.rough ? el('p', { class: 'note', text: '이 부스 번호가 자료에 없어 홀 가운데에 찍었다.' }) : null,
+      el('div', { class: 'actions' },
+        placed(p) ? el('button', { class: 'btn', type: 'button', text: '길 안내 시작', onclick: () => startNavTo(t) }) : null,
+        maps ? out(maps, '구글맵 길찾기', 'btn ghost') : null,
+        has ? el('button', { class: 'btn ghost', type: 'button', text: '이 부스의 회사', onclick: () => pickBooth(t.key) }) : null,
+        el('button', { class: 'btn ghost', type: 'button', text: p.seen ? '안 간 곳으로' : '다녀왔다', onclick: () => { markSeen(t, !p.seen); sheet.close(); afterInterests(); } }))), 'half');
+    if (placed(p)) { const r = s.부스 ? 80 : 180; if (in3d()) goBox([p.x - r, p.z - r, p.x + r, p.z + r]); else flyTo(p.x, p.z, r * 1.75); }
+    drawBooths();
+    drawMe();
+  }
+  // 판의 차례: 고른 날, 안 골랐으면 오늘, 오늘 것이 없으면 다가오는 첫 날(다 지났으면 마지막 날).
+  const stopsPart = el('section', { class: 'sheet-part stops-part', hidden: true });
+  const stopKeys = () => [...new Set(stopList.map((p) => p.day))];
+  const dayName = (day) => (day === nowDay() ? '오늘' : (dayByKey(info, day)?.ko || '').split(' ')[0]);
+  function stopsDay() {
+    const keys = stopKeys();
+    if (keys.includes(dayFocus)) return dayFocus;
+    if (keys.includes(nowDay())) return nowDay();
+    const iso = dayKey(Date.now());
+    return keys.find((k) => dayByKey(info, k).date >= iso) ?? keys[keys.length - 1];
+  }
+  function paintStops() {
+    const day = stopList.length ? stopsDay() : null;
+    stopsPart.hidden = day == null;
+    if (day == null) { stopsPart.replaceChildren(); return; }
+    const list = stopList.filter((p) => p.day === day);
+    stopsPart.dataset.day = String(day);
+    stopsPart.replaceChildren(el('h2', { text: `${dayName(day)} 동선 ${list.length}곳` }),
+      el('div', { class: 'pick-list' }, list.map((p) => el('button', { class: 'pick-row stop-row', type: 'button', 'data-stop': p.stop.id, onclick: () => openStop(p) },
+        el('b', {}, tie([p.no, p.stop.때, p.stop.글].filter(Boolean).join(' · '))),
+        el('span', {}, tie([p.seen ? '다녀옴' : '', p.stop.공식 ? '공식 일정' : '', p.stop.탈것, stopWhere(p)].filter(Boolean).join(' · ')))))));
+  }
+  // 날을 고른다(위의 날 칩 · 가기 전 준비의 "지도에서 보기"): 그 날의 번호와 선만 진하게, 판에는 그 날의 차례(위 한 줄의 "차례"로 연다). 지도는 그 날 간 곳이 다 들어오게 맞춘다.
+  function pickDay(day) {
+    dayFocus = day;
+    focusToday = day === nowDay();
+    sheet.close();
+    finder.clear();
+    sheet.setState('closed', { quiet: true }); // 지도를 크게 두고, 차례는 위 한 줄의 "차례"나 판을 올려서 본다
+    readPins();
+    paintDayBar();
+    drawPins();
+    drawMe();
+    paintChips();
+    const list = pins.filter((p) => p.day === day);
+    if (!list.length) return;
+    const b = pad(bbox(list.map((p) => [p.x, p.z])), 110);
+    if (in3d()) b[1] -= 0.2 * (b[3] - b[1]); // 3D의 번호는 땅에서 떠서 위로 비켜 선다: 위쪽 자리를 더 둔다
+    goBox(b);
+  }
+  // 자정을 넘겼다(web/dayturn.js): 「오늘」을 고른 채였으면 새 오늘의 동선으로, 새 오늘에 동선이 없으면 고른 것을 푼다. 다른 날을 고른 것은 그대로 둔다.
+  function turnStops() {
+    if (!stopList.length) return;
+    if (focusToday) { dayFocus = stopKeys().includes(nowDay()) ? nowDay() : null; focusToday = dayFocus != null; }
+    paintStops();
+    paintDayBar();
+    buildChips();
+  }
   // 여기서 가는 길: 같은 홀이면 짐작 길(홀 입구나 내 자리에서), 다른 캠퍼스면 구글맵.
   function guideBlock(key, place, spot, row) {
     const bar = key.indexOf('|');
@@ -934,7 +1055,7 @@ export async function render({ rest = [] } = {}) {
     three?.choose(p.k);
     const link = mapsLink(places, p);
     const route = mapsLink(places, p, 'directions');
-    const here = pins.filter((pin) => pin.booth.endsWith(`@${p.k}`));
+    const here = interestPins(rows, spots).filter((pin) => pin.booth.endsWith(`@${p.k}`));
     const listBox = el('div', { class: 'card-list' }, el('p', { class: 'note', text: '회사를 불러오는 중이다.' }));
     sheet.open(el('div', { class: 'card' },
       el('div', { class: 'card-head' }, el('h2', { text: shortName(p.ko) }),
@@ -977,7 +1098,7 @@ export async function render({ rest = [] } = {}) {
   board.addEventListener('click', (ev) => tapAt(ev.clientX, ev.clientY, ev.target));
   function tapAt(clientX, clientY, target) {
     const pin = target?.closest?.('[data-pin]');
-    if (pin) { openCompany(rows.get(pin.dataset.pin)); return; }
+    if (pin) { openPin(pin.dataset.pin); return; }
     const city = target?.closest?.('[data-city]');
     if (city) { pickCity(L.city.find((c) => c.k === city.dataset.city)); return; }
     const w = widthOf(view);
@@ -1053,7 +1174,7 @@ export async function render({ rest = [] } = {}) {
       // 둘레 건물 · 길 · 모노레일(오픈스트리트맵). 2D가 이미 받은 것이라 새로 받지 않는다. 못 받았으면 장소만 세운다.
       const osm = await getOsm().catch(() => null);
       if (!can3d()) throw new Error('no canvas');
-      three ??= (await load3d()).create(L, places, { osm, bounds: pad(L.box, 120), onMoveEnd: () => { paintCompass?.(); loadVisible3d(); }, onLevel: (lv) => { if (in3d() && mapx.dataset.level !== lv) mapx.dataset.level = lv; }, onOpen: (keys) => { paintRough?.(); for (const k of keys || []) if (placeBy.get(k)?.kind === 'hall') ensureHall(k).catch(() => {}); }, onPlace: (p) => pickPlace(p), onCampus: (c) => pickCampus(c), onBooth: (key) => pickBooth(key), onPin: (id) => openCompany(rows.get(id)), booths: boothList, colorOf: (key) => (colorOf ||= makeColorer())(key), isMarked: (key) => !!getMarks()[key], scale: LABEL / MIN_FONT, inset: () => inset3d() });
+      three ??= (await load3d()).create(L, places, { osm, bounds: pad(L.box, 120), onMoveEnd: () => { paintCompass?.(); loadVisible3d(); }, onLevel: (lv) => { if (in3d() && mapx.dataset.level !== lv) mapx.dataset.level = lv; }, onOpen: (keys) => { paintRough?.(); for (const k of keys || []) if (placeBy.get(k)?.kind === 'hall') ensureHall(k).catch(() => {}); }, onPlace: (p) => pickPlace(p), onCampus: (c) => pickCampus(c), onBooth: (key) => pickBooth(key), onPin: openPin, booths: boothList, colorOf: (key) => (colorOf ||= makeColorer())(key), isMarked: (key) => !!getMarks()[key], scale: LABEL / MIN_FONT, inset: () => inset3d() });
       page.three = three;
       three.setMe(following ? meLook : null); // 2D에서 따라가기를 켠 뒤 3D로 바꿔도 「나」가 걷는 사람으로 선다
       // 2D에서 보던 곳 · 크기 · 방향 그대로 3D로 들어가, 위에서 본 모습에서 부드럽게 기울어진다.
@@ -1145,14 +1266,17 @@ export async function render({ rest = [] } = {}) {
     const hits = widthOf(view) < 1300 ? chipBoxes.filter((c) => c.box && mx >= c.box[0] && mx <= c.box[2] && mz >= c.box[1] && mz <= c.box[3]) : [];
     const gap = (c) => Math.hypot((c.box[0] + c.box[2]) / 2 - mx, (c.box[1] + c.box[3]) / 2 - mz);
     const cur = hits.find((c) => c.list?.some((p) => inside([mx, mz], p.world))) || hits.sort((a, b) => gap(a) - gap(b))[0];
-    for (const c of chipBoxes) c.node.setAttribute('aria-pressed', c === cur || (c.all && widthOf(view) >= 1300 && !cur) ? 'true' : 'false');
+    for (const c of chipBoxes) c.node.setAttribute('aria-pressed', (c.day ? c.day === dayFocus : c === cur || (c.all && widthOf(view) >= 1300 && !cur && !stopKeys().includes(dayFocus))) ? 'true' : 'false');
   }
   function buildChips() {
     chipBoxes.length = 0;
     const defs = [{ ko: '전체', all: true, box: null }, ...HALL_CHIPS.map(([ko, keys]) => ({ ko, list: keys.map((k) => placeBy.get(k)).filter(Boolean) })).filter((d) => d.list.length).map((d) => ({ ko: d.ko, list: d.list, box: wrapBox(d.list) }))];
-    if (pins.length) defs.push({ ko: '내 갈 곳', box: pad(bbox(pins.map((p) => [p.x, p.z])), 90) });
+    const mine = interestPins(rows, spots);
+    if (mine.length) defs.push({ ko: '내 갈 곳', box: pad(bbox(mine.map((p) => [p.x, p.z])), 90) });
+    // 넣은 동선이 있는 날마다 칩 하나(R85). "전체" 바로 뒤에 서서 폰 폭에서 밀지 않아도 보인다.
+    defs.splice(1, 0, ...stopKeys().map((day) => ({ ko: `${dayName(day)} 동선`, day })));
     for (const d of defs) {
-      d.node = el('button', { class: 'chip-go', type: 'button', text: d.ko, 'aria-pressed': 'false', onclick: () => { sheet.close(); finder.clear(); goBox(d.box || all); if (in3d()) for (const c of chipBoxes) c.node.setAttribute('aria-pressed', c === d ? 'true' : 'false'); } });
+      d.node = el('button', { class: 'chip-go', type: 'button', text: d.ko, 'aria-pressed': 'false', 'data-day': d.day || null, onclick: () => { if (d.day) { pickDay(d.day); return; } sheet.close(); finder.clear(); goBox(d.box || all); if (in3d()) for (const c of chipBoxes) c.node.setAttribute('aria-pressed', c === d || (c.day && c.day === dayFocus) ? 'true' : 'false'); } });
       chipBoxes.push(d);
     }
     // 맨 앞: 전시사 목록(공식 앱의 전시사 A–Z 목록 + 거르기). 홀 칩이 아니라 다른 화면으로 가는 칩이다.
@@ -1251,13 +1375,13 @@ export async function render({ rest = [] } = {}) {
       nextBox.replaceChildren(...(pins.length ? [el('p', { class: 'note', text: '이 날 갈 곳이 남아 있지 않다.' })] : []));
       return;
     }
-    const row = rows.get(next.id);
+    const row = next.stop ? null : rows.get(next.id);
     const booth = row?.[7]?.[0];
     const place = booth ? placeBy.get(booth.slice(booth.lastIndexOf('@') + 1)) : null;
-    const route = mapsLink(places, place, 'directions');
+    const route = next.stop ? stopMaps(next) : mapsLink(places, place, 'directions');
     nextBox.replaceChildren(
-      el('h3', { text: `다음 갈 곳: ${row ? row[1] : '자료에서 빠진 회사'}` }),
-      el('p', { class: 'note' }, tie(booth ? `${place ? place.ko : '장소 모름'} · 부스 ${booth.slice(0, booth.lastIndexOf('@'))} (자리는 짐작)` : '부스 미정')),
+      el('h3', { text: `다음 갈 곳: ${next.stop ? next.name : row ? row[1] : '자료에서 빠진 회사'}` }),
+      el('p', { class: 'note' }, tie(next.stop ? [next.stop.때, next.stop.탈것, stopWhere(next)].filter(Boolean).join(' · ') : booth ? `${place ? place.ko : '장소 모름'} · 부스 ${booth.slice(0, booth.lastIndexOf('@'))} (자리는 짐작)` : '부스 미정')),
       el('div', { class: 'actions' },
         route && navMaps !== next.id ? out(route, '구글맵 길찾기', 'btn') : null,
         nextPin ? el('button', { class: 'btn ghost', type: 'button', text: '지도에서 보기', onclick: () => { if (in3d()) mode(false); goBox([nextPin.x - 110, nextPin.z - 110, nextPin.x + 110, nextPin.z + 110]); } }) : null));
@@ -1752,6 +1876,7 @@ export async function render({ rest = [] } = {}) {
       holdStill = true;
       try {
         paintTrail();
+        turnStops();
         drawPins();
         if (!meMove) drawMe();
       } finally { holdStill = false; }
@@ -1844,13 +1969,16 @@ export async function render({ rest = [] } = {}) {
     const spot = spots.get(key);
     if (!row || !spot) return;
     const bar = key.indexOf('|');
+    await startNavTo({ id: row[0], name: row[1], key, code: key.slice(bar + 1), place: placeBy.get(key.slice(0, bar)), spot });
+  }
+  async function startNavTo(target) {
     sheet.close();
     indoorPaths = await getIndoorPaths().catch(() => indoorPaths);
-    nav = { id: row[0], name: row[1], key, code: key.slice(bar + 1), place: placeBy.get(key.slice(0, bar)), spot };
-    chosenBooth = key;
+    nav = target;
+    chosenBooth = spots.has(target.key) ? target.key : null;
     routeTarget = null;
     navFollow = true;
-    three?.chooseBooth(key);
+    three?.chooseBooth(chosenBooth);
     // 걸을 때 따라오게 위치를 받는다 (안내를 끝내면 같이 끈다).
     if (!following && 'geolocation' in navigator) { navOwnsFollow = true; startFollow(); }
     // 내 자리를 아직 모르면 띠가 "받는 중"부터 말한다(첫 위치가 오면 바뀐다).
@@ -1894,7 +2022,7 @@ export async function render({ rest = [] } = {}) {
     if (!target) {
       const nx = nextOfDay();
       const pin = nx ? pins.find((p) => p.id === nx.id && !p.seen) : null;
-      if (pin) { const b = splitBooth(pin.booth); target = { id: pin.id, name: pin.name, key: `${b.place}|${b.code}`, code: b.code, place: placeBy.get(b.place), spot: { x: pin.x, z: pin.z } }; kind = 'next'; }
+      if (pin) { target = targetOf(pin); kind = 'next'; }
     }
     if (!target) { if (!navbar.hidden || menuTitle.hidden) { navbar.hidden = true; menuTitle.hidden = false; viewTitle.hidden = true; sheet.refit(); coverCache = null; recenter(0); } navKey = ''; navMaps = null; boothForm.hidden = false; return; }
     const est = at ? navEstimate(target, where, at) : null;
@@ -1902,20 +2030,22 @@ export async function render({ rest = [] } = {}) {
     const outside = !est && where?.by === 'gps' && where.inside === false;
     let sub;
     if (!est && kind === 'nav') sub = gpsNote || (outside ? `전시장 밖이다 · 가장 가까운 전시장까지 약 ${farText(where.meters)}. 전시장에 들어가면 거리 · 분이 나온다` : '가까운 부스 번호를 적는다.');
+    else if (!est && target.pin) sub = [target.pin.stop.탈것, stopWhere(target.pin)].filter(Boolean).join(' · ');
     else if (!est) sub = `${target.place ? target.place.ko.replace(/ \(.*\)$/, '') : '장소 모름'} · 부스 ${target.code}`;
-    else if (est.arrived) sub = `도착했다 · 부스 ${target.code}를 찾는다`;
+    else if (est.arrived) sub = target.code ? `도착했다 · 부스 ${target.code}를 찾는다` : '도착했다';
     else if (!est.sameCampus) sub = `${fmtDistance(est.meters)} · 다른 캠퍼스 · 걸어서 약 ${est.minutes}분 또는 셔틀`;
     else sub = `${fmtDistance(est.meters)} · 걸어서 ${est.minutes}분 · ${est.word}${est.coarse ? ' (대략)' : ' (짐작)'}`;
+    if (target.pin?.stop.때) sub = `${target.pin.stop.때} · ${sub}`;
     const key = [kind, target.id, sub].join('|');
     if (key === navKey && !navbar.hidden) return;
     navKey = key;
-    const seen = () => { setInterests(getInterests().map((x) => (x.id === target.id ? { ...x, seen: true } : x))); endNav(); afterInterests(); };
+    const seen = () => { markSeen(target); endNav(); afterInterests(); };
     // 판 안에 다음에 누를 것(2026-11-24, 편의성 점검 6절 2 · 4번). 검정 단추는 판에 하나다.
     //   내 자리를 모를 때(위치를 못 쓰거나 아직 못 받았을 때): "가까운 부스 번호" 칸 + 맞추기
     //   다른 캠퍼스: "구글맵으로 가기" + 글자 단추 "셔틀 보기"
     const needBooth = kind === 'nav' && !est && !outside;
     const far = kind === 'nav' && !!est && !est.arrived && !est.sameCampus;
-    const farRoute = kind === 'nav' && (outside || far) && target.place ? mapsLink(places, target.place, 'directions') : null;
+    const farRoute = kind === 'nav' && (outside || far) ? (target.pin ? stopMaps(target.pin) : target.place ? mapsLink(places, target.place, 'directions') : null) : null;
     navHead.replaceChildren(el('b', { text: kind === 'nav' ? `→ ${target.name}` : `다음 갈 곳 · ${target.name}` }), el('span', { class: 'nav-sub', text: sub }));
     navForm.hidden = !needBooth;
     // 같은 칸을 두 곳에 두지 않는다: 판에 칸이 있는 동안 아래 "내 위치" 묶음의 칸은 숨긴다. 판의 구글맵도 아래 묶음의 것과 겹치지 않게 한다(drawMe).
@@ -1923,7 +2053,7 @@ export async function render({ rest = [] } = {}) {
     navMaps = farRoute ? target.id : null;
     navActs.className = far ? 'nav-actions far' : 'nav-actions';
     navActs.replaceChildren(...[
-      kind === 'next' ? el('button', { class: 'btn', type: 'button', text: '길 안내', onclick: () => startNav(rows.get(target.id), target.key) }) : null,
+      kind === 'next' ? el('button', { class: 'btn', type: 'button', text: '길 안내', onclick: () => startNavTo(target) }) : null,
       kind === 'nav' && outside ? el('button', { class: 'btn ghost', type: 'button', text: '다시 잡기', onclick: () => findMe() }) : null,
       farRoute ? out(farRoute, far ? '구글맵으로 가기' : '구글맵', 'btn') : null,
       kind === 'nav' && est?.arrived ? el('button', { class: 'btn', type: 'button', text: '다녀왔다', onclick: seen }) : null,
@@ -1962,11 +2092,13 @@ export async function render({ rest = [] } = {}) {
   const daybar = el('div', { class: 'daybar', hidden: true });
   function paintDayBar() {
     if (dayFocus == null) { if (!daybar.hidden) { daybar.hidden = true; measure(); } return; }
-    const n = pins.filter((p) => p.day === dayFocus).length;
+    const n = stopList.filter((p) => p.day === dayFocus && !placed(p)).length + pins.filter((p) => p.day === dayFocus).length;
+    const route = stopKeys().includes(dayFocus);
     const ko = dayFocus ? `${((info ? dayByKey(info, dayFocus)?.ko : '') || '').split(' ')[0]} 갈 곳` : '날짜 없는 곳';
     daybar.replaceChildren(
       el('span', { class: 'daybar-text', text: `${ko} ${n}곳만 보는 중` }),
-      el('button', { class: 'pick', type: 'button', text: '모두 보기', onclick: () => { dayFocus = null; paintDayBar(); drawPins(); drawMe(); } }));
+      route ? el('button', { class: 'pick', type: 'button', text: '차례', 'aria-label': '차례 보기', onclick: () => { if (sheet.kind() !== 'menu') sheet.close(); sheet.setState('half'); } }) : null,
+      el('button', { class: 'pick', type: 'button', text: '모두 보기', onclick: () => { dayFocus = null; focusToday = false; paintDayBar(); drawPins(); drawMe(); paintStops(); paintChips(); } }));
     daybar.hidden = false;
     measure();
   }
@@ -2028,6 +2160,7 @@ export async function render({ rest = [] } = {}) {
     coverCache = null;
   };
   sheet.setMenu([navbar, menuTitle], [
+    stopsPart,
     el('section', { class: 'sheet-part' },
       viewTitle,
       el('div', { class: 'segs', role: 'group', 'aria-label': '부스 점 칠하기' }, colorButtons),
@@ -2087,10 +2220,10 @@ export async function render({ rest = [] } = {}) {
     if (startIn3d()) { board.style.visibility = 'hidden'; mode(true, { first: true }); } else mapx.dataset.mode = '2d';
     const idle = window.requestIdleCallback || ((f) => setTimeout(f, 300));
     // 관심 회사가 있으면 번호 점을 그리려고 전체 자료를 첫 그림 뒤에 받는다.
-    if (getInterests().length) idle(() => { ensureFull().catch(() => {}); });
+    if (getInterests().length || getStops().length) idle(() => { ensureFull().catch(() => {}); });
     // 다른 화면의 "지도" 단추로 왔으면 그 회사로 간다.
     if (rest[0] === 'at' && rest[1]) ensureFull().then(() => { const row = rows.get(rest[1]); const want = rest[2] ? decodeURIComponent(rest[2]) : null; openCompany(row, row && want && row[7].some((b) => boothKey(b) === want) ? want : undefined); }).catch(() => {});
-    if (dayFocus != null) ensureFull().then(async () => { info ||= await getInfo().catch(() => null); const list = pins.filter((p) => p.day === dayFocus); paintDayBar(); drawPins(); if (list.length) goBox(pad(bbox(list.map((p) => [p.x, p.z])), 110)); }).catch(() => {});
+    if (dayFocus != null) infoReady.then(() => (stopKeys().includes(dayFocus) ? pickDay(dayFocus) : ensureFull().then(async () => { info ||= await getInfo().catch(() => null); const list = pins.filter((p) => p.day === dayFocus); paintDayBar(); drawPins(); if (list.length) goBox(pad(bbox(list.map((p) => [p.x, p.z])), 110)); }))).catch(() => {});
     if (rest[0] === 'go' && rest[1]) ensureFull().then(() => { const row = rows.get(rest[1]); const b = row?.[7]?.[0]; if (row && b) startNav(row, boothKey(b)); }).catch(() => {});
   });
   page.mapApi = {

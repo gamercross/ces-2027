@@ -522,6 +522,7 @@ export function create(L, places, on = {}) {
     }
     // 모노레일(점선, 뜬 높이) · 정거장 · 실내 통로 · 계단 · 에스컬레이터 · 승강기 · 화장실 · 출입구(홀 단계부터).
     // 모노레일: 밝은 테 위에 짙은 점선(뜬 높이). 정거장은 흰 테를 두른 점과 이름.
+    if (scene.route) ctx.globalAlpha = 0.3; // 넣은 동선(R85)을 보는 중: 모노레일 점선이 갈 길처럼 보이지 않게 옅게
     const railPath = () => { ctx.beginPath(); for (const r of rails) r.forEach(([x, z], i) => { const [sx, sy] = project(x, RAIL_Y, z); if (i) ctx.lineTo(sx, sy); else ctx.moveTo(sx, sy); }); ctx.stroke(); };
     ctx.setLineDash([]);
     ctx.strokeStyle = T.panel;
@@ -531,6 +532,7 @@ export function create(L, places, on = {}) {
     ctx.strokeStyle = T.m3Rail;
     ctx.lineWidth = 2.4;
     railPath();
+    ctx.globalAlpha = 1;
     ctx.setLineDash([]);
     const stationDots = [];
     for (const st of stations) {
@@ -947,7 +949,7 @@ export function create(L, places, on = {}) {
     north: (ms = 0) => { if (ms) feel.animateTo({ rot: 0, tilt: TILT_HOME }, ms); else { cam.yaw = 0; cam.pitch = Math.PI / 2 - TILT_HOME; draw(); } },
     busy: () => feel.busy(),
     // 2D와 같이 그릴 것을 받는다: { pins, lines, dots, next, quiet(길 안내 중) }.
-    set: (next) => { scene = { pins: next.pins || [], lines: next.lines || [], dots: next.dots || [], next: next.next || null, quiet: !!next.quiet }; draw(); },
+    set: (next) => { scene = { pins: next.pins || [], lines: next.lines || [], dots: next.dots || [], next: next.next || null, quiet: !!next.quiet, route: !!next.route }; draw(); },
     // 고른 장소를 밝게 칠한다 (null이면 지운다).
     choose: (k) => { if (chosen !== k) { chosen = k; draw(); } },
     // 고른 부스를 짙게 칠한다.

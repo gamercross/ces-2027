@@ -115,7 +115,7 @@ pub fn read_dir(dir: &PathBuf) -> Result<Vec<String>, String> {
 }
 
 /// 이름을 우리 말로. 표에 없는 이름은 버린다(작게 두고, 영어 이름을 화면에 내지 않으려고).
-const KO: [(&str, &str); 35] = [
+const KO: [(&str, &str); 36] = [
     ("North Drive", "노스 길"),
     ("Paradise Road", "패러다이스 길"),
     ("South Las Vegas Boulevard", "라스베이거스 대로"),
@@ -151,6 +151,7 @@ const KO: [(&str, &str); 35] = [
     ("Westgate", "모노레일 웨스트게이트역"),
     ("Central Station", "루프 센트럴역"),
     ("LVCC West Station", "루프 웨스트 홀역"),
+    ("West Station", "루프 웨스트 홀역"), // 오픈스트리트맵의 지금 이름 (2026-12-20에 봄, node 8780119524)
 ];
 
 /// 층 글("0", "1", "0;1", "-1;0")에서 대표 층 정수를 읽는다.

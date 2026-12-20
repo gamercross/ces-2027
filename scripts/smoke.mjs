@@ -1201,7 +1201,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   const mapTurn = mapSrc83.slice(mapSrc83.indexOf("watchDayTurn('map', () => {"), mapSrc83.indexOf("watchDayTurn('map', () => {") + 460);
   check(/^const DAY_TURN = \{ looks: new Map\(\), timer: 0, on: false \};$/m.test(turnSrc) && /addEventListener\('visibilitychange'/.test(turnSrc) && /addEventListener\('pageshow', dayTurn\)/.test(turnSrc) && /addEventListener\('focus', dayTurn\)/.test(turnSrc)
     && /setTimeout\(dayTurn, Math\.max\(1000, next - now\.getTime\(\)\) \+ 500, true\)/.test(turnSrc) && !/setInterval/.test(turnSrc) && !/setInterval/.test(mapSrc83) && !/^import /m.test(turnSrc) && !/localStorage|fetch\(|scroll/.test(turnSrc)
-    && /if \(dayKey\(Date\.now\(\)\) !== paintedDay\)/.test(mapTurn) && /holdStill = true;\s+try \{\s+paintTrail\(\);\s+drawPins\(\);\s+if \(!meMove\) drawMe\(\);\s+\} finally \{ holdStill = false; \}/.test(mapTurn) && (mapSrc83.match(/holdStill = true/g) || []).length === 1
+    && /if \(dayKey\(Date\.now\(\)\) !== paintedDay\)/.test(mapTurn) && /holdStill = true;\s+try \{\s+paintTrail\(\);\s+turnStops\(\);\s+drawPins\(\);\s+if \(!meMove\) drawMe\(\);\s+\} finally \{ holdStill = false; \}/.test(mapTurn) && (mapSrc83.match(/holdStill = true/g) || []).length === 1
     && /onclick: \(\) => pickTrailDay\(dayChips\.get\(k\)\?\.today \? '' : k\)/.test(mapSrc83) && !/goBox|goTo|scroll|recenter|setCam/.test(mapTurn),
     '지도 화면: 켠 채 자정을 넘기면 「오늘」을 다시 센다(화면으로 돌아올 때 · 다음 자정에 한 번 울리는 시계, 되풀이 시계 없음, web/dayturn.js 한 곳). 그때 걸은 길 글과 갈 곳의 오늘 차례를 다시 적고 지도는 옮기지 않으며, 「오늘」이라고 적힌 칩을 누른 것은 오늘을 따라간다');
   // 하루 한 줄 · 가기 전 준비도 같은 길로 날짜를 다시 본다. 하루 한 줄의 칸은 한 날을 맡고, 날이 바뀌면 어제 줄을 건드리지 않고 새 날로 옮긴다(쓰는 중이면 쓰기 시작한 날에 남긴다).
@@ -1943,6 +1943,33 @@ if (await exists('data/meta.json')) {
   const removed = [...appS.matchAll(/removeItem\(([^)]*)\)/g)].map((x) => x[1]);
   check(!/clearMine|localStorage\.clear|indexedDB\.deleteDatabase/.test(appS + findS + cardS + prepS + prepViewS) && removed.every((r) => r.includes('ces2027.${k}')) && !/removeItem/.test(findS.replace("sessionStorage.removeItem(PICK_IN)", '') + prepS + prepViewS) && storeS.includes("load('diary.v1', [])"),
     '폰에 남은 일기 · 후기 · 만난 사람 · 명함은 지우지 않는다(앱 뼈대 · 고른 회사 · 챙길 것 · 명함 화면에 지우는 코드가 없다)');
+  // 날마다의 동선(R85): 파일 살피기 · 때 차례 · 거절 · 지도의 점. 동선은 지어낸 것이다.
+  {
+    const PR = await import('../web/prep.js');
+    const ST = await import('../web/stops.js');
+    const places = JSON.parse(await readFile(join(dist, 'data/places.json'), 'utf8'));
+    const osm = JSON.parse(await readFile(join(dist, 'data/osm-map.json'), 'utf8'));
+    const plan = { 동선: [{ 날: '2027-01-06', 줄: [{ id: 'c', 때: '13:00', 글: '연습 점심', 위치: [36.13, -115.16] }, { 글: '연습 자유 시간' }, { id: 'a', 때: '9:30', 글: '연습 회사', 부스: '10001@LVCC_N', 모르는칸: 1 }, { id: 'b', 때: '11:00', 글: '연습 발표', 장소: 'FONT', 탈것: '루프', 공식: true }] }] };
+    const good = PR.parsePrepList(JSON.stringify(plan));
+    const rows = good.stops?.[0]?.줄 || [];
+    const withList = PR.parsePrepList(JSON.stringify({ ...plan, 묶음: [{ id: 'g', 제목: '묶음', 줄: [{ id: 'i', 글: '줄' }] }] }));
+    const listOnly = PR.parsePrepList(JSON.stringify({ 묶음: [{ id: 'g', 제목: '묶음', 줄: [{ id: 'i', 글: '줄' }] }] }));
+    const row = (r) => ({ 동선: [{ 날: '2027-01-06', 줄: [{ 글: '연습', ...r }] }] });
+    const bads = [row({ 글: ' ' }), row({ 때: '25:00' }), row({ 부스: '10001' }), row({ 장소: 'lvcc n' }), row({ 위치: [-115.16, 36.13] }), row({ 위치: '36.13' }), row({ 더: 3 }), { 동선: {} }, { 동선: [{ 날: '2027-02-01', 줄: [{ 글: '연습' }] }] }, { 동선: [{ 날: '2027-01-06', 줄: [] }] }, { 동선: [plan.동선[0], plan.동선[0]] }, { 동선: [{ 날: '2027-01-06', 줄: [{ id: 'x', 글: '가' }, { id: 'x', 글: '나' }] }] }, { 동선: [{ 날: '2027-01-06', 줄: Array.from({ length: ST.MAX_STOPS + 1 }, () => ({ 글: '연습' })) }] }]
+      .map((d) => PR.parsePrepList(JSON.stringify(d)));
+    const pins = ST.stopPins(good.stops, { info, places, spotOf: () => ({ x: 5, z: 6, w: 3, d: 3 }), placeOf: (k) => (k === 'FONT' ? { center: [7, 8] } : null), seen: { b: true } });
+    check(good.ok && good.doc == null && rows.map((r) => r.id).join() === 'a,b,c,2027-01-06-2' && rows[0].때 === '09:30' && !('모르는칸' in rows[0]) && withList.ok && withList.doc && withList.stops.length === 1 && listOnly.ok && !listOnly.stops
+      && bads.every((r) => !r.ok && typeof r.error === 'string' && r.error && !r.error.includes('\n')),
+      `날마다의 동선(R85): 동선만 든 파일도 받고 때 차례로 세우며(때 없는 줄은 앞 줄을 따라간다: ${rows.map((r) => r.id).join(' ')}), 틀린 꼴 ${bads.length}가지는 한 줄로 거절한다. 동선이 없는 파일은 동선을 말하지 않는다`);
+    check(pins.length === 4 && pins.map((p) => p.no).join() === '1,2,3,4' && pins.every((p) => p.day === 1) && pins[0].x === 5 && pins[1].x === 7 && pins[1].seen && !pins[0].seen && Math.abs(pins[2].x) < 1 && Math.abs(pins[2].z) < 1 && !ST.placed(pins[3]) && ST.underground(rows[1]) && !ST.underground(rows[0]),
+      '날마다의 동선(R85): 부스 · 장소 · 위도 경도가 지도의 점이 되고, 자리를 모르는 줄은 번호만 받는다');
+    check(ST.ROUTE_FROM === info.show.pre[0].date && ST.ROUTE_TO === info.show.to, `날마다의 동선(R85): 받는 날(${ST.ROUTE_FROM} ~ ${ST.ROUTE_TO})이 앱의 날 칩과 같다`);
+    // 저장소는 공개다: 동선 꼴(날마다의 줄)이 든 자료 파일이 dist에 없다. Tech Express 자리는 공식 지도대로 패러다이스 길(x 460 ~ 477) 동쪽이다.
+    const te = places.landmarks.find((m) => m.c === 'lvcc' && /^Tech Express/.test(m.ko)), link = places.links.find((l) => l.ko === 'Tech Express');
+    check(te.at[0] > 480 && te.at.join() === link.from.at.join() && osm.stations.some((x) => x[0] === '루프 웨스트 홀역') && osm.counts.stations === osm.stations.length, `타는 곳: LVCC의 Tech Express(${te.at.join(', ')})는 패러다이스 길 동쪽이고 셔틀 선과 같은 자리다. 루프 역이 둘 다 있다`);
+    const stopsS = await readFile(join(dist, 'stops.js'), 'utf8');
+    check(!/fetch\(|localStorage|innerHTML|sendBeacon/.test(stopsS), '날마다의 동선(R85): 셈 모듈은 보내지도 저장하지도 HTML로 그리지도 않는다');
+  }
   // 가기 전 준비(#/prep): 기본 목록 22줄 · 내 목록 검사 · HTML 미사용 · 밖으로 보내는 코드 없음.
   {
     const PR = await import('../web/prep.js');

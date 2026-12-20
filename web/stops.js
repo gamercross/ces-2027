@@ -1,0 +1,82 @@
+// 날마다의 동선(R85): 내 목록 파일의 「동선」 칸. 때 · 곳 · 탈것을 차례로 적은 정류장이고, 회사가 아닌 곳(셔틀 타는 곳 · 점심 · 호텔)도 든다.
+// 여기는 셈만 있다: 파일 살피기 · 차례 세우기 · 지도의 번호 점으로 바꾸기. 그리는 것은 지도(views/map.js)가 이미 있는 번호 · 차례 선 · 다음 갈 곳으로 한다.
+// 정류장은 폰에만 남는다. 이 저장소는 공개라 진짜 동선을 코드 · 시험 · 문서에 적지 않는다(꼴은 docs/내_목록_꼴.md).
+
+import { dayKeyOf, toHHMM, toMin } from './days.js';
+import { xzOf } from './geo.js';
+
+// 지도의 날 칩이 있는 날: 사전 일정(1/5)부터 전시 마지막 날까지 (data/info.json의 show.pre · show.days와 같다 — scripts/smoke.mjs가 맞춰 본다).
+export const ROUTE_FROM = '2027-01-05';
+export const ROUTE_TO = '2027-01-09';
+export const MAX_STOPS = 60; // 하루에
+
+const str = (v) => (typeof v === 'string' ? v.trim() : '');
+const BOOTH = /^[^@|]{1,40}@[A-Z0-9_]{1,20}$/;
+const PLACE = /^[A-Z0-9_]{1,20}$/;
+
+// 파일의 「동선」을 살핀다. { ok, days: [{ 날, 줄: [{ id, 글, 때?, 부스?, 장소?, 위치?, 탈것?, 더?, 공식? }] }] } 또는 { ok: false, error(한 줄) }.
+// 줄은 때가 이른 차례로 선다. 때가 없는 줄은 파일에서 바로 앞 줄을 따라간다.
+export function parseStops(list) {
+  const no = (error) => ({ ok: false, error });
+  if (!Array.isArray(list)) return no('"동선"은 배열([...])이어야 한다.');
+  const days = [];
+  const ids = new Set();
+  for (const d of list) {
+    const date = str(d?.날);
+    if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < ROUTE_FROM || date > ROUTE_TO) return no(`"동선"의 "날"은 ${ROUTE_FROM} ~ ${ROUTE_TO} 가운데 하나여야 한다.`);
+    if (days.some((x) => x.날 === date)) return no(`"동선"에 ${date}이 두 번 들어 있다.`);
+    if (!Array.isArray(d.줄) || !d.줄.length) return no(`"동선" ${date}에 "줄"이 없다.`);
+    if (d.줄.length > MAX_STOPS) return no(`"동선" ${date}의 줄이 ${MAX_STOPS}개를 넘는다.`);
+    const rows = [];
+    let last = -1;
+    for (const [i, r] of d.줄.entries()) {
+      const where = `"동선" ${date}의 ${i + 1}번째 줄`;
+      if (!str(r?.글)) return no(`${where}에 "글"이 없다.`);
+      const id = str(r.id) || `${date}-${i + 1}`;
+      if (ids.has(id)) return no(`"동선"의 줄 id "${id}"가 두 번 들어 있다.`);
+      ids.add(id);
+      const row = { id, 글: str(r.글) };
+      if (r.때 != null) {
+        const min = toMin(r.때);
+        if (min == null) return no(`${where}의 "때"는 10:30 꼴이어야 한다.`);
+        row.때 = toHHMM(min);
+        last = min;
+      }
+      if (r.부스 != null) { if (!BOOTH.test(str(r.부스))) return no(`${where}의 "부스"는 12345@LVCC_N 꼴이어야 한다.`); row.부스 = str(r.부스); }
+      if (r.장소 != null) { if (!PLACE.test(str(r.장소))) return no(`${where}의 "장소"는 LVCC_N 같은 장소 기호여야 한다.`); row.장소 = str(r.장소); }
+      if (r.위치 != null) {
+        const [lat, lng] = Array.isArray(r.위치) ? r.위치 : [];
+        // 라스베이거스 둘레만 받는다(위도와 경도를 바꿔 적은 것도 여기서 걸린다).
+        if (!(lat > 35.5 && lat < 36.8 && lng > -116 && lng < -114.5)) return no(`${where}의 "위치"는 [위도, 경도]여야 한다(라스베이거스 안).`);
+        row.위치 = [lat, lng];
+      }
+      for (const k of ['탈것', '더']) if (r[k] != null) { if (typeof r[k] !== 'string') return no(`${where}의 "${k}"은 글자여야 한다.`); if (str(r[k])) row[k] = str(r[k]); }
+      if (r.공식 === true) row.공식 = true;
+      rows.push([last, row]);
+    }
+    days.push({ 날: date, 줄: rows.sort((a, b) => a[0] - b[0]).map(([, row]) => row) });
+  }
+  days.sort((a, b) => a.날.localeCompare(b.날));
+  return { ok: true, days };
+}
+
+// 저장해 둔 동선 → 지도의 점. 번호는 그 날의 차례다. 자리를 모르는 줄(부스 · 장소 · 위치가 없다)도 번호를 받지만 x · z가 없다(목록에만 보인다).
+//   spotOf(부스) → { x, z, w, d } | null(아직 자료를 못 받았다) · placeOf(장소 기호) → { center: [x, z] } | undefined
+//   rough: 부스를 못 찾아 홀 가운데에 찍었다
+export function stopPins(days, { info, places, spotOf, placeOf, seen = {} }) {
+  if (!info) return [];
+  return (days || []).flatMap((d) => {
+    const day = dayKeyOf(info, d.날);
+    if (!day) return [];
+    return d.줄.map((s, i) => {
+      const k = s.부스 ? s.부스.slice(s.부스.lastIndexOf('@') + 1) : s.장소 || '';
+      const spot = s.부스 ? spotOf(s.부스) : null;
+      const at = spot ? [spot.x, spot.z] : s.위치 ? xzOf(places, ...s.위치) : placeOf(k)?.center;
+      return { ...(spot || {}), x: at?.[0], z: at?.[1], id: `stop:${s.id}`, stop: s, no: i + 1, day, name: s.글, booth: s.부스 || (k ? `@${k}` : ''), seen: !!seen[s.id], rough: !!s.부스 && !spot };
+    });
+  });
+}
+export const placed = (pin) => Number.isFinite(pin.x) && Number.isFinite(pin.z);
+
+// 루프는 땅속 길이라 길 자료에 없다: 실제 길을 따라 그리지 않고 짐작 점선으로 곧게 잇는다.
+export const underground = (stop) => /루프/.test(stop?.탈것 || '');
