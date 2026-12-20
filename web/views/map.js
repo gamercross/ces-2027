@@ -176,6 +176,7 @@ export async function render({ rest = [] } = {}) {
     paintRough?.();
     colorOf = null;
     wayFresh = false;
+    if (osmReady) warmWays();
     afterData();
   }
   async function ensureHall(k) {
@@ -389,6 +390,7 @@ export async function render({ rest = [] } = {}) {
     osmDoc = m; osmReady = true;
     if (!mapx.isConnected) return;
     if (nav || pins.length) ways();
+    warmWays();
     mapx.dataset.waynet = '1'; // 시험이 기다리는 표시
     drawMe?.();
     if (nav && navFollow) navView();
@@ -686,6 +688,13 @@ export async function render({ rest = [] } = {}) {
     if (!wayNet || wayPlan !== plan) { wayNet = makeWorld({ places, osm: osmDoc, guess: indoorPaths, boxes: spots, plan }); wayPlan = plan; wayFresh = true; wayRev += 1; }
     if (!wayFresh) { wayNet.setBoxes(spots); wayFresh = true; wayRev += 1; }
     return wayNet;
+  }
+  // 처음 누를 때 기다리지 않게 세상과 바닥 그물을 쉴 때 하나씩 미리 지어 둔다. 들를 곳이 있는 바닥부터.
+  let warming = false;
+  function warmWays() {
+    if (warming) return;
+    warming = true;
+    idleDo(() => { warming = false; if (mapx.isConnected && ways()?.warm(pins.map((p) => p.place?.k || (p.booth ? splitBooth(p.booth).place : '')))) warmWays(); });
   }
   const placeOfFloor = (id) => wayNet?.surfaces.get(id)?.places[0];
   const floorName = (id) => placeBy.get(placeOfFloor(id))?.ko || '';

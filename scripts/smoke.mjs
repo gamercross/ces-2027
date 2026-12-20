@@ -227,6 +227,12 @@ check(fixProblem(null, { lat: 36.1324, lng: -115.1523, accuracy: 80, at: 1000 })
     if (way.legs.some((l) => l.kind === 'walk' && l.known)) out.hidden += 1; // 부스 자리가 어림인 홀의 길을 아는 길이라고 하면 안 된다
   }
   check(out.n === 72 && !out.none && !out.cut && !out.floor && !out.door && !out.hidden, `길 찾기: 지어낸 부스 ${boxes.size}칸 사이의 걸음 ${out.n}개가 모두 이어지고, 부스 · 방 · 벽을 뚫은 곳 ${out.cut} · 층이 다른데 오르내리는 곳이 없는 것 ${out.floor} · 건물이 다른데 문이 없는 것 ${out.door} · 어림을 숨긴 것 ${out.hidden}`);
+  // 쉴 때 미리 짜 둔 그물(지도가 뜬 뒤 하나씩)로도 같다
+  const ready = makeWorld({ places: placesAll, osm, guess: paths, boxes });
+  let grids = 0, readyCut = 0;
+  while (grids < 999 && ready.warm(['LVCC_N'])) { grids += 1; if (grids === 1 && !ready.surfaces.get('LVCC_N').grid) readyCut += 1; }
+  for (const p of HALLS) for (const q of HALLS) { const from = at(p, 0.15), to = at(q, 0.8), way = findWay(ready, from, to); readyCut += way ? linesOf(way).reduce((n, l) => n + sum(judge(l.pts, from.at, to.at)), 0) : 1; }
+  check(grids === ready.surfaces.size && !readyCut, `바닥 그물 ${grids}개를 들를 곳부터 미리 짜 두어도 길이 모두 이어지고 뚫은 곳이 없다`);
   const a = at('LVCC_N', 0.15), b = at('LVCC_C', 0.8), way = findWay(world, a, b), steps = stepsOf(way, { goal: '부스 1' });
   const half = cutAt(way, way.meters / 2), p = progress(way, half.rest[0].pts[0]), len = (list) => list.reduce((n, l) => n + l.pts.reduce((m, q, i) => (i ? m + Math.hypot(q[0] - l.pts[i - 1][0], q[1] - l.pts[i - 1][1]) : 0), 0), 0);
   check(steps.at(-1).text === '도착 · 부스 1' && steps.some((x) => x.k === 'turn') && steps.some((x) => x.k === 'door') && steps.some((x) => /대략/.test(x.text)) && steps.every((x, i) => !i || x.s >= steps[i - 1].s)

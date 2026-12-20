@@ -420,7 +420,13 @@ export function makeWorld({ places, osm = null, guess = null, boxes = new Map(),
     Object.assign(q, { at: r ? r.at : q.at, to: q.at, k: r ? r.how : 'step', up: true, sure: !!r });
   }
   setBoxes(boxes);
-  return { L, places, surfaces, floorsOf, portals, roads, ways, setBoxes, fill, groundAt, boards };
+  // 그물 하나를 미리 짠다(first: 먼저 짤 장소 기호들). 짤 것이 없으면 false. 폰이 쉴 때 하나씩 불러 두면 길을 누를 때 기다리지 않는다.
+  const warm = (first = []) => {
+    const id = first.flatMap((k) => floorsOf.get(k) || []).find((q) => !surfaces.get(q).grid) || [...surfaces.values()].find((s) => !s.grid)?.id;
+    if (id) gridOf(fill(surfaces.get(id)));
+    return !!id;
+  };
+  return { L, places, surfaces, floorsOf, portals, roads, ways, setBoxes, fill, groundAt, boards, warm };
 }
 
 // ---- 길 찾기 ----
