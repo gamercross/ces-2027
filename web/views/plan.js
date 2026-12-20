@@ -345,7 +345,7 @@ export async function render() {
       // 내 시간에 안 들어가는 곳: 하루에 들어가는 수를 넘은 곳과 때가 "내 시간 밖"으로 나온 곳 가운데 많은 쪽(이동 시간으로 밀린 곳도 센다).
       const over = hours && !hours.off ? Math.max(items.length - room, when.filter((t) => t === null).length) : 0;
       const allMarks = getMarks();
-      const cardCount = todo.filter((it) => (byId.get(it.id)?.[7] || []).some((b) => { const a = b.lastIndexOf('@'); return allMarks[`${b.slice(a + 1)}|${b.slice(0, a)}`]; })).length;
+      const cardCount = todo.filter((it) => (byId.get(it.id)?.[7] || []).some((b) => { const { code, place } = splitBooth(b); return allMarks[`${place}|${code}`]; })).length;
       const notes = [
         d.pre ? el('p', { class: 'note', text: d.note }) : null,
         hours?.off ? el('p', { class: 'note', text: '이 날은 안 보는 날로 정했다.' }) : null,

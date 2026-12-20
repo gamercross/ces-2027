@@ -4,11 +4,13 @@
 
 import { load, save, getDiary, getEvents, getInterests, getProfile, getWhere } from './store.js';
 import { dayKeyOf } from './days.js';
+import { floorKey } from './floors.js';
 import { cardsNeeded, cleanReview, dateOf, followBand, followOverdue, fresh, nearMarks, notifyState, reviewBand, shouldAskPaper, soonEvents, unsentTonight, vegasNow } from './alerts.js';
 
 export const getPaper = () => load('paper.v1', null);
 export const setPaper = (paper) => save('paper.v1', paper);
-export const getMarks = () => load('eventBooths.v1', {});
+// 층을 나누기 전에 적은 열쇠(FONT · WYNN)도 새 층의 열쇠로 읽는다. 폰에 남은 것은 고치지 않는다.
+export const getMarks = () => Object.fromEntries(Object.entries(load('eventBooths.v1', {})).map(([key, v]) => [floorKey(key), v]));
 // 후기 1주일(R65): { last: 설정에서 바꾼 마지막 날 | null, closed: 띠를 닫은 날 | null }. 이 폰에만 있고 "이 폰의 내 자료 지우기"에 같이 지워진다.
 export const getReview = () => cleanReview(load('review.v1', null));
 export function setReviewDay(last) {
