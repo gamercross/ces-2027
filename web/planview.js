@@ -12,11 +12,11 @@ export const PLAN_W = 900;    // 이보다 가까이 보면(칸 너비, 미터) 
 const FINE_W = 420;           // 이보다 가까이 보면 계단 무늬 · 기둥 · 난간까지
 const MORE_W = 620;           // 이보다 가까이 보면 먹을 곳 · 안내 · 타는 곳 표시까지(멀리서는 화장실 · 오르내리는 곳 · 입구만)
 // 고른 층. 지도가 주소가 바뀔 때마다 다시 그려지니 지도 밖에 둔다(앱을 닫으면 사라진다).
-const KEEP = { got: '', level: new Map() };
+const KEEP = { got: '', level: new Map(), pick: new Map() }; // pick: 사람이 층 단추를 눌러 고른 층
 
 // 층 상태: 어느 건물의 몇 층을 보고 있나.
 export function floorState(plan) {
-  if (KEEP.got !== plan.got) { KEEP.got = plan.got; KEEP.level.clear(); }
+  if (KEEP.got !== plan.got) { KEEP.got = plan.got; KEEP.level.clear(); KEEP.pick.clear(); }
   // 처음 층: 1층이 있으면 1층, 없으면 이름 있는 부스가 가장 많은 층.
   const first = (b) => (b.levels.find((l) => l.lv === 1) || [...b.levels].sort((p, q) => named(q) - named(p))[0]).lv;
   const named = (l) => l.floors.reduce((n, id) => n + plan.floors.get(id).booths.filter((v) => v.name).length, 0);
@@ -26,6 +26,10 @@ export function floorState(plan) {
   const set = (b, level) => { const was = lv(b); KEEP.level.set(b, level); return was !== level; };
   return {
     lv, on, set,
+    // 사람이 층 단추로 고른 층인가 · 지도에 한 번이라도 켜 둔 층인가(처음 층 그대로면 아니다). 층을 모르는 GPS 자리에 쓴다.
+    pick: (b, level) => { KEEP.pick.set(b, level); return set(b, level); },
+    picked: (id) => { const f = plan.floors.get(id); return !!f && KEEP.pick.get(f.b) === f.lv; },
+    kept: (id) => { const f = plan.floors.get(id); return !!f && KEEP.level.get(f.b) === f.lv; },
     visible: () => [...plan.floors.values()].filter((f) => on(f.id)),
     // 이 장소(홀)의 층이 켜져 있나 · 켠다. 장소가 배치도에 없으면 늘 켜진 것으로 본다.
     placeOn: (k) => !plan.places.has(k) || plan.places.get(k).some(on),
@@ -111,7 +115,7 @@ export function planPanel({ plan, state, hooks }) {
     node.dataset.b = b.k;
     node.dataset.lv = String(lv);
     name.textContent = b.ko;
-    floors.replaceChildren(...b.levels.map((l) => el('button', { class: 'seg', type: 'button', text: l.ko, 'data-lv': String(l.lv), 'aria-pressed': l.lv === lv ? 'true' : 'false', onclick: () => { if (state.set(b.k, l.lv)) hooks.onFloor(b.k, l.lv); paint(); } })));
+    floors.replaceChildren(...b.levels.map((l) => el('button', { class: 'seg', type: 'button', text: l.ko, 'data-lv': String(l.lv), 'aria-pressed': l.lv === lv ? 'true' : 'false', onclick: () => { const turned = state.pick(b.k, l.lv); hooks.onFloor(b.k, l.lv, turned); paint(); } })));
     note.textContent = level.note ? `${level.ko} — ${level.note}` : `${level.ko} — 배치도에 적힌 설명이 없다`;
     finds.replaceChildren(...GROUPS.map((g) => { const n = spotsOf(b.k, lv, g.k).length; return el('button', { class: `chip-go plan-find${n ? '' : ' dim'}`, type: 'button', 'data-g': g.k, 'aria-pressed': only === g.k ? 'true' : 'false', text: `${g.ko} ${n ? `${n}곳` : '모름'}`, onclick: () => { if (only === g.k) { pick(null); hooks.closeCard(); } else { pick(g.k); openNear(g.k); } } }); }));
   }

@@ -941,9 +941,11 @@ export function create(L, places, on = {}) {
       ctx.strokeStyle = T.ink;
       ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(d.bx, d.sy); ctx.lineTo(d.sx, d.ty); ctx.stroke();
-      ctx.beginPath(); ctx.arc(d.sx, d.ty, r, 0, Math.PI * 2); ctx.fillStyle = DAY[d.pin.day] || DAY[0]; ctx.fill();
+      ctx.beginPath(); ctx.arc(d.sx, d.ty, r, 0, Math.PI * 2); ctx.fillStyle = d.pin.lost ? T.panel : DAY[d.pin.day] || DAY[0]; ctx.fill(); // 배치도에 없는 번호: 속이 빈 점선 동그라미
       ctx.lineWidth = d.isNext ? 3 : 1.5;
+      if (d.pin.lost) ctx.setLineDash([3, 2.5]);
       ctx.stroke();
+      ctx.setLineDash([]);
       ctx.fillStyle = T.ink;
       ctx.font = `800 ${LABEL}px ${FONT}`;
       ctx.textAlign = 'center';

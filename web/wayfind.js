@@ -19,6 +19,7 @@ const POCKET = 150;    // 이보다 작은(m²) 막힌 주머니는 버린다
 const BIG = 700000;    // 1m 칸이 이보다 많으면 2m 칸으로
 const FLOOR_GAP = 6;   // 바닥 높이가 이만큼 다르면 다른 층이다(장소 자료의 floorY)
 const DOOR_NEAR = 6;   // 문 자료가 둘레에서 이만큼 안에 있으면 그 둘레의 문이다
+const AJAR = 0.9;      // 문짝 줄에서 이만큼 안이면 그 문으로 지나는 것이다
 const CROWD = 1.25;    // 바닥 안의 큰 차례를 어림할 때: 부스를 돌아가는 몫
 const COST = { door: 3, rough: 800, esc: 25, lift: 40, stair: 35, step: 35, bridge: 5 }; // 지나는 값(걷는 m로)
 const WEIGHT = [0, 20, 13, 10, 50]; // 벽에서 먼 정도(1 ~ 3)마다 한 칸의 값, 4는 좁은 틈
@@ -80,6 +81,13 @@ export function gridOf(s) {
   if (!s.exact) for (const r of s.rings) for (let i = 0, k = r.length - 1; i < r.length; k = i, i += 1) stamp([r[k], r[i]], false);
   // 벽(줄): 칸이 아니라 걸음을 막는다. 1m 남짓한 문틈이 살아 있게. bar[칸]의 비트 = 그 칸에서 나가면 안 되는 방향
   const bar = new Uint8Array(s.walls.length ? w * h : 0);
+  // 문 줄(문짝)이 그려진 자리는 벽 줄이 이어져 있어도 지나갈 수 있다: 벽을 건너는 바로 그 점이 문 줄에서 AJAR 안일 때만.
+  const doors = new Map();
+  for (const line of s.gates || []) for (let k = 1; k < line.length; k += 1) {
+    const a = line[k - 1], e = line[k];
+    for (let j = Math.floor((Math.min(a[1], e[1]) - AJAR) / 4); j <= Math.floor((Math.max(a[1], e[1]) + AJAR) / 4); j += 1) for (let i = Math.floor((Math.min(a[0], e[0]) - AJAR) / 4); i <= Math.floor((Math.max(a[0], e[0]) + AJAR) / 4); i += 1) { const id = `${i},${j}`; if (!doors.has(id)) doors.set(id, []); doors.get(id).push([a, e]); }
+  }
+  const ajar = (p) => (doors.get(`${Math.floor(p[0] / 4)},${Math.floor(p[1] / 4)}`) || []).some(([a, e]) => gap(p, footOn(p, a, e)) <= AJAR);
   for (const line of s.walls) for (let k = 1; k < line.length; k += 1) {
     const a = line[k - 1], e = line[k], n = Math.max(1, Math.ceil(gap(a, e) / (cell * 0.7)));
     let last = -1;
@@ -89,17 +97,12 @@ export function gridOf(s) {
       last = cj * w + ci;
       for (let j = Math.max(1, cj - 1); j <= Math.min(h - 2, cj + 1); j += 1) for (let i = Math.max(1, ci - 1); i <= Math.min(w - 2, ci + 1); i += 1) {
         const c = j * w + i;
-        for (let d = 0; d < 4; d += 1) if (!(bar[c] & (1 << d)) && hitAt([X(i), Z(j)], [X(i + DX[d]), Z(j + DZ[d])], a, e) >= 0) { bar[c] |= 1 << d; bar[c + DZ[d] * w + DX[d]] |= 1 << (d + 4); }
+        for (let d = 0; d < 4; d += 1) {
+          if (bar[c] & (1 << d)) continue;
+          const u = hitAt([X(i), Z(j)], [X(i + DX[d]), Z(j + DZ[d])], a, e);
+          if (u >= 0 && !ajar([X(i) + u * DX[d] * cell, Z(j) + u * DZ[d] * cell])) { bar[c] |= 1 << d; bar[c + DZ[d] * w + DX[d]] |= 1 << (d + 4); }
+        }
       }
-    }
-  }
-  // 문 줄(문짝)이 그려진 자리는 벽 줄이 이어져 있어도 지나갈 수 있다
-  for (const line of s.gates || []) {
-    const q = bbox(line), far = 0.9;
-    for (let j = Math.max(1, Math.floor((q[1] - far - z0) / cell)); j <= Math.min(h - 2, Math.floor((q[3] + far - z0) / cell)); j += 1) for (let i = Math.max(1, Math.floor((q[0] - far - x0) / cell)); i <= Math.min(w - 2, Math.floor((q[2] + far - x0) / cell)); i += 1) {
-      const c = j * w + i;
-      if (!bar[c]) continue;
-      for (let d = 0; d < 8; d += 1) if (bar[c] & (1 << d)) { const n = c + DZ[d] * w + DX[d], m = [X(i) + (DX[d] * cell) / 2, Z(j) + (DZ[d] * cell) / 2]; if (line.some((p, k) => k && gap(m, footOn(m, line[k - 1], p)) <= far)) { bar[c] &= ~(1 << d); bar[n] &= ~(1 << ((d + 4) & 7)); } }
     }
   }
   // 벽에서 먼 정도 1 ~ 3 (4는 좁은 틈)
@@ -127,7 +130,7 @@ export function gridOf(s) {
     }
     if (n * cell * cell < POCKET) for (let q = 0; q < n; q += 1) label[stack[q]] = -1;
   }
-  // 곧게 편 줄이 벽을 넘나: 칸 사이의 걸음은 bar가 막지만, 곧은 줄은 벽 끝을 스칠 수 있어 줄끼리 다시 본다(문짝 자리는 뺀다). 벽은 8m 네모마다 모아 두고 찾는다.
+  // 곧게 편 줄이 벽을 넘나: 칸 사이의 걸음은 bar가 막지만, 곧은 줄은 벽 끝을 스칠 수 있어 줄끼리 다시 본다. 문은 곧게 펴지 않고 칸의 걸음 그대로 지난다(문설주를 깎지 않게). 벽은 8m 네모마다 모아 두고 찾는다.
   const PATCH = 8, patches = new Map();
   for (const line of s.walls) for (let k = 1; k < line.length; k += 1) {
     const a = line[k - 1], e = line[k];
@@ -146,12 +149,7 @@ export function gridOf(s) {
         const id = `${i},${j}`;
         if (seen.has(id)) continue;
         seen.add(id);
-        for (const [p, q] of patches.get(id) || []) {
-          const u = hitAt(a, b, p, q);
-          if (u < 0) continue;
-          const at = [a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1])];
-          if (!(s.gates || []).some((line) => line.some((d, k) => k && gap(at, footOn(at, line[k - 1], d)) <= 1.5))) return true;
-        }
+        for (const [p, q] of patches.get(id) || []) if (hitAt(a, b, p, q) >= 0) return true;
       }
     }
     return false;
@@ -304,12 +302,13 @@ export function makeWorld({ places, osm = null, guess = null, boxes = new Map(),
   const doorAt = (s, at, out, known) => { const other = groundAt(out); link({ a: s, at, b: other === s ? null : other, to: at, k: 'door', known }); };
   // 밖으로 1.5m 나간 자리(둘레의 at에서)
   const outward = (at, poly) => { for (const r of [1.5, 3]) for (let i = 0; i < 16; i += 1) { const a = (i * Math.PI) / 8, p = [at[0] + Math.cos(a) * r, at[1] + Math.sin(a) * r]; if (!inside(p, poly) && Math.abs(edgeOf(p, poly).d - r) < 0.3) return p; } return at; };
-  // ① 길 · 통로가 둘레를 넘는 자리는 문이다. 건물 속을 지나는 토막은 바깥 길에서 잘라 낸다.
-  const raw = [...(osm?.roads || []).map((r) => [pairs(r[2]), false]), ...(osm?.corridors || []).map((c) => [pairs(c[1]), true]), ...(osm?.steps || []).map((s) => [pairs(s[2]), true]),
-    ...(indoor.corridors || []).map(([k, flat]) => [pairs(flat).map(([x, z]) => local(k, x, z)).filter(Boolean), true])];
+  // ① 걷는 길 · 통로가 둘레를 넘는 자리는 문이다. 찻길이 넘는 자리는 짐작 문이다(차가 건물 밑을 지날 수도 있다). 건물 속을 지나는 토막은 바깥 길에서 잘라 낸다.
+  //    루프의 길(osm.loop)은 테슬라가 다니는 굴이라 걷는 길에도 문의 근거에도 넣지 않는다.
+  const raw = [...(osm?.roads || []).map((r) => [pairs(r[2]), false, r[0] === 5]), ...(osm?.corridors || []).map((c) => [pairs(c[1]), true, true]), ...(osm?.steps || []).map((s) => [pairs(s[2]), true, true]),
+    ...(indoor.corridors || []).map(([k, flat]) => [pairs(flat).map(([x, z]) => local(k, x, z)).filter(Boolean), true, true])];
   const shapes = L.list.map((p) => ({ p, box: bbox(p.world) }));
   const kept = [];
-  for (const [line, corridor] of raw) for (let i = 0; i + 1 < line.length; i += 1) {
+  for (const [line, corridor, foot] of raw) for (let i = 0; i + 1 < line.length; i += 1) {
     const a = line[i], b = line[i + 1], cuts = [0, 1];
     const near = shapes.filter(({ p, box }) => !(corridor && p.kind === 'room') && Math.max(a[0], b[0]) >= box[0] && Math.min(a[0], b[0]) <= box[2] && Math.max(a[1], b[1]) >= box[1] && Math.min(a[1], b[1]) <= box[3]);
     for (const { p } of near) for (let k = 0, j = p.world.length - 1; k < p.world.length; j = k, k += 1) { const t = hitAt(a, b, p.world[j], p.world[k]); if (t >= 0) cuts.push(t); }
@@ -321,7 +320,7 @@ export function makeWorld({ places, osm = null, guess = null, boxes = new Map(),
       if (!near.some(({ p }) => inside(mid, p.world))) kept.push([...on(cuts[c]), ...on(cuts[c + 1])]);
       if (c && !(near.length && near.every(({ p }) => p.kind === 'room'))) {
         const from = groundAt(on(Math.max(0, cuts[c] - step))), to = groundAt(on(Math.min(1, cuts[c] + step)));
-        if (from !== to) link({ a: from || to, at: on(cuts[c]), b: from ? to : null, to: on(cuts[c]), k: 'door', known: true });
+        if (from !== to) link({ a: from || to, at: on(cuts[c]), b: from ? to : null, to: on(cuts[c]), k: 'door', known: foot || [from, to].every((id) => !id || surfaces.get(id).place?.kind === 'out') });
       }
     }
   }
@@ -436,8 +435,19 @@ export function makeWorld({ places, osm = null, guess = null, boxes = new Map(),
   return { L, places, surfaces, floorsOf, portals, roads, ways, setBoxes, fill, groundAt, boards, warm };
 }
 
+// 층을 모르는 자리(GPS)가 어느 바닥인가: 그 자리를 덮는 바닥들 가운데 사람이 지도에서 고른 층 → 가는 곳과 같은 건물이면 가는 곳의 층 → 지도에 켜 있는 층 → 가장 낮은 층.
+// picked · shown: (바닥) → 참/거짓. 돌려주는 것은 끝점에 더할 { floor } 또는 { place }. 건물 밖이면 null.
+export function floorAt(world, at, to, { picked = () => false, shown = () => false } = {}) {
+  const low = world.groundAt(at);
+  const here = [...world.surfaces.values()].filter((s) => (s.place ? s.place.kind !== 'room' && s.place.kind !== 'out' && inside(at, s.place.world) : s.rings.some((r) => inside(at, r)) || (s.more || []).some((r) => inside(at, r))));
+  if (!here.length) return null;
+  const goal = to && (world.surfaces.get(`f:${to.floor}`) || (world.floorsOf.get(to.place) || []).map((id) => world.surfaces.get(id))[0]);
+  const s = here.find(picked) || (goal && here.some((o) => o.group === goal.group) ? goal : null) || here.find(shown) || world.surfaces.get(low) || here[0];
+  return s.floor ? { floor: s.floor.id } : { place: s.places[0] };
+}
+
 // ---- 길 찾기 ----
-// 끝점 하나: { at: [x, z], place?(장소 기호), code?(부스 번호), floor?(배치도의 층) }
+// 끝점 하나: { at: [x, z], place?(장소 기호), code?(부스 번호), floor?(배치도의 층), lost?(배치도에 없는 번호라 자리를 모른다) }
 // 그 끝점이 선 바닥과, 걸음을 시작할 수 있는 칸들(부스면 그 둘레, 아니면 가장 가까운 칸)
 function anchor(world, p, peer, near = false) {
   if (p.gate) return { out: true, at: p.at, boards: p.gate.boards, gate: p.gate };
@@ -464,7 +474,7 @@ function anchor(world, p, peer, near = false) {
         const c = g.cellOf(x, z);
         if (c < 0 || !(g.label[c] > 0)) continue;
         const e = edgeOf(g.at(c), block.poly);
-        if (e.d <= far && !s.blocks.some((o) => o !== block && Math.abs(o.poly[0][0] - e.at[0]) < 60 && crosses(g.at(c), e.at, o.poly))) seeds.push([c, Math.round(e.d * 10)]);
+        if (e.d <= far && !g.clips(g.at(c), e.at) && !s.blocks.some((o) => o !== block && Math.abs(o.poly[0][0] - e.at[0]) < 60 && crosses(g.at(c), e.at, o.poly))) seeds.push([c, Math.round(e.d * 10)]);
       }
       if (seeds.length) break;
     }
@@ -472,7 +482,7 @@ function anchor(world, p, peer, near = false) {
   // 둘레에 설 곳이 없으면(문을 모르는 방 안) 가장 가까운 통로까지만 잇는다
   const short = !!block && !seeds.length;
   if (!seeds.length) { const c = cellNear(g, p.at, 40); if (c >= 0) seeds.push([c, 0]); }
-  return seeds.length ? { s, g, at: p.at, block, short, seeds, sure: s.exact || (!!block?.official && !!s.sure) } : { lost: s, at: p.at }; // 그 바닥에 설 곳이 없다: 건물 입구까지만 안내한다(partly)
+  return seeds.length ? { s, g, at: p.at, block, short, seeds, sure: !p.lost && (s.exact || (!!block?.official && !!s.sure)) } : { lost: s, at: p.at }; // 그 바닥에 설 곳이 없다: 건물 입구까지만 안내한다(partly)
 }
 function within(s, rooms) {
   if (!rooms.length) return s;
@@ -487,7 +497,7 @@ const cellAt = (g, p) => { p.cells ||= new Map(); if (!p.cells.has(g)) p.cells.s
 // from에서 to까지 걸어가는 길. 돌려주는 것: { legs, meters, rough(어림한 m), floors(층을 바꾼 수), doors, unknown(모르는 이음 수) } 또는 null(이을 수 없다).
 //   leg: { kind: 'walk'(바닥 위) | 'road'(바깥 길) | 'rise'(오르내림) | 'door' | 'gap'(모르는 사이), pts, known, how?, ko?(닿는 층), surface? }
 export function findWay(world, from, to) {
-  const key = JSON.stringify([from, to].map((p) => [p.at.map(Math.round), p.place || '', p.code || '', p.floor || '']));
+  const key = JSON.stringify([from, to].map((p) => [p.at.map(Math.round), p.place || '', p.code || '', p.floor || '', p.lost ? 1 : 0]));
   if (!world.ways.has(key)) { if (world.ways.size > 120) world.ways.clear(); world.ways.set(key, search(world, from, to) || partly(world, from, to)); }
   return world.ways.get(key);
 }

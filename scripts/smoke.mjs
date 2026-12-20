@@ -199,9 +199,9 @@ check(fixProblem(null, { lat: 36.1324, lng: -115.1523, accuracy: 80, at: 1000 })
     && Object.keys(paths.halls).length >= 8 && Object.values(paths.halls).every((h) => h.entrance.length === 2 && h.aisle.length >= 2),
   `홀 입구 짐작 자료: 공식 지도 출처 ${paths.read}, 홀 ${Object.keys(paths.halls).length}곳`);
   // 걸어가는 길(R89): 지어낸 부스(홀마다 가로 6m · 세로 3m 칸을 통로 3m로 늘어놓은 것)로 본다. 잣대는 따로 짠 scripts/wayfind-lib.mjs.
-  const { findWay, makeWorld } = await import('../web/wayfind.js');
+  const { findWay, floorAt, makeWorld } = await import('../web/wayfind.js');
   const { cutAt, linesOf, progress, rideOf, stepsOf } = await import('../web/wayview.js');
-  const { judgeOf, sum } = await import('./wayfind-lib.mjs');
+  const { cross, judgeOf, sum } = await import('./wayfind-lib.mjs');
   const { inside, layout } = await import('../web/geo.js');
   const osm = await json('data/osm-map.json'), L = layout(placesAll), boxes = new Map();
   const HALLS = ['LVCC_N', 'LVCC_C', 'LVCC_W', 'LVCC_S1', 'VEN_AD', 'VEN_G'];
@@ -216,17 +216,33 @@ check(fixProblem(null, { lat: 36.1324, lng: -115.1523, accuracy: 80, at: 1000 })
   const world = makeWorld({ places: placesAll, osm, guess: paths, boxes });
   const judge = judgeOf({ places: placesAll, osm, guess: paths, boxes });
   const group = (k) => placesAll.gpsAreas.find((g) => g.places.includes(k))?.ko || k, high = (k) => placesAll.places.find((p) => p.k === k).floorY ?? 0;
-  const out = { n: 0, none: 0, cut: 0, floor: 0, door: 0, hidden: 0 };
+  const out = { n: 0, none: 0, cut: 0, floor: 0, door: 0, hidden: 0, known: 0, guess: 0, mute: 0 };
   for (const a of HALLS) for (const b of HALLS) for (const [f, g] of [[0.15, 0.8], [0.6, 0.35]]) {
     const from = at(a, f), to = at(b, g), way = findWay(world, from, to);
     out.n += 1;
     if (!way) { out.none += 1; continue; }
-    out.cut += linesOf(way).reduce((n, l) => n + sum(judge(l.pts, from.at, to.at)), 0);
+    const hits = linesOf(way).map((l) => judge(l.pts, from.at, to.at)), guess = hits.reduce((n, h) => n + h.guess.length, 0);
+    out.cut += hits.reduce((n, h) => n + sum(h), 0);
+    out.known += hits.reduce((n, h) => n + h.known.length, 0);
+    out.guess += guess;
+    if (guess && !stepsOf(way).some((x) => /대략/.test(x.text))) out.mute += 1; // 짐작 문을 지나면서 「대략」이라고 말하지 않은 걸음
     if (a !== b && group(a) === group(b) && Math.abs(high(a) - high(b)) >= 6 && !way.legs.some((l) => l.kind === 'rise')) out.floor += 1;
     if (group(a) !== group(b) && !way.legs.some((l) => l.kind === 'door')) out.door += 1;
     if (way.legs.some((l) => l.kind === 'walk' && l.known)) out.hidden += 1; // 부스 자리가 어림인 홀의 길을 아는 길이라고 하면 안 된다
   }
-  check(out.n === 72 && !out.none && !out.cut && !out.floor && !out.door && !out.hidden, `길 찾기: 지어낸 부스 ${boxes.size}칸 사이의 걸음 ${out.n}개가 모두 이어지고, 부스 · 방 · 벽을 뚫은 곳 ${out.cut} · 층이 다른데 오르내리는 곳이 없는 것 ${out.floor} · 건물이 다른데 문이 없는 것 ${out.door} · 어림을 숨긴 것 ${out.hidden}`);
+  check(out.n === 72 && !out.none && !out.cut && !out.floor && !out.door && !out.hidden && !out.mute, `길 찾기: 지어낸 부스 ${boxes.size}칸 사이의 걸음 ${out.n}개가 모두 이어지고, 부스 · 방 · 벽을 뚫은 곳 ${out.cut} · 아는 문 ${out.known} · 짐작 문 ${out.guess}(「대략」이라고 안 한 걸음 ${out.mute}) · 층이 다른데 오르내리는 곳이 없는 것 ${out.floor} · 건물이 다른데 문이 없는 것 ${out.door} · 어림을 숨긴 것 ${out.hidden}`);
+  // 루프(테슬라가 다니는 굴)는 걷는 길도 문의 근거도 아니다: 걷는 길 자료에 한 토막도 없고, 굴이 건물 둘레 밑을 지나는 자리에 문이 서지 않는다.
+  {
+    const two = (flat) => { const o = []; for (let i = 0; i + 1 < flat.length; i += 2) o.push([flat[i], flat[i + 1]]); return o; };
+    const bits = (pts) => pts.slice(1).map((q, i) => [pts[i], q]), name = ([a, b]) => [a, b].map((q) => q.map(Math.round).join()).sort().join('|');
+    const loops = osm.loop.flatMap((l) => bits(two(l[1]))), named = new Set(loops.map(name));
+    const walked = [...osm.roads.map((r) => r[2]), ...osm.corridors.map((c) => c[1]), ...osm.steps.map((s) => s[2])].flatMap((f) => bits(two(f))), on = walked.filter((b) => named.has(name(b))).length;
+    const under = loops.flatMap(([a, b]) => L.list.flatMap((p) => p.world.map((q, i) => cross(a, b, q, p.world[(i + 1) % p.world.length])).filter(Boolean)));
+    const real = walked.flatMap(([a, b]) => L.list.flatMap((p) => p.world.map((q, i) => cross(a, b, q, p.world[(i + 1) % p.world.length])).filter(Boolean)));
+    const near = (list, p, m) => list.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < m);
+    const fake = under.filter((p) => !near(real, p, 0.5) && near(world.portals.filter((q) => q.k === 'door' && q.known).map((q) => q.at), p, 0.3)).length;
+    check(loops.length > 100 && under.length > 5 && on === 0 && fake === 0, `루프의 굴 ${loops.length}토막은 걷는 길에 ${on}개, 굴이 둘레 밑을 지나는 ${under.length}자리에 선 문 ${fake}개`);
+  }
   // 쉴 때 미리 짜 둔 그물(지도가 뜬 뒤 하나씩)로도 같다
   const ready = makeWorld({ places: placesAll, osm, guess: paths, boxes });
   let grids = 0, readyCut = 0;
@@ -241,11 +257,19 @@ check(fixProblem(null, { lat: 36.1324, lng: -115.1523, accuracy: 80, at: 1000 })
   // 폰에 넣은 정식 배치도 꼴(지어낸 두 층): 자료만 바뀌면 실선이 되고 벽 · 닫힌 부스 줄을 돌아가며 적어 둔 에스컬레이터로만 층을 바꾼다.
   const home = L.list.find((q) => q.k === 'FONT').center, at0 = (x, z) => [home[0] + x, home[1] + z], box = (x, z, w, d) => [at0(x, z), at0(x + w, z), at0(x + w, z + d), at0(x, z + d)];
   const level = (id, lv, walls, booths) => ({ id, b: 'FONT', lv, ko: `${lv}층`, places: ['FONT'], bg: [box(-40, -30, 80, 60)], lines: (k) => (k === 'wall' ? walls : []), booths: booths.map(([code, ...r]) => { const ring = box(...r); return { code, ring, x: ring[0][0] + r[2] / 2, z: ring[0][1] + r[3] / 2, w: r[2], d: r[3], floor: id }; }), spots: [] });
-  const one = level('t1', 1, [[at0(0, -400), at0(0, 20)]], [['101', -30, -20, 6, 6], ['102', 20, -20, 6, 6]]), two = level('t2', 2, [], [['201', -30, -20, 6, 6]]);
+  const one = level('t1', 1, [[at0(0, -400), at0(0, 20)]], [['101', -30, -20, 6, 6], ['102', 20, -20, 6, 6]]), two = level('t2', 2, [], [['201', -30, -20, 6, 6], ['202', 20, -20, 6, 6]]);
   const plan = { places: new Map([['FONT', 't1']]), floors: new Map([['t1', one], ['t2', two]]), booths: new Map(), links: [{ k: 'esc', a: 't1', at: at0(30, 20), b: 't2', to: at0(30, 10) }] };
   const inn = makeWorld({ places: placesAll, osm, guess: paths, boxes: new Map(), plan });
   const end = (f, i) => ({ at: [f.booths[i].x, f.booths[i].z], place: 'FONT', code: f.booths[i].code, floor: f.id });
   const round = findWay(inn, end(one, 0), end(one, 1)), rise = findWay(inn, end(one, 0), end(two, 0));
+  // GPS는 층을 모른다: 2층에서 2층으로 갈 때 1층에서 떠나 다시 올라가게 하지 않는다. 사람이 고른 층이 먼저, 다음이 가는 곳의 층이다.
+  const me = [two.booths[1].x, two.booths[1].z], goal = end(two, 0), onFloor = (id) => (s) => s.id === id;
+  const same = findWay(inn, { at: me, ...floorAt(inn, me, goal) }, goal), low = findWay(inn, { at: me, ...floorAt(inn, me, goal, { picked: onFloor('f:t1'), shown: onFloor('f:t2') }) }, goal);
+  check(same.legs.every((l) => l.kind !== 'rise') && same.meters < 60 && low.legs.some((l) => l.kind === 'rise') && floorAt(inn, me, { at: [0, 0], place: 'LVCC_N' }, { shown: onFloor('f:t2') }).floor === 't2' && floorAt(inn, me, { at: [0, 0], place: 'LVCC_N' }).floor === 't1' && floorAt(inn, [home[0] + 5000, home[1]], goal) === null,
+    `GPS로 2층에서 2층으로: 층을 바꾸지 않고 ${Math.round(same.meters)}m. 사람이 1층을 고르면 1층에서 떠나고, 다른 건물로 갈 때는 지도에 켠 층에서 떠난다`);
+  // 배치도에 없는 번호로 가는 길은 실선이 아니다
+  const blind = findWay(inn, end(one, 0), { ...end(one, 1), lost: true });
+  check(linesOf(blind).some((l) => l.style === 'dots') && stepsOf(blind).some((x) => /대략/.test(x.text)), '배치도에 없는 번호로 가는 길은 점선이고 「대략」이라고 말한다');
   const wallX = at0(0, 0)[0], wallZ = at0(0, 20)[1];
   const through = round.legs.flatMap((l) => l.pts.slice(1).map((q, i) => [l.pts[i], q])).filter(([u, v]) => (u[0] - wallX) * (v[0] - wallX) < 0 && u[1] + ((wallX - u[0]) / (v[0] - u[0])) * (v[1] - u[1]) < wallZ).length;
   check(round.rough === 0 && linesOf(round).every((l) => l.style === 'solid') && through === 0 && round.meters > 75 && rise.legs.filter((l) => l.kind === 'rise').length === 1 && rise.rough === 0 && stepsOf(rise).some((x) => x.text === '에스컬레이터로 2층' && x.tag === '↑ 2층'),
@@ -253,6 +277,13 @@ check(fixProblem(null, { lat: 36.1324, lng: -115.1523, accuracy: 80, at: 1000 })
 }
 const fakeSpots = new Map([['LVCC_N|14731', { x: 1, z: 2 }], ['LVCC_N|14702A', { x: 3, z: 4 }], ['WYNN|Wynn Encore Latour 2', { x: 5, z: 6 }]]);
 check(findBooth(fakeSpots, ' 14731 ')[0]?.place === 'LVCC_N' && findBooth(fakeSpots, 'wynn encore latour 2').length === 1 && findBooth(fakeSpots, '99').length === 0 && nearBooth(fakeSpots, '14705')?.code === '14702A' && nearBooth(fakeSpots, '20000') === null, '부스 번호로 맞춘다 (같은 번호 · 가까운 번호 · 없는 번호)');
+{
+  // 배치도를 넣은 폰: 배치도의 번호 · 자리가 먼저이고, 배치도에 없는 번호로는 맞추지 않는다
+  const planned = { booths: new Map([['LVCC_N|14731', { x: 11, z: 12, floor: 'a' }], ['LVCC_N|14740', { x: 13, z: 14, floor: 'a' }]]) };
+  const spotsNow = new Map([['LVCC_N|14731', { x: 11, z: 12, floor: 'a', official: true }], ['LVCC_N|14738', { x: 3, z: 4, lost: true }], ['WYNN|Latour 2', { x: 5, z: 6 }]]);
+  const a = findBooth(spotsNow, '14740', planned)[0], b = findBooth(spotsNow, '14731', planned), c = findBooth(spotsNow, '14738', planned), d = nearBooth(spotsNow, '14738', planned), e = findBooth(spotsNow, 'latour 2', planned)[0];
+  check(a?.x === 13 && a.official && a.floor === 'a' && b.length === 1 && b[0].official && c.length === 0 && d?.code === '14740' && d.official && e?.x === 5 && !e.official, '배치도를 넣은 폰에서 번호로 맞추면 배치도의 자리(전시사 자료에 없는 번호도)로 맞추고, 자리를 모르는 번호에는 서지 않는다');
+}
 const hall = placesAll.places.find((p) => p.k === 'LVCC_N');
 const link = mapsLink(placesAll, hall, 'directions');
 check(link.startsWith('https://www.google.com/maps/dir/?api=1&destination=Las%20Vegas%20Convention%20Center%20North%20Hall') && link.includes('travelmode=walking') && !/[?&]key=/.test(link) && mapsLink(placesAll, placesAll.places.find((p) => p.k === 'BEACH')) === null, '구글맵 길찾기 주소는 키 없는 Maps URLs다');

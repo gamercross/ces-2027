@@ -7,7 +7,7 @@
 // 전시사 자료는 첫 화면에 다 받지 않는다: 홀로 가까이 갈 때 그 홀의 것만 받는다(찾기 · 관심 회사가 있으면 전체). 홀 안 부스 자리는 짐작이다.
 
 import { el, out } from '../dom.js';
-import { getCategories, getExhibitors, getHall, getIndoorPaths, getInfo, getOfficialSpots, getOsm, getPlaces, getPlan } from '../data.js';
+import { getCategories, getExhibitors, getHall, getIndoorPaths, getInfo, getOfficialSpots, getOsm, getPlaces, getPlan, forgetPlan, planLate } from '../data.js';
 import { boothColorer, boothGrouper, groupName, legend, MODES } from '../colors.js';
 import { getInterests, getStops, getStopsSeen, getWhere, hasInterest, load, save, setInterests, setStopsSeen, setWhere, storeOpen, toggleInterest } from '../store.js';
 import { bbox, inside, layout, xzOf } from '../geo.js';
@@ -26,7 +26,7 @@ import { HALL_GROUPS, shortName } from '../hallgroups.js';
 import { insideNote, otherFloors, placeTag, roomPoly, spotTag } from '../floors.js';
 import { getMarks } from '../notify.js';
 import { getEvents } from '../store.js';
-import { entranceOf, findWay, makeWorld } from '../wayfind.js';
+import { entranceOf, findWay, floorAt, makeWorld } from '../wayfind.js';
 import { cutAt, minutesOf, progress, rideOf, stepsOf } from '../wayview.js';
 import { ROUTE_CASE, roadGraph, roadPath, routeWidth } from '../routepath.js';
 import { T, mapScale, withAlpha } from '../tokens.js';
@@ -85,6 +85,7 @@ export function interestPins(rows, spots) {
 export async function render({ rest = [] } = {}) {
   const places = await getPlaces();
   // 폰에 넣은 정식 배치도(web/floorplan.js). 안 넣은 폰이면 plan은 null이고, 아래의 pv · F · planned가 하는 일은 하나도 돌지 않는다.
+  if (planLate()) forgetPlan(); // 지난번에 저장소가 대답하지 않았으면 다시 읽어 본다
   const plan = await getPlan();
   const pv = plan ? await import('../planview.js').catch(() => null) : null;
   const F = pv ? pv.floorState(plan) : null; // 건물마다 고른 층
@@ -705,8 +706,8 @@ export async function render({ rest = [] } = {}) {
   function drawPins() {
     pinLayer.replaceChildren(...shownPins().map((pin) => {
       const g = svg('g', { 'data-pin': pin.id, 'data-bw': pin.w || 0, 'data-bd': pin.d || 0, role: 'button', tabindex: 0, 'aria-label': `${pin.no}번 ${pin.name}` },
-        svg('circle', { cx: pin.x, cy: pin.z, fill: T.accent, stroke: T.panel, 'stroke-width': 1.5, 'vector-effect': 'non-scaling-stroke', opacity: dayFocus != null && pin.day !== dayFocus ? 0.25 : pin.seen || floorTag(pin) ? 0.5 : 1 }));
-      const text = svg('text', { x: pin.x, y: pin.z, 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: T.panel, 'font-weight': 800, 'pointer-events': 'none' });
+        svg('circle', { cx: pin.x, cy: pin.z, ...(pin.lost ? { fill: T.panel, stroke: T.accent, 'stroke-dasharray': '3 2.5', 'data-lost': '1' } : { fill: T.accent, stroke: T.panel }), 'stroke-width': 1.5, 'vector-effect': 'non-scaling-stroke', opacity: dayFocus != null && pin.day !== dayFocus ? 0.25 : pin.seen || (floorTag(pin) && !pin.lost) ? 0.5 : 1 }));
+      const text = svg('text', { x: pin.x, y: pin.z, 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: pin.lost ? T.accent : T.panel, 'font-weight': 800, 'pointer-events': 'none' });
       text.textContent = String(pin.no);
       g.append(text);
       g.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openPin(pin.id); } });
@@ -736,22 +737,25 @@ export async function render({ rest = [] } = {}) {
     idleDo(() => { warming = false; if (mapx.isConnected && ways()?.warm(pins.map((p) => p.place?.k || (p.booth ? splitBooth(p.booth).place : '')))) warmWays(); });
   }
   const placeOfFloor = (id) => wayNet?.surfaces.get(id)?.places[0];
-  const floorName = (id) => placeBy.get(placeOfFloor(id))?.ko || '';
+  const floorName = (id) => (id?.startsWith('f:') ? plan.buildingOf.get(plan.floors.get(id.slice(2)).b).ko : placeBy.get(placeOfFloor(id))?.ko || '');
   // 정식 배치도를 넣은 폰에서 지금 켜지 않은 층의 길인가. 켠 층의 부스 · 벽 위에 다른 층의 길이 진하게 겹치면 막힌 곳을 지나는 듯 보여서 옅게만 둔다.
   const offFloor = (surface) => !!F && !!surface?.startsWith('f:') && !F.on(surface.slice(2));
   // 길의 끝점: 번호 점 · 안내 목적지(둘 다 x · z나 spot을 가진다) · 내 자리
-  const endAt = (place, code, at) => ({ at, place: placeBy.has(place) ? place : undefined, code: code || '', floor: spots.get(`${place}|${code}`)?.floor });
+  const endAt = (place, code, at) => { const b = spots.get(`${place}|${code}`) || plan?.booths.get(`${place}|${code}`); return { at, place: placeBy.has(place) ? place : undefined, code: code || '', floor: b?.floor, lost: !!b?.lost }; };
   const endOf = (p) => (p.spot ? endAt(p.place?.k, p.code, [p.spot.x, p.spot.z]) : endAt(splitBooth(p.booth).place, splitBooth(p.booth).code, [p.x, p.z]));
-  const myEnd = (where, at) => (where?.by === 'booth' ? endAt(where.place, where.code, at) : { at });
+  // GPS는 층을 모른다: 사람이 고른 층 → 가는 곳과 같은 건물이면 그 층 → 지도에 켠 층 → 가장 낮은 층(floorAt). gps가 참이면 짐작한 층이다.
+  const myEnd = (where, at, to) => (where?.by === 'booth' ? endAt(where.place, where.code, at)
+    : { at, gps: true, ...(ways() ? floorAt(wayNet, at, to, { picked: (s) => (F ? !!s.floor && F.picked(s.floor.id) : coveredFloors.size > 0 && !s.places.some((k) => coveredFloors.has(k))), shown: (s) => !!F && !!s.floor && F.kept(s.floor.id) }) : null) });
   // 날을 보는 동안의 길은 「지금 → 다음 한 곳」 하나다. 지금 = 내 자리, 모르면 바로 앞 차례, 그것도 없으면 그 홀의 입구.
   // 나머지 차례는 줄로 잇지 않는다(번호와 판의 「차례」가 말한다). 타고 가는 걸음은 걷는 길처럼 보이지 않게 얇은 끊은 선, 땅속 루프는 줄이 없다.
   // 찾은 길을 들고 있는 자리: 같은 곳으로 가는 동안에는 처음 찾은 길을 그대로 두고 온 만큼(gone)만 센다(위치가 흔들릴 때마다 길이 바뀌지 않게). 길에서 벗어나면 다시 찾는다.
+  let pressed = 0; // 사람이 층 단추를 누른 수: 층을 모르는 GPS 자리에서는 누른 층에서 다시 찾는다
   const held = {};
   function wayTo(slot, at, start, to) {
     const net = ways();
     const from = net && (at || start());
     if (!from) { held[slot] = null; return null; }
-    const id = [wayRev, to.at, to.floor, to.code, at ? 'me' : from.at].join('|');
+    const id = [wayRev, to.at, to.floor, to.code, at ? `me${at.gps ? pressed : ''}` : from.at].join('|');
     let h = held[slot];
     let on = h?.id === id && at && h.way ? progress(h.way, at.at) : null;
     const moved = h?.id === id && at ? Math.hypot(at.at[0] - h.at[0], at.at[1] - h.at[1]) : 0;
@@ -761,14 +765,14 @@ export async function render({ rest = [] } = {}) {
     }
     return h.way ? { way: h.way, gone: on?.s || 0 } : null;
   }
-  const nowEnd = () => { const where = getWhere(), at = meMove && meShown ? meShown : myPoint(where); return at ? myEnd(where, at) : null; };
+  const nowEnd = (to) => { const where = getWhere(), at = meMove && meShown ? meShown : myPoint(where); return at ? myEnd(where, at, to) : null; };
   let stepKey = '';
   function drawSteps(hide = !!nav) {
     const next = hide ? null : nextOfDay();
     const pin = next ? pins.find((p) => p.id === next.id && placed(p)) : null;
     let lines = [];
     if (pin && ways()) {
-      const at = nowEnd(), to = endOf(pin);
+      const to = endOf(pin), at = nowEnd(to);
       const list = pins.filter((p) => p.day === pin.day), prev = list[list.indexOf(pin) - 1];
       const ride = !at && prev ? rideOf(pin.stop?.탈것) : '';
       const got = ride === 'under' ? null : wayTo('step', at, () => (prev ? endOf(prev) : entranceOf(wayNet, to)), to);
@@ -821,7 +825,7 @@ export async function render({ rest = [] } = {}) {
     const next = nextOfDay();
     const pin = next ? pins.find((p) => p.id === next.id && !p.seen && isNamed(p)) : null;
     three.set({
-      pins: shownPins().map((p) => { const b = splitBooth(p.booth); return { id: p.id, key: `${b.place}|${b.code}`, x: p.x, z: p.z, k: b.place, no: p.no, day: p.day, name: p.name, alpha: dayFocus != null && p.day !== dayFocus ? 0.25 : p.seen || floorTag(p) ? 0.5 : 1, named: isNamed(p), tag: floorTag(p) }; }),
+      pins: shownPins().map((p) => { const b = splitBooth(p.booth); return { id: p.id, key: `${b.place}|${b.code}`, x: p.x, z: p.z, k: b.place, no: p.no, day: p.day, name: p.name, alpha: dayFocus != null && p.day !== dayFocus ? 0.25 : p.seen || (floorTag(p) && !p.lost) ? 0.5 : 1, named: isNamed(p), tag: floorTag(p), lost: !!p.lost }; }),
       lines: [...over.routes, ...over.lines],
       dots: over.dots,
       tags: over.tags,
@@ -1535,7 +1539,7 @@ export async function render({ rest = [] } = {}) {
     paintNav();
     if (pickEnd) {
       // 고른 부스까지(내 자리를 알거나 「홀 입구에서 길 보기」를 눌렀을 때): 길 안내와 같은 길 하나. 그동안 차례 선은 비운다.
-      const got = wayTo('pick', at ? myEnd(where, at) : null, () => entranceOf(wayNet, pickEnd), pickEnd);
+      const got = wayTo('pick', at ? myEnd(where, at, pickEnd) : null, () => entranceOf(wayNet, pickEnd), pickEnd);
       if (got) drawWay(cutAt(got.way, got.gone).rest);
     }
     if (at) {
@@ -1985,8 +1989,8 @@ export async function render({ rest = [] } = {}) {
   const boothForm = el('form', { class: 'inline' }, el('label', { class: 'field' }, boothInput), el('button', { class: 'btn ghost', type: 'submit', text: '맞추기' }));
   // 가까운 부스 번호로 내 자리를 맞춘다. 맞춘 자리(hit)와 알릴 말(note), 앞 자리(from)를 돌려준다. 못 찾으면 hit이 없다.
   function fitBooth(text) {
-    const exact = findBooth(spots, text);
-    const hit = exact[0] || nearBooth(spots, text);
+    const exact = findBooth(spots, text, plan);
+    const hit = exact[0] || nearBooth(spots, text, plan);
     if (!hit) return { hit: null, note: '그 부스를 찾지 못했다. 번호를 다시 본다.' };
     const from = meShown || myPoint(getWhere());
     setWhere({ by: 'booth', campus: placeBy.get(hit.place)?.c, place: hit.place, code: hit.code, x: hit.x, z: hit.z, at: Date.now() });
@@ -1996,7 +2000,7 @@ export async function render({ rest = [] } = {}) {
   const hallOfNumber = (text) => { const m = text.match(/^(\d+)[a-zA-Z]?$/); const n = m ? parseInt(m[1], 10) : null; return n == null ? null : (places.boothRules?.numbers || []).find((r) => n >= r.from && n <= r.to)?.place || null; };
   // 맞추기 전에: 그 번호의 홀 자료를 아직 안 받았으면 받고 나서 찾는다(지도를 열자마자 적은 있는 번호를 「찾지 못했다」고 하지 않게). 받는 동안 say로 알린다.
   async function fitBoothLoaded(text, say) {
-    const hall = findBooth(spots, text).length ? null : hallOfNumber(text);
+    const hall = findBooth(spots, text, plan).length ? null : hallOfNumber(text);
     let missed = false;
     if (hall && !fullDone && !loaded.has(hall)) {
       say('그 홀의 부스 자료를 받는 중이다.');
@@ -2106,7 +2110,7 @@ export async function render({ rest = [] } = {}) {
   // 시작은 작은 흰 점, 끝은 작은 핀 하나다(큰 고리는 없다: 부스 칸을 가렸다).
   function drawNav(at, where) {
     if (ways()) {
-      const got = wayTo('nav', at ? myEnd(where, at) : null, () => (nav.prev ? endOf(nav.prev) : entranceOf(wayNet, endOf(nav))), endOf(nav));
+      const got = wayTo('nav', at ? myEnd(where, at, endOf(nav)) : null, () => (nav.prev ? endOf(nav.prev) : entranceOf(wayNet, endOf(nav))), endOf(nav));
       if (nav.way !== (got?.way || null)) nav.steps = got ? stepsOf(got.way, { nameOf: floorName, goal: nav.code ? `부스 ${nav.code}` : '' }) : [];
       Object.assign(nav, { kind: at ? 'me' : 'start', way: got?.way || null, gone: got?.gone || 0 });
     }
@@ -2131,8 +2135,8 @@ export async function render({ rest = [] } = {}) {
     // 끝: 작은 핀 하나(끝이 부스 자리를 짚는다). 지도를 돌려도 바로 선다(sizeMarks).
     over.dots.push({ x: nav.spot.x, z: nav.spot.z, pin: true, fill: T.accent, stroke: T.panel });
     const pin = svg('g', { 'pointer-events': 'none', 'aria-hidden': 'true' },
-      svg('path', { d: 'M0 0C-2.4-5.6-7.5-8.8-7.5-14.5a7.5 7.5 0 1 1 15 0C7.5-8.8 2.4-5.6 0 0Z', fill: T.accent, stroke: T.panel, 'stroke-width': 1.5 }),
-      svg('circle', { cx: 0, cy: -14.5, r: 2.8, fill: T.panel }));
+      svg('path', { d: 'M0 0C-2.4-5.6-7.5-8.8-7.5-14.5a7.5 7.5 0 1 1 15 0C7.5-8.8 2.4-5.6 0 0Z', ...(endOf(nav).lost ? { fill: T.panel, stroke: T.accent, 'stroke-dasharray': '3 2' } : { fill: T.accent, stroke: T.panel }), 'stroke-width': 1.5 }),
+      svg('circle', { cx: 0, cy: -14.5, r: 2.8, fill: endOf(nav).lost ? T.accent : T.panel }));
     pin.dataset.endpin = '1';
     const back = rot ? ` rotate(${(-rot * 180 / Math.PI).toFixed(2)})` : '';
     pin.setAttribute('transform', endPinAt(unitNow(), back).transform);
@@ -2145,8 +2149,11 @@ export async function render({ rest = [] } = {}) {
     const steps = (nav?.steps || []).filter((x) => x.s >= nav.gone - 2 && !(x.k === 'rough' && x.s < 1)); // 처음부터 대략이면 아래 한 줄이 말한다
     wayPart.hidden = !nav || !steps.length;
     if (wayPart.hidden) { wayPart.replaceChildren(); return; }
-    const start = nav.kind === 'me' ? '내 자리에서' : nav.prev ? `앞 곳(${nav.prev.name})에서` : '입구에서';
-    wayPart.replaceChildren(el('h2', { text: '가는 길' }), el('p', { class: 'note' }, tie(`${start} 약 ${fmtDistance(nav.way.meters - nav.gone)}${nav.way.rough > 1 ? ' · 점선은 대략이다. 부스 번호 표지판을 같이 본다' : ''}`)),
+    // GPS로 떠날 때: 어느 층으로 보았는지 말한다(틀리면 사람이 층 단추를 누른다)
+    const on = nav.kind === 'me' && getWhere()?.by === 'gps' && F ? plan.floors.get(nav.way.legs.find((l) => l.surface)?.surface.slice(2)) : null;
+    const many = on && nav.way.legs[0].kind !== 'road' && plan.buildingOf.get(on.b).levels.length > 1;
+    const start = nav.kind === 'me' ? `내 자리${many ? `(${on.ko}으로 봤다. 다르면 위의 층 단추를 누른다)` : ''}에서` : nav.prev ? `앞 곳(${nav.prev.name})에서` : '입구에서';
+    wayPart.replaceChildren(el('h2', { text: '가는 길' }), el('p', { class: 'note' }, tie(`${start} 약 ${fmtDistance(nav.way.meters - nav.gone)}${nav.way.rough > 1 ? ' · 점선은 대략이다. 부스 번호 표지판을 같이 본다' : ''}${endOf(nav).lost ? ' · 이 번호는 배치도에 없어 자리를 모른다' : ''}`)),
       el('ol', { class: 'way-steps' }, steps.map((x) => el('li', { 'data-k': x.k }, tie(x.line)))));
   }
   async function startNav(row, key) {
@@ -2170,6 +2177,7 @@ export async function render({ rest = [] } = {}) {
     nav.floors = !!F; // 길을 찾으면 걷기 시작하는 층부터 켠다(showWayFloors)
     routeTarget = null;
     navFollow = true;
+    if (F) { mapx.dataset.nav = '1'; measure(); } // 안내 중에는 층 줄 아래의 설명과 날 띠를 접어 길이 보일 자리를 남긴다(app.css)
     three?.chooseBooth(chosenBooth);
     // 걸을 때 따라오게 위치를 받는다 (안내를 끝내면 같이 끈다).
     if (!following && 'geolocation' in navigator) { navOwnsFollow = true; startFollow(); }
@@ -2196,6 +2204,7 @@ export async function render({ rest = [] } = {}) {
     chosenBooth = null;
     navKey = '';
     if (navOwnsFollow) { navOwnsFollow = false; stopFollow('길 안내를 끝냈다. 따라가기도 껐다.'); }
+    if (mapx.dataset.nav) { delete mapx.dataset.nav; restack(); }
     drawBooths();
     drawMe();
   }
@@ -2209,7 +2218,9 @@ export async function render({ rest = [] } = {}) {
     // 길의 모든 꺾인 점이 보이는 자리(찾기 칸 아래 · 판 위)에 들어오게 맞춘다. 길을 따라가지 못했고 캠퍼스가 다르면 가는 곳만.
     const whole = navPath && (same || navPath.meters != null) ? navPath.pts : null;
     const box = bbox(whole || (same ? [at, t] : [t, t]));
-    goBox(pad(box, whole || same ? Math.max(36, (box[2] - box[0] + box[3] - box[1]) * 0.06) : 110), { ms: 520, side: 40 });
+    const room = pad(box, whole || same ? Math.max(36, (box[2] - box[0] + box[3] - box[1]) * 0.06) : 110);
+    if (panel?.focus(planAt(fitCam(room, 40)))) measure(); // 그 자리에서 설 층 줄을 먼저 세우고 남은 자리에 맞춘다(길의 끝이 층 줄 뒤로 가지 않게)
+    goBox(room, { ms: 520, side: 40 });
   }
   // 아래 띠: 안내 중이면 목적지 · 남은 거리 · 걷는 시간 · 방향, 아니면 "다음 갈 곳"에서 안내를 시작한다.
   let navKey = '';
@@ -2319,7 +2330,7 @@ export async function render({ rest = [] } = {}) {
   // ---- 폰에 넣은 정식 배치도: 층 고르기 · 장소 표시 · 가까운 곳. 안 넣은 폰에서는 F가 null이라 아무것도 하지 않는다.
   let nearFrom = null;     // 「여기서 가까운 화장실」로 온 자리
   const spotById = (id) => rides.find((r) => r.id === id) || plan?.floors.get(id.split(':')[0])?.spots.find((v) => v.id === id) || null;
-  const floorTag = (p) => (F && p.floor && !F.on(p.floor) ? ` · ${plan.floors.get(p.floor).ko}` : '');
+  const floorTag = (p) => (p.lost ? ' · 자리 모름' : F && p.floor && !F.on(p.floor) ? ` · ${plan.floors.get(p.floor).ko}` : '');
   const nowCam = () => (in3d() ? three?.getCam() : camOf(view));
   function afterFloor() {
     panel.paint();
@@ -2353,7 +2364,7 @@ export async function render({ rest = [] } = {}) {
     if (turned) afterFloor();
   }
   const panel = pv ? pv.planPanel({ plan, state: F, hooks: {
-    onFloor: () => { afterFloor(); if (sheet.node.querySelector('.plan-near') && panel.only) panel.openNear(panel.only); },
+    onFloor: () => { pressed += 1; afterFloor(); if (sheet.node.querySelector('.plan-near') && panel.only) panel.openNear(panel.only); },
     onOnly: () => { nearFrom = null; relayout(); three?.redraw(); },
     openCard: (card) => { sheet.open(card, 'half'); },
     closeCard: () => { sheet.close(); },
@@ -2429,12 +2440,17 @@ export async function render({ rest = [] } = {}) {
     return out;
   }
   // 위의 층 줄: 보이는 자리의 가운데에 있는 건물의 것. 배치도를 그리는 거리(PLAN_W)에서만 보인다: 하루 동선처럼 넓게 볼 때 엉뚱한 건물의 층을 말하지 않게. 줄이 생기거나 사라져도 지도는 화면에서 그 자리다(사람이 누르지 않은 움직임을 만들지 않는다).
-  function planFocus() {
-    const c = panel && mapx.isConnected ? nowCam() : null;
-    if (!c) return;
+  const planAt = (c) => {
     // 배치도의 층이 앱이 아는 건물 자리와 떨어져 있으면(아리아) 보고 있는 장소로 찾는다.
     const inPlace = () => { const p = L.list.find((q) => plan.places.has(q.k) && pv.inRing(c.x, c.z, q.world)); return p ? plan.floors.get(plan.places.get(p.k)[0]).b : null; };
-    if (!panel.focus(boardSize().width / c.k < pv.PLAN_W ? pv.buildingAt(plan, F, c.x, c.z) || inPlace() : null)) return;
+    return boardSize().width / c.k < pv.PLAN_W ? pv.buildingAt(plan, F, c.x, c.z) || inPlace() : null;
+  };
+  function planFocus() {
+    const c = panel && mapx.isConnected ? nowCam() : null;
+    if (c && panel.focus(planAt(c))) restack();
+  }
+  // 위의 줄이 생기거나 사라졌다: 지도는 화면에서 그 자리에 두고 보이는 자리만 새로 잡는다
+  function restack() {
     holdStill = true;
     try { measure(); recenter(0); } finally { holdStill = false; }
   }
@@ -2444,9 +2460,9 @@ export async function render({ rest = [] } = {}) {
   const osmDay = () => { const d = (places.sources || []).find((x) => /openstreetmap/.test(x.url))?.edition || ''; const [, m, dd] = d.split('-'); return m ? `${Number(m)}/${Number(dd)}` : '날짜 모름'; };
   // 홀 · 부스 단계에서만 보이는 한 줄: 부스 칸은 대략이다(정식 배치도가 열린 장소만 있으면 안 보인다).
   // 처음 한 번은 위에 긴 글로, 한 번 본 뒤로는 지도 아래 왼쪽 출처 옆에 짧게("부스 자리는 대략") 남는다. 짐작은 늘 짐작이라고 보인다.
-  const ROUGH_LONG = '부스 자리는 대략 · 정식 배치도가 열리면 바뀐다';
+  const ROUGH_LONG = planLate() ? '넣어 둔 배치도를 읽지 못했다 · 지도를 다시 열면 또 읽는다' : '부스 자리는 대략 · 정식 배치도가 열리면 바뀐다';
   const PLAN_LINE = `정식 배치도 · 받은 날 ${planDay}`;
-  let roughSeen = !!plan || !!load('mapRough.v1', 0);
+  let roughSeen = !!plan || (!planLate() && !!load('mapRough.v1', 0));
   const rough = places.places.some((p) => p.boothSpots === 'guess') ? el('p', { class: 'map-rough', text: roughSeen ? '부스 자리는 대략' : ROUGH_LONG }) : null;
   let roughTimer = 0;
   // 긴 글이 보이기 시작하고 6초 뒤 짧은 글로 바꾼다(그 뒤로는 다시 길게 뜨지 않는다).

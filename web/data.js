@@ -37,10 +37,17 @@ export const getOfficialSpots = () => cached('officialSpots', async () => {
   return plan ? { ...doc, plan } : doc;
 });
 // 폰에 넣은 정식 배치도. 안 넣었거나 못 읽으면 null(지도는 짐작 자리로 그린다).
+// 폰의 저장소가 대답하지 않으면 PLAN_WAIT만 기다리고 배치도 없이 연다(planLate가 참). 지도를 다시 열 때 또 읽는다(views/map.js).
+const PLAN_WAIT = 4000;
+let late = false;
+export const planLate = () => late;
 export const getPlan = () => cached('plan', async () => {
   try {
     const { loadPlanDoc, openPlan, parsePlan } = await import('./floorplan.js');
-    const doc = await loadPlanDoc();
+    const none = Symbol('늦음');
+    const doc = await Promise.race([loadPlanDoc(), new Promise((done) => { setTimeout(() => done(none), PLAN_WAIT); })]);
+    late = doc === none;
+    if (late) return null;
     const got = doc ? parsePlan(doc) : null;
     return got?.ok ? openPlan(got.doc) : null;
   } catch { return null; }
