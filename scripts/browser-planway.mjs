@@ -64,6 +64,7 @@ await run({ title: 'planway', timeout: 20000 }, async (t) => {
   }
 
   // ---- 2. 층을 모르는 GPS: 2층에서 2층으로
+  const west = String(plan.buildingOf.get(plan.floors.get('T1').b).ko).replace(/ [(·].*$/, ''); // 띠는 「<건물> 1층으로 봤다」
   const westArea = places.gpsAreas.find((a) => a.places.includes('LVCC_W')); // 폰이 어느 건물 안인지는 안다(층만 모른다)
   const standGps = (s) => { const p = latLngOf(places, s.x, s.z); return page.evaluate(([lat, lng, area]) => { localStorage.setItem('ces2027.where.v1', JSON.stringify({ by: 'gps', campus: 'lvcc', inside: true, area, meters: 0, lat, lng, accuracy: 12, at: Date.now() })); document.querySelector('#view > .page')?.mapApi?.drawMe(); }, [...(Array.isArray(p) ? p : [p.lat, p.lng]), { ko: westArea.ko, places: westArea.places }]); };
   const band = (page) => page.evaluate(() => { const n = document.querySelector('.navbar .nav-floor'), r = n?.getBoundingClientRect(); return { text: document.querySelector('.navbar').innerText.replace(/\n+/g, ' · '), floor: r && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight ? n.textContent : '' }; });
@@ -71,7 +72,7 @@ await run({ title: 'planway', timeout: 20000 }, async (t) => {
   await standGps(STOPS[2]);
   await goNav(page, 'w4');
   const flat = await lines(page), flatTags = await tags(page), said = await steps(page);
-  check(flat.every((l) => l.on === 'f:T2') && !flatTags.some((x) => /[↑↓]/.test(x)) && /2층으로 봤다/.test(said), `GPS로 2층에서 2층으로: 1층에서 떠나 다시 올라가게 하지 않는다 (${flat.map((l) => l.on).join(' ')} · "${said.slice(0, 60)}")`);
+  check(flat.every((l) => l.on === 'f:T2') && !flatTags.some((x) => /[↑↓]/.test(x)) && said.includes(`${west} 2층으로 봤다`), `GPS로 2층에서 2층으로: 1층에서 떠나 다시 올라가게 하지 않는다 (${flat.map((l) => l.on).join(' ')} · "${said.slice(0, 60)}")`);
   await page.evaluate(() => [...document.querySelectorAll('.plan-floors .seg')].find((b) => b.textContent === '1층').click());
   await page.waitForFunction(() => [...document.querySelectorAll('.way-tag text')].some((n) => /↑ 2층/.test(n.textContent)));
   check((await lines(page))[0].on === 'f:T1', '사람이 1층을 누르면 1층에서 떠나는 길로 바뀐다');
@@ -84,12 +85,12 @@ await run({ title: 'planway', timeout: 20000 }, async (t) => {
   check(/도착했다/.test(inBooth.text) && await page.locator('.navbar button', { hasText: /^다녀왔다$/ }).count() === 1 && inLen < 30, `GPS 점이 가려는 부스 칸 안이면 문까지 돌아가지 않고 「도착했다」 · 「다녀왔다」가 나온다 (길 ${Math.round(inLen)}m · "${inBooth.text.slice(0, 80)}")`);
 
   // ---- 2-1. 층을 모르는 GPS: 1층에서 2층으로
-  const climbs = async () => { const way = await lines(page), b = await band(page), tag = await tags(page), floor = await floorNow(page); return { ok: way[0].on === 'f:T1' && way.some((l) => l.on === 'f:T2') && tag.some((x) => /↑ 2층/.test(x)) && /(에스컬레이터|승강기|계단)로 2층/.test(b.text + await steps(page)) && floor === '1층' && /1층으로 봤다/.test(b.floor), say: `${way.map((l) => l.on).join(' ')} · 켠 층 ${floor} · "${b.text.slice(0, 130)}"` }; };
+  const climbs = async () => { const way = await lines(page), b = await band(page), tag = await tags(page), floor = await floorNow(page); return { ok: way[0].on === 'f:T1' && way.some((l) => l.on === 'f:T2') && tag.some((x) => /↑ 2층/.test(x)) && /(에스컬레이터|승강기|계단)로 2층/.test(b.text + await steps(page)) && floor === '1층' && b.floor.includes(`${west} 1층으로 봤다`), say: `${way.map((l) => l.on).join(' ')} · 켠 층 ${floor} · "${b.text.slice(0, 130)}"` }; };
   await page.evaluate(() => localStorage.removeItem('ces2027.stopsSeen.v1'));
   await standGps(front[1]);
   await goNav(page, 'w3');
   const cold1 = await band(page);
-  check(/2층으로 봤다/.test(cold1.floor), `앞 곳을 모르고 켠 안내: 어느 층으로 봤는지 접힌 판에 보인다 ("${cold1.floor}")`);
+  check(cold1.floor.includes(`${west} 2층으로 봤다`), `앞 곳을 모르고 켠 안내: 어느 건물 몇 층으로 봤는지 접힌 판에 보인다 ("${cold1.floor}")`);
   await goNav(page, 'w2');
   await next(page, 3);
   const on = await climbs();

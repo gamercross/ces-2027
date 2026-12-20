@@ -2169,12 +2169,12 @@ export async function render({ rest = [] } = {}) {
     me.append(pin);
     paintWay();
   }
-  // GPS로 떠날 때 어느 층으로 보았는지: 「2층으로 봤다. 다르면 …」. 층이 하나뿐인 건물 · 건물 밖이면 빈 글.
+  // GPS로 떠날 때 어느 층으로 보았는지: 「베네시안 엑스포 2층으로 봤다. 다르면 …」(위 층 줄의 다른 건물과 헷갈리지 않게 건물 이름을 붙인다). 층이 하나뿐인 건물 · 건물 밖이면 빈 글.
   function floorGuess() {
     if (nav?.kind !== 'me' || getWhere()?.by !== 'gps' || !nav.way || nav.way.legs[0].kind === 'road') return '';
     const s = wayNet.surfaces.get(nav.way.legs.find((l) => l.surface)?.surface);
     if (!s) return '';
-    if (s.floor) return plan.buildingOf.get(s.floor.b).levels.length > 1 ? `${toward(s.floor.ko)} 봤다. 다르면 위의 층 단추를 누른다` : '';
+    if (s.floor) { const b = plan.buildingOf.get(s.floor.b), name = String(b.ko || '').replace(/ [(·].*$/, ''); return b.levels.length > 1 ? `${toward(name ? `${name} ${s.floor.ko}` : s.floor.ko)} 봤다. 다르면 위의 층 단추를 누른다` : ''; }
     const ko = placeBy.get(s.places[0])?.ko || '';
     return [...wayNet.surfaces.values()].some((o) => o.group === s.group && Math.abs(o.lv - s.lv) >= 6 && o.place?.kind !== 'room') ? `${toward(ko.replace(/ [(·].*$/, ''))} 봤다. 다르면 부스 번호로 맞춘다` : '';
   }
