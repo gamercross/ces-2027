@@ -356,8 +356,15 @@ export function makeWorld({ places, osm = null, guess = null, boxes = new Map(),
     for (const t of [0.15, 0.5, 0.85]) if (on.length > 2) { const p = on[Math.floor(on.length * t)]; link({ a: s.id, at: p, b: o.id, to: p, k: 'door', known: true, seam: true }); }
   }
   const joined = (a, b) => portals.some((q) => (q.a === a && q.b === b) || (q.a === b && q.b === a));
+  const level = (s, o) => s.place.kind !== 'room' && o.place.kind !== 'room' && s.place.c === o.place.c && !storeys(s.place, o.place);
+  // 적어 둔 홀 입구(어림)가 맞닿은 홀 쪽으로 나 있으면 그 자리가 문이다(땅속 루프의 굴은 길이 아니라서, 굴이 벽 밑을 지나는 자리를 문으로 세지 않는다).
+  for (const s of own) {
+    const h = guess?.halls?.[s.place.k]?.entrance, e = h && edgeOf(L.W(s.place.c, ...h), s.place.world);
+    if (e) for (const o of own) if (o !== s && level(s, o) && !joined(s.id, o.id) && edgeOf(e.at, o.place.world).d < 2) link({ a: s.id, at: e.at, b: o.id, to: e.at, k: 'door', known: false });
+  }
   for (const s of own) for (const o of own) {
-    if (s.id >= o.id || s.place.kind === 'room' || o.place.kind === 'room' || s.place.c !== o.place.c || storeys(s.place, o.place) || joined(s.id, o.id)) continue;
+    if (s.id >= o.id || !level(s, o) || joined(s.id, o.id)) continue;
+    if (own.some((m) => m !== s && m !== o && level(s, m) && joined(s.id, m.id) && joined(m.id, o.id))) continue; // 사이의 로비로 이어지면 벽 가운데에 문을 어림하지 않는다
     const touch = [];
     for (let i = 0, j = s.place.world.length - 1; i < s.place.world.length; j = i, i += 1) { const a = s.place.world[j], b = s.place.world[i], n = Math.ceil(gap(a, b) / 4); for (let t = 0; t < n; t += 1) { const p = [a[0] + ((b[0] - a[0]) * (t + 0.5)) / n, a[1] + ((b[1] - a[1]) * (t + 0.5)) / n], e = edgeOf(p, o.place.world); if (e.d < 2) touch.push([p, e.at]); } }
     if (touch.length >= 3) { const [at, to] = touch[touch.length >> 1]; link({ a: s.id, at, b: o.id, to, k: 'door', known: false }); }
