@@ -8,7 +8,7 @@
 
 import { el, out } from '../dom.js';
 import { getCategories, getExhibitors, getHall, getIndoorPaths, getInfo, getOfficialSpots, getOsm, getPlaces } from '../data.js';
-import { boothColorer, legend, MODES } from '../colors.js';
+import { boothColorer, boothGrouper, groupName, legend, MODES } from '../colors.js';
 import { getInterests, getStops, getStopsSeen, getWhere, hasInterest, load, save, setInterests, setStopsSeen, setWhere, storeOpen, toggleInterest } from '../store.js';
 import { bbox, inside, layout, xzOf } from '../geo.js';
 import { boothSpots, spotOf } from '../spots.js';
@@ -127,7 +127,9 @@ export async function render({ rest = [] } = {}) {
   let stopList = [];               // 넣은 동선의 정류장(R85). 자리를 모르는 줄까지 모두. 지도에 찍는 것은 pins에 든다
   let focusToday = false;          // 고른 날이 고를 때의 「오늘」이었나: 자정을 넘기면 새 오늘로 넘어간다(turnStops)
   let dayFocus = rest[0] === 'day' && rest[1] != null && Number.isFinite(Number(rest[1])) ? Number(rest[1]) : null; // 갈 곳 탭에서 "지도에서 보기"로 왔을 때 그 날
-  let colorMode = MODES.some((m) => m.k === load('mapColor.v1', 'plain')) ? load('mapColor.v1', 'plain') : 'plain';
+  // 부스의 색은 분야가 처음 값이다(R86). 전에는 한 색이 처음 값이었으므로, 전에 골라 둔 한 색은 새로 고를 때까지 분야로 본다.
+  let colorMode = load('mapColor.v2', null) ?? load('mapColor.v1', 'plain');
+  if (!MODES.some((m) => m.k === colorMode) || (colorMode === 'plain' && load('mapColor.v2', null) == null)) colorMode = 'group';
   const mapx = el('div', { class: 'mapx', 'data-level': 'campus' });
   const page = el('div', { class: 'page mappage' });
   const navbar = el('div', { class: 'navbar', hidden: true });
@@ -159,10 +161,8 @@ export async function render({ rest = [] } = {}) {
     const got = boothSpots(places, { ex: [...rows.values()] }, official);
     spots = new Map(only ? [...spots, ...[...got].filter(([k]) => k.startsWith(`${only}|`))] : got);
     boothList = [...spots].map(([key, s]) => {
-      const rs = boothEx.get(key) || [];
-      const best = rs.reduce((a, r) => ((r[5] || 0) > (a?.[5] || 0) ? r : a), rs[0]);
       const bar = key.indexOf('|');
-      return { key, x: s.x, z: s.z, w: s.w, d: s.d, official: !!s.official, code: key.slice(bar + 1), name: best?.[1] || '', award: best?.[5] || 0, n: rs.length };
+      return { key, x: s.x, z: s.z, w: s.w, d: s.d, official: !!s.official, code: key.slice(bar + 1) };
     });
     // 부스 자리가 모두 정식 배치도에서 온 장소: 그 홀을 볼 때는 "부스 자리는 대략" 줄을 숨긴다.
     const tally = new Map();
@@ -170,6 +170,7 @@ export async function render({ rest = [] } = {}) {
     boothHalls = new Set(tally.keys());
     realHalls = new Set([...tally].filter(([, [n, o]]) => n === o).map(([k]) => k));
     three?.setBooths(boothList);
+    keyLater();
     paintRough?.();
     colorOf = null;
     afterData();
@@ -188,6 +189,8 @@ export async function render({ rest = [] } = {}) {
     pending.set(k, job);
     return job;
   }
+  // 분야 표(data/categories.json). 못 받으면 부스는 모두 「그 밖」 색이고 카드의 분야 줄은 없다.
+  const needTable = async () => { table ||= await getCategories().catch(() => null); };
   function ensureFull() {
     fullOnce ||= (async () => {
       const [doc, o] = await Promise.all([getExhibitors(), getOfficialSpots()]);
@@ -400,7 +403,7 @@ export async function render({ rest = [] } = {}) {
   const setView = (v) => { view = v; };
 
   // 부스 칸(대략 네모, web/boothgrid.js): 보이는 칸보다 조금 넓게 그려 두어, 끌 때 빈 곳이 보이지 않게 한다.
-  // 관심 · 갈 곳에 넣은 회사의 칸은 강조색, 나머지는 회색(칠하기를 고르면 그 색). 고른 칸은 검은 테, 명함 넣는 부스는 붉은 테.
+  // 칸의 색은 분야(R86, 칠하기를 바꾸면 그 색). 관심 · 갈 곳에 넣은 회사의 칸은 강조색 테를 두른다(한 색으로 볼 때는 칸을 강조색으로 채운다). 고른 칸은 검은 테, 명함 넣는 부스는 붉은 테.
   function drawBooths() {
     const w = widthOf(view);
     if (w >= BOOTH_BOXES) { boothLayer.replaceChildren(); drawn = null; return; }
@@ -417,9 +420,11 @@ export async function render({ rest = [] } = {}) {
       if (b.x < box[0] || b.x > box[2] || b.z < box[1] || b.z > box[3]) continue;
       const on1 = b.key === chosenBooth;
       const marked = !!marksNow[b.key];
-      const cell = svg('rect', { x: (b.x - b.w / 2).toFixed(2), y: (b.z - b.d / 2).toFixed(2), width: b.w.toFixed(2), height: b.d.toFixed(2), fill: mine.has(b.key) ? T.accent : colorOf(b.key), stroke: on1 ? T.ink : marked ? T.warn : 'none', 'stroke-width': on1 || marked ? 2.5 : 0, 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none' });
+      const own = mine.has(b.key);
+      const edge = on1 ? T.ink : marked ? T.warn : own ? T.accent : null;
+      const cell = svg('rect', { x: (b.x - b.w / 2).toFixed(2), y: (b.z - b.d / 2).toFixed(2), width: b.w.toFixed(2), height: b.d.toFixed(2), fill: own && colorMode === 'plain' ? T.accent : colorOf(b.key), stroke: edge || 'none', 'stroke-width': edge ? 2.5 : 0, 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none' });
       cell.dataset.key = b.key;
-      if (mine.has(b.key)) cell.dataset.mine = '1';
+      if (own) cell.dataset.mine = '1';
       nodes.push(cell);
       if (nodes.length >= 2500) break;
     }
@@ -427,8 +432,31 @@ export async function render({ rest = [] } = {}) {
   }
   function makeColorer() {
     if (!meta) return () => T.plain;
-    return boothColorer(colorMode, { ...meta, ex: [...rows.values()] }, table || { groups: [] }, (key) => boothEx.get(key) || []);
+    return boothColorer(colorMode, { ...meta, ex: [...rows.values()] }, table, (key) => boothEx.get(key) || []);
   }
+  // 카드에 적는 분야 한 줄(R86): 색만으로 말하지 않는다. 자료에 갈래가 없으면 없다고 적는다.
+  function fieldLine(list, key) {
+    if (!meta || !table || !list.length) return null;
+    const k = boothGrouper({ ...meta, ex: list }, table, () => list)(key);
+    const color = colorMode === 'group' ? legend('group', table).find((l) => l.ko === groupName(k, table))?.color : null;
+    const why = k !== 'etc' ? (list.length > 1 ? ' (가장 많은 쪽)' : '') : list.some((r) => r[4]) ? '' : ' (CES 자료에 갈래가 없다)';
+    return el('p', { class: 'note card-field' }, color ? el('i', { style: `background:${color}` }) : null, el('span', { text: `분야: ${groupName(k, table)}${why}` }));
+  }
+
+  // 지도에 이름이 보이는 갈 곳(R86): 동선을 넣었으면 그 날(고른 날, 안 골랐으면 오늘이나 다가오는 날) 동선의 정류장만.
+  // 그 날 동선이 비었으면 그 날에 넣은 관심 회사, 동선을 넣지 않은 폰이면 관심 회사 모두. 나머지는 번호와 색만 보이고, 누르면 이름이 나온다.
+  function isNamed(p) {
+    if (!stopList.length) return true;
+    const day = dayFocus ?? stopsDay();
+    return p.day === day && (!!p.stop || !stopList.some((q) => q.day === day));
+  }
+  // 누르거나 찾아서 고른 부스의 이름. 여러 회사가 같이 쓰는 부스는 찾은 회사의 이름을 먼저 보인다.
+  let chosenName = '';
+  const chosenLabel = () => {
+    const b = chosenBooth ? spots.get(chosenBooth) : null;
+    return b && !pins.some((p) => isNamed(p) && boothKey(p.booth) === chosenBooth) ? { key: chosenBooth, x: b.x, z: b.z, text: `${splitCode(chosenBooth)} ${clip(chosenName || boothEx.get(chosenBooth)?.[0]?.[1] || '', 14)}`.trim() } : null;
+  };
+  const splitCode = (key) => key.slice(key.indexOf('|') + 1);
 
   // 놓을 글자 모으기 (확대 단계마다 다르다)
   function candidates(level, W, H) {
@@ -439,8 +467,6 @@ export async function render({ rest = [] } = {}) {
     const sx = (x, z) => at(x, z)[0], sy = (x, z) => at(x, z)[1];
     const near = (x, z, m = 60) => { const [px, py] = at(x, z); return px > -m && px < W + m && py > -m && py < H + m; };
     const cs = [];
-    const marksOn = getMarks();
-    const mine = new Map(pins.map((p) => [p.id, p]));
     if (level === 'campus') {
       for (const c of L.campuses) { const x = (c.box[0] + c.box[2]) / 2; cs.push({ id: `c:${c.k}`, x: sx(x, c.box[1] - 55), y: sy(x, c.box[1] - 55), text: c.ko, size: LABEL + 1, prio: 100, anchor: 'middle' }); }
     }
@@ -472,48 +498,16 @@ export async function render({ rest = [] } = {}) {
       cs.push({ id: `m:${m.ko}`, x: sx(spot[0], spot[1]), y: sy(spot[0], spot[1]), text: m.ko, size: LABEL, prio: 65, anchor: 'start', dx: 9 });
     }
     if (level !== 'campus') {
-      // 관심 · 동선 회사는 늘 이름이 보인다.
+      // 이름은 갈 곳만(isNamed). 나머지 부스는 색만 있고, 확대해도 이름이 나오지 않는다(R86).
       // 이름은 번호 동그라미의 오른쪽에 붙인다(동그라미가 부스 모서리로 옮겨 갔으면 그 자리에서).
-      for (const p of pins) {
-        if (!near(p.x, p.z, 60)) continue;
+      for (const p of shownPins()) {
+        if (!near(p.x, p.z, 60) || !isNamed(p)) continue;
         const [cx, cz] = pinCenter(p, unit);
-        cs.push({ id: `n:${p.id}`, x: sx(cx, cz), y: sy(cx, cz), text: clip(p.name, 12), size: LABEL, prio: 95, anchor: 'start', dx: Math.round(PIN_R) + 4, pin: true });
+        cs.push({ id: `n:${p.id}`, x: sx(cx, cz), y: sy(cx, cz), text: clip(p.name, 12), alts: [clip(p.name, 7)], size: LABEL, prio: 95, anchor: 'start', dx: Math.round(PIN_R) + 4, flip: true, around: PIN_R + LABEL * 0.65 + 6, pin: true });
       }
     }
-    if (level === 'hall') {
-      // 홀 단계: 혁신상 · 명함 이벤트 · 한국 회사 가운데 큰 회사 이름 (겹치면 숨는다).
-      // 한 건물에 같은 회사가 여러 칸이면(회의실 여럿 등) 이름은 한 번만 놓는다. 자료는 그대로다.
-      // 묶음의 이름은 그 칸들의 가운데에 가장 가까운 칸에 붙인다(한쪽 끝 칸에 붙어 가려지지 않게).
-      const groups = new Map();
-      for (const b of boothList) {
-        if (!b.name || !near(b.x, b.z, 20) || mine.has(boothEx.get(b.key)?.[0]?.[0])) continue;
-        const marked = !!marksOn[b.key];
-        const prio = marked ? 80 : b.award & 2 ? 55 : b.award ? 45 : 0;
-        if (!prio) continue;
-        const same = `${b.key.slice(0, b.key.indexOf('|'))}|${b.name}`;
-        if (!groups.has(same)) groups.set(same, []);
-        groups.get(same).push({ b, prio });
-      }
-      for (const list of groups.values()) {
-        const mx = list.reduce((n, it) => n + it.b.x, 0) / list.length, mz = list.reduce((n, it) => n + it.b.z, 0) / list.length;
-        // 같은 묶음(group)은 놓기에서 하나만 들어간다: 높은 차례 · 가운데에 가까운 칸부터 해 보고, 가려진 칸이면 다음 칸에 붙는다.
-        const one = `g:${list[0].b.key}`;
-        for (const { b, prio } of list.sort((p, q) => q.prio - p.prio || Math.hypot(p.b.x - mx, p.b.z - mz) - Math.hypot(q.b.x - mx, q.b.z - mz))) {
-          cs.push({ id: `b:${b.key}`, x: sx(b.x, b.z), y: sy(b.x, b.z), text: clip(b.name, 12), alts: [clip(b.name, 7)], size: LABEL, prio, anchor: 'start', dx: 8, dot: true, group: one });
-        }
-      }
-    }
-    if (level === 'booth') {
-      for (const b of boothList) {
-        if (!near(b.x, b.z, 20)) continue;
-        const rs = boothEx.get(b.key) || [];
-        const interest = rs.find((r) => mine.has(r[0]));
-        const marked = !!marksOn[b.key];
-        const prio = interest ? 90 : marked ? 80 : b.key === chosenBooth ? 85 : b.award & 2 ? 50 : b.award ? 40 : 10;
-        const label = interest ? interest[1] : b.name;
-        cs.push({ id: `b:${b.key}`, x: sx(b.x, b.z), y: sy(b.x, b.z), text: `${b.code} ${clip(label, 9)}${b.n > 1 ? ` +${b.n - 1}` : ''}`, alts: [`${b.code} ${clip(label, 5)}`, b.code], size: LABEL, prio, anchor: 'start', dx: 9 });
-      }
-    }
+    const pick = chosenLabel();
+    if (pick && near(pick.x, pick.z, 20)) cs.push({ id: `b:${pick.key}`, x: sx(pick.x, pick.z), y: sy(pick.x, pick.z), text: pick.text, alts: [clip(pick.text, 10), splitCode(pick.key)], size: LABEL, prio: 96, anchor: 'start', dx: 11, flip: true, around: LABEL * 0.65 + 12 });
     return cs;
   }
   // 길 이름: 이름이 있는 길의 가운데에 놓는다 (공식 LVCC 지도의 길 이름).
@@ -536,7 +530,7 @@ export async function render({ rest = [] } = {}) {
   function markRects(level, unit) {
     const at = (x, z) => { const [X, Z] = R(x, z); return [(X - view[0]) / unit, (Z - view[1]) / unit]; };
     const box = ([x, y], hw, hh = hw, up = 0) => [x - hw, y - hh - up, x + hw, y + hh - up];
-    const out = pins.map((p) => box(at(...pinCenter(p, unit)), PIN_R - 2)); // 글자 네모에는 틈(pad)이 붙어 있어 2px 덜 잡는다(제 이름이 막히지 않게)
+    const out = shownPins().map((p) => box(at(...pinCenter(p, unit)), PIN_R - 2)); // 글자 네모에는 틈(pad)이 붙어 있어 2px 덜 잡는다(제 이름이 막히지 않게)
     const where = getWhere();
     const mine = myPoint(where);
     // 내 자리: 부스로 맞췄으면 점 + 작은 고리(16px), GPS면 넓은 고리 안의 가운데 점만(넓은 고리 아래 글자는 그대로 읽힌다).
@@ -550,6 +544,7 @@ export async function render({ rest = [] } = {}) {
     return out;
   }
 
+  const LABEL_PAD = 5; // 글자 네모 둘레의 틈(px)
   function relayout() {
     const { width: W, height: H } = boardSize();
     const level = levelOf(widthOf(view));
@@ -560,21 +555,23 @@ export async function render({ rest = [] } = {}) {
     if (cv.left) blocked.push([0, 0, cv.left, H]);
     if (ctls.offsetHeight && sheet.state() !== 'full') { const f = frame.getBoundingClientRect(), c = ctls.getBoundingClientRect(); blocked.push([c.left - f.left - 6, c.top - f.top - 6, c.right - f.left + 6, c.bottom - f.top + 6]); }
     blocked.push(...markRects(level, unit));
-    const placed = layoutLabels(candidates(level, W, H), { width: W, height: H }, { pad: 5, blocked });
+    const placed = layoutLabels(candidates(level, W, H), { width: W, height: H }, { pad: LABEL_PAD, blocked });
     const nodes = [];
     const back = rot ? ` rotate(${(-rot * 180 / Math.PI).toFixed(2)})` : '';
     for (const c of placed) {
       // 글자는 그 점(세계 좌표)에 붙이고, 점에서 글자까지의 틈(dx · dy)과 글자 크기는 놓을 때의 축척으로 적는다. 움직이는 동안 sizeMarks가 축척 · 방향만 고친다.
       const [ax, az] = Ri(view[0] + c.x * unit, view[1] + c.y * unit);
       const where = `${ax.toFixed(2)} ${az.toFixed(2)}`;
-      const t = svg('text', { transform: `translate(${where})${back} scale(1)`, x: ((c.dx || 0) * unit).toFixed(2), y: ((c.dy || 0) * unit).toFixed(2), 'font-size': (c.size * unit).toFixed(2), 'text-anchor': c.anchor === 'start' ? 'start' : 'middle', 'dominant-baseline': 'central', fill: T.ink, stroke: T.panel, 'stroke-width': (unit * 3.2).toFixed(2), 'stroke-linejoin': 'round', 'paint-order': 'stroke' });
+      // 오른쪽에 못 놓아 왼쪽 · 위 · 아래로 비킨 글자(side)는 놓인 네모의 왼쪽 끝에서 시작한다.
+      const dx = c.side ? c.rect[0] + LABEL_PAD - c.x : c.dx || 0, dy = c.side ? (c.rect[1] + c.rect[3]) / 2 - c.y : c.dy || 0;
+      const t = svg('text', { transform: `translate(${where})${back} scale(1)`, x: (dx * unit).toFixed(2), y: (dy * unit).toFixed(2), 'font-size': (c.size * unit).toFixed(2), 'text-anchor': c.side || c.anchor === 'start' ? 'start' : 'middle', 'dominant-baseline': 'central', fill: T.ink, stroke: T.panel, 'stroke-width': (unit * 3.2).toFixed(2), 'stroke-linejoin': 'round', 'paint-order': 'stroke' });
       t.dataset.at = where;
       t.dataset.unit = String(unit);
       t.textContent = c.text;
       nodes.push(t);
-      if (c.dot) { const d = svg('circle', { transform: `translate(${where})${back} scale(1)`, cx: 0, cy: ((c.dy || 0) * unit).toFixed(2), r: (unit * 4).toFixed(2), fill: T.ink2, stroke: T.panel, 'stroke-width': unit * 1.5 }); d.dataset.at = where; d.dataset.unit = String(unit); nodes.push(d); }
     }
     labelLayer.replaceChildren(...nodes);
+    paintKey();
     mapx.dataset.labels = String(placed.length);
   }
 
@@ -682,15 +679,16 @@ export async function render({ rest = [] } = {}) {
   function sync3d() {
     if (!three) return;
     const next = nextOfDay();
-    const pin = next ? pins.find((p) => p.id === next.id && !p.seen) : null;
+    const pin = next ? pins.find((p) => p.id === next.id && !p.seen && isNamed(p)) : null;
     three.set({
-      pins: shownPins().map((p) => { const b = splitBooth(p.booth); return { id: p.id, key: `${b.place}|${b.code}`, x: p.x, z: p.z, k: b.place, no: p.no, day: p.day, name: p.name, alpha: dayFocus != null && p.day !== dayFocus ? 0.25 : p.seen ? 0.5 : 1 }; }),
+      pins: shownPins().map((p) => { const b = splitBooth(p.booth); return { id: p.id, key: `${b.place}|${b.code}`, x: p.x, z: p.z, k: b.place, no: p.no, day: p.day, name: p.name, alpha: dayFocus != null && p.day !== dayFocus ? 0.25 : p.seen ? 0.5 : 1, named: isNamed(p) }; }),
       lines: [...(nav ? over.routes.map((r) => ({ ...r, alpha: (r.alpha ?? 1) * 0.28 })) : over.routes), ...over.lines],
       dots: over.dots,
       // 다음에 갈 곳: 길 안내 중이면 가는 곳, 아니면 그 날의 다음 곳.
       next: nav ? { id: nav.id, name: nav.name, x: nav.spot.x, z: nav.spot.z, k: nav.place?.k } : pin ? { id: pin.id, name: pin.name, x: pin.x, z: pin.z, k: splitBooth(pin.booth).place } : null,
       quiet: !!nav,
       route: shownPins() !== pins,
+      fill: colorMode === 'plain' ? T.accent : null, // 한 색으로 볼 때만 내 갈 곳의 칸을 강조색으로 채운다
     });
   }
   // 3D에서 지도가 가려지는 곳: 위 찾기 칸 · 아래 카드나 띠 · 오른쪽 단추. 3D는 그 안쪽(보이는 칸)에 맞춰 보고 글자도 거기에만 놓는다.
@@ -744,11 +742,35 @@ export async function render({ rest = [] } = {}) {
     // 판 위 끝을 타는 것(단추 · 출처 줄 · 안내)은 transform으로만 따라온다. 가로 화면에서는 판이 왼쪽에 서니 타지 않는다.
     onPlace: (px) => { const t = sideNow ? '' : `translate3d(0, ${(-px).toFixed(1)}px, 0)`; for (const n of riders) if (n) n.style.transform = t; },
     onChange: () => { coverCache = null; paintNav(); recenter(); },
-    onClose: () => { finder.clear(); if (chosenBooth) { chosenBooth = null; routeTarget = null; drawBooths(); three?.chooseBooth(null); drawMe(); } },
+    onClose: () => { finder.clear(); if (chosenBooth) { chosenBooth = null; chosenName = ''; routeTarget = null; drawBooths(); three?.chooseBooth(null); drawMe(); settle(); } },
   });
   // 지도 가까이 출처 한 줄(오픈스트리트맵 ODbL의 조건).
   const credit = el('p', { class: 'map-credit', text: '© OpenStreetMap 기여자' });
-  const foot = el('div', { class: 'map-foot' }, credit);
+  // 색 풀이(R86): 지도 아래 왼쪽의 작은 단추. 접혀 있을 때는 지금 화면에 있는 색만 점으로, 누르면 이름까지. 부스가 보일 때만 나온다.
+  const keyBtn = el('button', { class: 'map-key', type: 'button', hidden: true, 'aria-expanded': 'false', onclick: () => { keyOpen = !keyOpen; keySaid = ''; paintKey(); if (in3d()) three?.redraw(); else settle(); } });
+  let keyOpen = false, keySaid = '', keyTimer = 0;
+  function boothsInView() {
+    if (in3d()) return (three?.boothsOnScreen() || []).map((b) => b.key);
+    if (widthOf(view) >= BOOTH_BOXES) return [];
+    const cv = cover();
+    const { width, height } = boardSize();
+    const unit = widthOf(view) / width;
+    return boothList.filter((b) => { const [X, Z] = R(b.x, b.z); const x = (X - view[0]) / unit, y = (Z - view[1]) / unit; return x > (cv.left || 0) && x < width && y > cv.top && y < height - cv.bottom; }).map((b) => b.key);
+  }
+  function paintKey() {
+    const all8 = legend(colorMode, table);
+    const here = all8.length && !nav ? new Set(boothsInView().map((key) => (colorOf ||= makeColorer())(key))) : new Set();
+    const list = all8.filter((l) => here.has(l.color));
+    const said = `${keyOpen}|${list.map((l) => l.color + l.ko).join()}`;
+    if (said === keySaid) return;
+    keySaid = said;
+    keyBtn.hidden = !list.length;
+    keyBtn.setAttribute('aria-expanded', String(keyOpen));
+    keyBtn.setAttribute('aria-label', `색 풀이: ${list.map((l) => l.ko).join(', ')}`);
+    keyBtn.replaceChildren(...(keyOpen ? swatches(list) : [el('span', { class: 'map-key-dots' }, list.map((l) => el('i', { style: `background:${l.color}` }))), el('span', { text: '색 풀이' })]));
+  }
+  const keyLater = () => { clearTimeout(keyTimer); keyTimer = setTimeout(() => { if (mapx.isConnected) paintKey(); }, 160); };
+  const foot = el('div', { class: 'map-foot' }, keyBtn, credit);
   const in3d = () => solid.getAttribute('aria-pressed') === 'true';
   let feel = null;
   // 손짓 모듈과 주고받는 카메라: (x, z)는 보이는 자리(찾기 칸 아래 ~ 카드나 띠 위)의 가운데에 오는 땅의 점, k는 1미터가 몇 px인가.
@@ -834,8 +856,10 @@ export async function render({ rest = [] } = {}) {
     const place = bk ? placeBy.get(bk.slice(0, bar)) : null;
     if (bk && !spots.has(bk)) { if (place) await ensureHall(place.k).catch(() => {}); }
     chosenBooth = bk && spots.has(bk) ? bk : null;
+    chosenName = row[1];
     routeTarget = null;
     three?.chooseBooth(chosenBooth);
+    await needTable();
     if (!info) info = await getInfo().catch(() => null);
     sheet.open(companyCard(rows.get(id) || row, bk, place), 'half');
     const spot = bk ? spots.get(bk) : null;
@@ -849,7 +873,7 @@ export async function render({ rest = [] } = {}) {
     const spot = bk ? spots.get(bk) : null;
     const code = bk ? bk.slice(bar + 1) : '';
     const korea = meta?.countries?.indexOf('South Korea');
-    const catKo = cats && meta ? cats.split('.').map((c) => meta.catsKo[c] || meta.cats[c]).filter(Boolean).slice(0, 3).join(' · ') : '';
+    const catKo = cats && meta ? cats.split('.').map((c) => meta.catsKo[c] || meta.cats[c]).filter(Boolean).join(' · ') : '';
     const box = el('div', { class: 'card' });
     const interestBtn = el('button', { class: 'btn', type: 'button' });
     // 고름(★): 지도 탭 첫 화면의 "내가 고른 회사"에 든다. 고른 것은 폰에만 남는다.
@@ -872,7 +896,8 @@ export async function render({ rest = [] } = {}) {
         spot && !spot.official ? el('span', { class: 'tag', text: '자리는 짐작' }) : null,
         award ? el('span', { class: 'tag mint', text: award & 2 ? '최고 혁신상' : '혁신상' }) : null,
         country >= 0 && country === korea ? el('span', { class: 'tag mint', text: '한국' }) : null),
-      catKo ? el('p', { class: 'note', text: catKo }) : null);
+      fieldLine([row], bk || ''),
+      catKo ? el('p', { class: 'note', text: `갈래: ${catKo}` }) : null);
     paint();
     box.append(head,
       el('div', { class: 'card-actions' }, interestBtn),
@@ -906,6 +931,7 @@ export async function render({ rest = [] } = {}) {
   function openStop(p) {
     const s = p.stop, t = targetOf(p), has = spots.has(t.key);
     chosenBooth = has ? t.key : null;
+    chosenName = p.name;
     routeTarget = null;
     three?.chooseBooth(chosenBooth);
     const maps = stopMaps(p);
@@ -1012,14 +1038,17 @@ export async function render({ rest = [] } = {}) {
     const rs = boothEx.get(key) || [];
     if (rs.length === 1) return openCompany(rs[0], key);
     chosenBooth = key;
+    chosenName = rs[0] ? `${rs[0][1]} +${rs.length - 1}` : '';
     routeTarget = null;
+    await needTable();
     const bar = key.indexOf('|');
     const place = placeBy.get(key.slice(0, bar));
     const spot = spots.get(key);
     sheet.open(el('div', { class: 'card' },
       el('div', { class: 'card-head' }, el('h2', { text: `부스 ${key.slice(bar + 1)}` }),
         el('p', { class: 'card-where', text: `${place ? shortName(place.ko) : '장소 모름'} · 회사 ${rs.length}곳` }),
-        spot && !spot.official ? el('p', { class: 'card-tags' }, el('span', { class: 'tag', text: '자리는 짐작' })) : null),
+        spot && !spot.official ? el('p', { class: 'card-tags' }, el('span', { class: 'tag', text: '자리는 짐작' })) : null,
+        fieldLine(rs, key)),
       companyButtons(rs, key)), 'half');
     if (spot) { if (in3d()) goBox([spot.x - 80, spot.z - 80, spot.x + 80, spot.z + 80]); else flyTo(spot.x, spot.z, 140); }
     three?.chooseBooth(key);
@@ -1174,7 +1203,7 @@ export async function render({ rest = [] } = {}) {
       // 둘레 건물 · 길 · 모노레일(오픈스트리트맵). 2D가 이미 받은 것이라 새로 받지 않는다. 못 받았으면 장소만 세운다.
       const osm = await getOsm().catch(() => null);
       if (!can3d()) throw new Error('no canvas');
-      three ??= (await load3d()).create(L, places, { osm, bounds: pad(L.box, 120), onMoveEnd: () => { paintCompass?.(); loadVisible3d(); }, onLevel: (lv) => { if (in3d() && mapx.dataset.level !== lv) mapx.dataset.level = lv; }, onOpen: (keys) => { paintRough?.(); for (const k of keys || []) if (placeBy.get(k)?.kind === 'hall') ensureHall(k).catch(() => {}); }, onPlace: (p) => pickPlace(p), onCampus: (c) => pickCampus(c), onBooth: (key) => pickBooth(key), onPin: openPin, booths: boothList, colorOf: (key) => (colorOf ||= makeColorer())(key), isMarked: (key) => !!getMarks()[key], scale: LABEL / MIN_FONT, inset: () => inset3d() });
+      three ??= (await load3d()).create(L, places, { osm, bounds: pad(L.box, 120), onMoveEnd: () => { paintCompass?.(); loadVisible3d(); keyLater(); }, onLevel: (lv) => { if (in3d() && mapx.dataset.level !== lv) mapx.dataset.level = lv; }, onOpen: (keys) => { paintRough?.(); keyLater(); for (const k of keys || []) if (placeBy.get(k)?.kind === 'hall') ensureHall(k).catch(() => {}); }, onPlace: (p) => pickPlace(p), onCampus: (c) => pickCampus(c), onBooth: (key) => pickBooth(key), onPin: openPin, booths: boothList, colorOf: (key) => (colorOf ||= makeColorer())(key), isMarked: (key) => !!getMarks()[key], chosenLabel: () => chosenLabel(), scale: LABEL / MIN_FONT, inset: () => inset3d() });
       page.three = three;
       three.setMe(following ? meLook : null); // 2D에서 따라가기를 켠 뒤 3D로 바꿔도 「나」가 걷는 사람으로 선다
       // 2D에서 보던 곳 · 크기 · 방향 그대로 3D로 들어가, 위에서 본 모습에서 부드럽게 기울어진다.
@@ -2068,25 +2097,27 @@ export async function render({ rest = [] } = {}) {
   }
 
   // ---- 색 칠하기 (지도 아래 묶음)
-  const legendBox = el('div', { class: 'legend', 'aria-label': '부스 점의 색' });
+  const legendBox = el('div', { class: 'legend', 'aria-label': '부스의 색' });
+  const swatches = (list) => list.map((l) => el('span', { class: 'swatch' }, el('i', { style: `background:${l.color}` }), l.ko));
   function paintLegend() {
-    legendBox.replaceChildren(...legend(colorMode, table || { groups: [] }).map((l) => el('span', { class: 'swatch' }, el('i', { style: `background:${l.color}` }), l.ko)));
+    legendBox.replaceChildren(...swatches(legend(colorMode, table)));
     legendBox.hidden = colorMode === 'plain';
+    paintKey();
   }
   const colorButtons = MODES.map((m) => el('button', { class: 'seg', type: 'button', text: m.k === 'plain' ? '색: 한 색' : m.ko, 'aria-pressed': m.k === colorMode ? 'true' : 'false', onclick: async (ev) => {
     colorMode = m.k;
-    save('mapColor.v1', colorMode);
-    if (m.k === 'group' && !table) table = await getCategories().catch(() => null);
+    save('mapColor.v2', colorMode);
+    if (m.k === 'group') await needTable();
     colorOf = null;
     for (const b of colorButtons) b.setAttribute('aria-pressed', b === ev.currentTarget ? 'true' : 'false');
     paintLegend();
     drawBooths();
-    three?.redraw();
+    sync3d();
     // 점은 가까이 봐야 찍힌다. 멀리 보고 있으면 알려 준다.
     if (!in3d() && widthOf(view) > BOOTH_BOXES) whereNote.textContent = '부스 칸은 지도를 가까이 봐야 보인다. 홀을 누르거나 홀 바로 가기를 누른다.';
   } }));
   paintLegend();
-  if (colorMode === 'group') getCategories().then((t) => { table = t; colorOf = null; paintLegend(); drawBooths(); }).catch(() => {});
+  needTable().then(() => { if (colorMode === 'group' && table) { colorOf = null; paintLegend(); drawBooths(); three?.redraw(); } });
 
   // ---- 갈 곳 탭에서 온 날: 그 날의 번호만 진하게 보이고, 위에 한 줄로 알린다("1/6 갈 곳 5곳만 보는 중 · 모두 보기").
   const daybar = el('div', { class: 'daybar', hidden: true });

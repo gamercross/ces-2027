@@ -251,9 +251,9 @@ await run({ title: 'map' }, async (t) => {
   await settle(2500);
   await page.locator('.chip-go', { hasText: /^노스$/ }).click();
   await settle(2200);
-  const mineFill = await page.evaluate(() => [...document.querySelectorAll('rect[data-mine]')].map((n) => n.getAttribute('fill').toLowerCase()));
+  const mineEdge = await page.evaluate(() => [...document.querySelectorAll('rect[data-mine]')].map((n) => n.getAttribute('stroke').toLowerCase())); // R86: 칸은 분야 색이고, 담은 회사는 강조색 테를 두른다
   // R74(2026-12-05): 긴 글("… 정식 배치도가 열리면 바뀐다")은 처음 한 번만 위에 뜨고, 한 번 본 뒤로는 지도 아래 왼쪽에 짧게 "부스 자리는 대략"으로 남는다. 여기서는 앞에서 이미 봤다.
   check(campusBoxes === 0 && roughHidden && hallBoxes >= 100 && rough.shown && ['부스 자리는 대략 · 정식 배치도가 열리면 바뀐다', '부스 자리는 대략'].includes(rough.text) && rough.px >= 13,
     `부스 칸: 캠퍼스 단계 0개 · 웨스트 홀 단계 ${hallBoxes}개, 지도에 "${rough.text}" (${rough.px}px), 캠퍼스 단계에서는 이 줄이 없다`);
-  check((mineN === 0 || mineFill.length >= 1) && mineFill.every((c) => c === accent), `관심 · 갈 곳에 넣은 회사의 칸은 강조색이다 (노스 홀 ${mineFill.length}칸, 담은 회사 ${mineN}곳)`);
+  check((mineN === 0 || mineEdge.length >= 1) && mineEdge.every((c) => c === accent), `관심 · 갈 곳에 넣은 회사의 칸은 강조색 테를 두른다 (노스 홀 ${mineEdge.length}칸, 담은 회사 ${mineN}곳)`);
 });

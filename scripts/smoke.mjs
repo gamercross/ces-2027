@@ -467,7 +467,7 @@ check(packProblem.v === 1 && packProblem.entries[0].problem === '물류 창고 �
 // 지도 색칠: 분야 묶음 · 한국 · 혁신상.
 {
   const C = await import('../web/colors.js');
-  const tbl = { groups: [{ k: 'ai', ko: 'AI·컴퓨팅', cats: ['Artificial Intelligence', 'Computing'] }, { k: 'rob', ko: '로봇·제조', cats: ['Robotics'] }, { k: 'hea', ko: '건강', cats: ['Health'] }] };
+  const tbl = { boothGroups: [{ k: 'ai', ko: 'AI·컴퓨팅', cats: ['Artificial Intelligence', 'Computing'] }, { k: 'rob', ko: '로봇·제조', cats: ['Robotics'] }, { k: 'hea', ko: '건강', cats: ['Health'] }] };
   const fake = { cats: ['Artificial Intelligence', 'Computing', 'Robotics', 'Health', 'Unknown'], countries: ['United States', 'South Korea'], ex: [
     ['A', 'a', '', 1, '0.1.2', 0, 0, []],   // AI 둘 · 로봇 하나 → AI
     ['B', 'b', '', 0, '2', 2, 0, []],       // 로봇, 최고 혁신상
@@ -481,12 +481,25 @@ check(packProblem.v === 1 && packProblem.entries[0].problem === '물류 창고 �
   const groups = C.rowGroups(fake, tbl);
   const paint = (mode) => Object.keys(at).map((k) => C.boothColorer(mode, fake, tbl, rowsAt)(k));
   const g = paint('group'), k = paint('korea'), a = paint('award'), p = paint('plain');
-  check([...groups.values()].join(',') === 'ai,rob,ai,,' && g[0] === C.GROUP_COLORS.ai && g[1] === C.GROUP_COLORS.rob && g[2] === g[3] && g[2] !== g[0] && k[0] !== k[1] && k[1] === k[2] && a[1] !== a[0] && a[0] === a[2] && new Set(p).size === 1 && p[0] === C.PLAIN, '지도 색칠: 분야 묶음(회사가 여럿이면 많은 쪽) · 한국 · 혁신상 · 한 색');
+  check([...groups.values()].join(',') === 'ai,rob,ai,etc,etc' && g[0] === C.GROUP_COLORS.ai && g[1] === C.GROUP_COLORS.rob && g[2] === g[3] && g[2] !== g[0] && k[0] !== k[1] && k[1] === k[2] && a[1] !== a[0] && a[0] === a[2] && new Set(p).size === 1 && p[0] === C.PLAIN, '지도 색칠: 분야 묶음(회사가 여럿이면 많은 쪽) · 한국 · 혁신상 · 한 색');
   const colors = [...Object.values(C.GROUP_COLORS), ...C.legend('korea', tbl).map((l) => l.color), ...C.legend('award', tbl).map((l) => l.color), C.PLAIN];
   const muted = (hex) => { const n = parseInt(hex.slice(1), 16); const [r, gg, b] = [n >> 16, (n >> 8) & 255, n & 255]; return (Math.max(r, gg, b) - Math.min(r, gg, b)) / Math.max(r, gg, b, 1) <= 0.45; };
-  check(colors.every(muted) && C.legend('group', tbl).length === tbl.groups.length + 1 && C.legend('plain', tbl).length === 0 && new Set(Object.values(C.GROUP_COLORS)).size === 7, `지도 색은 모두 채도를 낮춘 색이고(${colors.length}가지) 범례가 칠하기마다 있다`);
+  check(colors.every(muted) && C.legend('group', tbl).length === tbl.boothGroups.length + 1 && C.legend('plain', tbl).length === 0 && new Set(Object.values(C.GROUP_COLORS)).size === 8, `지도 색은 모두 채도를 낮춘 색이고(${colors.length}가지) 범례가 칠하기마다 있다`);
   const realTable = await json('data/categories.json');
-  check(realTable.groups.every((gr) => gr.k in C.GROUP_COLORS), '분야 묶음 일곱에 모두 색이 있다');
+  const bg = realTable.boothGroups, bgCats = bg.flatMap((gr) => gr.cats);
+  check(bg.length === 7 && bg.every((gr) => gr.k in C.GROUP_COLORS) && bgCats.every((c) => c in realTable.ko) && new Set(bgCats).size === bgCats.length, `부스의 분야 일곱 + 그 밖(R86): 모두 색이 있고, 공식 갈래 ${bgCats.length}개가 저마다 한 분야에만 든다`);
+  // 고르는 차례: 양자 · 보안 → 모빌리티 · 로봇 · 헬스 · 가전(많이 걸친 것) → AI. AI를 함께 골랐다고 자동차 회사가 AI가 되지 않는다.
+  const cats = ['Artificial Intelligence', 'Computing', 'IoT/Sensors', 'Vehicle Tech & Advanced Mobility', 'Quantum', 'Robotics', 'Health', 'Fitness', 'Fintech'];
+  const pickOf = (c) => C.rowGroups({ cats, ex: [['X', 'x', '', 0, c, 0, 0, []]] }, realTable).get('X');
+  const got = ['0.1.2.3', '0.1.4', '3.6.7', '3.5', '0.8', '8', ''].map(pickOf);
+  check(got.join(',') === 'mob,qua,hea,mob,ai,etc,etc', `부스 분야를 고르는 차례: 좁은 분야가 먼저, 없으면 그 밖 (${got.join(' · ')})`);
+  // 색약: 밝게 · 어둡게 두 벌에서 여덟 색이 둘씩 모두 밝기(L*)로 갈리고, 범례에서 이웃한 둘은 더 크게 갈린다. 3D는 바닥 쪽으로 32% 풀어 칠한다.
+  const tokenCss = await readFile(join(dist, 'tokens.css'), 'utf8');
+  const lum = (hex, mixTo, t) => { const a = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)), b = [1, 3, 5].map((i) => parseInt(mixTo.slice(i, i + 2), 16)); const y = a.map((v, i) => v + (b[i] - v) * t).map((v) => v / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); const Y = 0.2126 * y[0] + 0.7152 * y[1] + 0.0722 * y[2]; return Y > 0.008856 ? 116 * Math.cbrt(Y) - 16 : 903.3 * Y; };
+  const all = (name) => [...tokenCss.matchAll(new RegExp(`--${name}: (#[0-9a-f]{6})`, 'g'))].map((m) => m[1]);
+  const orderKo = C.legend('group', realTable).map((l) => l.ko), orderK = orderKo.map((ko) => bg.find((gr) => gr.ko === ko)?.k || 'etc');
+  const gaps = [0, 1].flatMap((theme) => [0, 0.32].map((t) => { const L = orderK.map((k) => lum(all(`group-${k}`)[theme], all('panel')[theme], t)); const pair = []; for (let i = 0; i < L.length; i += 1) for (let j = 0; j < i; j += 1) pair.push(Math.abs(L[i] - L[j])); return { all: Math.min(...pair), next: Math.min(...L.slice(1).map((v, i) => Math.abs(v - L[i]))) }; }));
+  check(gaps.length === 4 && gaps.every((x) => x.all >= 3.5 && x.next >= 7), `부스의 여덟 색은 색을 빼고 봐도 밝기로 갈린다: 가장 가까운 둘 ${gaps.map((x) => x.all.toFixed(1)).join(' · ')} · 범례에서 이웃한 둘 ${gaps.map((x) => x.next.toFixed(1)).join(' · ')} (밝게 2D · 3D · 어둡게 2D · 3D)`);
 }
 
 // 나누기와 내보내기: 목록 코드 · 링크 · 글 · 마크다운 · CSV.
