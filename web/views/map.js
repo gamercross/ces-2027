@@ -377,12 +377,13 @@ export async function render({ rest = [] } = {}) {
     }
   }
   // 길 한 줄을 그릴 마디들: 흰 테(있으면) + 색 줄. 3D에도 같은 것을 넘긴다(line3).
-  function routeNodes(points, { color = T.accent, k = 1, cased = true, style = 'solid', alpha = 1, today = false, band = false } = {}) {
+  function routeNodes(points, { color = T.accent, k = 1, cased = true, style = 'solid', alpha = 1, today = false, band = false, surface = null } = {}) {
     const mk = (stroke, add, under = false) => {
       const n = svg('polyline', { points: pts(points), stroke, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'vector-effect': 'non-scaling-stroke', opacity: alpha });
       n.dataset.rk = String(k);
       n.dataset.radd = String(add);
       if (style !== 'solid' && !under) n.dataset.rstyle = style;
+      if (surface) n.dataset.on = surface; // 어느 바닥(장소 · 배치도의 층)의 줄인가
       return n;
     };
     const out = cased ? [mk(T.panel, ROUTE_CASE, band), ...(band ? [mk(NAV_BAND, 0, true)] : []), mk(color, 0)] : [mk(color, 0)];
@@ -776,7 +777,7 @@ export async function render({ rest = [] } = {}) {
     const key = JSON.stringify(lines.map((l) => [l.style, l.alpha, l.pts.length, l.pts[0], l.pts[l.pts.length - 1]]));
     if (key === stepKey) return;
     stepKey = key;
-    routeLayer.replaceChildren(...lines.flatMap((r) => routeNodes(r.pts, { color: r.color, k: r.rk, cased: r.cased, style: r.style, alpha: r.alpha, today: r.today, band: r.style === 'dots' })));
+    routeLayer.replaceChildren(...lines.flatMap((r) => routeNodes(r.pts, { color: r.color, k: r.rk, cased: r.cased, style: r.style, alpha: r.alpha, today: r.today, band: r.style === 'dots', surface: r.surface })));
     over.routes = lines.flatMap((r) => {
       const under = { ...r, today: false, case: true, ...(r.style === 'dots' ? { style: 'solid' } : {}) };
       return [...(r.cased ? [{ ...under, color: T.panel, add: ROUTE_CASE }] : []), ...(r.style === 'dots' ? [{ ...under, color: NAV_BAND }] : []), r];
@@ -811,7 +812,7 @@ export async function render({ rest = [] } = {}) {
       if (alpha === 1) over.lines.push({ ...l, color: T.panel, add: ROUTE_CASE, case: true, ...(band ? { style: 'solid' } : {}) });
       if (band) over.lines.push({ ...l, color: NAV_BAND, style: 'solid', case: true });
       over.lines.push({ ...l, color: T.accent });
-      navLayer.append(...routeNodes(points, { style, k: NAV_K, alpha, cased: alpha === 1, band }));
+      navLayer.append(...routeNodes(points, { style, k: NAV_K, alpha, cased: alpha === 1, band, surface }));
     }
   };
   const dot3 = (at, r, fill, stroke, width, tag) => { over.dots.push({ x: at[0], z: at[1], r, fill, stroke, width, tag }); };
