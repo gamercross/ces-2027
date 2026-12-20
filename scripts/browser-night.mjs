@@ -6,6 +6,7 @@
 //   4. 사람이 눌러 고른 지난 날은 밤을 넘기고 걸어도 그대로다.
 //   5. 쪽이 통째로 되살아날 때(pageshow) · 창이 다시 앞에 올 때(focus)에도 날짜를 다시 본다.
 //   6. 내 기록의 「하루 한 줄」: 자정 전에 적어 둔 줄 → 아침에 새로 씀 · 쓰는 중에 자정 · 같은 날 고쳐 쓰기. 어제 줄은 한 글자도 안 바뀌고 새 글은 새 날에 들어간다.
+//      옮겨 갈 날에 이미 줄이 있을 때(있음 · 없음 × 날짜가 앞으로 · 뒤로 × 쉰 것 9분 · 12분 × 돌아온 신호 있음 · 없음)와 600자 상한에서도 적힌 글자가 사라지지 않는다.
 //   7. 가기 전 준비의 남은 날 · 「오늘 일정」 · 「오늘」 꼬리표, 8. 지도의 굵은 동선과 「다음 갈 곳」도 날을 따라온다(쓰던 글 · 쪽 자리 · 지도는 그대로).
 //   9. 밖으로 나가는 요청이 없고, 앱 주소로 가는 요청에도 좌표가 없다.
 // 위치와 날짜는 꾸며서 넣는다(scripts/browser-traildays.mjs와 같은 장치). 시험의 길은 지어낸 것이다.
@@ -22,13 +23,15 @@ const GEO = () => {
   } });
 };
 // 폰의 날짜를 옮기는 장치: localStorage의 test.shift(ms)만큼 Date가 앞선다. 쪽이 열린 채로도 옮길 수 있다(window.__shift).
+//   window.__zone(ms)은 시간대를 옮긴 것을 흉내 낸다: 달력의 날짜(new Date())만 옮기고 흐른 때(Date.now())는 그대로다.
 const SHIFT = () => {
   let off = 0;
   try { off = Number(localStorage.getItem('test.shift')) || 0; } catch { /* 빈 쪽에는 저장소가 없다 */ }
   window.__shift = off;
+  window.__zone = 0;
   const Real = Date;
   window.Date = class extends Real {
-    constructor(...a) { if (a.length) super(...a); else super(Real.now() + window.__shift); }
+    constructor(...a) { if (a.length) super(...a); else super(Real.now() + window.__shift + window.__zone); }
     static now() { return Real.now() + window.__shift; }
   };
 };
@@ -423,6 +426,55 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
   check(s6a.box === '폰에 적지 못한 글' && /^1월 6일/.test(s6a.head) && /저장하지 못했다/.test(s6a.note) && same(s6a.raw, { '2027-01-05': '그제 줄' }),
     `하루 한 줄: 폰에 적지 못한 글은 밤을 넘겨도 칸에 남고, 어느 날의 글인지 날짜로 보인다 (칸 "${s6a.box}" · 머리 "${s6a.head.slice(0, 9)}" · 알림 "${s6a.note.slice(0, 30)}")`);
   await s6.context.close();
+
+  // 6-사. 옮겨 갈 날에 이미 줄이 있을 때(비행기에서 떠나온 곳의 날짜로 적어 둔 줄 · 시간대가 뒤로 가서 다시 만난 날의 줄).
+  //   열여섯 칸: 옮겨 갈 날에 줄이 있음 · 없음 × 날짜가 앞으로 · 뒤로 × 쉰 것 9분 · 12분 × 돌아온 신호 있음 · 없음.
+  //   칸에 손을 둔 채 쉬고, 칸을 누르지 않고 이어 친다. 모든 칸에서 앞서 적힌 글자와 새로 친 글자가 폰 어딘가에 다 있어야 한다.
+  //   앞으로: 1/5 23:57에 쓰다가 쉬는 동안 자정을 넘는다. 뒤로: 폰이 1/6 10:00인데 쉬는 동안 시간대가 17시간 뒤로 간다(1/5).
+  const MIN = 60000;
+  const PLANE = '비행기에서 적은 줄', FIRST = '첫날 밤 글', MORE = ' 더 씀';
+  const zone = (page, ms) => page.evaluate((d) => { window.__zone += d; }, ms);
+  const words = []; // 날짜가 뒤로 간 칸에서 치는 동안 칸 아래에 적힌 글
+  for (const has of [true, false]) for (const dir of ['앞으로', '뒤로']) for (const rest of [9, 12]) for (const signal of [false, true]) {
+    const fwd = dir === '앞으로';
+    const from = fwd ? '2027-01-05' : '2027-01-06', to = fwd ? '2027-01-06' : '2027-01-05';
+    const c = await plain(fwd ? '2027-01-05T23:57:00-08:00' : '2027-01-06T10:00:00-08:00', { 'future.v1': { '2027-01-03': '그제 줄', ...(has ? { [to]: PLANE } : {}) } });
+    await openAt(c.page, '#/record', BOX);
+    await typeIn(c.page, FIRST);
+    if (signal) await hide(c.page, true);
+    await sleep(c.page, rest * MIN);
+    if (!fwd) await zone(c.page, -17 * HOUR);
+    if (signal) await hide(c.page, false);
+    await c.page.waitForTimeout(150);
+    await c.page.keyboard.type(MORE); // 칸을 누르지 않고 이어 친다
+    const mid = await rec(c.page);
+    await leave(c.page);
+    const end = await rec(c.page), got = lines(end.raw), all = Object.values(got);
+    const kept = (!has || (got[to] || '').includes(PLANE)) && all.some((v) => v.includes(FIRST)) && all.some((v) => v.includes(MORE.trim())) && got['2027-01-03'] === '그제 줄';
+    const shown = end.box === (got[to] || '') && /^오늘/.test(end.head); // 손을 뗀 뒤 칸은 오늘 것이고, 폰에 적힌 오늘 줄이 그대로 보인다
+    const cell = `옮겨 갈 날에 줄 ${has ? '있음' : '없음'} · 날짜가 ${dir} · ${rest}분 쉼 · 돌아온 신호 ${signal ? '있음' : '없음'}`;
+    check(kept && shown, `하루 한 줄(${cell}): 앞서 적힌 글자와 새로 친 글자가 폰에 다 있다 (${from.slice(5)} "${got[from] || ''}" · ${to.slice(5)} "${got[to] || ''}" · 치는 동안 머리 "${mid.head.slice(0, 6)}" · 손 뗀 뒤 칸 "${end.box}")`);
+    t.info(`6-사 ${has ? '있음' : '없음'} · ${dir} · ${rest}분 · 신호 ${signal ? '있음' : '없음'}: ${from.slice(5)} "${got[from] || ''}" · ${to.slice(5)} "${got[to] || ''}" · 알림 "${mid.note.slice(0, 12)}"`);
+    if (!fwd) words.push(mid.note);
+    await c.context.close();
+  }
+  check(words.length === 8 && words.every((w) => w && !/자정/.test(w) && /1월 5일/.test(w) && /1월 6일/.test(w)),
+    `하루 한 줄: 날짜가 뒤로 간 때(시간대를 옮김)의 알림은 「자정을 넘겼다」고 하지 않고 두 날짜를 말한다 (${[...new Set(words.map((w) => w.slice(0, 12)))].join(' / ')})`);
+  // 6-아. 600자 상한과 만날 때: 있던 줄은 글자 그대로고, 칸에 보이는 글과 폰에 적힌 글이 같다(보이지 않게 잘린 글이 없다).
+  //   칸에 590자가 있는 채 12분을 쉬고(신호 없음) 20자를 이어 친다. 칸은 600자까지만 받는다: 받지 않은 글자는 칸에도 안 보인다.
+  const LONG = '가'.repeat(590), TAIL = 'abcdefghijklmnopqrst', OLD = '나'.repeat(300);
+  for (const has of [true, false]) {
+    const c = await plain('2027-01-05T23:57:00-08:00', { 'future.v1': { '2027-01-03': '그제 줄', ...(has ? { '2027-01-06': OLD } : {}) } });
+    await openAt(c.page, '#/record', BOX);
+    await c.page.locator(BOX).fill(LONG);
+    await sleep(c.page, 12 * MIN);
+    await c.page.keyboard.type(TAIL);
+    const mid = await rec(c.page), got = lines(mid.raw), all = Object.values(got);
+    const whole = LONG + TAIL.slice(0, 10);
+    check(mid.box === whole && all.includes(whole) && got['2027-01-05'].startsWith(LONG) && (!has || got['2027-01-06'] === OLD) && got['2027-01-03'] === '그제 줄',
+      `하루 한 줄(600자 상한 · 옮겨 갈 날에 줄 ${has ? '있음' : '없음'}): 있던 줄은 글자 그대로고, 칸에 보이는 ${mid.box.length}자가 폰에 그대로 적힌다 (1/5 ${(got['2027-01-05'] || '').length}자 · 1/6 ${(got['2027-01-06'] || '').length}자 · 머리 "${mid.head.slice(0, 6)}")`);
+    await c.context.close();
+  }
 
   // ---- 7. 가기 전 준비: 남은 날 · 「오늘 일정」 · 「오늘」 꼬리표가 날을 따라온다. 쓰던 글 · 쪽 자리 · 칩 줄은 그대로다.
   const prep = (page) => page.evaluate(() => ({

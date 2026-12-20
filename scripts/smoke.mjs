@@ -1211,11 +1211,11 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   for (const f of swFiles.filter((x) => x.endsWith('.js'))) { const src = await readFile(join(dist, f), 'utf8').catch(() => ''); if (/watchDayTurn\(/.test(src) && f !== 'dayturn.js') users.push(f); }
   check(users.sort().join() === 'views/map.js,views/prep.js,views/record.js' && swFiles.includes('dayturn.js')
     && /let day = today\(\);/.test(recSrc) && /for \(const kind of \['focus', 'pointerdown', 'blur'\]\) mine\.addEventListener\(kind, turn\);/.test(recSrc) && !/addEventListener\('(keydown|beforeinput)'/.test(recSrc.slice(0, recSrc.indexOf('function form(')))
-    && /if \(unsaved && !keepLine\(\)\) \{ paintMine\(now\); return; \}/.test(recSrc) && (recSrc.match(/setFuture\(/g) || []).length === 1 && (recSrc.match(/delete future\[/g) || []).length === 1 && /else delete future\[day\];/.test(recSrc)
+    && /if \(unsaved && !keepLine\(\)\) \{ paintMine\(now\); return; \}/.test(recSrc) && /if \(now !== day && Date\.now\(\) - typedAt >= WRITING && !getFuture\(\)\[now\]\) \{/.test(recSrc) && (recSrc.match(/\bday = /g) || []).length === 3 && /day = now;\s+typedAt = 0;\s+mine\.value = getFuture\(\)\[day\] \|\| '';/.test(recSrc) && (recSrc.match(/setFuture\(/g) || []).length === 1 && (recSrc.match(/delete future\[/g) || []).length === 1 && /else delete future\[day\];/.test(recSrc)
     && /watchDayTurn\('record', \(\) => \{\s+if \(!page\.isConnected\) return false;/.test(recSrc)
     && /let today = todayKey\(\);/.test(prepSrc) && /function paintBody\(\) \{\s+today = todayKey\(\);/.test(prepSrc) && /watchDayTurn\('prep', dayLook\);/.test(prepSrc)
     && !/scrollTo\(0, 0\)|select\(|showChip|tabsBox/.test(prepSrc.slice(prepSrc.indexOf('const dayLook = () => {'), prepSrc.indexOf("watchDayTurn('prep', dayLook);"))),
-    `날이 바뀐 것을 알아채는 길은 앱에 하나이고 세 화면이 쓴다(${users.join(' ')}): 하루 한 줄은 칸이 맡은 날에만 적고(지난 날의 줄을 지우거나 옮기지 않는다, 글이 들어오는 도중에는 칸을 바꾸지 않는다), 가기 전 준비는 갈래의 속만 다시 그린다(칩 줄 · 쪽 자리 그대로)`);
+    `날이 바뀐 것을 알아채는 길은 앱에 하나이고 세 화면이 쓴다(${users.join(' ')}): 하루 한 줄은 칸이 맡은 날에만 적고(지난 날의 줄을 지우거나 옮기지 않는다, 글이 들어오는 도중에는 칸을 바꾸지 않는다, 맡은 날을 옮기는 곳은 둘뿐이다: 그 날의 줄을 칸에 읽어 오며 옮기거나, 글이 먼저 들어온 때 빈 날로만 옮긴다), 가기 전 준비는 갈래의 속만 다시 그린다(칩 줄 · 쪽 자리 그대로)`);
   const sends = /fetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|import\(/;
   const trailUse = mapSrc83.split('\n').filter((l) => /trail/i.test(l) && sends.test(l));
   const others = [];
