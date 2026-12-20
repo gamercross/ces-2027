@@ -339,9 +339,11 @@ export function create(L, places, on = {}) {
       // 1000m 안으로 볼 때 화면 가운데 쪽(가로 15 ~ 85%)에 든 홀, 620m 안이면 화면 안의 홀 · 회의실 모두.
       const middle = sx > w * 0.15 && sx < w * 0.85 && sy > h * 0.15 && sy < h * 0.9;
       const near = sx > -w * 0.2 && sx < w * 1.2 && sy > -h * 0.2 && sy < h * 1.2;
-      // 층으로 나눈 호텔(퐁텐블로)은 다른 호텔의 회의실 층처럼 780m부터 연다: 길 건너 웨스트 홀만 볼 때 함께 열리지 않게.
+      // 가까이 볼 때 보는 자리를 품은 홀과 고른 부스의 홀은 홀 가운데가 화면 밖이어도 걷는다(가장자리 부스를 찾으면 지붕에 덮여 안 보였다, R86).
+      const here = cam.span <= BOOTH_SPAN && (chosenBooth?.startsWith(`${p.k}|`) || (p.kind === 'hall' && inPoly(cam.cx, cam.cz, p.world)));
+      // 층으로 나눈 호텔(퐁텐블로)은 다른 호텔의 회의실 층처럼 780m부터 연다: 길 건너 웨스트 홀만 볼 때 함께 열리지 않게(R88).
       const far = otherFloors(p.k).size ? 780 : 1000;
-      if (p.k === chosen || (p.kind === 'hall' && cam.span <= far && middle) || (cam.span <= BOOTH_SPAN && near) || (p.kind === 'room' && cam.span <= 780 && middle)) open.add(p.k);
+      if (p.k === chosen || here || (p.kind === 'hall' && cam.span <= far && middle) || (cam.span <= BOOTH_SPAN && near) || (p.kind === 'room' && cam.span <= 780 && middle)) open.add(p.k);
     }
     // 베네시안 홀 A-D(2층)를 보면 같은 2층의 볼룸 · 2층 회의실(과 위 3 · 4층 회의실)도 지붕을 벗겨 실내 방 · 벽을 보인다. 홀 G(1층)를 보면 1층 회의실도 벗긴다.
     if (open.has('VEN_AD')) for (const k of ['VEN_BALL', 'VEN_L2', 'VEN_L3', 'VEN_L4']) open.add(k);
@@ -444,7 +446,7 @@ export function create(L, places, on = {}) {
             for (let i = 0; i < 4; i += 1) { const a = rm.poly[i], c = rm.poly[(i + 1) % 4]; if (facing(a, c, rm.ccw)) wall(a, c, y0, y0 + WALL_H, ROOM_FILL.map((v) => v * 0.9)); }
           }
           strokePoly(rTop, withAlpha(T.ink2, 0.72), 1.2);
-          if (rm.ko && cam.span <= 950) {
+          if (rm.ko && cam.span <= 950 && (!on.roomNamed || on.roomNamed(rm.pk, rm.poly))) {
             const [rx, ry] = project(rm.center[0], y0 + WALL_H, rm.center[1]);
             const shortRm = rm.ko.replace(/ \d.*$/, '');
             cands.push({ id: `ir:${p.k}:${rm.ko}`, x: rx, y: ry, text: rm.ko, alts: [shortRm], size: LABEL, prio: p.k === chosen ? 52 : 27, anchor: 'middle' });
@@ -480,12 +482,12 @@ export function create(L, places, on = {}) {
           const topF = corners.map(([x, z]) => project(x, bx.floor + BOOTH_H, z));
           if (onScreen(topF) < 0) continue;
           const mine = mineKeys.has(bx.key);
-          // 내 갈 곳은 강조색 그대로, 나머지는 칠한 색을 바닥 쪽으로 조금 풀어 밝게 세운다(길 지도 꼴: 칸이 바닥을 덮어 어둡지 않게).
-          const fill = mine ? rgbOf(T.accent) : mix(rgbOf(on.colorOf ? on.colorOf(bx.key) : T.plain), PANEL, 0.32);
+          // 칠한 색(분야)을 바닥 쪽으로 조금 풀어 밝게 세운다(길 지도 꼴: 칸이 바닥을 덮어 어둡지 않게). 내 갈 곳은 강조색 테, 한 색으로 볼 때는 강조색으로 채운다.
+          const fill = mine && scene.fill ? rgbOf(scene.fill) : mix(rgbOf(on.colorOf ? on.colorOf(bx.key) : T.plain), PANEL, 0.32);
           if (!moving) for (let i = 0; i < 4; i += 1) { const a = corners[i], c = corners[(i + 1) % 4]; if (facing(a, c, true)) wall(a, c, bx.floor, bx.floor + BOOTH_H, fill.map((v) => v * 0.82)); }
           face(topF, shade(fill, 1));
           const on1 = bx.key === chosenBooth, marked = on.isMarked ? on.isMarked(bx.key) : false;
-          if (on1 || marked) { ctx.lineWidth = on1 ? 2.5 : 2; ctx.strokeStyle = on1 ? T.ink : T.warn; ctx.stroke(); }
+          if (on1 || marked || mine) { ctx.lineWidth = on1 ? 2.5 : 2; ctx.strokeStyle = on1 ? T.ink : marked ? T.warn : T.accent; ctx.stroke(); }
           const [sx, sy] = project(bx.x, bx.floor + BOOTH_H, bx.z);
           boxDots.push({ key: bx.key, sx, sy, b: bx });
           drawnFaces += 3;
@@ -526,6 +528,7 @@ export function create(L, places, on = {}) {
     }
     // 모노레일(점선, 뜬 높이) · 정거장 · 실내 통로 · 계단 · 에스컬레이터 · 승강기 · 화장실 · 출입구(홀 단계부터).
     // 모노레일: 밝은 테 위에 짙은 점선(뜬 높이). 정거장은 흰 테를 두른 점과 이름.
+    if (scene.route) ctx.globalAlpha = 0.3; // 넣은 동선(R85)을 보는 중: 모노레일 점선이 갈 길처럼 보이지 않게 옅게
     const railPath = () => { ctx.beginPath(); for (const r of rails) r.forEach(([x, z], i) => { const [sx, sy] = project(x, RAIL_Y, z); if (i) ctx.lineTo(sx, sy); else ctx.moveTo(sx, sy); }); ctx.stroke(); };
     ctx.setLineDash([]);
     ctx.strokeStyle = T.panel;
@@ -535,6 +538,7 @@ export function create(L, places, on = {}) {
     ctx.strokeStyle = T.m3Rail;
     ctx.lineWidth = 2.4;
     railPath();
+    ctx.globalAlpha = 1;
     ctx.setLineDash([]);
     const stationDots = [];
     for (const st of stations) {
@@ -647,11 +651,12 @@ export function create(L, places, on = {}) {
         const on1 = b.key === chosenBooth;
         ctx.beginPath();
         ctx.arc(b.sx, b.sy, on1 ? 6 : 3.5, 0, Math.PI * 2);
-        ctx.fillStyle = mineKeys.has(b.key) ? T.accent : on.colorOf ? on.colorOf(b.key) : T.plain;
+        const own = mineKeys.has(b.key);
+        ctx.fillStyle = own && scene.fill ? scene.fill : on.colorOf ? on.colorOf(b.key) : T.plain;
         ctx.fill();
         const marked = on.isMarked ? on.isMarked(b.key) : false;
-        ctx.lineWidth = on1 || marked ? 3 : 1;
-        ctx.strokeStyle = on1 ? T.ink : marked ? T.warn : T.panel;
+        ctx.lineWidth = on1 || marked ? 3 : own ? 2 : 1;
+        ctx.strokeStyle = on1 ? T.ink : marked ? T.warn : own ? T.accent : T.panel;
         ctx.stroke();
       }
       dots.push(...extra);
@@ -849,24 +854,13 @@ export function create(L, places, on = {}) {
         shifted.push([spot[0] - 3, spot[1] - 3 - bandTop, spot[0] + tw + 3, spot[1] + th + 3 - bandTop]);
       }
     }
-    // 갈 곳 이름은 늘 후보다(다른 날 · 다녀온 곳은 뒤로). 캠퍼스 단계에서는 번호만 보이고 이름은 가까이 가면 나온다.
+    // 이름은 갈 곳(named, views/map.js의 isNamed)과 고른 부스 하나뿐이다. 나머지 부스는 색만 있고 확대해도 이름이 나오지 않는다(R86). 캠퍼스 단계에서는 번호만 보인다.
     if (level !== 'campus') {
-      for (const d of drawn) if (!d.isNext) cands.push({ id: `n:${d.pin.id}`, x: d.sx, y: d.ty, text: clip(d.pin.name, 12), alts: [clip(d.pin.name, 7), clip(d.pin.name, 5), clip(d.pin.name, 4)], size: LABEL, prio: (d.pin.alpha ?? 1) < 1 ? 70 : 95, anchor: 'start', dx: R + 6, flip: true, around: R + LABEL * 0.65 + 8 });
+      for (const d of drawn) if (!d.isNext && d.pin.named !== false) cands.push({ id: `n:${d.pin.id}`, x: d.sx, y: d.ty, text: clip(d.pin.name, 12), alts: [clip(d.pin.name, 7), clip(d.pin.name, 5), clip(d.pin.name, 4)], size: LABEL, prio: (d.pin.alpha ?? 1) < 1 ? 70 : 95, anchor: 'start', dx: R + 6, flip: true, around: R + LABEL * 0.65 + 8 });
     }
-    // 움직이는 동안에는 부스 글자를 새로 놓지 않는다(이미 놓였던 것만 따라온다, 아래). 길 안내 중에도 놓지 않는다(길 · 가는 곳 · 갈 곳 이름만 남긴다).
-    if (!scene.quiet && dots.length) {
-      const mine = new Set(scene.pins.map((p) => p.key));
-      for (const { b, sx, sy, key } of dots) {
-        if (mine.has(key) || (moving && !kept.has(`b:${key}`))) continue;
-        const marked = on.isMarked ? on.isMarked(key) : false;
-        if (level === 'booth') {
-          const prio = marked ? 80 : key === chosenBooth ? 85 : b.award & 2 ? 50 : b.award ? 40 : 10;
-          cands.push({ id: `b:${key}`, x: sx, y: sy, text: `${b.code} ${clip(b.name, 9)}${b.n > 1 ? ` +${b.n - 1}` : ''}`, alts: [`${b.code} ${clip(b.name, 5)}`, b.code], size: LABEL, prio, anchor: 'start', dx: 9 });
-        } else if (b.name) {
-          const prio = marked ? 80 : b.award & 2 ? 55 : b.award ? 45 : 0;
-          if (prio) cands.push({ id: `b:${key}`, x: sx, y: sy, text: clip(b.name, 12), size: LABEL, prio, anchor: 'start', dx: 9 });
-        }
-      }
+    if (!scene.quiet && chosenBooth && on.chosenLabel) {
+      const d = dots.find((it) => it.key === chosenBooth), pick = d && on.chosenLabel();
+      if (pick) cands.push({ id: `b:${d.key}`, x: d.sx, y: d.sy, text: pick.text, alts: [clip(pick.text, 10), d.b.code], size: LABEL, prio: 96, anchor: 'start', dx: 11, flip: true, around: LABEL * 0.65 + 12 });
     }
     // 움직이는 동안: 자리를 새로 정하지 않고, 멈춰 있을 때 놓았던 글자를 그 점 옆 같은 자리에 다시 그린다(글자가 깜박이지 않고 셈도 줄어든다).
     // 멈추면(120ms 뒤) 다시 자리를 정한다: 겹치면 숨기고 새로 보이는 것을 놓는다.
@@ -951,7 +945,7 @@ export function create(L, places, on = {}) {
     north: (ms = 0) => { if (ms) feel.animateTo({ rot: 0, tilt: TILT_HOME }, ms); else { cam.yaw = 0; cam.pitch = Math.PI / 2 - TILT_HOME; draw(); } },
     busy: () => feel.busy(),
     // 2D와 같이 그릴 것을 받는다: { pins, lines, dots, next, quiet(길 안내 중) }.
-    set: (next) => { scene = { pins: next.pins || [], lines: next.lines || [], dots: next.dots || [], next: next.next || null, quiet: !!next.quiet }; draw(); },
+    set: (next) => { scene = { pins: next.pins || [], lines: next.lines || [], dots: next.dots || [], next: next.next || null, quiet: !!next.quiet, route: !!next.route, fill: next.fill || null }; draw(); },
     // 고른 장소를 밝게 칠한다 (null이면 지운다).
     choose: (k) => { if (chosen !== k) { chosen = k; draw(); } },
     // 고른 부스를 짙게 칠한다.

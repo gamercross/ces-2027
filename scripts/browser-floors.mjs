@@ -1,4 +1,5 @@
 // 브라우저 시험: 퐁텐블로 · 윈 · 앙코르의 층 나누기(장부 794). 430 · 375px 폰, 2D · 3D.
+//   0) 방 이름은 갈 곳이 든 방만 나온다(R86의 규칙).
 //   1) 지어낸 정류장 여섯을 퐁텐블로 두 층에 놓으면 번호가 서로 겹치지 않는다.
 //   2) 한 층을 고르면 같은 건물의 다른 층은 방 칸(2D) · 열린 층(3D)에서 빠진다. 카드에 층과 출처가 있다.
 //   3) 방을 확인한 부스와 짐작 부스의 말이 다르다.
@@ -50,6 +51,13 @@ await run({ title: 'floors', timeout: 30000, prepare }, async (t) => {
   const card = (page) => page.evaluate(() => document.querySelector('.sheet .card')?.innerText || '');
   const pinGap = (list) => { let worst = Infinity; for (let i = 0; i < list.length; i += 1) for (let j = i + 1; j < list.length; j += 1) worst = Math.min(worst, Math.hypot(list[i].x - list[j].x, list[i].y - list[j].y) - list[i].r - list[j].r); return Math.round(worst * 10) / 10; };
 
+  // 지도에 놓인 글자 가운데 이 두 호텔의 방 이름(짧게 줄인 것도). 동선 밖의 방 이름은 나오지 않아야 한다(R86의 규칙).
+  const places = await t.json('data/places.json');
+  const ours = (places.indoor?.rooms || []).filter(([k]) => /^(FONT|WYNN)/.test(k)).map(([, ko]) => ko);
+  const short = new Set(ours.flatMap((ko) => [ko, ko.replace(/ [\dA-Z(].*$/, ''), ko.replace(/ \d.*$/, '')]));
+  const roomWords = async (page, kind) => (await page.evaluate((k) => { const p = document.querySelector('#view > .page'); return k === '3d' ? p.three.labelsOnScreen().labels.map((l) => l.text) : [...p.mapApi.board.querySelectorAll('g[pointer-events="none"] text')].map((n) => n.textContent); }, kind)).filter((s) => short.has(s));
+  const ROOMS_OF_STOPS = /^(코발트 볼룸|카프리|시안|문스톤|오팔)/; // 애저 볼룸은 아니다: FT-12는 방을 모른다
+
   const interests = STOPS.map((s) => ({ id: s.id, day: 1 }));
   for (const width of [430, 375]) {
     // ---- 2D
@@ -62,7 +70,9 @@ await run({ title: 'floors', timeout: 30000, prepare }, async (t) => {
     await t.shot(page, `${width}-2d-퐁텐블로`);
     await look(page, has.filter((k) => /^WYNN/.test(k)));
     await t.shot(page, `${width}-2d-윈`);
-    if (conv.length) { await look(page, conv); await t.shot(page, `${width}-2d-윈-회의장`); await look(page, enc); await t.shot(page, `${width}-2d-앙코르-회의장`); }
+    const loose = [];
+    for (const [ks, name] of [[font, ''], [conv, '윈-회의장'], [enc, '앙코르-회의장']]) if (ks.length) { await look(page, ks); loose.push(...await roomWords(page, '2d')); if (name) await t.shot(page, `${width}-2d-${name}`); }
+    check(loose.length === 0, `${width} 2D: 갈 곳을 넣지 않은 폰에서는 가까이 봐도 방 이름이 나오지 않는다 (나온 것 ${loose.length}개 ${loose.slice(0, 4).join(' · ')})`);
     const rooms = () => page.evaluate(() => { const seen = {}; for (const g of document.querySelectorAll('svg.map g.indoor [data-floor]')) if (getComputedStyle(g).display !== 'none') seen[g.dataset.floor] = (seen[g.dataset.floor] || 0) + 1; return seen; });
     await pick(page, 'FONT');
     const four = await rooms();
@@ -99,6 +109,9 @@ await run({ title: 'floors', timeout: 30000, prepare }, async (t) => {
     await t.shot(solid.page, `${width}-3d-퐁텐블로`);
     await look(solid.page, has.filter((k) => /^WYNN/.test(k)));
     await t.shot(solid.page, `${width}-3d-윈`);
+    const loose3 = [];
+    for (const ks of [font, conv, enc]) if (ks.length) { await look(solid.page, ks); loose3.push(...await roomWords(solid.page, '3d')); }
+    check(loose3.length === 0, `${width} 3D: 갈 곳을 넣지 않은 폰에서는 가까이 봐도 방 이름이 나오지 않는다 (나온 것 ${loose3.length}개 ${loose3.slice(0, 4).join(' · ')})`);
     const openNow = () => solid.page.evaluate(() => (document.querySelector('canvas.map').dataset.open || '').split(','));
     await pick(solid.page, 'FONT');
     let up = await openNow();
@@ -125,6 +138,8 @@ await run({ title: 'floors', timeout: 30000, prepare }, async (t) => {
         : await api(ph.page, (_, th) => th.pinsOnScreen().map((p) => ({ x: p.sx ?? p.x, y: p.sy ?? p.y, r: p.r })));
       const gap = pinGap(pins);
       check(pins.length === 6 && gap >= 0, `${width} ${kind === '2d' ? '2D' : '3D'}: 퐁텐블로 두 층의 정류장 여섯, 번호 ${pins.length}개가 서로 겹치지 않는다 (가장 가까운 둘의 사이 ${gap}px)`);
+      const words = await roomWords(ph.page, kind);
+      check(words.every((s) => ROOMS_OF_STOPS.test(s)) && !words.some((s) => /카프리 (?!8)|시안 (?!1)|오팔 (?!1)/.test(s)), `${width} ${kind === '2d' ? '2D' : '3D'}: 방 이름은 갈 곳이 든 방만 나온다 (${words.join(' · ') || '자리가 좁아 없음'})`);
       await t.shot(ph.page, `${width}-${kind}-정류장여섯`);
       await ph.context.close();
     }

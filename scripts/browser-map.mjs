@@ -48,13 +48,13 @@ await run({ title: 'map' }, async (t) => {
     await page.getByRole('button', { name: '노스', exact: true }).click();
     await settle(1500);
     lr = await labelsReport();
-    check((await api((m) => m.level)) === 'hall' && lr.n >= 4 && lr.minPx >= 13 && lr.overlap === 0, `${tag} 홀 단계(노스 칩): 이름 ${lr.n}개 · ${lr.sample.slice(0, 3).join(' / ')} · 가장 작은 글자 ${lr.minPx}px · 겹침 ${lr.overlap}`);
+    check((await api((m) => m.level)) === 'hall' && lr.n >= 2 && lr.sample.includes('노스 홀') && lr.minPx >= 13 && lr.overlap === 0, `${tag} 홀 단계(노스 칩): 이름 ${lr.n}개 · ${lr.sample.slice(0, 3).join(' / ')} · 가장 작은 글자 ${lr.minPx}px · 겹침 ${lr.overlap}`);
     check((await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /data\/halls\/LVCC_N\.json/.test(r.name)))), `${tag} 노스 홀로 가까이 가자 그 홀의 자료(data/halls/LVCC_N.json)만 받았다`);
     check(!(await page.evaluate(() => performance.getEntriesByType('resource').some((r) => /data\/exhibitors\.json/.test(r.name)))), `${tag} 전시사 전체 자료는 아직 받지 않았다`);
     await noSideScroll(`${tag} 홀 단계`);
     await shot(W === 360 ? '92-after-hall.png' : '96-after-hall-390.png');
 
-    // 3. 두 번 톡 → 부스 단계: 부스 번호 + 회사 이름
+    // 3. 두 번 톡 → 부스 단계. 12/20(R86)부터 확대해도 부스 번호 · 회사 이름은 나오지 않는다(전에는 나오는 것을 봤다). 자세한 것은 browser-names.mjs
     const c = await center();
     const w0 = await api((m) => m.view[2] - m.view[0]);
     await fire('pointerdown', 1, c.x, c.y); await fire('pointerup', 1, c.x, c.y);
@@ -63,7 +63,7 @@ await run({ title: 'map' }, async (t) => {
     await settle(1300);
     const w1 = await api((m) => m.view[2] - m.view[0]);
     lr = await labelsReport();
-    check(w1 < w0 * 0.6 && (await api((m) => m.level)) === 'booth' && lr.n >= 4 && lr.minPx >= 13 && lr.overlap === 0 && lr.sample.some((s) => /\d{4,5}/.test(s)), `${tag} 두 번 톡으로 부스 단계: 부스 번호와 회사 이름 ${lr.n}개 · ${lr.sample.slice(0, 2).join(' / ')} · 가장 작은 글자 ${lr.minPx}px · 겹침 ${lr.overlap}`);
+    check(w1 < w0 * 0.6 && (await api((m) => m.level)) === 'booth' && lr.n >= 1 && lr.minPx >= 13 && lr.overlap === 0 && !lr.sample.some((s) => /\d{4,5}/.test(s)), `${tag} 두 번 톡으로 부스 단계: 부스 번호 · 회사 이름은 나오지 않고 홀 이름 ${lr.n}개 · ${lr.sample.slice(0, 2).join(' / ')} · 가장 작은 글자 ${lr.minPx}px · 겹침 ${lr.overlap}`);
     if (W === 360) await shot('93-after-booth.png');
 
     // 4. 한 손가락 끌기 · 두 손가락 벌리기
@@ -251,9 +251,9 @@ await run({ title: 'map' }, async (t) => {
   await settle(2500);
   await page.locator('.chip-go', { hasText: /^노스$/ }).click();
   await settle(2200);
-  const mineFill = await page.evaluate(() => [...document.querySelectorAll('rect[data-mine]')].map((n) => n.getAttribute('fill').toLowerCase()));
+  const mineEdge = await page.evaluate(() => [...document.querySelectorAll('rect[data-mine]')].map((n) => n.getAttribute('stroke').toLowerCase())); // R86: 칸은 분야 색이고, 담은 회사는 강조색 테를 두른다
   // R74(2026-12-05): 긴 글("… 정식 배치도가 열리면 바뀐다")은 처음 한 번만 위에 뜨고, 한 번 본 뒤로는 지도 아래 왼쪽에 짧게 "부스 자리는 대략"으로 남는다. 여기서는 앞에서 이미 봤다.
   check(campusBoxes === 0 && roughHidden && hallBoxes >= 100 && rough.shown && ['부스 자리는 대략 · 정식 배치도가 열리면 바뀐다', '부스 자리는 대략'].includes(rough.text) && rough.px >= 13,
     `부스 칸: 캠퍼스 단계 0개 · 웨스트 홀 단계 ${hallBoxes}개, 지도에 "${rough.text}" (${rough.px}px), 캠퍼스 단계에서는 이 줄이 없다`);
-  check((mineN === 0 || mineFill.length >= 1) && mineFill.every((c) => c === accent), `관심 · 갈 곳에 넣은 회사의 칸은 강조색이다 (노스 홀 ${mineFill.length}칸, 담은 회사 ${mineN}곳)`);
+  check((mineN === 0 || mineEdge.length >= 1) && mineEdge.every((c) => c === accent), `관심 · 갈 곳에 넣은 회사의 칸은 강조색 테를 두른다 (노스 홀 ${mineEdge.length}칸, 담은 회사 ${mineN}곳)`);
 });

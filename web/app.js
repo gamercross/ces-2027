@@ -1,8 +1,8 @@
 // 뼈대: 주소(#/…)에 맞는 화면을 그때 불러와 그린다. 첫 화면은 가볍게 둔다.
-// 아래 탭은 셋이다: 지도 탭(고른 회사 → 홀 지도의 부스 자리) · 내 기록 탭(한 줄 기록 · 파일로 받기) · 명함 탭(내 명함 QR).
+// 아래 탭은 넷이다: 지도 탭(고른 회사 → 홀 지도의 부스 자리) · 일정·준비 탭(날짜별 일정과 챙길 것, 12/20) · 내 기록 탭(한 줄 기록 · 파일로 받기) · 명함 탭(내 명함 QR).
 // 갈 곳 · 설정 화면은 뺐다. 폰에 이미 남긴 일기(내 기록에 그대로 보인다) · 후기 · 만난 사람 자료는 그대로 둔다.
 
-import { getDiary, getFuture, getInterests, getPrepDone, getPrepExtra, getPrepList, getProfile } from './store.js';
+import { getDiary, getFuture, getInterests, getPrepDone, getPrepExtra, getPrepList, getProfile, getStops } from './store.js';
 import { getSettings } from './data.js';
 import { closeBand, healOnce, keepData, offline, reopen, startOffline } from './offline.js';
 import { failed, frame, loading, missing } from './frame.js';
@@ -14,14 +14,15 @@ const VIEWS = {
   card: () => import('./views/card.js'),
   got: () => import('./views/got.js'),
   record: () => import('./views/record.js'),
+  trip: () => import('./views/trip.js'),
 };
 // 어느 탭 아래의 화면인가: 지도 탭(고른 회사 · 가기 전 준비 · 홀 지도) · 내 기록 탭 · 명함 탭(내 명함 · 받은 명함).
-const TAB_OF = { find: 'map', prep: 'map', map: 'map', record: 'record', card: 'card', got: 'card' };
+const TAB_OF = { find: 'map', prep: 'map', map: 'map', record: 'record', trip: 'trip', card: 'card', got: 'card' };
 
-// 아래 탭은 셋(지도 · 내 기록 · 명함). 앱을 열면 지도 탭의 첫 화면(고른 회사).
+// 아래 탭은 넷(지도 · 일정·준비 · 내 기록 · 명함). 앱을 열면 지도 탭의 첫 화면(고른 회사).
 // 전체 지도(#/map)도 뒤로 없이 지도를 화면 가득 쓴다(고른 회사로는 지도 위 "목록" 칩 · 아래 탭으로 돌아간다).
 // 그 아래 화면(회사 부스 자리 · 명함 크게 보기)은 위에 "뒤로"가 생기고, 돌아갈 곳은 TAB_OF의 탭이다.
-const ROOTS = new Set(['find', 'map', 'record', 'card']);
+const ROOTS = new Set(['find', 'map', 'trip', 'record', 'card']);
 for (const k of Object.keys(VIEWS)) frame.views.add(k);
 
 // 한 번에 넣기(?pick=<id>,<id>): 받은 것을 이 탭에 맡겨 두고 주소에서 지운다(새로 고침해도 다시 넣지 않게). 넣는 일은 고른 회사 화면(views/find.js)이 한다.
@@ -116,7 +117,7 @@ async function show() {
     if (name === 'got' && !getProfile()) return; // 명함만 보러 온 폰에는 앱을 담지 않는다
     startOffline();
     // 남길 것(명함 · 고른 회사 · 챙길 것 · 내 기록)이 생긴 뒤에만 폰에 "저절로 지우지 말아 달라"고 부탁한다.
-    if (getProfile() || getInterests().length || getPrepList() || getPrepExtra().length || Object.keys(getPrepDone()).length || getDiary().length || Object.keys(getFuture()).length) keepData();
+    if (getProfile() || getInterests().length || getPrepList() || getStops().length || getPrepExtra().length || Object.keys(getPrepDone()).length || getDiary().length || Object.keys(getFuture()).length) keepData();
   } catch (e) {
     if (mine !== turn) return;
     view.replaceChildren(failed({ retry: show }));
