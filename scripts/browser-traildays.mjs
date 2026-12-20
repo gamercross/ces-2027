@@ -8,6 +8,9 @@
 //   6. 꽉 찬 폰의 알림이 사실을 말한다: 폰에 적힌 걸은 길이 없으면 「걸은 길 지우기」를 권하지 않고, 알림이 말한 대로 「내 기록」에서 지우면 들고 있던 길이 적힌다.
 //      옛 길이 있으면 「걸은 길 지우기」 뒤의 길이 적힌다. 저장이 막힌 폰에는 막혔다고 말한다.
 //   7. 390 · 1440, 밝게 · 어둡게, 글자 가장 크게에서 칩의 글자가 잘리지 않는다(--shots를 주면 그림을 남긴다).
+//   8. 날 칩을 누른 적이 없으면 오늘을 따라간다: 어제 길만 있는 폰을 열고 걸으면 오늘 길이 생기는 때에 글 · 칩 · 그려진 길이 오늘로 넘어간다. 그때 지도 자리 · 배율 · 쪽 · 판은 그대로다.
+//      「오늘」 칩을 누르면 다시 오늘을 따라간다. 자정을 넘기면 새 날의 길이 생길 때 새 날로 넘어가고, 사람이 누른 지난 날은 자정을 넘겨도 그대로다.
+//   9. 「걸은 길 지우기」는 모든 날을 지운다. 날이 둘 넘으면 단추와 묻는 글이 며칠 치를 모두 지우는지 말한다.
 // 위치는 꾸며서 넣는다(scripts/browser-trail.mjs와 같은 장치). 시험의 길은 지어낸 것이다.
 // 쓰는 법: node scripts/browser-traildays.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<그림 폴더>]  (틀: scripts/lib-browser.mjs)
 
@@ -25,11 +28,11 @@ const GEO = () => {
 const SHIFT = () => {
   let off = 0;
   try { off = Number(localStorage.getItem('test.shift')) || 0; } catch { /* 빈 쪽에는 저장소가 없다 */ }
-  if (!off) return;
+  window.__shift = off; // 쪽이 열린 채로도 옮길 수 있다(자정을 넘기는 시험)
   const Real = Date;
   window.Date = class extends Real {
-    constructor(...a) { if (a.length) super(...a); else super(Real.now() + off); }
-    static now() { return Real.now() + off; }
+    constructor(...a) { if (a.length) super(...a); else super(Real.now() + window.__shift); }
+    static now() { return Real.now() + window.__shift; }
   };
 };
 // 저장이 막힌 폰(쿠키를 막아 둠): localStorage를 건드리기만 해도 오류가 난다.
@@ -415,6 +418,130 @@ await run({ title: 'traildays', timeout: 25000 }, async (t) => {
   }
   const bad = looks.filter((l) => !l.ok);
   check(looks.length === 8 && bad.length === 0, `390 · 1440, 밝게 · 어둡게, 글자 기본 · 가장 크게 여덟 화면에서 날마다 골라도 칩이 44px 넘고 글자가 잘리지 않으며 고른 칩이 보인다 (맞은 화면 ${looks.length - bad.length}/8${bad.length ? ` · 틀린 화면 ${bad.map((l) => `${l.name}${l.f ? `(가장 작은 칩 ${l.f.minW.toFixed(0)}x${l.f.minH.toFixed(0)} · 넘친 글자 ${l.f.out} · 고른 칩 보임 ${l.f.onIn} · 줄 안 ${l.f.rowIn} · 쪽 안 넘침 ${l.f.pageWide})` : '(칩 줄 없음)'}`).join(' | ')}` : ''})`);
+
+  // ---- 8. 날 칩을 누른 적이 없으면 오늘을 따라간다 (어제 길만 있는 폰: 칩도 없다)
+  const view = (page) => api(page, (th, m) => [...m.view]);
+  const same = (a, b) => !!a && !!b && a.every((n, i) => Math.abs(n - b[i]) < 0.5);
+  const DAYMS = 86400000;
+  const y = await t.phone({ map: '2d', init: GEO, timezoneId: 'Asia/Seoul' });
+  await y.context.addInitScript(SHIFT);
+  watch(y.page);
+  await open(y.page);
+  const YDAY = [{ key: '2027-01-20', name: '1/20', n: 12, m: 330 }];
+  await y.page.evaluate(([v, s]) => { localStorage.setItem('ces2027.trail.v1', v); localStorage.setItem('test.shift', String(s)); }, [seed(C1, YDAY), S21]);
+  await open(y.page);
+  await menu(y.page, 'full');
+  await y.page.getByRole('button', { name: '1월 20일 걸은 길 보기' }).click(); // 어제 길을 지도에 그려 둔다(날 칩을 누른 것이 아니다)
+  await y.page.getByRole('button', { name: '따라가기 켜기' }).click();
+  await menu(y.page, 'closed');
+  clock = Date.now() - 600 * 1000;
+  let Y1 = await move(y.page, [C1[0] + 60, C1[1] + 520], [1, 0], 1.4, 1, { ahead: S21 }); // 첫 위치: 내 자리로 가까이 간다
+  await y.page.waitForTimeout(2800);
+  // 손으로 지도를 끌어 둔다: 그 뒤로는 보는 곳이 나를 따라오지 않으니, 지도가 움직이면 날이 넘어간 탓이다.
+  const ybox = await y.page.locator('.map-frame').boundingBox();
+  await y.page.mouse.move(ybox.x + 200, ybox.y + 300);
+  await y.page.mouse.down();
+  await y.page.mouse.move(ybox.x + 150, ybox.y + 350, { steps: 5 });
+  await y.page.mouse.up();
+  await y.page.waitForTimeout(1200);
+  await menu(y.page, 'full');
+  await y.page.locator('.me-part h3:has-text("걸은 길")').scrollIntoViewIfNeeded().catch(() => {});
+  await y.page.waitForTimeout(400);
+  const y0 = { s: await say(y.page), line: await drawn(y.page), v: await view(y.page), roll: await rolls(y.page), chips: (await chips(y.page)).length };
+  let fed = 0;
+  for (; fed < 14 && !/^오늘 걸은 길/.test(await say(y.page)); fed += 1) Y1 = await move(y.page, Y1, [1, 0], 1.4, 1, { ahead: S21 });
+  // 그려진 길은 걷는 모습(길어야 2.5초)이 끝날 때 다시 그린다: 바뀔 때까지 기다린다.
+  for (let i = 0; i < 16 && (await drawn(y.page)) === y0.line; i += 1) await y.page.waitForTimeout(250);
+  const y1 = { s: await say(y.page), line: await drawn(y.page), v: await view(y.page), roll: await rolls(y.page), chips: await chips(y.page) };
+  check(/^1월 20일 걸은 길/.test(y0.s) && y0.chips === 0 && y0.line.split(' ').length === 12, `어제 길만 있는 폰을 열면 어제가 보이고 고르는 칸은 없다 ("${y0.s.slice(0, 16)}")`);
+  check(/^오늘 걸은 길/.test(y1.s) && y1.chips.length === 2 && y1.chips[1].name === '오늘' && y1.chips[1].on && !y1.chips[0].on && y1.line !== y0.line && y1.line.length > 0,
+    `날 칩을 누르지 않은 채 걸으면 오늘 길이 생기는 때에 글 · 눌린 칩 · 그려진 길이 오늘로 넘어간다 ("${y0.s.slice(0, 12)}" → "${y1.s.slice(0, 12)}" · 칩 ${y1.chips.map((c) => `${c.name}${c.on ? '*' : ''}`).join(' ') || '없음'} · 위치 ${fed + 1}번째에)`);
+  check(same(y0.v, y1.v) && y0.roll === y1.roll, `그때 지도 자리와 배율은 그대로고 쪽 · 판도 구르지 않는다 (보는 곳 ${y0.v.map((n) => n.toFixed(0)).join(',')} → ${y1.v.map((n) => n.toFixed(0)).join(',')} · 쪽/판 ${y0.roll} → ${y1.roll})`);
+  // 지난 날(1/20)을 눌러 본 뒤 「오늘」 칩을 누르면 다시 오늘을 따라간다. 자정을 넘기면 새 날의 길이 생길 때 새 날로 넘어간다.
+  await menu(y.page, 'closed');
+  await stopFollow(y.page);
+  await menu(y.page, 'full');
+  if (y1.chips.length === 2) { await pick(y.page, '2027-01-20'); await pick(y.page, '2027-01-21'); }
+  const sToday = await say(y.page);
+  await y.page.evaluate((d) => { window.__shift += d; }, DAYMS); // 폰의 날짜가 1/22가 됐다(쪽은 그대로 열려 있다)
+  await y.page.getByRole('button', { name: '따라가기 켜기' }).click();
+  await menu(y.page, 'closed');
+  clock += 120 * 1000;
+  Y1 = await move(y.page, [Y1[0], Y1[1] + 40], [1, 0], 1.4, 1, { ahead: S21 + DAYMS });
+  await menu(y.page, 'full');
+  const sMid = await say(y.page), cMid0 = await chips(y.page);
+  for (let i = 0; i < 14 && !/^오늘 걸은 길/.test(await say(y.page)); i += 1) Y1 = await move(y.page, Y1, [1, 0], 1.4, 1, { ahead: S21 + DAYMS });
+  const sNext = await say(y.page), cNext = await chips(y.page);
+  check(/^오늘 걸은 길/.test(sToday) && /^1월 21일 걸은 길/.test(sMid) && /^오늘 걸은 길/.test(sNext) && cNext.map((c) => c.name).join() === '1/20,1/21,오늘' && cNext[2].on,
+    `「오늘」 칩을 누르면 오늘을 따라간다: 자정을 넘기면 그 날은 날짜로 불리고("${sMid.slice(0, 10)}"), 새 날의 길이 생기면 새 날로 넘어간다 ("${sNext.slice(0, 10)}" · 칩 ${cNext.map((c) => `${c.name}${c.on ? '*' : ''}`).join(' ')}${cMid0.length ? '' : ' · 자정 직후 칩 없음'})`);
+  // 사람이 누른 지난 날은 자정을 넘기고 걸어도 그대로다.
+  await menu(y.page, 'closed');
+  await stopFollow(y.page);
+  await menu(y.page, 'full');
+  if (cNext.length === 3) await pick(y.page, '2027-01-20');
+  await y.page.evaluate((d) => { window.__shift += d; }, DAYMS); // 1/23
+  await y.page.getByRole('button', { name: '따라가기 켜기' }).click();
+  await menu(y.page, 'closed');
+  clock += 120 * 1000;
+  await move(y.page, [Y1[0], Y1[1] + 40], [1, 0], 1.4, 14, { ahead: S21 + 2 * DAYMS });
+  await menu(y.page, 'closed');
+  await stopFollow(y.page);
+  await menu(y.page, 'full');
+  const sPin = await say(y.page), cPin = await chips(y.page), trPin = await trail(y.page);
+  check(/^1월 20일 걸은 길/.test(sPin) && cPin.length === 4 && cPin[0].on && cPin[3].name === '오늘' && (trPin?.days?.['2027-01-23']?.length || 0) >= 2,
+    `사람이 누른 지난 날은 자정을 넘기고 걸어도 그대로다 ("${sPin.slice(0, 10)}" · 칩 ${cPin.map((c) => `${c.name}${c.on ? '*' : ''}`).join(' ')} · 새 날 ${trPin?.days?.['2027-01-23']?.length || 0}점)`);
+  t.info(`8번(어제 길만 있는 폰으로 1/21에 걷기 → 자정 두 번): "${y0.s.slice(0, 16)}" → "${y1.s.slice(0, 14)}" → 자정 뒤 "${sMid.slice(0, 14)}" → "${sNext.slice(0, 12)}" → 1/20을 누르고 자정 뒤 "${sPin.slice(0, 14)}" · 오늘로 넘어갈 때(위치 ${fed + 1}번째) 지도가 보는 곳 ${y0.v.map((n) => n.toFixed(0)).join(',')} → ${y1.v.map((n) => n.toFixed(0)).join(',')} · 쪽/판 구름 ${y0.roll} → ${y1.roll}`);
+  await y.context.close();
+
+  // ---- 9. 「걸은 길 지우기」는 모든 날을 지운다: 날이 둘 넘으면 단추와 묻는 글이 며칠 치를 모두 지우는지 말한다
+  const z = await t.phone({ map: '2d', init: GEO, timezoneId: 'Asia/Seoul' });
+  await z.context.addInitScript(SHIFT);
+  watch(z.page);
+  await open(z.page);
+  await z.page.evaluate(([v, s]) => { localStorage.setItem('ces2027.trail.v1', v); localStorage.setItem('test.shift', String(s)); }, [TEN, S21]);
+  await open(z.page);
+  await menu(z.page, 'full');
+  await pick(z.page, '2027-01-09');
+  const acts = () => z.page.locator('.me-part .actions').last().locator('button').allInnerTexts();
+  const before9 = await acts();
+  await z.page.locator('.me-part .actions').last().scrollIntoViewIfNeeded().catch(() => {});
+  await t.shot(z.page, '390-밝게-지우기-누르기전');
+  await z.page.locator('.me-part .actions').last().locator('button').nth(1).click();
+  await z.page.waitForTimeout(200);
+  const ask9 = await acts(), kept9 = Object.keys((await trail(z.page))?.days || {}).length;
+  await t.shot(z.page, '390-밝게-지우기-묻는글');
+  await z.page.locator('.me-part .actions').last().locator('button').nth(1).click();
+  await z.page.waitForTimeout(300);
+  const left9 = Object.keys((await trail(z.page))?.days || {}).length, s9 = await say(z.page);
+  check(before9[0] === '1월 9일 걸은 길 숨기기' && /^걸은 길 지우기/.test(before9[1]) && /10일 치 모두/.test(before9[1]) && /^한 번 더 누르면 10일 치를 모두 지운다$/.test(ask9[1]) && kept9 === 10,
+    `1/9를 골라 보는 중에도 지우기 단추와 묻는 글이 열흘 치를 모두 지운다고 말한다 (단추 "${before9.join('" · "')}" → 묻는 글 "${ask9[1]}" · 그때까지 남은 날 ${kept9})`);
+  check(left9 === 0 && s9 === '걸은 길을 지웠다.', `한 번 더 누르면 말한 대로 모든 날이 지워진다 (남은 날 ${left9} · "${s9}")`);
+  // 가장 좁은 폰(360px) · 글자 가장 크게: 길어진 단추와 묻는 글이 잘리거나 화면 밖으로 나가지 않는다.
+  const n = await t.phone({ width: 360, height: 740, map: '2d', init: GEO, timezoneId: 'Asia/Seoul' });
+  await n.context.addInitScript(SHIFT);
+  watch(n.page);
+  await open(n.page);
+  await n.page.evaluate(([v, s]) => { localStorage.setItem('ces2027.trail.v1', v); localStorage.setItem('test.shift', String(s)); localStorage.setItem('ces2027.text.v1', JSON.stringify(4)); }, [TEN, S21]);
+  await open(n.page);
+  await menu(n.page, 'full');
+  const box9 = () => n.page.evaluate(() => {
+    const b = [...document.querySelectorAll('.me-part .actions')].pop().querySelectorAll('button')[1];
+    const r = b.getBoundingClientRect();
+    return { text: b.innerText, left: Math.round(r.left), right: Math.round(r.right), h: Math.round(r.height), cut: b.scrollWidth > b.clientWidth + 1, wide: document.documentElement.scrollWidth - innerWidth };
+  });
+  await n.page.locator('.me-part .actions').last().scrollIntoViewIfNeeded().catch(() => {});
+  const nb = await box9();
+  await t.shot(n.page, '360-글자가장크게-지우기-누르기전');
+  await n.page.locator('.me-part .actions').last().locator('button').nth(1).click();
+  await n.page.waitForTimeout(200);
+  const na = await box9();
+  await t.shot(n.page, '360-글자가장크게-지우기-묻는글');
+  const in9 = (b) => b.left >= 0 && b.right <= 360 && !b.cut && b.wide <= 0 && b.h >= 44;
+  check(in9(nb) && in9(na),
+    `360px · 글자 가장 크게에서도 지우기 단추와 묻는 글이 잘리지 않고 화면 안에 있다 ("${nb.text}" → "${na.text}" · 단추 ${nb.left}~${nb.right}px 높이 ${nb.h} · 묻는 글 ${na.left}~${na.right}px 높이 ${na.h} · 쪽 넘침 ${Math.max(nb.wide, na.wide)})`);
+  await n.context.close();
+  t.info(`9번(열흘 치, 1/9를 골라 보는 중): 단추 "${before9.join('" · "')}" → 묻는 글 "${ask9[1]}" → "${s9}"`);
+  await z.context.close();
 
   check(consoleErrors.length === 0, `콘솔 오류 0 (${consoleErrors.length}개${consoleErrors.length ? `: ${consoleErrors.slice(0, 3).join(' | ')}` : ''})`);
 });
