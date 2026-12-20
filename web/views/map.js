@@ -371,6 +371,7 @@ export async function render({ rest = [] } = {}) {
   }
   // 실제 길 그물(오픈스트리트맵 길 · 실내 통로). 지도가 뜬 뒤 한 번 만들고, 만들어지면 길을 다시 그린다. 없으면 곧게 잇는다.
   let roadNet = null;
+  let lookLater = null; // 길 자료가 들어오기 전에 누른 「길 보기」
   let osmDoc = null, osmReady = false; // 길 찾기(web/wayfind.js)가 쓰는 원본. 못 받아도 홀 안의 길은 찾는다
   let railLines = []; // 모노레일 줄(세계 좌표). 타고 있을 때 이름을 붙이는 데만 쓴다
   let navPath = null; // 길 안내 선: { pts: 길의 모든 점, meters: 길을 따라 잰 거리(곧게 이었으면 null) }
@@ -391,6 +392,8 @@ export async function render({ rest = [] } = {}) {
     mapx.dataset.waynet = '1'; // 시험이 기다리는 표시
     drawMe?.();
     if (nav && navFollow) navView();
+    lookLater?.();
+    lookLater = null;
   }));
   getOsm().then((m) => {
     if (!m?.roads?.length) return;
@@ -1117,12 +1120,15 @@ export async function render({ rest = [] } = {}) {
         spot && place && (g.kind === 'same-place' || sameHall) && g.kind !== 'other-campus' ? el('button', { class: 'btn', type: 'button', text: at ? '내 자리에서 길 보기' : '홀 입구에서 길 보기', onclick: async () => {
           routeTarget = key;
           drawMe();
-          const path = held.pick?.way?.legs.flatMap((l) => l.pts);
-          if (path?.length) goBox(pad(bbox(path), 40)); else if (route) window.open(route, '_blank', 'noopener');
+          // 길 자료가 아직 안 들어왔으면(막 연 지도) 들어온 뒤에 보인다
+          lookLater = () => { const path = routeTarget === key && held.pick?.way?.legs.flatMap((l) => l.pts); if (path?.length) goBox(pad(bbox(path), 40)); return !!path?.length; };
+          if (!osmReady) return;
+          if (!lookLater() && route) window.open(route, '_blank', 'noopener');
+          lookLater = null;
         } }) : null,
         g.kind === 'unknown' ? el('button', { class: 'btn ghost', type: 'button', text: '내 자리 넣기', onclick: () => { sheet.close(); sheet.setState('full'); requestAnimationFrame(() => { boothInput.scrollIntoView({ block: 'center' }); boothInput.focus({ preventScroll: true }); }); } }) : null,
         route && (g.maps || g.kind === 'other-campus') ? out(route, '구글맵 길찾기', g.kind === 'other-campus' || g.kind === 'outside' ? 'btn' : 'btn ghost') : null),
-      indoorPaths.halls[place?.k] ? el('p', { class: 'note', text: '홀 안 길은 짐작이다.' }) : null);
+      spot ? el('p', { class: 'note', text: '점선으로 된 길은 대략이다.' }) : null);
   }
 
   // 부스(점)를 누르면: 회사가 하나면 그 회사 카드, 여럿이면 목록.
