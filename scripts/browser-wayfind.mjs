@@ -20,7 +20,7 @@ await run({ title: 'wayfind', timeout: 20000 }, async (t) => {
   const STOPS = [pick('LVCC_N', 0.2), pick('LVCC_N', 0.8), pick('LVCC_C', 0.7), pick('LVCC_C', 0.1), pick('LVCC_W', 0.5), pick('VEN_AD', 0.5), pick('VEN_G', 0.3), pick('VEN_G', 0.9)];
   const PLAN = { 이름: '지어낸 동선', 동선: [
     { 날: '2027-01-06', 줄: STOPS.map((s, i) => ({ id: `w${i + 1}`, 때: `${String(9 + i).padStart(2, '0')}:00`, 글: `연습 회사 ${i + 1}`, 부스: s.booth, ...(i ? { 탈것: i === 5 ? '셔틀' : '걸어서' } : {}) })) },
-    { 날: '2027-01-07', 줄: [pick('LVCC_S1', 0.3), pick('LVCC_S1', 0.7)].map((s, i) => ({ id: `v${i + 1}`, 때: `1${i}:00`, 글: `연습 둘째 날 ${i + 1}`, 부스: s.booth })) }] };
+    { 날: '2027-01-07', 줄: [pick('LVCC_S1', 0.3), pick('LVCC_S1', 0.7), pick('LVCC_W', 0.5), { booth: `${[...boxes.keys()].find((k) => k.startsWith('FONT|')).split('|')[1]}@FONT` }].map((s, i) => ({ id: `v${i + 1}`, 때: `1${i}:00`, 글: `연습 둘째 날 ${i + 1}`, 부스: s.booth })) }] };
   const floorY = (k) => places.places.find((p) => p.k === k).floorY ?? 0;
   const building = (k) => places.gpsAreas.find((a) => a.places.includes(k))?.ko || k;
 
@@ -106,6 +106,17 @@ await run({ title: 'wayfind', timeout: 20000 }, async (t) => {
   check(cut.some((l) => l.alpha < 0.5) && cut.some((l) => l.alpha === 1) && m(half) < m(full) && view0 === view1, `걸으면 지나온 길은 옅게 남고 남은 거리가 준다 (${m(full)}m → ${m(half)}m). 지도는 저절로 움직이지 않는다 (${view0 === view1})`);
   await page.locator('.navbar button', { hasText: '끝내기' }).click();
   check(await page.locator('.route-nav polyline').count() === 0, '「끝내기」를 누르면 길이 지워진다');
+
+  // ---- 4-1. 길이 끊긴 걸음(층을 오르는 곳을 모르는 건물): 모른다는 말이 다른 글에 가리지 않는다
+  await page.evaluate(() => localStorage.removeItem('ces2027.where.v1'));
+  await cold('#/map/day/2/v4');
+  await page.locator('.stop-card button', { hasText: '길 안내 시작' }).click();
+  await page.waitForFunction(() => document.querySelector('.route-nav polyline') && /끝내기/.test(document.querySelector('.navbar').innerText));
+  const lostTags = await tags(page);
+  await page.evaluate(() => document.querySelector('#view > .page').mapApi.menu('full'));
+  const lostSteps = await page.locator('.way-steps li').allTextContents();
+  check(lostTags.length > 1 && lostTags.at(-1) === '여기부터 모름' && lostSteps.some((x) => /길을 모른다. 안내판을 본다/.test(x)), `길이 끊긴 걸음은 모른다고 말하고, 그 말이 맨 위에 보인다 (${lostTags.join(' · ')})`);
+  await page.locator('.navbar button', { hasText: '끝내기' }).click();
 
   // ---- 6. 고른 부스까지 「홀 입구에서 길 보기」
   await page.evaluate(() => localStorage.removeItem('ces2027.where.v1'));

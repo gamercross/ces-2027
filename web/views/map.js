@@ -730,11 +730,22 @@ export async function render({ rest = [] } = {}) {
     return wayNet;
   }
   // 처음 누를 때 기다리지 않게 세상과 바닥 그물을 쉴 때 하나씩 미리 지어 둔다. 들를 곳이 있는 바닥부터.
-  let warming = false;
+  // 그물 하나에 수십 ms가 든다(배치도의 홀은 더). 손가락이 지도를 움직이는 동안과 뗀 뒤 잠깐은 짜지 않는다.
+  const HAND_REST = 700;
+  let warming = false, handAt = -HAND_REST;
+  for (const t of ['pointerdown', 'pointermove', 'pointerup', 'wheel']) mapx.addEventListener(t, () => { handAt = performance.now(); }, { capture: true, passive: true });
   function warmWays() {
     if (warming) return;
     warming = true;
-    idleDo(() => { warming = false; if (mapx.isConnected && ways()?.warm(pins.map((p) => p.place?.k || (p.booth ? splitBooth(p.booth).place : '')))) warmWays(); });
+    const go = () => {
+      const rest = handAt + HAND_REST - performance.now();
+      if (rest > 0 && mapx.isConnected) { setTimeout(() => idleDo(go), rest); return; }
+      warming = false;
+      if (!mapx.isConnected || !ways()?.warm(pins.map((p) => p.place?.k || (p.booth ? splitBooth(p.booth).place : '')))) return;
+      mapx.dataset.warm = String(Number(mapx.dataset.warm || 0) + 1); // 시험이 센다
+      warmWays();
+    };
+    idleDo(go);
   }
   const placeOfFloor = (id) => wayNet?.surfaces.get(id)?.places[0];
   const floorName = (id) => (id?.startsWith('f:') ? plan.buildingOf.get(plan.floors.get(id.slice(2)).b).ko : placeBy.get(placeOfFloor(id))?.ko || '');
@@ -791,7 +802,7 @@ export async function render({ rest = [] } = {}) {
   // 길 위의 짧은 글(「↑ 2층」 「↰」): 화면에서 늘 같은 크기 · 바로 선 채. 3D에는 글자로 넘긴다.
   function tagWay(list) {
     const back = rot ? ` rotate(${(-rot * 180 / Math.PI).toFixed(2)})` : '';
-    for (const x of list) {
+    for (const x of [...list].sort((a, b) => (a.k === 'gap') - (b.k === 'gap'))) { // 「여기부터 모름」은 맨 위에: 다른 글에 가리면 모르는 길을 아는 길로 읽는다
       over.tags.push({ x: x.at[0], z: x.at[1], text: x.tag });
       const w = Math.max(22, textWidth(x.tag, LABEL) + 12);
       const g = svg('g', { class: 'way-tag', transform: `translate(${x.at[0]} ${x.at[1]})${back} scale(${unitNow().toFixed(4)})` },

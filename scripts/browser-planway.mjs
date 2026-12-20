@@ -1,7 +1,7 @@
 // 브라우저 시험: 정식 배치도를 넣은 폰의 길 안내 — 배치도의 층 · 벽 · 문으로 걷고, 층을 모르는 GPS · 배치도에 없는 번호 · 대답하지 않는 저장소에서도 거짓으로 안내하지 않는다. 크롬 · WebKit 둘 다.
 //   1. 걸음마다 화면에 그려진 줄을 그 층의 칸 · 벽 · 문짝으로 잰다(scripts/wayfind-lib.mjs). 켜지 않은 층의 길은 옅고, 안내를 시작하면 걷기 시작하는 층이 켜지며, 길이 위아래 줄에 가리지 않는다.
 //   2. GPS로 2층에서 2층으로 갈 때 1층에서 떠나지 않는다. 층 단추를 누르면 그 층에서 떠난다.
-//   3. 배치도에 없는 번호: 점선 · 「대략」 · 속이 빈 핀.   4. 번호로 자리를 맞추면 「정식 배치도의 것이다」.   5. 폰의 저장소가 멈춰도 지도는 배치도 없이 열린다.
+//   3. 배치도에 없는 번호: 점선 · 「대략」 · 속이 빈 핀.   4. 번호로 자리를 맞추면 「정식 배치도의 것이다」.   5. 지도를 미는 동안 바닥 그물을 짜지 않는다.   6. 폰의 저장소가 멈춰도 지도는 배치도 없이 열린다.
 // 배치도와 동선은 모두 지어낸 것이다(scripts/fake-planfile.mjs).
 // 쓰는 법: node scripts/browser-planway.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]
 
@@ -84,7 +84,20 @@ await run({ title: 'planway', timeout: 20000 }, async (t) => {
   check(/정식 배치도의 것이다/.test(note) && Math.hypot(me.x - STOPS[0].x, me.z - STOPS[0].z) < 1, `번호로 맞추면 배치도의 자리에 서고 그렇게 말한다 ("${note}")`);
   await page.evaluate(() => localStorage.removeItem('ces2027.where.v1'));
 
-  // ---- 5. 저장소가 대답하지 않는 폰
+  // ---- 5. 손가락이 움직이는 동안은 바닥 그물을 짜지 않는다(배치도의 홀은 그물 하나에 화면이 멈칫한다)
+  await cold(page, '#/map');
+  const warm = await page.evaluate(async () => {
+    const m = document.querySelector('.mapx'), f = document.querySelector('.map-frame'), n = () => Number(m.dataset.warm || 0), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const poke = () => f.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 9, pointerType: 'touch' }));
+    poke(); await wait(60); const a = n();
+    for (let i = 0; i < 60; i += 1) { poke(); await wait(30); }
+    const b = n();
+    for (let i = 0; i < 100 && n() === b; i += 1) await wait(50);
+    return [a, b, n()];
+  });
+  check(warm[0] === warm[1] && warm[2] > warm[1], `지도를 미는 동안 바닥 그물을 짜지 않고, 손을 떼면 이어서 짠다 (${warm.join(' → ')})`);
+
+  // ---- 6. 저장소가 대답하지 않는 폰
   await page.addInitScript(() => { IDBFactory.prototype.open = () => ({}); });
   const t0 = Date.now();
   await cold(page, '#/map');
