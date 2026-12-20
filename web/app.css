@@ -234,6 +234,8 @@ body:has(.mappage) .bar .tag { display: none; }
 .segs .seg { flex: 1 0 auto; }
 /* 날짜 칩은 여섯 개까지(1/5 ~ 1/9 + 미정) 360px 한 줄에 들어가게 칸을 똑같이 나눠 줄인다. 넘치면 칩 줄 안에서 민다. */
 .segs .seg.daychip { flex: 1 1 0; padding: 0 4px; }
+/* 걸은 길의 날 칩(지도의 내 위치 묶음): 날이 열흘 넘게 쌓인다. 칸을 글자만큼 잡아 거리(1.2km)가 칩 안에서 잘리지 않게 하고, 넘치면 칩 줄 안에서 민다. */
+.segs.trail-days .seg.daychip { flex: 1 0 auto; padding: 0 10px; }
 .toggles { display: flex; flex-wrap: wrap; gap: 6px; }
 .toggle { flex: 1 1 auto; justify-content: flex-start; gap: var(--s2); }
 .toggle input { width: 20px; height: 20px; accent-color: var(--accent); }

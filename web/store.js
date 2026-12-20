@@ -22,6 +22,9 @@ export function save(name, value) {
   }
 }
 
+// 저장 공간을 읽을 수 있나. 못 읽으면 막혀 있는 것이다(쿠키를 막은 폰 등). 꽉 찬 것과 다르다: 비워도 적지 못한다.
+export const storeOpen = () => { try { return localStorage.length >= 0; } catch { return false; } };
+
 // 화면 테마: 'auto'(폰 설정 따름) · 'light' · 'dark'. theme.js가 첫 그림 전에 읽는다.
 export const getTheme = () => { const v = load('theme.v1', 'auto'); return v === 'light' || v === 'dark' ? v : 'auto'; };
 export const setTheme = (v) => save('theme.v1', v);
