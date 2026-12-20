@@ -1,6 +1,6 @@
 // 브라우저 시험: 걸어가는 길(R89) — 줄이 부스 · 방 · 벽을 뚫지 않고 통로 · 문 · 오르내리는 곳으로 가는지 본다. 크롬 · WebKit 둘 다.
 //   1. 날을 보는 동안 길은 「지금 → 다음 한 곳」 하나뿐이다(나머지는 번호로만).  2. 길 안내: 걸음마다 뚫는 곳 0 · 층이 다르면 오르내리는 곳 · 건물이 다르면 문 · 어림이면 점선과 「대략」.
-//   3. 「다음」으로 다음 한 곳.  4. 걸은 만큼 옅어지고 남은 거리가 준다. 지도는 저절로 움직이지 않는다.  5. 3D도 같은 길 · 같은 표시.  6. 고른 부스까지 「홀 입구에서 길 보기」.
+//   2-1. 짐작한 문은 문마다 점선과 「대략」(퐁텐블로).  3. 「다음」으로 다음 한 곳.  4. 걸은 만큼 옅어지고 남은 거리가 준다. 지도는 저절로 움직이지 않는다.  5. 3D도 같은 길 · 같은 표시.  6. 고른 부스까지 「홀 입구에서 길 보기」.
 // 잣대(scripts/wayfind-lib.mjs)는 지도 코드와 따로 짰고 화면에 그려진 줄만 잰다. 앞 판의 지도에 대면 빨강이다.
 // 동선은 모두 지어낸 것이다(이 저장소는 공개다). 부스는 받은 자료에서 자리 차례로 고른다.
 // 쓰는 법: node scripts/browser-wayfind.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]
@@ -116,6 +116,18 @@ await run({ title: 'wayfind', timeout: 20000 }, async (t) => {
   await page.evaluate(() => document.querySelector('#view > .page').mapApi.menu('full'));
   const lostSteps = await page.locator('.way-steps li').allTextContents();
   check(lostTags.length > 1 && lostTags.at(-1) === '여기부터 모름' && lostSteps.some((x) => /길을 모른다. 안내판을 본다/.test(x)), `길이 끊긴 걸음은 모른다고 말하고, 그 말이 맨 위에 보인다 (${lostTags.join(' · ')})`);
+  await page.locator('.navbar button', { hasText: '끝내기' }).click();
+
+  // ---- 2-1. 문마다: 짐작한 문을 지나는 자리는 점선이고 「대략」이라고 말한다. 퐁텐블로는 적힌 문으로 들어간다
+  await cold('#/map/day/2/v3');
+  await page.locator('.stop-card button', { hasText: '길 안내 시작' }).click();
+  await page.locator('.navbar button', { hasText: /^다음$/ }).click();
+  await page.waitForFunction(() => /연습 둘째 날 4/.test(document.querySelector('.navbar').innerText) && document.querySelector('.route-nav polyline'));
+  const hotel = await linesOf(page, '.route-nav polyline');
+  await page.evaluate(() => document.querySelector('#view > .page').mapApi.menu('full'));
+  const hotelSteps = await page.locator('.way-steps li').allTextContents();
+  const doors = hotel.flatMap((l) => judge(l.pts).guess.filter(([k]) => k.startsWith('FONT')).map(([k, x, z]) => ({ k, x, z, style: l.style })));
+  check(doors.length > 0 && doors.every((d) => d.style === 'dots') && hotelSteps.some((x) => /문을 지나 퐁텐블로/.test(x)) && hotelSteps.some((x) => /로비를 지난다 \(자리는 대략\)/.test(x)), `퐁텐블로로 들어가는 짐작한 문은 점선이고 「대략」이라고 말한다 (${doors.map((d) => `${d.k} ${Math.round(d.x)},${Math.round(d.z)} ${d.style}`).join(' · ') || '문 없음'} · ${hotelSteps.filter((x) => /문을|로비/.test(x)).join(' / ')})`);
   await page.locator('.navbar button', { hasText: '끝내기' }).click();
 
   // ---- 6. 고른 부스까지 「홀 입구에서 길 보기」

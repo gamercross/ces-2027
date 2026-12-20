@@ -200,7 +200,7 @@ check(fixProblem(null, { lat: 36.1324, lng: -115.1523, accuracy: 80, at: 1000 })
   `홀 입구 짐작 자료: 공식 지도 출처 ${paths.read}, 홀 ${Object.keys(paths.halls).length}곳`);
   // 걸어가는 길(R89): 지어낸 부스(홀마다 가로 6m · 세로 3m 칸을 통로 3m로 늘어놓은 것)로 본다. 잣대는 따로 짠 scripts/wayfind-lib.mjs.
   const { findWay, floorAt, makeWorld } = await import('../web/wayfind.js');
-  const { cutAt, linesOf, progress, rideOf, stepsOf } = await import('../web/wayview.js');
+  const { cutAt, floorOn, linesOf, progress, rideOf, stepsOf } = await import('../web/wayview.js');
   const { cross, judgeOf, sum } = await import('./wayfind-lib.mjs');
   const { inside, layout } = await import('../web/geo.js');
   const osm = await json('data/osm-map.json'), L = layout(placesAll), boxes = new Map();
@@ -216,6 +216,14 @@ check(fixProblem(null, { lat: 36.1324, lng: -115.1523, accuracy: 80, at: 1000 })
   const world = makeWorld({ places: placesAll, osm, guess: paths, boxes });
   const judge = judgeOf({ places: placesAll, osm, guess: paths, boxes });
   const group = (k) => placesAll.gpsAreas.find((g) => g.places.includes(k))?.ko || k, high = (k) => placesAll.places.find((p) => p.k === k).floorY ?? 0;
+  // 짐작 문마다: 그 자리를 지나는 줄이 점선이고, 그 자리(12m 안)에 「대략」이라고 말하는 문 안내가 있나. 걸음 어딘가의 「대략」 하나로 넘기지 않는다.
+  //   둘레를 스치기만 하고(앞뒤 2m가 같은 쪽) 지나가지 않은 자리는 문을 지난 것이 아니다.
+  const passes = (way, k, [x, z]) => {
+    const pts = way.legs.filter((l) => l.kind !== 'rise' && l.kind !== 'door').flatMap((l) => l.pts), poly = L.list.find((p) => p.k === k).world, walk = [];
+    pts.forEach((q, i) => { const p = pts[i - 1], n = p ? Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 0.5) : 0; for (let j = 1; j <= n; j += 1) walk.push([p[0] + ((q[0] - p[0]) * j) / n, p[1] + ((q[1] - p[1]) * j) / n]); });
+    return walk.some((q, i) => Math.hypot(q[0] - x, q[1] - z) < 1.5 && inside(walk[Math.max(0, i - 4)], poly) !== inside(walk[Math.min(walk.length - 1, i + 4)], poly));
+  };
+  const bareDoors = (way, from, to) => { const said = stepsOf(way).filter((x) => x.k === 'door' && /대략/.test(x.text)).map((x) => x.at); return linesOf(way).flatMap((l) => judge(l.pts, from.at, to.at).guess.filter(([k, x, z]) => passes(way, k, [x, z])).filter(([, x, z]) => l.style !== 'dots' || !said.some((p) => Math.hypot(p[0] - x, p[1] - z) < 12))); };
   const out = { n: 0, none: 0, cut: 0, floor: 0, door: 0, hidden: 0, known: 0, guess: 0, mute: 0 };
   for (const a of HALLS) for (const b of HALLS) for (const [f, g] of [[0.15, 0.8], [0.6, 0.35]]) {
     const from = at(a, f), to = at(b, g), way = findWay(world, from, to);
@@ -225,12 +233,22 @@ check(fixProblem(null, { lat: 36.1324, lng: -115.1523, accuracy: 80, at: 1000 })
     out.cut += hits.reduce((n, h) => n + sum(h), 0);
     out.known += hits.reduce((n, h) => n + h.known.length, 0);
     out.guess += guess;
-    if (guess && !stepsOf(way).some((x) => /대략/.test(x.text))) out.mute += 1; // 짐작 문을 지나면서 「대략」이라고 말하지 않은 걸음
+    out.mute += bareDoors(way, from, to).length;
     if (a !== b && group(a) === group(b) && Math.abs(high(a) - high(b)) >= 6 && !way.legs.some((l) => l.kind === 'rise')) out.floor += 1;
     if (group(a) !== group(b) && !way.legs.some((l) => l.kind === 'door')) out.door += 1;
     if (way.legs.some((l) => l.kind === 'walk' && l.known)) out.hidden += 1; // 부스 자리가 어림인 홀의 길을 아는 길이라고 하면 안 된다
   }
-  check(out.n === 72 && !out.none && !out.cut && !out.floor && !out.door && !out.hidden && !out.mute, `길 찾기: 지어낸 부스 ${boxes.size}칸 사이의 걸음 ${out.n}개가 모두 이어지고, 부스 · 방 · 벽을 뚫은 곳 ${out.cut} · 아는 문 ${out.known} · 짐작 문 ${out.guess}(「대략」이라고 안 한 걸음 ${out.mute}) · 층이 다른데 오르내리는 곳이 없는 것 ${out.floor} · 건물이 다른데 문이 없는 것 ${out.door} · 어림을 숨긴 것 ${out.hidden}`);
+  check(out.n === 72 && !out.none && !out.cut && !out.floor && !out.door && !out.hidden && !out.mute, `길 찾기: 지어낸 부스 ${boxes.size}칸 사이의 걸음 ${out.n}개가 모두 이어지고, 부스 · 방 · 벽을 뚫은 곳 ${out.cut} · 아는 문 ${out.known} · 짐작 문 ${out.guess}(실선이거나 「대략」이 없는 자리 ${out.mute}) · 층이 다른데 오르내리는 곳이 없는 것 ${out.floor} · 건물이 다른데 문이 없는 것 ${out.door} · 어림을 숨긴 것 ${out.hidden}`);
+  // 부스가 없는 건물까지도: 모든 홀 · 호텔과 웨스트 홀 사이를 오가며 짐작 문마다 본다. 퐁텐블로는 적힌 문(남쪽 입구)으로 들어가고, 거기서 홀까지는 점선이다.
+  {
+    const ends = L.list.filter((p) => ['hall', 'hotel'].includes(p.kind) && p.k !== 'LVCC_W').map((p) => ({ at: p.center, place: p.k })), west = at('LVCC_W', 0.5);
+    let doors = 0; const bare = [];
+    for (const e of ends) for (const [a, b] of [[west, e], [e, west]]) { const way = findWay(world, a, b); doors += linesOf(way).reduce((n, l) => n + judge(l.pts, a.at, b.at).guess.length, 0); bare.push(...bareDoors(way, a, b)); }
+    const font = { at: L.list.find((p) => p.k === 'FONT').center, place: 'FONT' }, go = findWay(world, west, font), real = placesAll.indoor.entrances.filter(([k]) => k === 'FONT_TOWER').map(([, x, z]) => [x, z]);
+    const gate = go.legs.filter((l) => l.kind === 'door' && l.known && real.some((p) => Math.hypot(p[0] - l.pts[0][0], p[1] - l.pts[0][1]) < 2)), i = go.legs.indexOf(gate[0]);
+    check(ends.length > 8 && doors > 4 && bare.length === 0 && gate.length === 1 && go.legs.slice(i + 1).every((l) => l.kind === 'rise' || !l.known) && linesOf(go).some((l) => l.style === 'solid'),
+      `짐작 문마다 점선과 「대략」: 홀 · 호텔 ${ends.length}곳을 오가는 길의 짐작 문 ${doors}자리 가운데 실선이거나 말이 없는 자리 ${bare.length}${bare.length ? ` (${bare.map((b) => b.join(' ')).slice(0, 6).join(' · ')})` : ''}. 퐁텐블로는 적힌 문으로 들어가고 그 안은 점선이다(${gate.length})`);
+  }
   // 루프(테슬라가 다니는 굴)는 걷는 길도 문의 근거도 아니다: 걷는 길 자료에 한 토막도 없고, 굴이 건물 둘레 밑을 지나는 자리에 문이 서지 않는다.
   {
     const two = (flat) => { const o = []; for (let i = 0; i + 1 < flat.length; i += 2) o.push([flat[i], flat[i + 1]]); return o; };
@@ -267,6 +285,11 @@ check(fixProblem(null, { lat: 36.1324, lng: -115.1523, accuracy: 80, at: 1000 })
   const same = findWay(inn, { at: me, ...floorAt(inn, me, goal) }, goal), low = findWay(inn, { at: me, ...floorAt(inn, me, goal, { picked: onFloor('f:t1'), shown: onFloor('f:t2') }) }, goal);
   check(same.legs.every((l) => l.kind !== 'rise') && same.meters < 60 && low.legs.some((l) => l.kind === 'rise') && floorAt(inn, me, { at: [0, 0], place: 'LVCC_N' }, { shown: onFloor('f:t2') }).floor === 't2' && floorAt(inn, me, { at: [0, 0], place: 'LVCC_N' }).floor === 't1' && floorAt(inn, [home[0] + 5000, home[1]], goal) === null,
     `GPS로 2층에서 2층으로: 층을 바꾸지 않고 ${Math.round(same.meters)}m. 사람이 1층을 고르면 1층에서 떠나고, 다른 건물로 갈 때는 지도에 켠 층에서 떠난다`);
+  // 앞에 있던 층을 알면 가는 곳의 층보다 먼저다: 1층에 서서 2층으로 가려는 사람에게 「도착」이라고 하지 않는다. 번호 없는 곳(층을 모르는 세션)은 가는 곳의 층을 지어내지 않는다.
+  const down = [one.booths[1].x, one.booths[1].z], was = { floor: 't1' }, climb = findWay(inn, { at: down, ...floorAt(inn, down, goal, { was }) }, goal);
+  check(climb.legs.some((l) => l.kind === 'rise') && floorAt(inn, down, goal, { was, picked: onFloor('f:t2') }).floor === 't2' && floorAt(inn, me, { at: goal.at, place: 'FONT' }, { was: { surface: 'f:t2' } }).floor === 't2'
+    && floorAt(inn, me, goal, { was: { place: 'LVCC_N' } }).floor === 't2' && floorOn(climb, 0) === 'f:t1' && floorOn(climb, climb.meters - 1) === 'f:t2',
+  '앞 곳이 1층이면 GPS로도 1층에서 떠나 에스컬레이터를 말한다. 사람이 누른 층이 그보다 먼저이고, 다른 건물의 앞 곳은 보지 않는다');
   // 배치도에 없는 번호로 가는 길은 실선이 아니다
   const blind = findWay(inn, end(one, 0), { ...end(one, 1), lost: true });
   check(linesOf(blind).some((l) => l.style === 'dots') && stepsOf(blind).some((x) => /대략/.test(x.text)), '배치도에 없는 번호로 가는 길은 점선이고 「대략」이라고 말한다');

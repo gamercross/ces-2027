@@ -27,7 +27,7 @@ import { insideNote, otherFloors, placeTag, roomPoly, spotTag } from '../floors.
 import { getMarks } from '../notify.js';
 import { getEvents } from '../store.js';
 import { entranceOf, findWay, floorAt, makeWorld } from '../wayfind.js';
-import { cutAt, minutesOf, progress, rideOf, stepsOf } from '../wayview.js';
+import { cutAt, floorOn, minutesOf, progress, rideOf, stepsOf, toward } from '../wayview.js';
 import { ROUTE_CASE, roadGraph, roadPath, routeWidth } from '../routepath.js';
 import { T, mapScale, withAlpha } from '../tokens.js';
 import { findBox } from '../mapfind.js';
@@ -754,9 +754,23 @@ export async function render({ rest = [] } = {}) {
   // 길의 끝점: 번호 점 · 안내 목적지(둘 다 x · z나 spot을 가진다) · 내 자리
   const endAt = (place, code, at) => { const b = spots.get(`${place}|${code}`) || plan?.booths.get(`${place}|${code}`); return { at, place: placeBy.has(place) ? place : undefined, code: code || '', floor: b?.floor, lost: !!b?.lost }; };
   const endOf = (p) => (p.spot ? endAt(p.place?.k, p.code, [p.spot.x, p.spot.z]) : endAt(splitBooth(p.booth).place, splitBooth(p.booth).code, [p.x, p.z]));
-  // GPS는 층을 모른다: 사람이 고른 층 → 가는 곳과 같은 건물이면 그 층 → 지도에 켠 층 → 가장 낮은 층(floorAt). gps가 참이면 짐작한 층이다.
-  const myEnd = (where, at, to) => (where?.by === 'booth' ? endAt(where.place, where.code, at)
-    : { at, gps: true, ...(ways() ? floorAt(wayNet, at, to, { picked: (s) => (F ? !!s.floor && F.picked(s.floor.id) : coveredFloors.size > 0 && !s.places.some((k) => coveredFloors.has(k))), shown: (s) => !!F && !!s.floor && F.kept(s.floor.id) }) : null) });
+  // GPS는 층을 모른다: 사람이 고른 층 → 앞에 있던 층(was) → 가는 곳과 같은 건물이면 그 층 → 지도에 켠 층 → 가장 낮은 층(floorAt). gps가 참이면 짐작한 층이다.
+  let oldCover = null; // 앞 걸음에서 고른 층(배치도 없는 폰): 다음 곳으로 넘어가면 쓰지 않는다
+  const dropPicks = () => { F?.unpick(); oldCover = coveredFloors; };
+  // 앞 곳을 떠나는 사람이 있던 바닥: 앞 곳의 층. 앞 곳의 층이 안 적혀 있으면 앞 길이 닿은 바닥.
+  // 걸어서 닿을 틈도 없이 「다음」을 눌러 넘겨 보는 중이면(1초에 2.5m보다 빨라야 닿는다) 앞 곳에 간 것이 아니다: 걷던 바닥이다.
+  const leftOf = (prev, at) => {
+    const e = endOf(prev), end = floorOn(prev.way, Infinity);
+    const skipped = prev.kind === 'me' && prev.way && Date.now() - prev.since < prev.way.meters * 400 && Math.hypot(at[0] - prev.spot.x, at[1] - prev.spot.z) > 40;
+    if (skipped) return { surface: floorOn(prev.way, prev.gone) };
+    return e.floor ? e : end ? { surface: end } : e;
+  };
+  // 안내를 새로 켰을 때의 앞 곳: 그 날 바로 앞 차례를 다녀왔으면 거기에 있던 것으로 본다
+  const seenBefore = (id) => { const now = pins.find((p) => p.id === id), list = now ? pins.filter((p) => p.day === now.day && placed(p)) : [], p = list[list.indexOf(now) - 1]; return p?.seen ? endOf(p) : null; };
+  let lastSeen = null; // 이 화면에서 마지막으로 「다녀왔다」를 누른 곳: 건너뛴 앞 차례로 되돌아갈 때도 떠나는 층은 여기다
+  const navWas = (at) => (nav.on ? { surface: nav.on } : nav.prev ? leftOf(nav.prev, at) : lastSeen || seenBefore(nav.id));
+  const myEnd = (where, at, to, was = null) => (where?.by === 'booth' ? endAt(where.place, where.code, at)
+    : { at, gps: true, ...(ways() ? floorAt(wayNet, at, to, { was, picked: (s) => (F ? !!s.floor && F.picked(s.floor.id) : coveredFloors.size > 0 && coveredFloors !== oldCover && !s.places.some((k) => coveredFloors.has(k))), shown: (s) => !!F && !!s.floor && F.kept(s.floor.id) }) : null) });
   // 날을 보는 동안의 길은 「지금 → 다음 한 곳」 하나다. 지금 = 내 자리, 모르면 바로 앞 차례, 그것도 없으면 그 홀의 입구.
   // 나머지 차례는 줄로 잇지 않는다(번호와 판의 「차례」가 말한다). 타고 가는 걸음은 걷는 길처럼 보이지 않게 얇은 끊은 선, 땅속 루프는 줄이 없다.
   // 찾은 길을 들고 있는 자리: 같은 곳으로 가는 동안에는 처음 찾은 길을 그대로 두고 온 만큼(gone)만 센다(위치가 흔들릴 때마다 길이 바뀌지 않게). 길에서 벗어나면 다시 찾는다.
@@ -776,14 +790,14 @@ export async function render({ rest = [] } = {}) {
     }
     return h.way ? { way: h.way, gone: on?.s || 0 } : null;
   }
-  const nowEnd = (to) => { const where = getWhere(), at = meMove && meShown ? meShown : myPoint(where); return at ? myEnd(where, at, to) : null; };
+  const nowEnd = (to, was) => { const where = getWhere(), at = meMove && meShown ? meShown : myPoint(where); return at ? myEnd(where, at, to, was) : null; };
   let stepKey = '';
   function drawSteps(hide = !!nav) {
     const next = hide ? null : nextOfDay();
     const pin = next ? pins.find((p) => p.id === next.id && placed(p)) : null;
     let lines = [];
     if (pin && ways()) {
-      const to = endOf(pin), at = nowEnd(to);
+      const to = endOf(pin), at = nowEnd(to, lastSeen || seenBefore(pin.id));
       const list = pins.filter((p) => p.day === pin.day), prev = list[list.indexOf(pin) - 1];
       const ride = !at && prev ? rideOf(pin.stop?.탈것) : '';
       const got = ride === 'under' ? null : wayTo('step', at, () => (prev ? endOf(prev) : entranceOf(wayNet, to)), to);
@@ -2121,9 +2135,10 @@ export async function render({ rest = [] } = {}) {
   // 시작은 작은 흰 점, 끝은 작은 핀 하나다(큰 고리는 없다: 부스 칸을 가렸다).
   function drawNav(at, where) {
     if (ways()) {
-      const got = wayTo('nav', at ? myEnd(where, at, endOf(nav)) : null, () => (nav.prev ? endOf(nav.prev) : entranceOf(wayNet, endOf(nav))), endOf(nav));
+      const got = wayTo('nav', at ? myEnd(where, at, endOf(nav), navWas(at)) : null, () => (nav.prev ? endOf(nav.prev) : entranceOf(wayNet, endOf(nav))), endOf(nav));
       if (nav.way !== (got?.way || null)) nav.steps = got ? stepsOf(got.way, { nameOf: floorName, goal: nav.code ? `부스 ${nav.code}` : '' }) : [];
       Object.assign(nav, { kind: at ? 'me' : 'start', way: got?.way || null, gone: got?.gone || 0 });
+      nav.on = at && nav.way ? floorOn(nav.way, nav.gone) : null; // 길에서 벗어나 다시 찾을 때는 걷던 바닥에서 찾는다
     }
     const way = nav.way;
     const { past, rest } = way ? cutAt(way, nav.gone) : { past: [], rest: [] };
@@ -2154,16 +2169,23 @@ export async function render({ rest = [] } = {}) {
     me.append(pin);
     paintWay();
   }
+  // GPS로 떠날 때 어느 층으로 보았는지: 「2층으로 봤다. 다르면 …」. 층이 하나뿐인 건물 · 건물 밖이면 빈 글.
+  function floorGuess() {
+    if (nav?.kind !== 'me' || getWhere()?.by !== 'gps' || !nav.way || nav.way.legs[0].kind === 'road') return '';
+    const s = wayNet.surfaces.get(nav.way.legs.find((l) => l.surface)?.surface);
+    if (!s) return '';
+    if (s.floor) return plan.buildingOf.get(s.floor.b).levels.length > 1 ? `${toward(s.floor.ko)} 봤다. 다르면 위의 층 단추를 누른다` : '';
+    const ko = placeBy.get(s.places[0])?.ko || '';
+    return [...wayNet.surfaces.values()].some((o) => o.group === s.group && Math.abs(o.lv - s.lv) >= 6 && o.place?.kind !== 'room') ? `${toward(ko.replace(/ [(·].*$/, ''))} 봤다. 다르면 부스 번호로 맞춘다` : '';
+  }
   // 판을 올리면 보이는 안내 차례(지나온 안내는 뺀다). 첫 줄은 어디에서 떠나는지다.
   const wayPart = el('section', { class: 'sheet-part way-part', hidden: true });
   function paintWay() {
     const steps = (nav?.steps || []).filter((x) => x.s >= nav.gone - 2 && !(x.k === 'rough' && x.s < 1)); // 처음부터 대략이면 아래 한 줄이 말한다
     wayPart.hidden = !nav || !steps.length;
     if (wayPart.hidden) { wayPart.replaceChildren(); return; }
-    // GPS로 떠날 때: 어느 층으로 보았는지 말한다(틀리면 사람이 층 단추를 누른다)
-    const on = nav.kind === 'me' && getWhere()?.by === 'gps' && F ? plan.floors.get(nav.way.legs.find((l) => l.surface)?.surface.slice(2)) : null;
-    const many = on && nav.way.legs[0].kind !== 'road' && plan.buildingOf.get(on.b).levels.length > 1;
-    const start = nav.kind === 'me' ? `내 자리${many ? `(${on.ko}으로 봤다. 다르면 위의 층 단추를 누른다)` : ''}에서` : nav.prev ? `앞 곳(${nav.prev.name})에서` : '입구에서';
+    const guess = floorGuess();
+    const start = nav.kind === 'me' ? `내 자리${guess ? `(${guess})` : ''}에서` : nav.prev ? `앞 곳(${nav.prev.name})에서` : '입구에서';
     wayPart.replaceChildren(el('h2', { text: '가는 길' }), el('p', { class: 'note' }, tie(`${start} 약 ${fmtDistance(nav.way.meters - nav.gone)}${nav.way.rough > 1 ? ' · 점선은 대략이다. 부스 번호 표지판을 같이 본다' : ''}${endOf(nav).lost ? ' · 이 번호는 배치도에 없어 자리를 모른다' : ''}`)),
       el('ol', { class: 'way-steps' }, steps.map((x) => el('li', { 'data-k': x.k }, tie(x.line)))));
   }
@@ -2182,7 +2204,8 @@ export async function render({ rest = [] } = {}) {
   }
   async function startNavTo(target) {
     sheet.close();
-    nav = { ...target, prev: target.prev || null };
+    nav = { ...target, prev: target.prev || null, on: null, since: Date.now() };
+    if (nav.prev) dropPicks();
     chosenBooth = spots.has(target.key) ? target.key : null;
     if (chosenBooth) showFloorOf(chosenBooth);
     nav.floors = !!F; // 길을 찾으면 걷기 시작하는 층부터 켠다(showWayFloors)
@@ -2260,22 +2283,26 @@ export async function render({ rest = [] } = {}) {
     else if (est.arrived) sub = target.code ? `도착했다 · 부스 ${target.code}를 찾는다` : '도착했다';
     else if (!est.sameCampus) sub = `${fmtDistance(est.meters)} · 다른 캠퍼스 · 걸어서 약 ${est.minutes}분 또는 셔틀`;
     else sub = `${fmtDistance(est.meters)} · 걸어서 ${est.minutes}분 · ${est.word}${est.coarse ? ' (대략)' : ' (짐작)'}`;
+    // 땅속 루프를 타고 가는 걸음: 걷는 시간만 보면 걸어가라는 말로 읽힌다. 루프가 걸리는 시간은 자료에 없어 적지 않는다. 가는 건물에 들어섰으면 말하지 않는다.
+    const loop = target.pin && rideOf(target.pin.stop.탈것) === 'under' && !est?.arrived && !(at && wayNet && target.place && wayNet.floorsOf.get(target.place.k)?.some((id) => wayNet.surfaces.get(id).group === wayNet.surfaces.get(wayNet.groundAt(at))?.group));
+    if (loop && est) sub = `루프를 탄다. 걸으면 ${est.minutes}분 · ${fmtDistance(est.meters)}${est.sameCampus ? ` · ${est.word}` : ''}`;
     if (target.pin?.stop.때) sub = `${target.pin.stop.때} · ${sub}`;
     // 바로 다음에 할 걸음 하나: 「120m 앞에서 왼쪽으로」. 내 자리를 모르면 떠나는 곳부터의 첫 걸음.
     const ahead = kind === 'nav' && !est?.arrived ? (nav.steps || []).find((x) => !['go', 'rough'].includes(x.k) && x.s > nav.gone + 4) : null;
-    const step = kind === 'nav' && wayNet && !nav.way ? '이 건물 안의 길은 모른다. 안내판을 본다' : !ahead ? '' : nav.kind === 'me' ? `${fmtDistance(ahead.s - nav.gone)} 앞 · ${ahead.text}` : `${nav.prev ? '앞 곳' : '입구'}에서 약 ${fmtDistance(nav.way.meters)} · 걸어서 ${minutesOf(nav.way.meters, nav.way.floors)}분`;
+    const step = kind === 'nav' && wayNet && !nav.way ? '이 건물 안의 길은 모른다. 안내판을 본다' : !ahead ? '' : nav.kind === 'me' ? `${fmtDistance(ahead.s - nav.gone)} 앞 · ${ahead.text}` : `${nav.prev ? '앞 곳' : '입구'}에서 약 ${fmtDistance(nav.way.meters)} · ${loop ? '루프를 탄다. 걸으면' : '걸어서'} ${minutesOf(nav.way.meters, nav.way.floors)}분`;
+    const guess = kind === 'nav' && !est?.arrived ? floorGuess() : '';
     const then = kind === 'nav' ? afterNav() : null;
-    const key = [kind, target.id, sub, step, then?.id].join('|');
+    const key = [kind, target.id, sub, step, guess, then?.id].join('|');
     if (key === navKey && !navbar.hidden) return;
     navKey = key;
-    const seen = () => { markSeen(target); endNav(); afterInterests(); };
+    const seen = () => { dropPicks(); lastSeen = endOf(target); markSeen(target); endNav(); afterInterests(); };
     // 판 안에 다음에 누를 것(2026-11-24, 편의성 점검 6절 2 · 4번). 검정 단추는 판에 하나다.
     //   내 자리를 모를 때(위치를 못 쓰거나 아직 못 받았을 때): "가까운 부스 번호" 칸 + 맞추기
     //   다른 캠퍼스: "구글맵으로 가기" + 글자 단추 "셔틀 보기"
     const needBooth = kind === 'nav' && !est && !outside;
     const far = kind === 'nav' && !!est && !est.arrived && !est.sameCampus;
     const farRoute = kind === 'nav' && (outside || far) ? (target.pin ? stopMaps(target.pin) : target.place ? mapsLink(places, target.place, 'directions') : null) : null;
-    navHead.replaceChildren(el('b', { text: kind === 'nav' ? `→ ${target.name}` : `다음 갈 곳 · ${target.name}` }), el('span', { class: 'nav-sub', text: sub }), ...(step ? [el('span', { class: 'nav-step', text: step })] : []));
+    navHead.replaceChildren(el('b', { text: kind === 'nav' ? `→ ${target.name}` : `다음 갈 곳 · ${target.name}` }), el('span', { class: 'nav-sub', text: sub }), ...(step ? [el('span', { class: 'nav-step', text: step })] : []), ...(guess ? [el('span', { class: 'nav-floor', text: guess })] : []));
     navForm.hidden = !needBooth;
     // 같은 칸을 두 곳에 두지 않는다: 판에 칸이 있는 동안 아래 "내 위치" 묶음의 칸은 숨긴다. 판의 구글맵도 아래 묶음의 것과 겹치지 않게 한다(drawMe).
     boothForm.hidden = needBooth;

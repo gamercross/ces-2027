@@ -28,6 +28,7 @@ export function floorState(plan) {
     lv, on, set,
     // 사람이 층 단추로 고른 층인가 · 지도에 한 번이라도 켜 둔 층인가(처음 층 그대로면 아니다). 층을 모르는 GPS 자리에 쓴다.
     pick: (b, level) => { KEEP.pick.set(b, level); return set(b, level); },
+    unpick: () => KEEP.pick.clear(), // 다음 곳으로 넘어가면 앞 걸음에서 누른 층은 지난 일이다(켜 둔 층은 그대로)
     picked: (id) => { const f = plan.floors.get(id); return !!f && KEEP.pick.get(f.b) === f.lv; },
     kept: (id) => { const f = plan.floors.get(id); return !!f && KEEP.level.get(f.b) === f.lv; },
     visible: () => [...plan.floors.values()].filter((f) => on(f.id)),

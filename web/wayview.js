@@ -7,7 +7,7 @@ import { metersOf, roundWay } from './wayfind.js';
 export const RISE_KO = { esc: '에스컬레이터', lift: '승강기', stair: '계단', step: '위아래로 가는 곳', bridge: '건너가는 길' };
 const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 // 「…으로 / 로」: 받침이 없거나 ㄹ이면 「로」. 한글로 끝나지 않으면(홀 A-D) 「로」.
-const toward = (word) => { const c = word.charCodeAt(word.length - 1) - 0xac00, tail = c >= 0 && c < 11172 ? c % 28 : 0; return `${word}${tail && tail !== 8 ? '으로' : '로'}`; };
+export const toward = (word) => { const c = word.charCodeAt(word.length - 1) - 0xac00, tail = c >= 0 && c < 11172 ? c % 28 : 0; return `${word}${tail && tail !== 8 ? '으로' : '로'}`; };
 const bare = (ko) => String(ko || '').replace(/ \(.*\)$/, '').replace(/ ·.*$/, '');
 
 // 들어선 뒤에 곧 층을 바꾸면 건물 이름까지만 말한다(1층 문에서 「4층으로」라고 하지 않게)
@@ -44,9 +44,10 @@ export function stepsOf(way, { nameOf = () => '', goal = '' } = {}) {
       last = null;
       return;
     }
-    if (l.kind === 'door') { if (l.into !== l.from && !l.seam) put('door', l.pts[0], `문을 지나 ${toward(l.into ? indoors(nameOf(l.into), legs.slice(i + 1)) || '안' : '밖')}${l.known ? '' : ' (문 자리는 대략)'}`); return; }
+    if (l.kind === 'door') { if (l.lobby) put('door', l.pts[0], '로비를 지난다 (자리는 대략)'); else if (l.into !== l.from && !l.seam) put('door', l.pts[0], `문을 지나 ${toward(l.into ? indoors(nameOf(l.into), legs.slice(i + 1)) || '안' : '밖')}${l.known ? '' : ' (문 자리는 대략)'}`); return; }
     if (l.kind === 'gap') { put('gap', l.pts[0], '여기부터는 길을 모른다. 안내판을 본다', '여기부터 모름'); s += metersOf(l.pts); last = null; return; }
-    if (!l.known && !told) { told = true; put('rough', l.pts[0], '여기부터는 대략이다. 부스 번호 표지판을 같이 본다', out.length ? '여기부터 대략' : ''); }
+    // 바깥에서 잠깐 건너뛰는 점선은 문의 「대략」이 말한다
+    if (!l.known && !told && l.kind === 'walk') { told = true; put('rough', l.pts[0], '여기부터는 대략이다. 부스 번호 표지판을 같이 본다', out.length ? '여기부터 대략' : ''); }
     const pts = calm(l.pts, l.kind === 'road' ? 7 : l.known ? 2.5 : 5);
     if (!out.some((o) => o.k === 'go') && gap(pts[0], pts[1]) > 1) put('go', pts[0], `${bearingWord(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1])}으로 출발`);
     for (let j = 0; j + 1 < pts.length; j += 1) {
@@ -83,6 +84,12 @@ export function progress(way, at) {
     }
   }
   return best ? { ...best, left: Math.max(0, total - best.s) } : null;
+}
+// 온 만큼(s)에서 서 있는 바닥. 바깥을 걷는 중이면 다음에 들어설 바닥(건물에 막 들어선 사람은 거기에 있다). 없으면 null.
+export function floorOn(way, s) {
+  let run = 0;
+  for (const l of way?.legs || []) { if (l.kind === 'rise' || l.kind === 'door') continue; run += metersOf(l.pts); if (l.surface && run > s) return l.surface; }
+  return [...(way?.legs || [])].reverse().find((l) => l.surface)?.surface || null;
 }
 // 온 만큼(s)에서 줄을 둘로: { past: [줄], rest: [줄] }
 export function cutAt(way, s) {
