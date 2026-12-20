@@ -358,7 +358,7 @@
   [1,[-941,1199,-943,1185]],
   [0,[-945,1193,-943,1185]]
 ],
-"counts": {"buildings":336,"corridors":13,"elevators":3,"entrances":103,"named":14,"rail":13,"roads":722,"stations":3,"steps":14,"withHeight":64},
+"counts": {"buildings":336,"corridors":13,"elevators":3,"entrances":103,"named":14,"rail":13,"roads":722,"stations":4,"steps":14,"withHeight":64},
 "credit": "© OpenStreetMap 기여자",
 "elevators": [
   [-1,659,-137],
@@ -1216,6 +1216,7 @@
 ],
 "stations": [
   ["루프 센트럴역",658,-133],
+  ["루프 웨스트 홀역",22,-330],
   ["모노레일 웨스트게이트역",633,-792],
   ["모노레일 컨벤션 센터역",512,62]
 ],

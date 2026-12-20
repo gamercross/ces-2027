@@ -98,14 +98,15 @@
   --day-3: #869bc0;
   --day-4: #6f87b3;
   --day-5: #dbe1ee;
-  /* 분야 묶음 일곱: 기본은 꺼져 있고 지도에서 "분야"를 고를 때만 쓴다. 채도를 낮춘 일곱 */
-  --group-ai: #94a7c9;
-  --group-mob: #c9a48b;
-  --group-rob: #c99496;
-  --group-hea: #9dbba5;
-  --group-hom: #cdbd85;
-  --group-ent: #b4a0c8;
-  --group-biz: #8fb8bc;
+  /* 부스의 분야 일곱 + 그 밖(R86). 채도를 낮추되, 색을 다르게 보는 눈에도 갈리게 밝기(L*)를 저마다 5 넘게 벌려 두었다 (scripts/smoke.mjs가 잰다). 차례는 이웃끼리 밝기가 크게 다르게 */
+  --group-mob: #ae8262;
+  --group-hom: #beaa6c;
+  --group-rob: #603d4d;
+  --group-hea: #446f46;
+  --group-sec: #282745;
+  --group-ai: #7e9ec3;
+  --group-qua: #8569a5;
+  --group-etc: #c8c8c8;
   /* 3D 지도(R82): 길 지도 꼴. 밝은 땅 · 흰 길(큰길은 옅은 노랑) · 옅은 회색 건물 · CES 장소만 옅은 남색 */
   --m3-land: #f2f0e9;
   --m3-road: #fcfcfa;
@@ -176,11 +177,12 @@
   --m3-hotel: #363b4c;
   --m3-out: #343029;
   --m3-rail: #93a5cc;
-  --group-ai: #5a6b8f;
-  --group-mob: #8a6c58;
-  --group-rob: #8a5f61;
-  --group-hea: #5f7d68;
-  --group-hom: #8a7d4f;
-  --group-ent: #75658a;
-  --group-biz: #55797d;
+  --group-mob: #c89071;
+  --group-hom: #e7e394;
+  --group-rob: #af6871;
+  --group-hea: #9fd0bd;
+  --group-sec: #5f67a7;
+  --group-ai: #718dba;
+  --group-qua: #c1a2e6;
+  --group-etc: #525252;
 }
