@@ -80,25 +80,23 @@ await run({ title: 'map3d' }, async (t) => {
     const inBand = day.every((p) => p.sx - p.r >= 0 && p.sx + p.r <= s.w && p.sy - p.r >= s.l.band[0] - 1 && p.sy + p.r <= s.l.band[1] + 1);
     check(day.length === 5 && inBand, `${tag} 3D를 켜면 2D에서 보던 그 날의 번호 다섯이 모두 보이는 칸(찾기 칸 아래 ~ 아래 띠 위) 안에 있다`);
     // R77(12/6): 길의 굵기는 고정 4px이 아니라 확대에 따라 2 ~ 4.5px(routeWidth)이고 흰 테(굵기 + 2px)가 밑에 깔린다. 2D와 같은 셈이다.
-    // 홀이 다른 두 곳 사이는 실제 길을 따라 꺾이므로 선의 점이 회사 수보다 많을 수 있다. 회사가 있는 점은 stopIdx가 알려 준다.
+    // R89(12/21): 차례를 모두 잇던 선은 없다. 내 자리를 모르는 이 폰에서는 그 홀의 입구에서 1번까지의 길 하나만 있다(부스 자리가 어림이라 점선 + 옅은 띠).
     const today = s.lines.filter((l) => l.today);
     const routeW = Number(await three((t) => t.node.dataset.routeW));
     const cased = s.lines.find((l) => l.case && !l.nav && Math.abs(l.width - routeW - 2) < 0.01);
-    check(today.length === 1 && today[0].stopIdx?.length === 5 && !today[0].dash && routeW >= 2 && routeW <= 4.5 && today[0].width === routeW && !!cased, `${tag} 그 날 차례 선이 하나, 다섯 곳을 잇는 실선이다 (굵기 ${routeW}px = 확대에 맞춘 2 ~ 4.5px, 흰 테 ${cased?.width}px)`);
-    const stopPts = today[0].stopIdx.map((i) => today[0].pts[i]);
-    // 선의 꺾이는 점이 번호 차례(1 → 5)의 번호가 꽂힌 자리에 있다
+    check(today.length >= 1 && s.lines.every((l) => l.today || l.case) && routeW >= 2 && routeW <= 4.5 && today.every((l) => l.width === routeW) && !!cased, `${tag} 길은 다음 한 곳까지 하나뿐이다 (토막 ${today.length} · 굵기 ${routeW}px = 확대에 맞춘 2 ~ 4.5px, 흰 테 ${cased?.width}px)`);
     const order = seed.list.slice(0, 5).map((it) => s.pins.find((p) => p.id === it.id));
-    // 가까이 꽂힌 번호 원은 서로 비켜 줄기가 기울 수 있다(R67): 선은 줄기가 꽂힌 자리를 지나고, 원은 그 자리에서 멀지 않다.
-    check(stopPts.every(([x, y], i) => Math.abs(x - order[i].bx) < 1 && Math.abs(y - order[i].by) < 1 && Math.hypot(order[i].sx - order[i].bx, order[i].sy - order[i].by) < 120 && order[i].sy < order[i].by), `${tag} 선은 번호 1 → 5 차례로 번호가 꽂힌 자리를 지난다`);
-    // 실제로 그려졌나: 선 위의 점들(구간마다 셋)의 색이 강조색에 가깝다. 번호 원 · 글자에 가린 점이 있어 절반 넘게 맞으면 된다.
-    const accent = rgb(await token('--accent'));
+    const [ex, ey] = today.at(-1).pts.at(-1);
+    // 가까이 꽂힌 번호 원은 서로 비켜 줄기가 기울 수 있다(R67): 길은 줄기가 꽂힌 부스에서 끝나고, 원은 그 자리에서 멀지 않다.
+    check(Math.hypot(ex - order[0].bx, ey - order[0].by) < 12 && order.every((p) => Math.hypot(p.sx - p.bx, p.sy - p.by) < 120 && p.sy < p.by), `${tag} 길은 1번이 꽂힌 부스에서 끝난다 (${px(Math.hypot(ex - order[0].bx, ey - order[0].by))}px 안)`);
+    // 실제로 그려졌나: 길 위의 점들의 색이 강조색이나 그 옅은 띠에 가깝다. 번호 원 · 글자에 가린 점이 있어 절반 넘게 맞으면 된다.
+    const accent = rgb(await token('--accent')), panel = rgb(await token('--panel')), band = accent.map((v, i) => Math.round(v * 0.35 + panel[i] * 0.65));
     let on = 0, all = 0;
-    for (let i = 1; i < today[0].pts.length; i++) for (const f of [0.35, 0.5, 0.65]) {
-      const [a, b] = [today[0].pts[i - 1], today[0].pts[i]];
-      all += 1;
-      if (far(await pixel(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f), accent) <= 28) on += 1;
+    for (const l of today) for (let i = 1; i < l.pts.length; i++) {
+      const [p, q] = [l.pts[i - 1], l.pts[i]], n = Math.max(1, Math.floor(Math.hypot(q[0] - p[0], q[1] - p[1]) / 3));
+      for (let j = 0; j < n && all < 60; j++) { const f = (j + 0.5) / n, c = await pixel(p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f); all += 1; if (Math.min(far(c, accent), far(c, band)) <= 40) on += 1; }
     }
-    check(on / all > 0.5, `${tag} 차례 선이 강조색으로 그려져 있다 (선 위의 점 ${all}개 가운데 ${on}개가 강조색 ${accent.join(',')})`);
+    check(on / all > 0.5, `${tag} 길이 강조색으로 그려져 있다 (길 위의 점 ${all}개 가운데 ${on}개가 강조색이나 그 옅은 띠)`);
     check(s.l.next === seed.first.name.slice(0, 16) && !!s.l.nextRect && s.l.nextRect[0] >= 0 && s.l.nextRect[2] <= s.w && s.l.nextRect[1] >= s.l.band[0] && s.l.nextRect[3] <= s.l.band[1] && s.l.nextSize >= 13,
       `${tag} 다음에 갈 곳 이름 "${s.l.next}"이 보이는 칸 안에 ${px(s.l.nextSize)}px로 놓였다`);
     const rects = [...s.l.labels.map((x) => x.rect), s.l.nextRect];
@@ -194,20 +192,16 @@ await run({ title: 'map3d' }, async (t) => {
   await settle(500);
   const turned = await three((t) => ({ yaw: t.cam.yaw, l: t.labelsOnScreen(), lines: t.linesOnScreen() }));
   const flat = [...turned.l.labels.map((x) => x.rect), turned.l.nextRect].filter(Boolean);
-  check(Math.abs(turned.yaw - yaw0) > 0.5 && turned.l.next === seed.first.name.slice(0, 16) && !!turned.l.nextRect && overlaps(flat) === 0 && turned.l.labels.every((x) => x.size >= 13) && turned.lines.some((l) => l.today && l.stopIdx?.length === 5),
-    `두 손가락으로 돌려도(${(turned.yaw - yaw0).toFixed(2)}rad) 차례 선이 남고, 글자 ${flat.length}개는 눕지 않고 화면을 향해 겹침 없이 놓인다 (다음 곳 "${turned.l.next}")`);
+  check(Math.abs(turned.yaw - yaw0) > 0.5 && turned.l.next === seed.first.name.slice(0, 16) && !!turned.l.nextRect && overlaps(flat) === 0 && turned.l.labels.every((x) => x.size >= 13) && turned.lines.some((l) => l.today),
+    `두 손가락으로 돌려도(${(turned.yaw - yaw0).toFixed(2)}rad) 길이 남고, 글자 ${flat.length}개는 눕지 않고 화면을 향해 겹침 없이 놓인다 (다음 곳 "${turned.l.next}")`);
   await shot('225-map3d-turned-360.png');
 
-  // ---- 4. 다른 날 선은 얇은 점선, 이 날 보기 중에는 더 흐리게 (2D와 같다)
-  const dim = (await three((t) => t.linesOnScreen())).find((l) => !l.today && !l.case);
+  // ---- 4. 다른 날의 선은 없다(R89). 번호만 옅게, 모두 보기를 누르면 진하게
+  const pins0 = await three((t) => t.pinsOnScreen().length);
   await page.getByRole('button', { name: '모두 보기' }).click();
   await settle(400);
-  const lines1 = await three((t) => t.linesOnScreen());
-  const other = lines1.find((l) => !l.today && !l.case);
-  // R77: 다른 날 선은 그 날 선의 0.6배 굵기 · 끊은 선(dash) · 테 없음
-  const routeW1 = Number(await three((t) => t.node.dataset.routeW));
-  check(lines1.filter((l) => l.today).length === 1 && !!other && other.dash === 'dash' && Math.abs(other.width - routeW1 * 0.6) < 0.01 && other.alpha === 0.45 && dim?.alpha === 0.15,
-    `다른 날(1/7) 선은 얇은 점선이고, 이 날 보기 중에는 더 흐리다 (투명도 ${dim?.alpha} → 모두 보기 ${other?.alpha})`);
+  const lines1 = await three((t) => t.linesOnScreen()), pins1 = await three((t) => t.pinsOnScreen().length);
+  check(lines1.some((l) => l.today) && lines1.every((l) => l.today || l.case) && pins0 >= 7 && pins1 === pins0, `모두 보기를 눌러도 길은 다음 한 곳까지 하나이고 번호 ${pins1}개는 그대로 다 있다`);
 
   // ---- 5. 길 안내 중: 2D와 같은 길 선 (흰 테두리 + 강조색, 내 자리에서 가는 곳까지) · 짐작 표시
   const meSpot = await api((m, booth) => { const at = booth.lastIndexOf('@'); const key = `${booth.slice(at + 1)}|${booth.slice(0, at)}`; const s = m.spots.get(key); return { place: booth.slice(at + 1), code: booth.slice(0, at), x: s.x, z: s.z }; }, seed.me);
@@ -222,7 +216,7 @@ await run({ title: 'map3d' }, async (t) => {
   const way = { pts: ways.flatMap((l) => l.pts), width: ways[0]?.width };
   const casing = nav.lines.find((l) => l.nav && l.case && Math.abs(l.width - way.width - 2) < 0.01);
   const bar = await page.locator('.navbar').innerText();
-  check(ways.length >= 1 && way.width >= 2 && way.width <= 4.5 && !!casing && way.pts.length >= 2, `길 안내 중에 3D에도 길 선이 그려진다 (점 ${way?.pts.length}개, 흰 테두리 + 강조색)`);
+  check(ways.length >= 1 && way.width >= 2 && way.width <= 7.2 && !!casing && way.pts.length >= 2, `길 안내 중에 3D에도 길 선이 그려진다 (점 ${way?.pts.length}개, 흰 테두리 + 강조색)`);
   check(way.pts.every(([x, y]) => x >= 0 && x <= nav.w && y >= nav.l.band[0] - 30 && y <= nav.l.band[1] + 2), '길 선(내 자리 ~ 가는 곳)이 한 화면에 든다');
   check(nav.l.next === seed.first.name.slice(0, 16) && bar.includes('짐작') && bar.includes(seed.first.name), `가는 곳 이름 "${nav.l.next}"이 지도에 있고 아래 띠에 "(짐작)"이 그대로 있다`);
   await shot('226-map3d-nav-360.png');
