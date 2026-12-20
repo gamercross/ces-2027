@@ -8,14 +8,15 @@ import { getInterests, hasInterest, toggleInterest } from '../store.js';
 import { failed } from '../frame.js';
 import { HALL_GROUPS, shortName } from '../hallgroups.js';
 import { LETTERS, countryKo, filterRows, initialOf, letterStarts, placeGroups, quickRows, sortRows } from '../exlist.js';
+import { splitBooth } from '../route.js';
 
 const STEP = 60;
 // 고른 것은 이 화면을 떠났다 돌아와도 남는다(회사 카드를 보고 "뒤로"). 폰 저장소에는 두지 않는다.
 const state = { q: '', award: false, korea: false, mine: false, seen: false, place: null, country: null, cat: null, by: 'name', open: null, scrollY: 0, shown: STEP };
 
 const stamp = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`; };
-const placeOfBooth = (b) => b.slice(b.lastIndexOf('@') + 1);
-const codeOfBooth = (b) => b.slice(0, b.lastIndexOf('@'));
+const placeOfBooth = (b) => splitBooth(b).place;
+const codeOfBooth = (b) => splitBooth(b).code;
 
 export async function render() {
   let data, places;

@@ -12,8 +12,10 @@
 // 정식 배치도에서 옮긴 자리(data/booth-spots.json)는 [x, z] 또는 [x, z, 너비, 깊이]이고, 적힌 부스는 그 자리 · 크기를 쓴다.
 
 import { bbox, centroid as centerOf, inside as insidePoly, worldOf } from './geo.js';
+import { baseOf } from './floors.js';
 import { splitBooth } from './route.js';
 
+const ROOM_BOOTH = 5; // 방 안에 놓는 부스 네모의 한 변(미터). 가장 작은 방에도 들어간다
 const NUMERIC = /^\d+[a-zA-Z]?$/;
 // 네모 한 변을 1로 볼 때: 통로 폭 · 토막 사이 · 묶음 사이 · 네모 사이 틈 · 홀 벽에서 띄우는 폭(미터).
 export const GRID = { walk: 1, segGap: 1, groupGap: 2, gap: 0.12, pad: 4 };
@@ -130,6 +132,8 @@ export function boothBoxes(places, exhibitors, official) {
     }
   }
   const boxes = new Map();
+  // 이름으로 아는 방의 부스(퐁텐블로 · 윈 · 앙코르): 바둑판 대신 그 방 안에 놓는다.
+  const inRoom = new Map((places.indoor?.booths || []).map(([k, code, x, z, how]) => [`${k}|${code}`, { at: [x, z], room: how === 'guess' ? null : how }]));
   for (const p of places.places) {
     const codes = [...(byPlace.get(p.k) || [])].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
     if (!codes.length) continue;
@@ -148,6 +152,7 @@ export function boothBoxes(places, exhibitors, official) {
         for (const [code, xz] of H.at) local.set(code, xz);
       }
     }
+    for (const c of codes) { const r = inRoom.get(`${p.k}|${c}`); if (r) local.set(c, r.at); }
     const rest = codes.filter((c) => !local.has(c));
     if (rest.length) {
       const b = bbox(p.poly);
@@ -159,13 +164,16 @@ export function boothBoxes(places, exhibitors, official) {
       size ||= [cell, cell];
       rest.forEach((code, i) => local.set(code, [x0 + ((i % cols) + 0.5) * (wd / cols), z0 + (Math.floor(i / cols) + 0.5) * (dd / rows)]));
     }
-    const known = official?.places?.[p.k] || {};
+    size ||= [ROOM_BOOTH, ROOM_BOOTH];
+    const known = official?.places?.[p.k] || official?.places?.[baseOf(p.k)] || {};
     for (const [code, [x, z]] of local) {
       const o = known[code];
       const real = Array.isArray(o) && (o.length === 2 || o.length === 4) && o.every(Number.isFinite) ? o : null;
       const [wx, wz] = W(p.c, ...(real ? [real[0], real[1]] : [x, z]));
       const [w, d] = real?.length === 4 ? [real[2], real[3]] : size;
-      boxes.set(`${p.k}|${code}`, real ? { x: wx, z: wz, w, d, official: true } : { x: wx, z: wz, w, d });
+      const named = inRoom.get(`${p.k}|${code}`);
+      const s = named ? Math.min(w, ROOM_BOOTH) : w;
+      boxes.set(`${p.k}|${code}`, real ? { x: wx, z: wz, w, d, official: true } : named ? { x: wx, z: wz, w: s, d: s, ...(named.room ? { room: named.room } : {}) } : { x: wx, z: wz, w, d });
     }
   }
   return boxes;

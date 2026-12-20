@@ -306,7 +306,7 @@ await run({ title: 'walk', timeout: 25000 }, async (t) => {
   await denied.page.waitForTimeout(900);
   const cardText = await denied.page.locator('.sheet .card').innerText();
   check(/이 안팎에서/.test(cardText) && /더 가든/.test(cardText) && /Tech Express/.test(cardText) && /CES 공식 안내에서 읽었다 \(\d{4}-\d{2}-\d{2}\)/.test(cardText) && /자리는 모른다/.test(cardText), '센트럴 플라자 카드: 쉬는 곳 · 짐 · 타는 곳이 공식 안내에서 읽은 날과 함께 보이고, 자리는 모른다고 적혀 있다');
-  await three(denied.page, (th, m) => m.pickPlace(m.L.list.find((p) => p.k === 'WYNN')));
+  await three(denied.page, (th, m) => m.pickPlace(m.L.list.find((p) => p.k === 'RW')));
   await denied.page.waitForTimeout(700);
   check(!/이 안팎에서/.test(await denied.page.locator('.sheet .card').innerText()), '읽은 사실이 없는 곳(호텔)의 카드에는 그 칸이 없다');
 

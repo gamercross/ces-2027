@@ -4,6 +4,7 @@
 
 import { dayKeyOf, toHHMM, toMin } from './days.js';
 import { xzOf } from './geo.js';
+import { splitBooth } from './route.js';
 
 // 지도의 날 칩이 있는 날: 사전 일정(1/5)부터 전시 마지막 날까지 (data/info.json의 show.pre · show.days와 같다 — scripts/smoke.mjs가 맞춰 본다).
 export const ROUTE_FROM = '2027-01-05';
@@ -69,7 +70,7 @@ export function stopPins(days, { info, places, spotOf, placeOf, seen = {} }) {
     const day = dayKeyOf(info, d.날);
     if (!day) return [];
     return d.줄.map((s, i) => {
-      const k = s.부스 ? s.부스.slice(s.부스.lastIndexOf('@') + 1) : s.장소 || '';
+      const k = s.부스 ? splitBooth(s.부스).place : s.장소 || '';
       const spot = s.부스 ? spotOf(s.부스) : null;
       const at = spot ? [spot.x, spot.z] : s.위치 ? xzOf(places, ...s.위치) : placeOf(k)?.center;
       return { ...(spot || {}), x: at?.[0], z: at?.[1], id: `stop:${s.id}`, stop: s, no: i + 1, day, name: s.글, booth: s.부스 || (k ? `@${k}` : ''), seen: !!seen[s.id], rough: !!s.부스 && !spot };
