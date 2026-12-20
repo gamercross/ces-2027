@@ -473,7 +473,7 @@ await step('내 기록', '"이 기록 지우기"는 두 번 눌러야 지우고,
 });
 
 // ================= 6. 끊은 채 모든 화면 한 바퀴 =================
-const ROUTES = ['#/find', '#/prep', '#/prep/sched', '#/prep/list', '#/prep/plan', '#/map', '#/record', '#/record/new', '#/card', '#/card/edit', '#/card/show'];
+const ROUTES = ['#/interpret', '#/find', '#/prep', '#/prep/sched', '#/prep/list', '#/prep/plan', '#/map', '#/record', '#/record/new', '#/card', '#/card/edit', '#/card/show'];
 await step('끊은 채 한 바퀴', `화면 ${ROUTES.length}곳을 차례로 열어도 "화면을 불러오지 못했다"가 없다`, async () => {
   const bad = [];
   for (const h of ROUTES) { await go(h, `한 바퀴 ${h}`); await sleep(600); if (await failedView()) bad.push(h); }
@@ -485,6 +485,13 @@ await step('끊은 채 한 바퀴', '뺀 화면의 옛 주소(#/home · #/settin
   await go('#/diary', '옛 주소 #/diary');
   await page.waitForFunction(() => location.hash === '#/record' && !!document.querySelector('.record-page'), null, { timeout: 8000 }).catch(() => bad.push('#/diary'));
   return { status: bad.length ? '안 됨' : '됨', note: bad.join(' ') };
+});
+await step('끊은 채 한 바퀴', '통역 판은 "클로드 열기" 대신 아이폰 「번역」 → 대화 안내를 보인다', async () => {
+  await go('#/interpret', '통역 판');
+  await page.locator('.interpret-page').waitFor({ timeout: 8000 });
+  const guide = await page.locator('.it-off').isVisible();
+  const claude = await page.getByRole('link', { name: '클로드 열기' }).isVisible();
+  return { status: guide && !claude ? '됨' : '안 됨', note: `안내 ${guide} · 클로드 열기 ${claude}` };
 });
 await step('끊은 채 한 바퀴', '화면을 여는 동안 받지 못한 주소가 없다(받아 둔 것만으로 모두 열린다)', async () => {
   const miss = [...failedOffline.entries()].map(([p, w]) => `${p}(${w})`);

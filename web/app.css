@@ -825,6 +825,14 @@ body.scan-open { overflow: hidden; }
 .fc-route-btn { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap-min); padding: 0 var(--s4); border-radius: var(--radius-ctl); background: var(--accent-soft); color: var(--ink); font-size: calc(16px * var(--scale)); font-weight: 700; text-decoration: none; }
 .fc-offline { display: none; font-size: calc(16px * var(--scale)); color: var(--warn); font-weight: 700; }
 [data-offline] .fc-offline { display: block; }
+
+/* ---- 통역 판(#/interpret): 인터넷이 있을 때의 묶음과 없을 때의 묶음 ---- */
+.it-off, [data-offline] .it-on { display: none; }
+.interpret-page .big { word-break: keep-all; overflow-wrap: break-word; }
+[data-offline] .it-off { display: block; }
+.it-line { -webkit-user-select: text; user-select: text; word-break: keep-all; overflow-wrap: break-word; }
+.it-steps { padding-left: var(--s4); list-style: decimal; }
+.it-say { -webkit-user-select: text; user-select: text; }
 .fc-gates { display: grid; gap: var(--s3); }
 .fc-gate { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); }
 .fc-gate-name { font-size: calc(18px * var(--scale)); font-weight: 700; }
