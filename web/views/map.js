@@ -9,7 +9,7 @@
 import { el, out } from '../dom.js';
 import { getCategories, getExhibitors, getHall, getIndoorPaths, getInfo, getOfficialSpots, getOsm, getPlaces } from '../data.js';
 import { boothColorer, legend, MODES } from '../colors.js';
-import { getInterests, getWhere, hasInterest, load, save, setInterests, setWhere, toggleInterest } from '../store.js';
+import { getInterests, getWhere, hasInterest, load, save, setInterests, setWhere, storeOpen, toggleInterest } from '../store.js';
 import { bbox, inside, layout, xzOf } from '../geo.js';
 import { boothSpots, spotOf } from '../spots.js';
 import { mapsLink } from '../maps.js';
@@ -45,6 +45,17 @@ const pts = (poly) => poly.map(([x, z]) => `${x.toFixed(1)},${z.toFixed(1)}`).jo
 const boothKey = (booth) => { const { code, place } = splitBooth(booth); return `${place}|${code}`; };
 // 붙임표가 든 낱말(날짜 · "A-D")은 붙임표 뒤에서 줄이 바뀌지 않게 한 칸으로 묶는다(app.css의 .fc-tie). 글자는 그대로다.
 const tie = (s) => s.split(/(\S*-\S*)/).filter(Boolean).map((w) => (w.includes('-') ? el('span', { class: 'fc-tie', text: w }) : w));
+
+// 걸은 길에서 지도가 다시 그려져도 남아야 하는 것. 앱은 주소가 바뀔 때마다(`#/map/at/…`) 지도를 새로 그리니 지도 하나의 변수에 두면 그때 사라진다.
+//   points: 폰에 아직 적지 못한 점 [x, z, 위치의 때(ms), 걸음, 끊김, 받은 때(ms)]. 못 적으면(저장 공간이 꽉 참) 버리지 않고 들고 있는다. 앱을 닫으면 사라진다.
+//   held: 그 가운데 적다가 못 적어 들고 있는 점 수(0이 아니면 걸은 길 칸에 알린다) · why: 못 적은 까닭('full' 옛 길이 있다 · 'empty' 적힌 길이 없다 · 'blocked' 저장이 막혀 있다)
+//   day: 사람이 날 칩을 눌러 고른 지난 날. 비어 있으면 오늘을 따라간다. 지도를 떠나면 비운다(다시 열면 오늘, 없으면 가장 최근 날부터).
+const TRAIL_KEEP = { points: [], held: 0, why: '', day: '' };
+const TRAIL_FULL = {
+  full: '폰 저장 공간이 꽉 차 새로 걸은 길을 폰에 적지 못하고 있다. 못 적은 길은 앱을 닫으면 사라진다. "내 기록"에서 안 쓰는 기록을 지워 자리를 내면 못 적은 길까지 적는다. "걸은 길 지우기"를 누르면 옛 길과 못 적은 길을 지우고 그 뒤의 길부터 다시 적는다.',
+  empty: '폰 저장 공간이 꽉 차 걸은 길을 폰에 적지 못하고 있다. 폰에 적힌 걸은 길이 없어서 "걸은 길 지우기"로는 자리가 나지 않는다. "내 기록"에서 안 쓰는 기록을 지워 자리를 내면 못 적은 길까지 적는다. 못 적은 길은 앱을 닫으면 사라진다.',
+  blocked: '이 폰의 저장이 막혀 있어 걸은 길을 폰에 적지 못한다. 쿠키를 막아 두었거나 사생활 보호 창이면 그렇다. 지금 보이는 길은 앱을 닫으면 사라진다. 막은 것을 풀거나 보통 창으로 다시 열면 그 뒤의 길부터 적는다.',
+};
 
 // 홀 바로 가기 칩: 눌러서 그 홀로 날아간다. 묶음은 전시사 목록의 "위치" 거르기와 같다(`hallgroups.js`).
 const HALL_CHIPS = HALL_GROUPS;
@@ -1213,7 +1224,7 @@ export async function render({ rest = [] } = {}) {
     if (at && nextPin) { line3([at, [nextPin.x, nextPin.z]], T.ink, 2, '6 5'); me.append(svg('line', { x1: at[0], y1: at[1], x2: nextPin.x, y2: nextPin.z, stroke: T.ink, 'stroke-width': 2, 'stroke-dasharray': '6 5', 'vector-effect': 'non-scaling-stroke', 'pointer-events': 'none' })); }
     if (at) {
       // 부스로 맞췄으면 작은 점, GPS(캠퍼스까지)면 넓은 고리로 보인다.
-      const wide = where.by === 'gps';
+      const wide = where?.by === 'gps'; // 저장이 막혔거나 꽉 찬 폰은 내 위치를 못 적어 where가 없다(따라가는 자리 at만 있다)
       dot3(at, wide ? (where.area ? 34 : 60) : 16, withAlpha(T.accent, 0.18), T.accent, 1.5, 'ring');
       dot3(at, 6, T.accent, T.panel, 2, 'me');
       me.append(
@@ -1335,8 +1346,8 @@ export async function render({ rest = [] } = {}) {
   const tracker = createTracker();
   // 지도를 열 때는 걸은 길을 읽기만 한다. 오래된 날은 새 점을 적을 때 지운다(motion.js의 trailAdd): 날짜가 앞선 폰으로 열기만 해서 길이 사라지지 않는다.
   let trail = readTrail(load('trail.v1', null));
-  const trailNew = []; // 아직 폰에 적지 않은 점: [x, z, 위치의 때(ms), 걸음, 끊김, 받은 때(ms)]
-  let trailHeld = 0; // 폰에 적지 못해(저장 공간이 꽉 참) 들고 있는 점 수. 0이 아니면 걸은 길 칸에 알린다
+  const trailNew = TRAIL_KEEP.points; // 아직 폰에 적지 않은 점. 앞 지도가 못 적고 넘긴 점이 들어 있을 수 있다: 화면의 길에 보탠다(지운 뒤의 점만)
+  for (const [x, z, t, mode, cut, got] of trailNew) if (got > (trail.cleared || 0)) trailAdd(trail, x, z, t, mode, MOTION, cut);
   let trailCut = false; // 부스 번호로 자리를 맞췄다: 다음에 남기는 점은 앞 점과 잇지 않는다
   const calm = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
   const followButton = el('button', { class: 'btn ghost', type: 'button', text: '따라가기 켜기', 'aria-pressed': 'false' });
@@ -1406,55 +1417,124 @@ export async function render({ rest = [] } = {}) {
   // 걸은 길: 폰에만 남긴다. 여섯 점마다, 그리고 멈출 때 적는다.
   // 적기 전에 폰에 있는 것을 다시 읽어 거기에 새 점만 보탠다: 그 사이에 다른 지도(다시 그려진 지도 · 다른 창)가 길을 지웠으면 지운 것이 되살아나지 않는다.
   // 지우기 전에 받은 점은 버린다(받은 때는 이 폰의 시계로 견준다. 지운 때가 지금보다 뒤면 믿지 않는다: readTrail).
-  // 폰에 적지 못하면(저장 공간이 꽉 참) 점을 버리지 않고 들고 있다가 다음에 다시 적어 보고, 걸은 길 칸에 알린다.
+  // 폰에 적지 못하면(저장 공간이 꽉 참) 점을 버리지 않고 들고 있다가 다음에 다시 적어 보고, 걸은 길 칸에 까닭과 함께 알린다.
+  // 들고 있는 점은 지도마다가 아니라 앱에 하나다(TRAIL_KEEP): 지도가 다시 그려져도, 자리를 내러 다른 탭에 다녀와도 남는다.
   const saveTrail = () => {
-    if (!trailNew.length) return;
-    const stored = readTrail(load('trail.v1', null));
-    for (const [x, z, t, mode, cut, got] of trailNew) if (got > (stored.cleared || 0)) trailAdd(stored, x, z, t, mode, MOTION, cut);
-    if (save('trail.v1', stored)) {
-      trail = stored;
-      trailNew.length = 0;
-      trailHeld = 0;
-    } else {
-      if (trailNew.length > MOTION.TRAIL_MAX) trailNew.splice(0, trailNew.length - MOTION.TRAIL_MAX);
-      trailHeld = trailNew.length;
+    if (trailNew.length) {
+      const stored = readTrail(load('trail.v1', null));
+      const had = Object.keys(stored.days).length > 0;
+      for (const [x, z, t, mode, cut, got] of trailNew) if (got > (stored.cleared || 0)) trailAdd(stored, x, z, t, mode, MOTION, cut);
+      if (save('trail.v1', stored)) {
+        trail = stored;
+        trailNew.length = 0;
+      } else {
+        if (trailNew.length > MOTION.TRAIL_MAX) trailNew.splice(0, trailNew.length - MOTION.TRAIL_MAX);
+        TRAIL_KEEP.why = !storeOpen() ? 'blocked' : had ? 'full' : 'empty';
+      }
     }
+    TRAIL_KEEP.held = trailNew.length;
     if (frame.isConnected) paintTrail();
   };
   function addTrail(at, t, mode) {
     if (!at || !trailAdd(trail, at[0], at[1], t, mode, MOTION, trailCut)) return;
     trailNew.push([at[0], at[1], t, mode, trailCut, Date.now()]);
     trailCut = false;
-    if (trailNew.length - trailHeld >= 6) saveTrail();
+    if (trailNew.length - TRAIL_KEEP.held >= 6) saveTrail();
     paintTrail();
     if (showTrail && !meMove) drawMe();
   }
-  // 보여 줄 날: 오늘 걸은 길이 있으면 오늘, 없으면 가장 최근 날.
+  // 보여 줄 날.
+  //   사람이 날 칩을 눌러 고른 지난 날이 있으면 그 날이다. 걸어도(새 점은 오늘에 쌓인다) · 지도가 다시 그려져도(주소가 바뀜) · 자정을 넘겨도 그대로다.
+  //   고른 적이 없으면 오늘을 따라간다: 오늘 걸은 길이 있으면 오늘, 없으면 가장 최근 날. 아침에 어제가 보이다가 오늘 길이 생기는 때(점 둘)에 글 · 칩 · 그려진 길이 오늘로 넘어간다.
+  //   그때 지도는 옮기거나 키우지 않는다. 「오늘」 칩을 누른 것은 날짜를 고른 것이 아니라 다시 오늘을 따라가게 한 것이다: 자정을 넘기면 새 날의 길이 생길 때 새 날로 넘어간다.
+  // 날의 이름(열쇠)은 걸을 때 폰의 날짜로 적어 둔 것을 그대로 읽는다. 지금 폰의 시간대로 다시 세지 않는다: 현지에서 걸은 날이 돌아와서도 그 날로 나온다.
   function trailDay() {
     const today = dayKey(Date.now());
     const keys = Object.keys(trail.days).filter((k) => trail.days[k].length > 1).sort();
-    const key = keys.includes(today) ? today : keys[keys.length - 1] || '';
-    return { key, today: key === today, list: key ? trail.days[key] : [] };
+    if (TRAIL_KEEP.day && (TRAIL_KEEP.day === today || !keys.includes(TRAIL_KEEP.day))) TRAIL_KEEP.day = '';
+    const key = TRAIL_KEEP.day || (keys.includes(today) ? today : keys[keys.length - 1] || '');
+    return { key, keys, now: today, today: key === today, list: key ? trail.days[key] : [] };
   }
   const trailRuns = () => runsOf(trailDay().list);
   const trailText = el('p', { class: 'note', role: 'status' });
   const trailButton = el('button', { class: 'btn ghost', type: 'button', 'aria-pressed': 'false' });
   const trailClear = el('button', { class: 'btn ghost', type: 'button', text: '걸은 길 지우기' });
-  const trailFull = el('p', { class: 'note trail-full', role: 'status', hidden: true, text: '폰 저장 공간이 꽉 차 새로 걸은 길을 폰에 적지 못하고 있다. 지도를 닫으면 그 길은 사라진다. "걸은 길 지우기"를 눌러 옛 길을 지우면 그 뒤의 길부터 다시 적는다.' });
+  const trailFull = el('p', { class: 'note trail-full', role: 'status', hidden: true });
+  // 날 고르기: 길이 남은 날이 둘 넘을 때만 보인다. 강연의 날짜 칩과 같은 부품(.segs > .seg.daychip)이고, 칩마다 그 날 걸은 거리가 붙는다. 옛 날이 왼쪽이다.
+  const trailDays = el('div', { class: 'segs trail-days', role: 'group', 'aria-label': '걸은 길을 볼 날', hidden: true });
+  const dayChips = new Map(); // 날 → { node, name, far, n, today }
+  const dayKo = (key) => `${Number(key.slice(5, 7))}월 ${Number(key.slice(8))}일`;
+  // 고른 칩이 칩 줄 안에서 보이게 옆으로만 민다(쪽 · 지도는 밀지 않는다).
+  const showDayChip = () => {
+    const on = trailDays.querySelector('[aria-pressed="true"]');
+    if (on && trailDays.scrollWidth > trailDays.clientWidth) trailDays.scrollLeft = Math.max(0, on.offsetLeft - trailDays.offsetLeft - (trailDays.clientWidth - on.offsetWidth) / 2);
+  };
+  // 칩 줄이 화면에 나올 때(판을 펼 때) 한 번 민다: 그리는 때에는 아직 너비가 0이다. 그 뒤로 사람이 민 자리는 건드리지 않는다.
+  let dayChipShown = false;
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => {
+    const seen = trailDays.clientWidth > 0;
+    if (seen && !dayChipShown) showDayChip();
+    dayChipShown = seen;
+  }).observe(trailDays);
+  function pickTrailDay(key) {
+    TRAIL_KEEP.day = key === dayKey(Date.now()) ? '' : key; // 「오늘」을 누르면 다시 오늘을 따라간다
+    showTrail = true; // 날을 고르면 그 날의 길이 지도에 나온다
+    paintTrail();
+    drawMe();
+    const all = trailRuns().flat();
+    if (all.length > 1) goBox(pad(bbox(all), 60));
+  }
+  // 걷는 동안 점마다 불린다: 칩은 날이 늘거나 줄 때만 새로 만들고(누르던 자리를 잃지 않게), 거리는 점 수가 바뀐 날만 다시 센다.
+  function paintTrailDays(keys, key, now) {
+    const many = keys.length > 1;
+    const was = trailDays.hidden;
+    trailDays.hidden = !many;
+    if (!many) { if (dayChips.size) { dayChips.clear(); trailDays.replaceChildren(); } return; }
+    let fresh = was;
+    if (keys.length !== dayChips.size || keys.some((k) => !dayChips.has(k))) {
+      dayChips.clear();
+      trailDays.replaceChildren(...keys.map((k) => {
+        const name = el('span', { class: 'dc-day' }), far = el('span', { class: 'dc-n' });
+        const node = el('button', { class: 'seg daychip', type: 'button', 'data-day': k, onclick: () => pickTrailDay(k) }, name, far);
+        dayChips.set(k, { node, name, far, n: -1, today: null });
+        return node;
+      }));
+      fresh = true;
+    }
+    for (const k of keys) {
+      const c = dayChips.get(k), list = trail.days[k];
+      if (c.n !== list.length || c.today !== (k === now)) {
+        c.n = list.length;
+        c.today = k === now;
+        const far = fmtDistance(trailSummary(list).walk);
+        c.name.textContent = c.today ? '오늘' : `${Number(k.slice(5, 7))}/${Number(k.slice(8))}`;
+        c.far.textContent = far;
+        c.node.setAttribute('aria-label', `${c.today ? '오늘' : dayKo(k)} 걸은 길 ${far}`);
+      }
+      const on = k === key ? 'true' : 'false';
+      if (c.node.getAttribute('aria-pressed') !== on) { c.node.setAttribute('aria-pressed', on); fresh = true; }
+    }
+    if (fresh) showDayChip();
+  }
   let clearArmed = 0;
+  let clearDays = 0; // 길이 남은 날 수(지우기 단추와 묻는 글에 적는다)
   function paintTrail() {
-    const { key, today, list } = trailDay();
+    const { key, keys, now, today, list } = trailDay();
     const sum = trailSummary(list);
-    const day = today ? '오늘' : key ? `${Number(key.slice(5, 7))}월 ${Number(key.slice(8))}일` : '';
+    const day = today ? '오늘' : key ? dayKo(key) : '';
     trailText.textContent = sum.n < 2 ? '걸은 길이 아직 없다. 따라가기를 켜고 다니면 이 폰에만 남는다.'
       : `${day} 걸은 길 ${fmtDistance(sum.walk)}${sum.ride >= 50 ? ` · 타고 간 길 ${fmtDistance(sum.ride)}` : ''}. 이 폰에만 있고 밖으로 보내지 않는다.`;
-    trailFull.hidden = !trailHeld;
+    paintTrailDays(keys, key, now);
+    trailFull.hidden = !TRAIL_KEEP.held;
+    if (TRAIL_KEEP.held && trailFull.textContent !== TRAIL_FULL[TRAIL_KEEP.why]) trailFull.textContent = TRAIL_FULL[TRAIL_KEEP.why] || TRAIL_FULL.full;
     if (sum.n < 2) showTrail = false;
     trailButton.hidden = sum.n < 2;
     trailButton.textContent = `${today || !key ? '오늘 걸은 길' : `${day} 걸은 길`} ${showTrail ? '숨기기' : '보기'}`;
     trailButton.setAttribute('aria-pressed', showTrail ? 'true' : 'false');
     trailClear.hidden = !Object.keys(trail.days).length;
-    if (!clearArmed) trailClear.textContent = '걸은 길 지우기';
+    // 지우기는 고른 날만이 아니라 남은 날을 모두 지운다. 날이 둘 넘으면 단추가 며칠 치인지 말한다(날을 골라 보는 중에 그 하루만 지우는 줄 알고 누르지 않게).
+    clearDays = keys.length;
+    if (!clearArmed) trailClear.textContent = clearDays > 1 ? `걸은 길 지우기 · ${clearDays}일 치 모두` : '걸은 길 지우기';
     mapx.dataset.trail = String(sum.n);
   }
   trailButton.addEventListener('click', () => {
@@ -1466,7 +1546,7 @@ export async function render({ rest = [] } = {}) {
   // 지우기는 두 번 눌러야 한다(잘못 눌러 하루치가 사라지지 않게). 지우면 남겨 둔 날 모두가 지워진다.
   trailClear.addEventListener('click', () => {
     if (!clearArmed) {
-      trailClear.textContent = '한 번 더 누르면 지운다';
+      trailClear.textContent = clearDays > 1 ? `한 번 더 누르면 ${clearDays}일 치를 모두 지운다` : '한 번 더 누르면 지운다';
       clearArmed = setTimeout(() => { clearArmed = 0; paintTrail(); }, 5000);
       return;
     }
@@ -1474,7 +1554,7 @@ export async function render({ rest = [] } = {}) {
     clearArmed = 0;
     trail = { days: {}, cleared: Date.now() }; // 지운 때를 남긴다: 다른 지도가 그 전에 받아 둔 점을 뒤늦게 적지 못한다
     trailNew.length = 0;
-    trailHeld = 0;
+    TRAIL_KEEP.held = 0;
     save('trail.v1', trail);
     showTrail = false;
     paintTrail();
@@ -1574,7 +1654,11 @@ export async function render({ rest = [] } = {}) {
   window.addEventListener('pagehide', saveTrail);
   // 주소가 바뀌면 이 지도는 떠나거나 다시 그려진다(앱은 주소가 바뀔 때마다 화면을 새로 그린다). 어느 쪽이든 바로 멈추고 걸은 길을 적는다:
   // 다음 위치가 올 때까지 옛 지켜보기를 살려 두면, 그 사이에 새 지도에서 지운 길을 옛 지도가 다시 적는다.
-  window.addEventListener('hashchange', () => { if (following || watchId != null) stopFollow(); else saveTrail(); });
+  // 못 적은 점은 TRAIL_KEEP에 남아 다음 지도가 이어받는다. 지도를 떠나는 것이면 보던 날을 비운다(다시 열면 오늘부터).
+  window.addEventListener('hashchange', () => {
+    if (following || watchId != null) stopFollow(); else saveTrail();
+    if (!/^#\/map(\/|$)/.test(location.hash)) TRAIL_KEEP.day = '';
+  });
   // 손으로 지도를 끌면 보는 곳이 나를 따라오지 않는다(「나」는 계속 옮겨 간다). "내 위치" 단추를 누르면 다시 따라온다.
   frame.addEventListener('pointerdown', () => { navFollow = false; }, true);
   const boothInput = el('input', { type: 'text', inputmode: 'text', autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false', placeholder: '가까운 부스 번호 (예: 14731)', 'aria-label': '가까운 부스 번호', 'aria-describedby': 'map-where-note' });
@@ -1650,6 +1734,8 @@ export async function render({ rest = [] } = {}) {
   const navHead = el('div', { class: 'nav-head', role: 'status', 'aria-live': 'polite' }); // 읽어 주는 것은 이름 · 한 줄뿐(칸 · 단추는 읽어 주는 자리 밖)
   const navActs = el('div', { class: 'nav-actions' });
   navbar.append(navHead, navForm, navActs);
+  // 앞 지도가 못 적고 넘긴 점이 있으면 한 번 더 적어 본다(그 사이에 자리가 났을 수 있다).
+  if (trailNew.length) saveTrail();
   paintTrail();
   const mePanel = el('section', { class: 'sheet-part me-part' },
     el('h2', { text: '내 위치' }),
@@ -1662,6 +1748,7 @@ export async function render({ rest = [] } = {}) {
     nextBox,
     el('h3', { text: '걸은 길' }),
     trailText,
+    trailDays,
     trailFull,
     el('div', { class: 'actions' }, trailButton, trailClear),
     el('p', { class: 'note', text: `걸은 길은 ${MOTION.TRAIL_DAYS}일 동안 남는다. 더 오래된 길은 새로 걸을 때 지워진다.` }),
