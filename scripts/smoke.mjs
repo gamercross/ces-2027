@@ -467,7 +467,7 @@ check(packProblem.v === 1 && packProblem.entries[0].problem === '물류 창고 �
 // 지도 색칠: 분야 묶음 · 한국 · 혁신상.
 // 일정 한 줄기(R87, web/timeline.js): 동선 · 적어 둔 일정 · 옛 내 일정을 날마다 때 차례로. 모두 지어낸 것이다.
 {
-  const TL = await import(join(dist, 'timeline.js'));
+  const TL = await import('../web/timeline.js');
   const info = { show: { pre: [{ date: '2027-01-05' }], days: [{ date: '2027-01-06' }, { date: '2027-01-07' }] } };
   const days = TL.tripDays({ info, stops: [{ 날: '2027-01-06', 줄: [{ id: 'a', 때: '09:30', 글: '가' }, { id: 'b', 글: '나' }, { id: 'c', 때: '14:00', 글: '다' }] }], folds: [{ id: 'f', 날: '2027-01-06', 제목: '제목', 줄: [{ 때: '08:00', 글: '라' }] }, { id: 'g', 날: '2027-01-10', 제목: '뒤', 줄: [{ 때: '12:00', 글: '마' }, { 때: '9:00', 글: '바' }] }], events: [{ id: 'e', date: '2027-01-06', from: '11:00', to: '12:00', name: '사' }] });
   const of = (d) => days.find((x) => x.날 === d), line = (d) => of(d).rows.map((r) => r.글).join('');
