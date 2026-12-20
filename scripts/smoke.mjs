@@ -279,10 +279,10 @@ const fakeSpots = new Map([['LVCC_N|14731', { x: 1, z: 2 }], ['LVCC_N|14702A', {
 check(findBooth(fakeSpots, ' 14731 ')[0]?.place === 'LVCC_N' && findBooth(fakeSpots, 'wynn encore latour 2').length === 1 && findBooth(fakeSpots, '99').length === 0 && nearBooth(fakeSpots, '14705')?.code === '14702A' && nearBooth(fakeSpots, '20000') === null, '부스 번호로 맞춘다 (같은 번호 · 가까운 번호 · 없는 번호)');
 {
   // 배치도를 넣은 폰: 배치도의 번호 · 자리가 먼저이고, 배치도에 없는 번호로는 맞추지 않는다
-  const planned = { booths: new Map([['LVCC_N|14731', { x: 11, z: 12, floor: 'a' }], ['LVCC_N|14740', { x: 13, z: 14, floor: 'a' }]]) };
-  const spotsNow = new Map([['LVCC_N|14731', { x: 11, z: 12, floor: 'a', official: true }], ['LVCC_N|14738', { x: 3, z: 4, lost: true }], ['WYNN|Latour 2', { x: 5, z: 6 }]]);
-  const a = findBooth(spotsNow, '14740', planned)[0], b = findBooth(spotsNow, '14731', planned), c = findBooth(spotsNow, '14738', planned), d = nearBooth(spotsNow, '14738', planned), e = findBooth(spotsNow, 'latour 2', planned)[0];
-  check(a?.x === 13 && a.official && a.floor === 'a' && b.length === 1 && b[0].official && c.length === 0 && d?.code === '14740' && d.official && e?.x === 5 && !e.official, '배치도를 넣은 폰에서 번호로 맞추면 배치도의 자리(전시사 자료에 없는 번호도)로 맞추고, 자리를 모르는 번호에는 서지 않는다');
+  const planned = { booths: new Map([['LVCC_N|99031', { x: 11, z: 12, floor: 'a' }], ['LVCC_N|99040', { x: 13, z: 14, floor: 'a' }]]) };
+  const spotsNow = new Map([['LVCC_N|99031', { x: 11, z: 12, floor: 'a', official: true }], ['LVCC_N|99038', { x: 3, z: 4, lost: true }], ['WYNN|Latour 2', { x: 5, z: 6 }]]);
+  const a = findBooth(spotsNow, '99040', planned)[0], b = findBooth(spotsNow, '99031', planned), c = findBooth(spotsNow, '99038', planned), d = nearBooth(spotsNow, '99038', planned), e = findBooth(spotsNow, 'latour 2', planned)[0];
+  check(a?.x === 13 && a.official && a.floor === 'a' && b.length === 1 && b[0].official && c.length === 0 && d?.code === '99040' && d.official && e?.x === 5 && !e.official, '배치도를 넣은 폰에서 번호로 맞추면 배치도의 자리(전시사 자료에 없는 번호도)로 맞추고, 자리를 모르는 번호에는 서지 않는다');
 }
 const hall = placesAll.places.find((p) => p.k === 'LVCC_N');
 const link = mapsLink(placesAll, hall, 'directions');
