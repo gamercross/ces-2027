@@ -2097,7 +2097,7 @@ export async function render({ rest = [] } = {}) {
     const ko = dayFocus ? `${((info ? dayByKey(info, dayFocus)?.ko : '') || '').split(' ')[0]} 갈 곳` : '날짜 없는 곳';
     daybar.replaceChildren(
       el('span', { class: 'daybar-text', text: `${ko} ${n}곳만 보는 중` }),
-      route ? el('button', { class: 'pick', type: 'button', text: '차례', 'aria-label': '차례 보기', onclick: () => { if (sheet.kind() !== 'menu') sheet.close(); sheet.setState('half'); } }) : null,
+      ...(route ? [el('button', { class: 'pick', type: 'button', text: '차례', 'aria-label': '차례 보기', onclick: () => { if (sheet.kind() !== 'menu') sheet.close(); sheet.setState('half'); } })] : []),
       el('button', { class: 'pick', type: 'button', text: '모두 보기', onclick: () => { dayFocus = null; focusToday = false; paintDayBar(); drawPins(); drawMe(); paintStops(); paintChips(); } }));
     daybar.hidden = false;
     measure();
