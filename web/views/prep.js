@@ -314,7 +314,7 @@ export async function render({ rest = [] } = {}) {
       applyRaw(pasteInput.value);
     }
   });
-  // ---- 정식 배치도(장부 797): 같은 「파일 고르기」로 폰에 한 번 넣는다. 목록 · 체크 · 동선 · 기록은 건드리지 않는다. 빼면 지도가 짐작 자리로 돌아간다.
+  // ---- 정식 배치도: 같은 「파일 고르기」로 폰에 한 번 넣는다. 목록 · 체크 · 동선 · 기록은 건드리지 않는다. 빼면 지도가 짐작 자리로 돌아간다.
   const planLine = el('p', { class: 'note', role: 'status' });
   const planDrop = el('button', { class: 'btn ghost prep-plan-drop', type: 'button', text: '배치도 빼기' });
   const planBox = el('div', { class: 'prep-plan', hidden: true }, planLine, el('div', { class: 'actions' }, planDrop, el('a', { class: 'btn ghost', href: '#/map', text: '지도에서 보기' })));

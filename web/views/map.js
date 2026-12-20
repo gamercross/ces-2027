@@ -83,7 +83,7 @@ export function interestPins(rows, spots) {
 
 export async function render({ rest = [] } = {}) {
   const places = await getPlaces();
-  // 폰에 넣은 정식 배치도(장부 797, web/floorplan.js). 안 넣은 폰이면 plan은 null이고, 아래의 pv · F · planned가 하는 일은 하나도 돌지 않는다.
+  // 폰에 넣은 정식 배치도(web/floorplan.js). 안 넣은 폰이면 plan은 null이고, 아래의 pv · F · planned가 하는 일은 하나도 돌지 않는다.
   const plan = await getPlan();
   const pv = plan ? await import('../planview.js').catch(() => null) : null;
   const F = pv ? pv.floorState(plan) : null; // 건물마다 고른 층
@@ -2229,7 +2229,7 @@ export async function render({ rest = [] } = {}) {
     daybar.hidden = false;
     measure();
   }
-  // ---- 폰에 넣은 정식 배치도(장부 797): 층 고르기 · 장소 표시 · 가까운 곳. 안 넣은 폰에서는 F가 null이라 아무것도 하지 않는다.
+  // ---- 폰에 넣은 정식 배치도: 층 고르기 · 장소 표시 · 가까운 곳. 안 넣은 폰에서는 F가 null이라 아무것도 하지 않는다.
   let nearFrom = null;     // 「여기서 가까운 화장실」로 온 자리
   const spotById = (id) => rides.find((r) => r.id === id) || plan?.floors.get(id.split(':')[0])?.spots.find((v) => v.id === id) || null;
   const floorTag = (p) => (F && p.floor && !F.on(p.floor) ? ` · ${plan.floors.get(p.floor).ko}` : '');

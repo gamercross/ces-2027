@@ -1996,7 +1996,7 @@ if (await exists('data/meta.json')) {
   const removed = [...appS.matchAll(/removeItem\(([^)]*)\)/g)].map((x) => x[1]);
   check(!/clearMine|localStorage\.clear|indexedDB\.deleteDatabase/.test(appS + findS + cardS + prepS + prepViewS) && removed.every((r) => r.includes('ces2027.${k}')) && !/removeItem/.test(findS.replace("sessionStorage.removeItem(PICK_IN)", '') + prepS + prepViewS) && storeS.includes("load('diary.v1', [])"),
     '폰에 남은 일기 · 후기 · 만난 사람 · 명함은 지우지 않는다(앱 뼈대 · 고른 회사 · 챙길 것 · 명함 화면에 지우는 코드가 없다)');
-  // 폰에 넣는 정식 배치도(R89): 읽기 · 거절 · 층 잇기 · 가까운 곳. 배치도는 지어낸 것이다(scripts/fake-planfile.mjs).
+  // 폰에 넣는 정식 배치도(R90): 읽기 · 거절 · 층 잇기 · 가까운 곳. 배치도는 지어낸 것이다(scripts/fake-planfile.mjs).
   {
     const FP = await import('../web/floorplan.js');
     const { fakePlanOf } = await import('./fake-planfile.mjs');
@@ -2006,39 +2006,39 @@ if (await exists('data/meta.json')) {
     const bads = [(d) => { d.kind = 'x'; }, (d) => { d.v = 2; }, (d) => { delete d.got; }, (d) => { d.floors = []; }, (d) => { d.floors[0].id = d.floors[1].id; }, (d) => { d.floors[0].places = ['lvcc w']; }, (d) => { d.floors[0].booths[0][2] = [1]; }, (d) => { d.floors[0].spots[0][1] = '1'; }, (d) => { d.floors[0].walk.bits = 'AA=='; }, (d) => { d.links[0][4] = 'T99'; }, (d) => { d.links[0][7] = 'maybe'; }];
     const worst = Math.max(...[...at].map(([k, [x, z]]) => { const b = plan.booths.get(k); return b ? Math.hypot(b.x - x, b.z - z) : Infinity; }));
     check(res.ok && FP.looksLikePlan(text) && !FP.looksLikePlan('{"이름":"목록"}') && !FP.parsePlan(text.slice(0, 900)).ok && bads.every(bad) && worst < 0.11 && lost.every((k) => !plan.booths.has(k)),
-      `정식 배치도(R89): 지어낸 묶음을 읽으면 부스 ${at.size}개가 적은 자리 그대로이고(가장 큰 차이 ${worst.toFixed(2)}m), 틀린 꼴 ${bads.length + 1}가지는 한 줄로 거절한다`);
+      `정식 배치도(R90): 지어낸 묶음을 읽으면 부스 ${at.size}개가 적은 자리 그대로이고(가장 큰 차이 ${worst.toFixed(2)}m), 틀린 꼴 ${bads.length + 1}가지는 한 줄로 거절한다`);
     const T1 = plan.floors.get('T1'), b1 = T1.booths[0], aisle = [b1.x + b1.w * 0.8, b1.z];
     check(T1.walk.how === 'guess' && !T1.walk.at(b1.x - b1.w / 4, b1.z - b1.d / 4) && T1.walk.at(...aisle) && !T1.walk.at(-99999, 0) && plan.floors.get('T4').walk === null && plan.links.find((l) => l.k === 'lift').guess === 'link' && plan.links.find((l) => l.k === 'esc').guess === '',
-      '정식 배치도(R89): 걸을 수 있는 자리는 부스 칸에서 막히고 통로에서 열리며 짐작이라고 적혀 있다. 바닥을 모르는 층은 없다고 한다. 층 잇기도 짐작이면 짐작이라고 적혀 있다');
+      '정식 배치도(R90): 걸을 수 있는 자리는 부스 칸에서 막히고 통로에서 열리며 짐작이라고 적혀 있다. 바닥을 모르는 층은 없다고 한다. 층 잇기도 짐작이면 짐작이라고 적혀 있다');
     const up = FP.climbText(plan, 'T1', 'T2', null), near = FP.nearest(plan, 'wc', 'west', 2, [0, 0]), none = FP.nearest(plan, 'wc', 'north', 1, [0, 0]);
     check(up === '2층으로 · 에스컬레이터' && FP.climbText(plan, 'T1', 'T1') === '' && near.length === 4 && near[0].same && near.slice(1).every((v) => !v.same && v.climb === '1층으로 · 에스컬레이터') && none.length === 0 && FP.spotText(plan, T1.spots.find((s) => s.k === 'lift')) === '승강기 · 2층으로(짐작)',
-      '정식 배치도(R89): 다른 층은 오르내리는 곳과 함께 말하고, 가까운 곳은 같은 층부터이며, 글 없이 읽은 승강기의 층은 짐작이라고 말한다');
+      '정식 배치도(R90): 다른 층은 오르내리는 곳과 함께 말하고, 가까운 곳은 같은 층부터이며, 글 없이 읽은 승강기의 층은 짐작이라고 말한다');
     const PM = await import('../web/planmarks.js');
     const put = (list) => PM.arrange(list.map(([k, sx, sy, text], i) => ({ id: String(i), k, sx, sy, text })));
     const wc = put([['wcw', 50, 50], ['wcm', 52, 50], ['wca', 50, 53], ['esc', 55, 52], ['door', 50, 50, 'W1']]);
     const apart = wc.every((a, i) => wc.slice(0, i).every((b) => Math.abs(a.sx - b.sx) >= (a.w + b.w) / 2 || Math.abs(a.sy - b.sy) >= (a.h + b.h) / 2));
     check(wc.length === 3 && wc.find((m) => m.fam === 'wc').kinds.join() === 'wcw,wcm,wca' && apart && PM.GLYPH.wcw[0].fill !== PM.GLYPH.wcm[0].fill,
-      '장소 표시(R89): 한 자리의 여 · 남 · 모두는 한 표시에 나란히 다 보이고, 다른 표시는 비켜서 겹치지 않는다. 여자와 남자는 그림의 꼴이 다르다');
+      '장소 표시(R90): 한 자리의 여 · 남 · 모두는 한 표시에 나란히 다 보이고, 다른 표시는 비켜서 겹치지 않는다. 여자와 남자는 그림의 꼴이 다르다');
     // 공개 저장소에 배치도가 없다: 묶음의 꼴을 한 파일이 dist의 자료에 없다
     const files = (await readdir(join(dist, 'data'), { recursive: true })).filter((f) => f.endsWith('.json'));
     const plans = []; for (const f of files) if (FP.looksLikePlan((await readFile(join(dist, 'data', f), 'utf8')).slice(0, 200))) plans.push(f);
     const fpS = await readFile(join(dist, 'floorplan.js'), 'utf8');
-    check(files.length > 10 && !plans.length && !/fetch\(|localStorage|innerHTML|sendBeacon/.test(fpS), `정식 배치도(R89): 공개판의 자료 ${files.length}개에 배치도가 없고, 읽는 코드는 밖으로 보내지 않는다`);
+    check(files.length > 10 && !plans.length && !/fetch\(|localStorage|innerHTML|sendBeacon/.test(fpS), `정식 배치도(R90): 공개판의 자료 ${files.length}개에 배치도가 없고, 읽는 코드는 밖으로 보내지 않는다`);
   }
-  // 지하 · 땅 위 · 고가(R90)
+  // 지하 · 땅 위 · 고가(R91)
   {
     const WY = await import('../web/ways.js');
     const places = JSON.parse(await readFile(join(dist, 'data/places.json'), 'utf8')), osm = JSON.parse(await readFile(join(dist, 'data/osm-map.json'), 'utf8'));
     const kinds = [['루프', 'under'], ['루프로 센트럴역, 거기서 걸어서', 'under'], ['모노레일', 'high'], ['셔틀', 'ground'], ['Tech Express', 'ground'], ['걸어서', 'ground'], ['', null]];
     check(kinds.every(([t, k]) => WY.wayOf(t) === k) && WY.wayLine('루프') === '지하 · 루프' && WY.wayLine('걸어서') === '걸어서' && new Set(['under', 'ground', 'high'].map((k) => JSON.stringify(WY.partsOf(k)))).size === 3,
-      '지하 · 땅 위 · 고가(R90): 탈것의 글에서 갈래를 읽어 글자로 말하고, 줄의 꼴이 셋 다 다르다');
+      '지하 · 땅 위 · 고가(R91): 탈것의 글에서 갈래를 읽어 글자로 말하고, 줄의 꼴이 셋 다 다르다');
     const list = places.rides.list, mono = list.filter((r) => r.k === 'rail');
     check(list.length === 11 && list.every((r) => (r.board ? ['under', 'ground', 'high'].includes(r.board) && r.src.length && r.src.every((u) => /^https:\/\//.test(u)) : true)) && mono.length === 2 && mono.every((r) => r.board === 'high') && /^\d{4}-\d\d-\d\d$/.test(places.rides.read) && WY.boardText(null).includes('모름'),
-      `지하 · 땅 위 · 고가(R90): 역 ${list.length}곳의 타는 높이는 모두 출처 주소가 있고(지하 ${list.filter((r) => r.board === 'under').length} · 지상 ${list.filter((r) => r.board === 'ground').length} · 고가 ${mono.length}), 모르는 역은 모름이라고 말한다`);
+      `지하 · 땅 위 · 고가(R91): 역 ${list.length}곳의 타는 높이는 모두 출처 주소가 있고(지하 ${list.filter((r) => r.board === 'under').length} · 지상 ${list.filter((r) => r.board === 'ground').length} · 고가 ${mono.length}), 모르는 역은 모름이라고 말한다`);
     // 루프의 굴은 걷는 길이 아니다: 굴의 점들이 길(roads)에 그대로 들어 있지 않다
     const same = new Set(osm.roads.map((r) => r[2].join()));
     const len = osm.loop.filter((l) => l[0]).reduce((s, [, f]) => { for (let i = 2; i < f.length; i += 2) s += Math.hypot(f[i] - f[i - 2], f[i + 1] - f[i - 1]); return s; }, 0);
-    check(osm.loop.length > 60 && len > 5000 && osm.loop.every(([, f]) => !same.has(f.join())) && osm.counts.loop === osm.loop.length, `지하 · 땅 위 · 고가(R90): 루프의 굴 ${(len / 1000).toFixed(1)}km는 걷는 길에 섞여 있지 않다`);
+    check(osm.loop.length > 60 && len > 5000 && osm.loop.every(([, f]) => !same.has(f.join())) && osm.counts.loop === osm.loop.length, `지하 · 땅 위 · 고가(R91): 루프의 굴 ${(len / 1000).toFixed(1)}km는 걷는 길에 섞여 있지 않다`);
   }
   // 날마다의 동선(R85): 파일 살피기 · 때 차례 · 거절 · 지도의 점. 동선은 지어낸 것이다.
   {

@@ -169,7 +169,7 @@ export function create(L, places, on = {}) {
   const boothsOf = new Map();
   const zonesOf = new Map();
   const floorBooths = new Map(); // 배치도의 층 → 그 층의 부스
-  // 폰에 넣은 정식 배치도(장부 797): { plan, state(고른 층), view(planview.js), only() }. 안 넣은 폰이면 null.
+  // 폰에 넣은 정식 배치도: { plan, state(고른 층), view(planview.js), only() }. 안 넣은 폰이면 null.
   const P = on.plan || null;
   const PLAN_SPAN = 1000;
   let planMode = false; // 지금 배치도의 바닥 · 벽 · 표시를 그리는 만큼 가까운가
@@ -357,7 +357,7 @@ export function create(L, places, on = {}) {
     if (roadPx(5) >= 1) strokeRank(5, T.m3RoadEdge, 1);
     for (const rank of [4, 3, 2, 1]) { const px = roadPx(rank); if (px >= 1) strokeRank(rank, rank <= 2 ? T.m3MainEdge : T.m3RoadEdge, Math.max(px, rank <= 2 ? 2.4 : 1.6) + 2); }
     for (const rank of [4, 3, 2, 1]) { const px = roadPx(rank); strokeRank(rank, rank <= 2 ? T.m3Main : T.m3Road, px >= 1 ? Math.max(px, rank <= 2 ? 2.4 : 1.6) : rank <= 2 ? 2 : 1); }
-    // 루프의 굴(장부 797): 땅을 길 따라 베어 그 속을 보인다. 땅 위의 자리(가는 점선) → 벤 면(옅은 짙은 띠) → 바닥의 굴(끊은 겹줄). 건물보다 먼저 그려 건물 밑으로 지나간다.
+    // 루프의 굴: 땅을 길 따라 베어 그 속을 보인다. 땅 위의 자리(가는 점선) → 벤 면(옅은 짙은 띠) → 바닥의 굴(끊은 겹줄). 건물보다 먼저 그려 건물 밑으로 지나간다.
     const dig = Math.max(DIG, DIG_PX / Math.max(1e-6, cp * k)) / (1 + lift);
     const trace = (list, y) => { ctx.beginPath(); for (const r of list) r.forEach(([x, z], i) => { const [sx, sy] = project(x, y, z); if (i) ctx.lineTo(sx, sy); else ctx.moveTo(sx, sy); }); };
     const wayParts = (way, core, color, path) => { for (const p of partsOf(way)) { ctx.setLineDash(partDash(p, core)); ctx.lineCap = 'butt'; ctx.lineWidth = partWidth(p, core); ctx.strokeStyle = p.paint === 'case' ? T.panel : color; path(); ctx.stroke(); } ctx.setLineDash([]); ctx.lineCap = 'round'; };

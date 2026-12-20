@@ -155,7 +155,7 @@ const KO: [(&str, &str); 36] = [
 ];
 
 /// 베가스 루프(테슬라가 다니는 굴과 그 앞 찻길)인가. 사람이 걷는 길이 아니라서 길(roads)에 넣지 않는다.
-/// 오픈스트리트맵은 이 굴을 보통 찻길(highway=unclassified)로 적어 두어, 가르지 않으면 땅속 굴이 땅 위의 걷는 길이 된다(장부 797).
+/// 오픈스트리트맵은 이 굴을 보통 찻길(highway=unclassified)로 적어 두어, 가르지 않으면 땅속 굴이 땅 위의 걷는 길이 된다.
 fn is_loop(tags: &Value) -> bool {
     tags["ref"] == "Loop" || tags["operator"] == "The Boring Company" || tags["name"] == "Vegas Loop"
 }
