@@ -8,6 +8,7 @@
 import { chevron, el, out } from '../dom.js';
 import { getInfo } from '../data.js';
 import { getInterests, getPrepDone, getPrepExtra, getPrepList, setPrepDone, setPrepExtra, setPrepList } from '../store.js';
+import { watchDayTurn } from '../dayturn.js';
 import { activePrep, dayLabel, MORE_CLAMP, MAX_PREP_BYTES, MAX_PREP_ROWS, nextFold, officialSchedule, parsePrepList, prepCounts, prepDday, prepNext, todayKey } from '../prep.js';
 
 const BLOCKED = '이 폰에 저장하지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다.';
@@ -42,7 +43,7 @@ export async function render({ rest = [] } = {}) {
   let custom = getPrepList();
   const expanded = new Set(); // 펼쳐 둔 긴 「더」
   const opened = new Map(); // 접는 묶음을 열었나: '갈래:id' → true | false
-  const today = todayKey();
+  let today = todayKey(); // 그릴 때마다 다시 읽는다(paintBody): 앱을 켠 채 밤을 넘겨도 남은 날 · 「오늘」 꼬리표 · 지남이 오늘 것이다
   // 공식 전시 날짜(기본 일정). 못 읽어도 준비 쪽은 열린다.
   const info = await getInfo().catch(() => null);
 
@@ -428,6 +429,14 @@ export async function render({ rest = [] } = {}) {
 
   const PAINT = { now: paintNow, sched: paintSched, list: paintList, say: paintFolds('say', '말하기'), plan: paintPlan, ot: paintFolds('ot', '정해진 것') };
 
+  // 지금 갈래의 속만 다시 그린다. 「오늘」은 이때의 폰 날짜다.
+  function paintBody() {
+    today = todayKey();
+    countLine = null;
+    body.replaceChildren(...PAINT[tab]().filter(Boolean));
+    body.dataset.tab = tab;
+  }
+
   // 칩 줄과 지금 갈래를 다시 그린다.
   function paint() {
     const tabs = tabsNow();
@@ -436,9 +445,7 @@ export async function render({ rest = [] } = {}) {
       class: 'seg', type: 'button', 'data-tab': t.k, 'aria-pressed': t.k === tab ? 'true' : 'false', text: t.ko,
       onclick: () => select(t.k),
     })));
-    countLine = null;
-    body.replaceChildren(...PAINT[tab]().filter(Boolean));
-    body.dataset.tab = tab;
+    paintBody();
     showChip();
     // 처음 그릴 때는 아직 화면에 붙기 전이라 너비가 0이다. 붙은 뒤에 한 번 더 민다.
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(showChip);
@@ -466,6 +473,27 @@ export async function render({ rest = [] } = {}) {
     el('section', { class: 'head' }, el('h1', { text: '가기 전 준비' }), warnLine),
     tabsBox,
     body);
+
+  // 날이 바뀌었으면(web/dayturn.js) 갈래의 속만 다시 그린다. 칩 줄 · 고른 갈래 · 펴 둔 묶음 · 쪽 자리는 그대로 둔다.
+  // 글을 쓰는 중이면(한 줄 더하기 · 목록 붙여 넣기) 건드리지 않는다: 칸에서 손을 뗀 뒤에 다시 본다(누르던 단추가 발밑에서 옮겨 가지 않게 조금 뒤에).
+  let waiting = false;
+  const dayLook = () => {
+    if (!page.isConnected) return false;
+    if (todayKey() === today) return true;
+    const at = document.activeElement;
+    if (at && page.contains(at) && (at.tagName === 'TEXTAREA' || (at.tagName === 'INPUT' && at.type === 'text'))) {
+      if (!waiting) {
+        waiting = true;
+        at.addEventListener('blur', () => setTimeout(() => { waiting = false; dayLook(); }, 500), { once: true });
+      }
+      return true;
+    }
+    const y = window.scrollY;
+    paintBody();
+    if (window.scrollY !== y) window.scrollTo(0, y);
+    return true;
+  };
+  watchDayTurn('prep', dayLook);
 
   // 칩 줄은 굴려도 머리 바로 아래에 붙어 있다. 머리 높이(인터넷 없음 줄이 생기면 달라진다)를 재서 그 아래에 세운다.
   const bar = document.querySelector('.bar');
