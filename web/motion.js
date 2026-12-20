@@ -24,7 +24,7 @@ export const MOTION = {
   RAIL_NEAR: 35, // 모노레일 줄에서 이 거리(m) 안에서 타고 있으면 모노레일이다
   TRAIL_STEP: 10, // 지나온 길은 이만큼(m) 움직였을 때 한 점을 남긴다
   TRAIL_MAX: 1500, // 하루에 남기는 점 수(넘으면 오래된 점을 하나 걸러 하나 솎는다)
-  TRAIL_DAYS: 7, // 남겨 두는 날: 오늘을 넣어 지난 7일. 그보다 오래된 날은 지운다(걸은 날 7개가 아니다)
+  TRAIL_DAYS: 30, // 남겨 두는 날: 오늘을 넣어 지난 30일(열흘 연수의 첫날 길이 다녀와서 후기를 쓸 때까지 남는다). 그보다 오래된 날은 새 점을 적을 때 지운다(걸은 날 30개가 아니다)
   TRAIL_GAP_M: 50, // 지나온 길의 두 점이 MAX_GAP_S 넘게 끊기고 이만큼(m) 넘게 떨어졌으면 잇지 않는다(그 사이는 모르는 길이다)
 };
 
@@ -159,6 +159,7 @@ export function along(pts, u) {
 }
 
 // ---- 지나온 길: { days: { 'YYYY-MM-DD': [[x, z, 초, 걸음(0 모름 · 1 걷기 · 2 타기), 끊김(1이면 앞 점과 잇지 않는다)?], …] }, cleared?: 지운 때(ms) }. 폰에만 남긴다.
+// 오래된 날은 새 점을 적을 때만 지운다(trailAdd). 읽기만 할 때는 지우지 않는다: 날짜가 앞선 폰으로 지도를 열기만 해서 그동안의 길이 사라지면 안 된다.
 export const dayKey = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const MODE_CODE = { walk: 1, ride: 2 };
 const cleanTrail = (trail) => (trail && typeof trail === 'object' && trail.days && typeof trail.days === 'object' && !Array.isArray(trail.days) ? trail : { days: {} });
@@ -216,9 +217,10 @@ export function trailSummary(list, M = MOTION) {
 }
 
 // 저장된 것을 읽을 때: 꼴이 틀린 것은 빈 길로 본다.
-export function readTrail(raw) {
+// 지운 때(cleared)가 지금(now)보다 뒤면 믿지 않고 버린다: 폰 날짜를 앞으로 돌린 채 지우고 되돌린 폰에서, 그 날짜가 올 때까지 새 길이 "지우기 전의 점"으로 버려지지 않게.
+export function readTrail(raw, now = Date.now()) {
   const t = cleanTrail(raw);
   for (const [k, list] of Object.entries(t.days)) if (!/^\d{4}-\d{2}-\d{2}$/.test(k) || !Array.isArray(list)) delete t.days[k]; else t.days[k] = list.filter((p) => Array.isArray(p) && p.slice(0, 3).every(Number.isFinite));
-  if (!Number.isFinite(t.cleared)) delete t.cleared;
+  if (!Number.isFinite(t.cleared) || t.cleared > now) delete t.cleared;
   return t;
 }

@@ -18,7 +18,7 @@ await run({ title: 'hometip' }, async (t) => {
   async function phone({ w = 390, h = 780, theme = 'light', text = 1, sw = 'ok' } = {}) {
     if (open) await open.context.close();
     t.net.swap = sw === 'hang' ? (path, body) => (path === '/sw.js' ? new Promise((done) => hung.push(done)) : body)
-      : sw === 'full' ? (path, body) => (path === '/sw.js' ? `Cache.prototype.addAll = () => Promise.reject(new DOMException('꽉 찼다', 'QuotaExceededError'));\n${body}` : body)
+      : sw === 'full' ? (path, body) => (path === '/sw.js' ? `Cache.prototype.put = () => Promise.reject(new DOMException('꽉 찼다', 'QuotaExceededError'));\n${body}` : body) // 서비스 워커는 받은 파일을 확인한 뒤 put으로 담는다(web/sw.js의 fill)
       : sw === 'fail' ? (path, body) => (path === '/sw.js' ? null : body)
         : null;
     open = await t.phone({ width: w, height: h });

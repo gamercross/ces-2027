@@ -1,9 +1,13 @@
 // 브라우저 시험: 걸은 길이 거짓을 말하지 않는다(R83, 리뷰에서 걸린 것).
 //   1. 부스 번호로 맞춘 점은 걸은 거리에 들어가지 않는다. 따라가기를 켠 적이 없으면 거리도 길도 생기지 않는다. 부스로 맞춘 뒤 다시 걸으면 앞 점과 잇지 않는다.
 //   2. 「걸은 길을 지웠다」 뒤에 길이 되살아나지 않는다(지도가 다시 그려질 때 · 다른 창에서 지웠을 때).
-//   3. 7일이 지난 날의 길은 지도를 열 때 지운다. 며칠 남는지 화면에 적혀 있다.
+//   3. 걸은 길은 30일 남는다(열흘 연수의 첫날 길이 후기를 쓸 때까지). 지도를 열기만 해서는 지우지 않고, 새 점을 적을 때 30일이 지난 날을 지운다. 며칠 남는지 화면에 적혀 있다.
 //   4. 2D 지도에서도 손으로 끌면 보는 곳이 나에게 저절로 돌아오지 않는다.
 //   5. 홀 자료를 받기 전에 적은 부스 번호도 자료를 받고 나서 찾는다.
+//   6. 날짜가 앞선 폰으로 지도를 열기만 해서는 길이 지워지지 않는다(둘째 리뷰의 남는 약점 2).
+//   7. 폰 날짜를 앞으로 돌린 채 지우고 되돌려도 새로 걸은 길이 남는다: 지운 때가 지금보다 뒤면 믿지 않는다(남는 약점 1).
+//   8. 폰 저장 공간이 꽉 차 못 적을 때 말없이 버리지 않는다: 알리고, 들고 있다가 자리가 나면 적는다.
+//   9. 앞 판이 폰에 남긴 길은 글자 하나 안 바뀌고 읽힌다.
 // 위치는 꾸며서 넣는다(scripts/browser-walk.mjs와 같은 장치).
 // 쓰는 법: node scripts/browser-trail.mjs <지은 dist 폴더> [--browser=chromium|webkit]  (틀: scripts/lib-browser.mjs)
 
@@ -18,6 +22,19 @@ const GEO = () => {
     clearWatch(id) { window.__geo.cleared += 1; window.__geo.watches.delete(id); },
   } });
 };
+
+// 폰의 날짜를 옮기는 장치: localStorage의 test.shift(ms)만큼 Date가 앞선다. 쪽을 열 때 읽는다(폰의 날짜를 바꾸고 앱을 다시 연 것과 같다).
+const SHIFT = () => {
+  let off = 0;
+  try { off = Number(localStorage.getItem('test.shift')) || 0; } catch { /* 빈 쪽에는 저장소가 없다 */ }
+  if (!off) return;
+  const Real = Date;
+  window.Date = class extends Real {
+    constructor(...a) { if (a.length) super(...a); else super(Real.now() + off); }
+    static now() { return Real.now() + off; }
+  };
+};
+const DAY = 86400000;
 
 await run({ title: 'trail', timeout: 25000 }, async (t) => {
   const URL = t.url;
@@ -61,12 +78,13 @@ await run({ title: 'trail', timeout: 25000 }, async (t) => {
   // 시험의 시계: 10분 전부터 흐른다(꾸민 때가 지금보다 앞서지 않게).
   let clock = Date.now() - 600 * 1000;
   // from에서 dir 쪽으로 초속 speed로 n번, 3초마다 위치를 넣는다. 끝 자리를 돌려준다.
-  const move = async (page, from, dir, speed, n, { acc = 8, every = 3, real = 110 } = {}) => {
+  // ahead: 폰의 날짜가 앞서 있을 때 위치의 때도 그만큼 앞선다(ms).
+  const move = async (page, from, dir, speed, n, { acc = 8, every = 3, real = 110, ahead = 0 } = {}) => {
     let at = from;
     for (let i = 0; i < n; i += 1) {
       clock += every * 1000;
       at = [at[0] + dir[0] * speed * every, at[1] + dir[1] * speed * every];
-      await feed(page, at[0], at[1], acc, clock);
+      await feed(page, at[0], at[1], acc, clock + ahead);
       await page.waitForTimeout(real);
     }
     return at;
@@ -172,35 +190,39 @@ await run({ title: 'trail', timeout: 25000 }, async (t) => {
   t.info(`2번(다른 창에서 지움): 지우기 전 ${before}점 → 이 창이 멈춘 뒤 ${after}점`);
   await d.context.close();
 
-  // ---- 3. 7일이 지난 날은 지도를 열 때 지운다. 며칠 남는지 화면에 있다 (리뷰의 「다시 해 보는 법」 3번)
-  const e = await t.phone({ map: 'auto', init: GEO });
-  watch(e.page);
-  await open(e.page);
-  const days = await e.page.evaluate(() => {
+  // ---- 3. 걸은 길은 30일 남는다. 열기만 해서는 지우지 않고, 새 점을 적을 때 30일이 지난 날을 지운다. 며칠 남는지 화면에 있다
+  const stopFollow = async (page) => { await menu(page, 'closed'); await page.waitForTimeout(300); await page.locator('.map-follow button', { hasText: '끄기' }).click(); await page.waitForTimeout(300); };
+  const SEED = (agos) => {
     const key = (ago) => { const x = new Date(); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - ago); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
     const at = (ago) => Math.round(Date.now() / 1000) - ago * 86400;
     const day = (ago) => [[0, 0, at(ago), 1], [30, 0, at(ago) + 20, 1], [60, 0, at(ago) + 40, 1]];
-    const out = { old: key(49), eight: key(8), seven: key(7), six: key(6) };
-    localStorage.setItem('ces2027.trail.v1', JSON.stringify({ days: { [out.old]: day(49), [out.eight]: day(8), [out.seven]: day(7), [out.six]: day(6) } }));
+    const out = {}, days = {};
+    for (const ago of agos) { out[ago] = key(ago); days[key(ago)] = day(ago); }
+    localStorage.setItem('ces2027.trail.v1', JSON.stringify({ days }));
     return out;
-  });
+  };
+  const e = await t.phone({ map: 'auto', init: GEO });
+  watch(e.page);
+  await open(e.page);
+  const days = await e.page.evaluate(SEED, [49, 31, 30, 29, 16, 8]);
   await open(e.page);
   await menu(e.page, 'full');
   await e.page.waitForTimeout(400);
   const left = Object.keys((await trail(e.page))?.days || {}).sort();
   const se = await say(e.page);
-  check(left.join() === days.six, `지도를 열면 7일이 지난 날의 길(49일 전 · 8일 전 · 7일 전)은 지워지고 6일 전의 길만 남는다 (남은 날 ${left.length}개: ${left.join(' · ') || '없음'})`);
+  check(left.includes(days[8]) && left.includes(days[16]) && left.includes(days[29]), `8일 전 · 16일 전 · 29일 전의 길이 남아 있다: 1/5에 걸은 길이 1/21(16일 뒤)에도 있다 (남은 날 ${left.length}개: ${left.join(' · ') || '없음'})`);
+  check(left.length === 6, `지도를 열기만 해서는 어느 날도 지우지 않는다 (넣은 날 6개 → 남은 날 ${left.length}개)`);
   check(/걸은 길 50m|걸은 길 60m/.test(se) && !/오늘/.test(se), `남은 날의 길은 그대로 보인다 ("${se.slice(0, 28)}")`);
-  const keep = await e.page.evaluate(() => { const p = [...document.querySelectorAll('.me-part p')].find((x) => /7일/.test(x.textContent)); return p ? { text: p.textContent, size: parseFloat(getComputedStyle(p).fontSize) } : null; });
-  check(!!keep && /7일/.test(keep.text) && keep.size >= 14, `걸은 길이 며칠 남는지 화면에 한 줄로 있다 ("${keep?.text || '없음'}" · ${keep?.size || 0}px)`);
-  // 7주 전의 길만 있던 폰(리뷰가 본 것): 열면 걸은 길이 없다.
-  await e.page.evaluate((k) => localStorage.setItem('ces2027.trail.v1', JSON.stringify({ days: { [k]: [[0, 0, 1, 1], [30, 0, 2, 1]] } })), days.old);
-  await open(e.page);
-  await menu(e.page, 'full');
-  await e.page.waitForTimeout(400);
-  const gone = await trail(e.page), sg = await say(e.page);
-  check(points(gone) === 0 && /걸은 길이 아직 없다/.test(sg), `7주 전의 길만 있던 폰은 지도를 열면 걸은 길이 없다 (남은 점 ${points(gone)}개)`);
-  t.info(`3번(49 · 8 · 7 · 6일 전의 길을 넣고 엶): 남은 날 ${left.join(' · ') || '없음'} · 화면의 한 줄 "${keep?.text || '없음'}"`);
+  const keep = await e.page.evaluate(() => { const p = [...document.querySelectorAll('.me-part p')].find((x) => /\d+일 동안/.test(x.textContent)); return p ? { text: p.textContent, size: parseFloat(getComputedStyle(p).fontSize) } : null; });
+  check(!!keep && /30일 동안/.test(keep.text) && keep.size >= 14, `걸은 길이 며칠 남는지 화면에 한 줄로 있다 ("${keep?.text || '없음'}" · ${keep?.size || 0}px)`);
+  // 새로 걸으면(새 점을 적으면) 30일이 지난 날을 지운다: 30일 전 · 31일 전 · 49일 전은 지워지고 29일 전부터 남는다.
+  await startFollow(e.page);
+  clock += 120 * 1000;
+  await move(e.page, [C1[0] + 60, C1[1] + 300], [1, 0], 1.4, 20);
+  await stopFollow(e.page);
+  const left2 = Object.keys((await trail(e.page))?.days || {}).sort();
+  check(left2.length === 4 && [days[29], days[16], days[8]].every((k) => left2.includes(k)) && ![days[30], days[31], days[49]].some((k) => left2.includes(k)), `새로 걸으면 30일이 지난 날(30 · 31 · 49일 전)은 지워지고 29일 전 · 16일 전 · 8일 전 · 오늘이 남는다 (남은 날 ${left2.length}개: ${left2.join(' · ') || '없음'})`);
+  t.info(`3번(49 · 31 · 30 · 29 · 16 · 8일 전의 길을 넣고 엶): 열기만 한 뒤 남은 날 ${left.length}개 · 새로 걸은 뒤 남은 날 ${left2.join(' · ') || '없음'} · 화면의 한 줄 "${keep?.text || '없음'}"`);
   await e.context.close();
 
   // ---- 4. 2D 지도에서도 손으로 끌면 보는 곳이 나에게 돌아오지 않는다 (리뷰의 「다시 해 보는 법」 4번)
@@ -251,6 +273,120 @@ await run({ title: 'trail', timeout: 25000 }, async (t) => {
   check(/찾지 못했다/.test(note2) && (await where(g.page))?.code === '14731', `없는 번호는 찾지 못했다고 하고 자리를 바꾸지 않는다 ("${note2.slice(0, 30)}")`);
   t.info(`홀 자료를 받기 전의 14731: "${note}"`);
   await g.context.close();
+
+  // 폰의 날짜를 옮긴다(ms만큼 앞으로. 0이면 제 날짜). 옮긴 뒤 지도를 다시 연다.
+  const setDate = async (page, ahead) => { await page.evaluate((ms) => { if (ms) localStorage.setItem('test.shift', String(ms)); else localStorage.removeItem('test.shift'); }, ahead); await open(page); };
+  const today = (page) => page.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
+
+  // ---- 6. 날짜가 앞선 폰으로 지도를 열기만 해서는 길이 지워지지 않는다 (둘째 리뷰의 남는 약점 2)
+  const h = await t.phone({ map: 'auto', init: GEO });
+  await h.context.addInitScript(SHIFT);
+  watch(h.page);
+  await open(h.page);
+  const real6 = await today(h.page);
+  await h.page.evaluate(SEED, [3, 1]);
+  await setDate(h.page, 40 * DAY);
+  const ahead6 = await today(h.page);
+  await menu(h.page, 'full');
+  await h.page.waitForTimeout(400);
+  const mid6 = Object.keys((await trail(h.page))?.days || {}).length;
+  await setDate(h.page, 0);
+  await menu(h.page, 'full');
+  await h.page.waitForTimeout(400);
+  const back6 = await trail(h.page), s6 = await say(h.page);
+  check(ahead6 !== real6 && (await today(h.page)) === real6, `시험의 날짜 장치가 돈다 (제 날짜 ${real6} → 앞선 날짜 ${ahead6} → 되돌림)`);
+  check(Object.keys(back6?.days || {}).length === 2 && points(back6) === 6 && /걸은 길 60m/.test(s6), `날짜가 40일 앞선 폰으로 지도를 열고 날짜를 되돌려도 이틀 치 길이 그대로다 (앞선 날짜에서 남은 날 ${mid6}개 · 되돌린 뒤 ${Object.keys(back6?.days || {}).length}개 · ${points(back6)}점 · "${s6.slice(0, 24)}")`);
+  t.info(`6번(날짜를 ${ahead6}로 돌려 지도를 열기만 하고 되돌림): 남은 날 ${Object.keys(back6?.days || {}).length}개 · ${points(back6)}점 · "${s6.slice(0, 30)}"`);
+  await h.context.close();
+
+  // ---- 7. 폰 날짜를 앞으로 돌린 채 지우고 되돌려도 새로 걸은 길이 남는다 (둘째 리뷰의 남는 약점 1)
+  const i7 = await t.phone({ map: 'auto', init: GEO });
+  await i7.context.addInitScript(SHIFT);
+  watch(i7.page);
+  await open(i7.page);
+  await setDate(i7.page, 2 * DAY);
+  await startFollow(i7.page);
+  clock += 120 * 1000;
+  await move(i7.page, [C1[0] + 60, C1[1] + 300], [1, 0], 1.4, 20, { ahead: 2 * DAY });
+  await stopFollow(i7.page);
+  const before7 = points(await trail(i7.page));
+  await clearTrail(i7.page);
+  const stamp7 = (await trail(i7.page))?.cleared || 0;
+  await setDate(i7.page, 0);
+  await startFollow(i7.page);
+  clock += 120 * 1000;
+  await move(i7.page, [C1[0] + 60, C1[1] + 340], [1, 0], 1.4, 20);
+  await stopFollow(i7.page);
+  await menu(i7.page, 'full');
+  await i7.page.waitForTimeout(400);
+  const after7 = await trail(i7.page), s7 = await say(i7.page);
+  check(before7 >= 6 && stamp7 - Date.now() > DAY, `날짜를 이틀 앞으로 돌린 채 걷고 지우면 지운 때가 지금보다 뒤로 남는다 (지우기 전 ${before7}점 · 지운 때가 ${((stamp7 - Date.now()) / DAY).toFixed(1)}일 뒤)`);
+  check(points(after7) >= 6 && meters(s7) >= 50, `날짜를 되돌린 뒤 새로 걸은 길은 남는다: 지운 때가 지금보다 뒤면 믿지 않는다 (남은 점 ${points(after7)}개 · "${s7.slice(0, 24)}")`);
+  check(!(after7?.cleared > Date.now()), '지금보다 뒤인 지운 때는 폰에서도 사라진다');
+  t.info(`7번(날짜를 이틀 앞으로 돌려 지우고 되돌린 뒤 84m를 걸음): 남은 점 ${points(after7)}개 · "${s7.slice(0, 30)}"`);
+  await i7.context.close();
+
+  // ---- 8. 폰 저장 공간이 꽉 차 못 적을 때 말없이 버리지 않는다
+  const j = await t.phone({ map: 'auto', init: GEO });
+  watch(j.page);
+  await open(j.page);
+  await startFollow(j.page);
+  // 저장 공간을 끝까지 채운다(글자 하나도 더 못 넣을 때까지).
+  const filled = await j.page.evaluate(() => {
+    let s = '';
+    for (const size of [1 << 20, 1 << 16, 1 << 12, 1 << 8, 16, 1]) for (;;) { try { localStorage.setItem('test.fill', s + 'x'.repeat(size)); s += 'x'.repeat(size); } catch { break; } }
+    return s.length;
+  });
+  clock += 120 * 1000;
+  const J1 = await move(j.page, [C1[0] + 60, C1[1] + 300], [1, 0], 1.4, 20);
+  await menu(j.page, 'full');
+  await j.page.waitForTimeout(400);
+  const full = j.page.locator('.me-part .trail-full');
+  const fullSeen = await full.isVisible().catch(() => false), fullText = fullSeen ? await full.innerText() : '';
+  const held = points(await trail(j.page)), sj = await say(j.page);
+  check(fullSeen && /꽉 차/.test(fullText), `저장 공간이 꽉 차 걸은 길을 못 적으면 걸은 길 칸에 알린다 ("${fullText.slice(0, 40) || '아무 말 없음'}")`);
+  check(held === 0 && meters(sj) >= 50, `못 적은 길은 화면에는 그대로 보인다 (폰에 적힌 점 ${held}개 · "${sj.slice(0, 24)}")`);
+  // 자리가 나면(채운 것을 비우면) 들고 있던 점까지 모두 적는다.
+  await j.page.evaluate(() => localStorage.removeItem('test.fill'));
+  await menu(j.page, 'closed');
+  await move(j.page, J1, [1, 0], 1.4, 20);
+  const shown = Number(await j.page.locator('.mapx').getAttribute('data-trail'));
+  await stopFollow(j.page);
+  await menu(j.page, 'full');
+  await j.page.waitForTimeout(400);
+  const kept8 = points(await trail(j.page));
+  check(kept8 >= 14 && kept8 === shown, `자리가 나면 들고 있던 점까지 모두 적는다 (화면의 점 ${shown}개 · 폰에 적힌 점 ${kept8}개)`);
+  check(!(await full.isVisible().catch(() => false)), '다 적으면 알림이 사라진다');
+  t.info(`8번(저장 공간을 ${(filled / 1e6).toFixed(2)}M 글자로 꽉 채우고 84m를 걸음): 알림 "${fullText.slice(0, 36) || '없음'}" · 비운 뒤 더 걷고 폰에 적힌 점 ${kept8}개(화면 ${shown}개)`);
+  await j.context.close();
+
+  // ---- 9. 앞 판(5a9070a)이 폰에 남긴 길은 글자 하나 안 바뀌고 읽힌다. 이어 걸으면 옛 점은 그대로고 새 점만 붙는다.
+  const k = await t.phone({ map: 'auto', init: GEO });
+  watch(k.page);
+  await open(k.page);
+  const old9 = await k.page.evaluate(() => {
+    const key = (ago) => { const x = new Date(); x.setHours(12, 0, 0, 0); x.setDate(x.getDate() - ago); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+    const at = Math.round(Date.now() / 1000);
+    // 앞 판의 꼴: [x, z, 초, 걸음, 끊김?] · cleared(지운 때, 지금보다 앞)
+    const raw = JSON.stringify({ days: {
+      [key(2)]: [[10, 20, at - 2 * 86400, 1], [25.5, 20, at - 2 * 86400 + 10, 1], [40, 20.3, at - 2 * 86400 + 20, 2], [300, 20, at - 2 * 86400 + 30, 1, 1], [315, 20, at - 2 * 86400 + 40, 0]],
+      [key(1)]: [[0, 0, at - 86400, 1], [30, 0, at - 86400 + 20, 1], [60, 0, at - 86400 + 40, 1]],
+    }, cleared: Date.now() - 3 * 86400000 });
+    localStorage.setItem('ces2027.trail.v1', raw);
+    return { raw, keys: [key(2), key(1)] };
+  });
+  await open(k.page);
+  await menu(k.page, 'full');
+  await k.page.waitForTimeout(400);
+  const raw9 = await k.page.evaluate(() => localStorage.getItem('ces2027.trail.v1')), s9 = await say(k.page);
+  check(raw9 === old9.raw && /걸은 길 60m/.test(s9), `앞 판이 남긴 길은 지도를 열어도 글자 하나 안 바뀌고, 가장 최근 날의 길이 보인다 (같음 ${raw9 === old9.raw} · "${s9.slice(0, 24)}")`);
+  await startFollow(k.page);
+  clock += 120 * 1000;
+  await move(k.page, [C1[0] + 60, C1[1] + 300], [1, 0], 1.4, 20);
+  await stopFollow(k.page);
+  const new9 = await trail(k.page), was9 = JSON.parse(old9.raw);
+  check(old9.keys.every((d) => JSON.stringify(new9.days[d]) === JSON.stringify(was9.days[d])) && new9.cleared === was9.cleared && Object.keys(new9.days).length === 3 && points(new9) >= 8 + 6, `이어 걸으면 옛 점은 그대로고 새 점만 붙는다 (날 ${Object.keys(new9.days).length}개 · ${points(new9)}점)`);
+  await k.context.close();
 
   check(consoleErrors.length === 0, `콘솔 오류 0 (${consoleErrors.length}개${consoleErrors.length ? `: ${consoleErrors.slice(0, 3).join(' | ')}` : ''})`);
 });
