@@ -28,7 +28,7 @@ const ORDER = ['mob', 'hom', 'rob', 'hea', 'sec', 'ai', 'qua'];
 // step이 같으면 가장 많이 걸친 것, 그것도 같으면 차례가 앞선 것이다.
 export function rowGroups(data, table) {
   const list = table?.boothGroups || [];
-  const groupOfCat = data.cats.map((c) => list.findIndex((g) => g.cats.includes(c)));
+  const groupOfCat = (Array.isArray(data.cats) ? data.cats : []).map((c) => list.findIndex((g) => g.cats.includes(c)));
   const step = (i) => list[i].step || 1;
   const out = new Map();
   for (const row of data.ex) {

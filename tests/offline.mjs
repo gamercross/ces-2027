@@ -175,7 +175,7 @@ await step('고른 회사', '앱을 열면(주소만) 지도 탭 첫 화면이�
     tabs: [...document.querySelectorAll('.tabs a')].map((a) => a.textContent.trim()).join(' '),
     cur: document.querySelector('.tabs a[aria-current=page]')?.dataset.tab,
   }));
-  const ok = r.h1 === '갈 회사 고르기' && r.input && r.items === 40 && r.gates === 5 && r.tabs === '지도 내 기록 명함' && r.cur === 'map';
+  const ok = r.h1 === '갈 회사 고르기' && r.input && r.items === 40 && r.gates === 5 && r.tabs === '지도 일정·준비 내 기록 명함' && r.cur === 'map';
   return { status: ok ? '됨' : '안 됨', note: `제목 "${r.h1}" · 줄 ${r.items} · 홀까지 길 ${r.gates} · 탭 "${r.tabs}"` };
 });
 await step('고른 회사', '찾기: 회사 이름(samsung) · 부스 번호(14731) · 한글(삼성)로 찾는다', async () => {

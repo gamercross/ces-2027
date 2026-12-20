@@ -465,6 +465,18 @@ check(packProblem.v === 1 && packProblem.entries[0].problem === '물류 창고 �
 }
 
 // 지도 색칠: 분야 묶음 · 한국 · 혁신상.
+// 일정 한 줄기(R87, web/timeline.js): 동선 · 적어 둔 일정 · 옛 내 일정을 날마다 때 차례로. 모두 지어낸 것이다.
+{
+  const TL = await import(join(dist, 'timeline.js'));
+  const info = { show: { pre: [{ date: '2027-01-05' }], days: [{ date: '2027-01-06' }, { date: '2027-01-07' }] } };
+  const days = TL.tripDays({ info, stops: [{ 날: '2027-01-06', 줄: [{ id: 'a', 때: '09:30', 글: '가' }, { id: 'b', 글: '나' }, { id: 'c', 때: '14:00', 글: '다' }] }], folds: [{ id: 'f', 날: '2027-01-06', 제목: '제목', 줄: [{ 때: '08:00', 글: '라' }] }, { id: 'g', 날: '2027-01-10', 제목: '뒤', 줄: [{ 때: '12:00', 글: '마' }, { 때: '9:00', 글: '바' }] }], events: [{ id: 'e', date: '2027-01-06', from: '11:00', to: '12:00', name: '사' }] });
+  const of = (d) => days.find((x) => x.날 === d), line = (d) => of(d).rows.map((r) => r.글).join('');
+  const at = (min) => { const { now, next } = TL.nowNext(of('2027-01-06').rows, min); return `${now?.글 || '-'}${next?.글 || '-'}`; };
+  check(days.map((d) => d.날.slice(8)).join() === '05,06,07,10' && line('2027-01-06') === '가나사다' && of('2027-01-06').notes.length === 1 && line('2027-01-10') === '바마' && of('2027-01-07').rows.length === 0
+    && [0, 570, 665, 900].map(at).join() === '-가,가사,사다,다-' && TL.firstDay(days, '2026-12-20') === '2027-01-06' && TL.firstDay(days, '2027-01-07') === '2027-01-07' && TL.firstDay(days, '2027-02-01') === '2027-01-10' && TL.firstDay([], '2027-01-07') === '',
+    `일정 한 줄기: 때 차례(때 없는 줄은 앞 줄을 따른다) · 지금과 다음 · 처음 펴 줄 날 (${line('2027-01-06')} · ${[0, 570, 665, 900].map(at).join(' ')})`);
+}
+
 {
   const C = await import('../web/colors.js');
   const tbl = { boothGroups: [{ k: 'ai', ko: 'AI·컴퓨팅', cats: ['Artificial Intelligence', 'Computing'] }, { k: 'rob', ko: '로봇·제조', cats: ['Robotics'] }, { k: 'hea', ko: '건강', cats: ['Health'] }] };
@@ -595,18 +607,18 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   const html = await readFile(join(dist, 'index.html'), 'utf8');
   const app = await readFile(join(dist, 'app.js'), 'utf8');
   const tabs = (html.match(/data-tab="/g) || []).length;
-  check(tabs === 3 && html.includes('id="back"') && html.includes('id="net"') && html.includes('href="frame.js"'), `메인 틀: 아래 탭 ${tabs}개(지도 · 내 기록 · 명함) · 뒤로 · 인터넷 없음 줄이 있고 frame.js를 첫 화면과 같이 받는다`);
+  check(tabs === 4 && html.includes('id="back"') && html.includes('id="net"') && html.includes('href="frame.js"'), `메인 틀: 아래 탭 ${tabs}개(지도 · 일정·준비 · 내 기록 · 명함) · 뒤로 · 인터넷 없음 줄이 있고 frame.js를 첫 화면과 같이 받는다`);
   // 2단계(11/22): 탭 넷 틀. 첫 화면 · 회사 탭이 없고, 열면 지도, 합친 화면은 알맞은 탭 아래에 선다. 지운 화면의 파일은 지은 것에 없다.
   {
     const views = [...app.matchAll(/^  (\w+): \(\) => import\('\.\/views\/(\w+)\.js'\),$/gm)].map((m) => m[1]);
     const tabOf = Object.fromEntries([...(app.match(/const TAB_OF = \{([^}]*)\}/)?.[1] || '').matchAll(/(\w+): '(\w+)'/g)].map((m) => [m[1], m[2]]));
-    const want = { find: 'map', prep: 'map', map: 'map', record: 'record', card: 'card', got: 'card' };
+    const want = { find: 'map', prep: 'map', map: 'map', record: 'record', trip: 'trip', card: 'card', got: 'card' };
     const gone = ['views/topics.js', 'views/askall.js', 'views/apply.js', 'views/onsite.js', 'views/info.js', 'askall.js', 'onsite.js', 'separate.js', 'topics.js', 'data/separate.json', 'data/onsite.json', 'data/topics.json', 'data/faq.json'];
     const stillThere = [];
     for (const f of gone) if (await exists(f)) stillThere.push(f);
-    check(Object.entries(want).every(([k, v]) => tabOf[k] === v) && views.length === Object.keys(want).length && /replaceTo\('#\/find'\)/.test(app) && /new Set\(\['find', 'map', 'record', 'card'\]\)/.test(app) && html.includes('<a class="brand" href="#/find">') && /<a href="#\/find" data-tab="map">[\s\S]*?<a href="#\/record" data-tab="record">[\s\S]*?<a href="#\/card" data-tab="card">/.test(html)
+    check(Object.entries(want).every(([k, v]) => tabOf[k] === v) && views.length === Object.keys(want).length && /replaceTo\('#\/find'\)/.test(app) && /new Set\(\['find', 'map', 'trip', 'record', 'card'\]\)/.test(app) && html.includes('<a class="brand" href="#/find">') && /<a href="#\/find" data-tab="map">[\s\S]*?<a href="#\/record" data-tab="record">[\s\S]*?<a href="#\/card" data-tab="card">/.test(html)
       && !/views\/(home|plan|diary|settings|listen|talk|people|collect|rec|days|sessions|list|transit)\.js/.test(app) && stillThere.length === 0,
-      `탭 틀(앱 줄이기): 아래 탭은 지도 · 내 기록 · 명함 셋. 앱을 열면 지도 탭의 "내가 고른 회사"이고 머리의 앱 이름도 그리로 간다. 화면은 ${views.length}개(고른 회사 · 가기 전 준비 · 홀 지도 · 내 기록 · 명함 · 받은 명함)뿐이고 홈 · 갈 곳 · 옛 일기 화면 · 설정으로 가는 길이 없다. 옛 회사 · 주제 판 · 알아둘 것 · 따로 신청 · 현장 안내 · 물어보기의 코드와 자료는 지은 것에 없다 (남은 것 ${stillThere.join(' ') || '없음'})`);
+      `탭 틀(앱 줄이기): 아래 탭은 지도 · 일정·준비 · 내 기록 · 명함 넷(일정·준비는 12/20, R87). 앱을 열면 지도 탭의 "내가 고른 회사"이고 머리의 앱 이름도 그리로 간다. 화면은 ${views.length}개(고른 회사 · 가기 전 준비 · 홀 지도 · 일정과 챙길 것 · 내 기록 · 명함 · 받은 명함)뿐이고 홈 · 갈 곳 · 옛 일기 화면 · 설정으로 가는 길이 없다. 옛 회사 · 주제 판 · 알아둘 것 · 따로 신청 · 현장 안내 · 물어보기의 코드와 자료는 지은 것에 없다 (남은 것 ${stillThere.join(' ') || '없음'})`);
     const planV = await readFile(join(dist, 'views/plan.js'), 'utf8');
     const diaryV = await readFile(join(dist, 'views/diary.js'), 'utf8');
     const transitV = await readFile(join(dist, 'views/transit.js'), 'utf8');
@@ -1105,7 +1117,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   check(headPos('src="theme.js"') > 0 && headPos('src="theme.js"') < headPos('href="tokens.css"') + 1000 && /prefers-color-scheme: dark/.test(themeJs) && /'light'/.test(themeJs) && /'dark'/.test(themeJs) && ['자동', '밝게', '어둡게'].every((w) => setrowsJs.includes(w)) && /ces2027\.theme\.v1/.test(themeJs) && setrowsJs.includes('setTheme') && !/location\.reload/.test(setrowsJs) && !/settings: \(\) => import/.test(app) && !html.includes('href="#/settings"'), '테마: theme.js가 첫 그림 전에 폰 설정(prefers-color-scheme)을 읽어 정한다. 설정 탭은 뺐고, 예전에 고른 밝게 · 어둡게는 그대로 따른다');
   check(!/askPermission|offline\.install/.test(mapV2) && /askPermission/.test(setrowsJs) && settingsJs.includes('notifyRow()') && ['명함', '인터넷 없이', '내보내기'].every((w) => settingsJs.includes(w)), '옛 설정 화면 파일의 명함 · 알림 · 인터넷 없이 · 내보내기 줄(설정 탭은 앱에서 뺐다, 알림 줄은 setrows.js)');
   const tabN = (html.match(/<a href="#\/[a-z]+" data-tab=/g) || []).length;
-  check(tabN === 3 && ['map', 'record', 'card'].every((k) => html.includes(`data-tab="${k}"`)) && /\.segs \{[^}]*overflow-x: auto/.test(appCss), `아래 탭은 셋(지도 · 내 기록 · 명함, ${tabN}개)이고, 칩 줄은 한 줄 가로 스크롤이다`);
+  check(tabN === 4 && ['map', 'trip', 'record', 'card'].every((k) => html.includes(`data-tab="${k}"`)) && /\.segs \{[^}]*overflow-x: auto/.test(appCss), `아래 탭은 넷(지도 · 일정·준비 · 내 기록 · 명함, ${tabN}개)이고, 칩 줄은 한 줄 가로 스크롤이다`);
 }
 // R83(12/20): 걸으면 지도 속의 나도 걷는다. 걷기 · 타기 가르기와 지나온 길의 셈(web/motion.js)은 화면 없이 본다. 브라우저에서 보는 것은 scripts/browser-walk.mjs.
 {
@@ -1222,13 +1234,13 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   const recSrc = await readFile(join(dist, 'views/record.js'), 'utf8'), prepSrc = await readFile(join(dist, 'views/prep.js'), 'utf8');
   const users = [];
   for (const f of swFiles.filter((x) => x.endsWith('.js'))) { const src = await readFile(join(dist, f), 'utf8').catch(() => ''); if (/watchDayTurn\(/.test(src) && f !== 'dayturn.js') users.push(f); }
-  check(users.sort().join() === 'views/map.js,views/prep.js,views/record.js' && swFiles.includes('dayturn.js')
+  check(users.sort().join() === 'views/map.js,views/prep.js,views/record.js,views/trip.js' && swFiles.includes('dayturn.js')
     && /let day = today\(\);/.test(recSrc) && /for \(const kind of \['focus', 'pointerdown', 'blur'\]\) mine\.addEventListener\(kind, turn\);/.test(recSrc) && !/addEventListener\('(keydown|beforeinput)'/.test(recSrc.slice(0, recSrc.indexOf('function form(')))
     && /if \(unsaved && !keepLine\(\)\) \{ paintMine\(now\); return; \}/.test(recSrc) && /if \(now !== day && Date\.now\(\) - typedAt >= WRITING && !getFuture\(\)\[now\]\) \{/.test(recSrc) && (recSrc.match(/\bday = /g) || []).length === 3 && /day = now;\s+typedAt = 0;\s+mine\.value = getFuture\(\)\[day\] \|\| '';/.test(recSrc) && (recSrc.match(/setFuture\(/g) || []).length === 1 && (recSrc.match(/delete future\[/g) || []).length === 1 && /else delete future\[day\];/.test(recSrc)
     && /watchDayTurn\('record', \(\) => \{\s+if \(!page\.isConnected\) return false;/.test(recSrc)
     && /let today = todayKey\(\);/.test(prepSrc) && /function paintBody\(\) \{\s+today = todayKey\(\);/.test(prepSrc) && /watchDayTurn\('prep', dayLook\);/.test(prepSrc)
     && !/scrollTo\(0, 0\)|select\(|showChip|tabsBox/.test(prepSrc.slice(prepSrc.indexOf('const dayLook = () => {'), prepSrc.indexOf("watchDayTurn('prep', dayLook);"))),
-    `날이 바뀐 것을 알아채는 길은 앱에 하나이고 세 화면이 쓴다(${users.join(' ')}): 하루 한 줄은 칸이 맡은 날에만 적고(지난 날의 줄을 지우거나 옮기지 않는다, 글이 들어오는 도중에는 칸을 바꾸지 않는다, 맡은 날을 옮기는 곳은 둘뿐이다: 그 날의 줄을 칸에 읽어 오며 옮기거나, 글이 먼저 들어온 때 빈 날로만 옮긴다), 가기 전 준비는 갈래의 속만 다시 그린다(칩 줄 · 쪽 자리 그대로)`);
+    `날이 바뀐 것을 알아채는 길은 앱에 하나이고 네 화면이 쓴다(${users.join(' ')}): 하루 한 줄은 칸이 맡은 날에만 적고(지난 날의 줄을 지우거나 옮기지 않는다, 글이 들어오는 도중에는 칸을 바꾸지 않는다, 맡은 날을 옮기는 곳은 둘뿐이다: 그 날의 줄을 칸에 읽어 오며 옮기거나, 글이 먼저 들어온 때 빈 날로만 옮긴다), 가기 전 준비는 갈래의 속만 다시 그린다(칩 줄 · 쪽 자리 그대로)`);
   const sends = /fetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|import\(/;
   const trailUse = mapSrc83.split('\n').filter((l) => /trail/i.test(l) && sends.test(l));
   const others = [];

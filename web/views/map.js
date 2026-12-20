@@ -873,7 +873,7 @@ export async function render({ rest = [] } = {}) {
     const spot = bk ? spots.get(bk) : null;
     const code = bk ? bk.slice(bar + 1) : '';
     const korea = meta?.countries?.indexOf('South Korea');
-    const catKo = cats && meta ? cats.split('.').map((c) => meta.catsKo[c] || meta.cats[c]).filter(Boolean).join(' · ') : '';
+    const catKo = cats && meta ? cats.split('.').map((c) => meta.catsKo[c] || meta.cats[c]).filter(Boolean) : [];
     const box = el('div', { class: 'card' });
     const interestBtn = el('button', { class: 'btn', type: 'button' });
     // 고름(★): 지도 탭 첫 화면의 "내가 고른 회사"에 든다. 고른 것은 폰에만 남는다.
@@ -897,7 +897,7 @@ export async function render({ rest = [] } = {}) {
         award ? el('span', { class: 'tag mint', text: award & 2 ? '최고 혁신상' : '혁신상' }) : null,
         country >= 0 && country === korea ? el('span', { class: 'tag mint', text: '한국' }) : null),
       fieldLine([row], bk || ''),
-      catKo ? el('p', { class: 'note', text: `갈래: ${catKo}` }) : null);
+      catKo.length ? el('p', { class: 'note' }, '갈래: ', catKo.flatMap((w, i) => [i ? ' · ' : '', w.length <= 20 ? el('span', { class: 'fc-tie', text: w }) : w]).filter(Boolean)) : null);
     paint();
     box.append(head,
       el('div', { class: 'card-actions' }, interestBtn),
@@ -993,6 +993,16 @@ export async function render({ rest = [] } = {}) {
     const b = pad(bbox(list.map((p) => [p.x, p.z])), 110);
     if (in3d()) b[1] -= 0.2 * (b[3] - b[1]); // 3D의 번호는 땅에서 떠서 위로 비켜 선다: 위쪽 자리를 더 둔다
     goBox(b);
+  }
+  // 그 날을 열고, 정류장 하나를 짚어 왔으면(#/map/day/<날 번호>/<줄 id>, 일정 화면의 줄) 그 자리로 가 카드를 연다. 부스 자리는 전시사 자료를 받아야 안다.
+  async function openDay(day, stopId) {
+    pickDay(day);
+    if (!stopId) return;
+    let id = stopId;
+    try { id = decodeURIComponent(stopId); } catch { /* 깨진 주소면 그대로 찾는다 */ }
+    await ensureFull().catch(() => {});
+    const p = mapx.isConnected && stopList.find((q) => q.day === day && q.stop.id === id);
+    if (p) openStop(p);
   }
   // 자정을 넘겼다(web/dayturn.js): 「오늘」을 고른 채였으면 새 오늘의 동선으로, 새 오늘에 동선이 없으면 고른 것을 푼다. 다른 날을 고른 것은 그대로 둔다.
   function turnStops() {
@@ -2254,7 +2264,7 @@ export async function render({ rest = [] } = {}) {
     if (getInterests().length || getStops().length) idle(() => { ensureFull().catch(() => {}); });
     // 다른 화면의 "지도" 단추로 왔으면 그 회사로 간다.
     if (rest[0] === 'at' && rest[1]) ensureFull().then(() => { const row = rows.get(rest[1]); const want = rest[2] ? decodeURIComponent(rest[2]) : null; openCompany(row, row && want && row[7].some((b) => boothKey(b) === want) ? want : undefined); }).catch(() => {});
-    if (dayFocus != null) infoReady.then(() => (stopKeys().includes(dayFocus) ? pickDay(dayFocus) : ensureFull().then(async () => { info ||= await getInfo().catch(() => null); const list = pins.filter((p) => p.day === dayFocus); paintDayBar(); drawPins(); if (list.length) goBox(pad(bbox(list.map((p) => [p.x, p.z])), 110)); }))).catch(() => {});
+    if (dayFocus != null) infoReady.then(() => (stopKeys().includes(dayFocus) ? openDay(dayFocus, rest[2]) : ensureFull().then(async () => { info ||= await getInfo().catch(() => null); const list = pins.filter((p) => p.day === dayFocus); paintDayBar(); drawPins(); if (list.length) goBox(pad(bbox(list.map((p) => [p.x, p.z])), 110)); }))).catch(() => {});
     if (rest[0] === 'go' && rest[1]) ensureFull().then(() => { const row = rows.get(rest[1]); const b = row?.[7]?.[0]; if (row && b) startNav(row, boothKey(b)); }).catch(() => {});
   });
   page.mapApi = {

@@ -949,4 +949,29 @@ body.scan-open { overflow: hidden; }
 .prep-import { display: grid; gap: var(--s3); }
 .prep-import > * + * { margin-top: 0; }
 .prep-import .actions { margin-top: 0; }
+/* 일정과 챙길 것(R87): 줄 · 칩 · 판은 「가기 전 준비」의 것을 쓴다. 공식 일정은 왼쪽에 띠, 지금 · 다음은 바탕을 깐다. */
+.trip-page a { color: inherit; }
+.trip-days { position: static; margin: 0 calc(-1 * var(--s4)); background: transparent; }
+.trip-day, .trip-head { display: grid; gap: var(--s2); }
+.trip-day { gap: var(--s3); }
+.trip-head h3 { font-size: calc(19px * var(--scale-head)); line-height: 1.35; font-weight: 800; letter-spacing: -0.02em; text-wrap: balance; }
+.trip-official, .trip-now-line { display: flex; align-items: baseline; gap: var(--s2); font-size: var(--fs-body); }
+.trip-official { color: var(--ink-2); }
+.trip-now { display: grid; gap: var(--s2); padding: var(--s3); border-radius: var(--radius-ctl); background: var(--mint); }
+.trip-now-line { font-weight: 700; font-size: calc(17px * var(--scale)); }
+.trip-now-line .tag { flex: none; }
+.trip-page .trip-mark { background: var(--accent); color: var(--on-accent); }
+.trip-rows { list-style: none; margin: 0; padding: 0; display: grid; }
+.trip-row + .trip-row { border-top: 1px solid var(--line); }
+.trip-go { display: grid; grid-template-columns: 3.4em minmax(0, 1fr) 18px; align-items: start; gap: var(--s2); min-height: var(--tap); padding: var(--s3) 0; text-decoration: none; }
+.trip-go > svg { width: 18px; height: 18px; margin-top: 4px; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.trip-row.on { margin: 0 calc(-1 * var(--s2)); padding: 0 var(--s2); border-radius: var(--radius-ctl); background: var(--mint); }
+.trip-row.on .tag.mint { background: var(--panel); }
+.trip-jump svg { transform: rotate(90deg); }
+.trip-row.official .prep-ftime { color: var(--ink); }
+.trip-tags { display: flex; flex-wrap: wrap; gap: var(--s1); margin-top: 2px; }
+.trip-notes > summary, .trip-done > summary { min-height: var(--tap); font-weight: 700; }
+.trip-pack { scroll-margin-top: calc(var(--tap-min) + 2 * var(--s2) + env(safe-area-inset-top)); }
+.trip-pack h2:focus { outline: none; }
+a.prep-next-day { text-decoration: none; }
 .prep-paste { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-body); }

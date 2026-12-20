@@ -10,7 +10,8 @@ import { getInfo } from '../data.js';
 import { getInterests, getPrepDone, getPrepExtra, getPrepList, getStops, setPrepDone, setPrepExtra, setPrepList, setStops } from '../store.js';
 import { watchDayTurn } from '../dayturn.js';
 import { dayKeyOf } from '../days.js';
-import { activePrep, dayLabel, MORE_CLAMP, MAX_PREP_BYTES, MAX_PREP_ROWS, nextFold, officialSchedule, parsePrepList, prepCounts, prepDday, prepNext, todayKey } from '../prep.js';
+import { prepRow, tie } from './prep-rows.js';
+import { activePrep, dayLabel, MAX_PREP_BYTES, MAX_PREP_ROWS, nextFold, officialSchedule, parsePrepList, prepCounts, prepDday, prepNext, todayKey } from '../prep.js';
 
 const BLOCKED = '이 폰에 저장하지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다.';
 // 갈래: k는 주소의 끝, key는 내 목록의 열쇠(접는 갈래만).
@@ -22,21 +23,8 @@ const TABS = [
   { k: 'plan', ko: '참관', key: '참관' },
   { k: 'ot', ko: '정해진 것', key: '정해진것' },
 ];
-// 짧은 붙임표 낱말(날짜 · e-SIM 등)만 한 칸으로 묶어 붙임표 뒤에서 끊기지 않게 한다. 긴 글은 칸 안에서 줄을 바꾼다.
-const tie = (s) => String(s).split(/(\S*-\S*)/).filter(Boolean).map((w) => (w.includes('-') && w.length <= 20 ? el('span', { class: 'fc-tie', text: w }) : w));
 // 영어로만 된 줄은 화면 읽기 도구가 영어로 읽게 알린다.
 const isEnglish = (s) => /[A-Za-z]/.test(s) && !/[^\x20-\x7E‘’“”…—–]/.test(s);
-
-function checkSvg() {
-  const NS = 'http://www.w3.org/2000/svg';
-  const s = document.createElementNS(NS, 'svg');
-  s.setAttribute('viewBox', '0 0 24 24');
-  s.setAttribute('aria-hidden', 'true');
-  const p = document.createElementNS(NS, 'path');
-  p.setAttribute('d', 'm5 12.5 4.5 4.5L19 7.5');
-  s.append(p);
-  return s;
-}
 
 export async function render({ rest = [] } = {}) {
   let doneMap = getPrepDone();
@@ -74,89 +62,29 @@ export async function render({ rest = [] } = {}) {
   const paintCount = () => { if (countLine) countLine.textContent = countText(); };
 
   // ---- 챙길 줄 하나 (지금 · 챙길 것이 같이 쓴다) ----
-  function makeRow(item, { removable = false, late = false } = {}) {
-    const id = item.id;
-    const moreText = typeof item.더 === 'string' ? item.더.trim() : '';
-    const whenText = typeof item.언제 === 'string' ? item.언제.trim() : '';
-    const longMore = moreText.length > MORE_CLAMP;
-    const checked = !!doneMap[id];
-
-    const cb = el('input', { type: 'checkbox', class: 'prep-cb' });
-    cb.checked = checked;
-    const mark = el('span', { class: 'prep-mark', 'aria-hidden': 'true' }, checkSvg());
-    const box = el('span', { class: 'prep-box' }, cb, mark);
-
-    const headLine = el('span', { class: 'prep-line' },
-      el('span', { class: 'prep-title' }, tie(item.글)),
-      whenText ? el('span', { class: 'prep-when' }, tie(whenText)) : null,
-      late ? el('span', { class: 'prep-late', text: '지남' }) : null);
-
-    const textCol = el('span', { class: 'prep-text' },
-      headLine,
-      moreText && !longMore ? el('span', { class: 'prep-more' }, tie(moreText)) : null);
-
-    const label = el('label', { class: 'prep-row' }, box, textCol);
-
-    let moreBtn = null;
-    if (longMore) {
-      const isOpen = expanded.has(id);
-      const more = el('span', { class: isOpen ? 'prep-more' : 'prep-more clamp' }, tie(moreText));
-      const cue = el('span', { class: 'prep-more-cue', text: isOpen ? '접기' : '더 보기' });
-      moreBtn = el('button', {
-        type: 'button',
-        class: 'prep-more-btn',
-        'aria-expanded': isOpen ? 'true' : 'false',
-        onclick: () => {
-          const next = !expanded.has(id);
-          if (next) expanded.add(id); else expanded.delete(id);
-          more.classList.toggle('clamp', !next);
-          cue.textContent = next ? '접기' : '더 보기';
-          moreBtn.setAttribute('aria-expanded', next ? 'true' : 'false');
-        },
-      }, more, cue);
-    }
-
-    let delBtn = null;
-    if (removable) {
-      delBtn = el('button', {
-        type: 'button',
-        class: 'btn ghost prep-del',
-        onclick: () => {
-          extra = extra.filter((x) => x.id !== id);
-          const nextDone = { ...doneMap };
-          delete nextDone[id];
-          doneMap = nextDone;
-          const ok1 = setPrepExtra(extra);
-          const ok2 = setPrepDone(doneMap);
-          sayBlocked(ok1 && ok2);
-          paint();
-        },
-      }, '지우기', el('span', { class: 'sr-only', text: ` ${item.글}` }));
-    }
-
-    const li = el('li', { class: checked ? 'prep-item done' : 'prep-item', 'data-id': id },
-      removable ? el('div', { class: 'prep-removable' }, label, delBtn) : label,
-      moreBtn);
-
-    // 긴 「더」가 있는 줄도 왼쪽 여백을 누르면 체크되게 한다(펼치기 · 지우기 단추는 제외).
-    li.addEventListener('click', (ev) => {
-      if (ev.target.closest('label, button, input, a')) return;
-      cb.click();
-    });
-
-    // 체크해도 줄은 제자리에 남는다(지금 갈래의 "다음 할 것"도 다시 들어올 때 바뀐다).
-    cb.addEventListener('change', () => {
-      const on = cb.checked;
+  // 체크해도 줄은 제자리에 남는다(지금 갈래의 "다음 할 것"도 다시 들어올 때 바뀐다).
+  const makeRow = (item, { removable = false, late = false } = {}) => prepRow(item, {
+    checked: !!doneMap[item.id],
+    late,
+    expanded,
+    onCheck: (on) => {
       const next = { ...doneMap };
-      if (on) next[id] = true; else delete next[id];
+      if (on) next[item.id] = true; else delete next[item.id];
       doneMap = next;
-      li.classList.toggle('done', on);
       sayBlocked(setPrepDone(doneMap));
       paintCount();
-    });
-
-    return li;
-  }
+    },
+    onRemove: removable ? () => {
+      extra = extra.filter((x) => x.id !== item.id);
+      const nextDone = { ...doneMap };
+      delete nextDone[item.id];
+      doneMap = nextDone;
+      const ok1 = setPrepExtra(extra);
+      const ok2 = setPrepDone(doneMap);
+      sayBlocked(ok1 && ok2);
+      paint();
+    } : null,
+  });
 
   // ---- 접는 묶음 (일정 · 말하기 · 참관 · 정해진 것) ----
   // 한 줄(날 · 제목 · 한줄)로 보이고, 누르면 안의 줄(때 · 글 · 더)이 펼쳐진다. 줄이 없는 묶음은 접히지 않는 한 줄이다.
