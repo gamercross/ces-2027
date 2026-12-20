@@ -478,8 +478,9 @@ function anchor(world, p, peer, near = false) {
   if (!id) id = world.groundAt(p.at);
   if (!id) return { out: true, at: p.at, boards: world.boards(p.at) };
   let s = world.fill(world.surfaces.get(id));
-  // 떠나는 곳과 가는 곳이 같은 방 안이면 그 방은 막힌 것이 아니라 걷는 곳이다
-  if (near) s = within(s, s.blocks.filter((b) => b.key !== p.code && inside(p.at, b.poly) && inside(peer.at, b.poly)));
+  // 떠나는 곳과 가는 곳이 같은 방 안이면 그 방은 막힌 것이 아니라 걷는 곳이다.
+  // 다만 양쪽 어느 끝의 부스 칸은 방으로 풀지 않는다: GPS 점이 가려는 부스 칸 안이면 두 끝의 바닥이 달라져 문까지 나갔다 돌아왔다.
+  if (near) s = within(s, s.blocks.filter((b) => b.key !== p.code && b.key !== peer.code && inside(p.at, b.poly) && inside(peer.at, b.poly)));
   const g = gridOf(s);
   // 끝점이 든 칸 가운데 가장 큰 것(방 안의 부스면 방): 그 둘레의 걸을 수 있는 칸이 모두 시작 · 끝이다
   const area = (poly) => { const b = bbox(poly); return (b[2] - b[0]) * (b[3] - b[1]); };

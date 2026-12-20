@@ -1,6 +1,7 @@
 // 브라우저 시험: 정식 배치도를 넣은 폰의 길 안내 — 배치도의 층 · 벽 · 문으로 걷고, 층을 모르는 GPS · 배치도에 없는 번호 · 대답하지 않는 저장소에서도 거짓으로 안내하지 않는다. 크롬 · WebKit 둘 다.
 //   1. 걸음마다 화면에 그려진 줄을 그 층의 칸 · 벽 · 문짝으로 잰다(scripts/wayfind-lib.mjs). 켜지 않은 층의 길은 옅고, 안내를 시작하면 걷기 시작하는 층이 켜지며, 길이 위아래 줄에 가리지 않는다.
 //   2. GPS로 2층에서 2층으로 갈 때 1층에서 떠나지 않는다. 층 단추를 누르면 그 층에서 떠난다.
+//   2-0. GPS 점이 가려는 부스 칸 안에 있으면 다 온 것이다: 문까지 나갔다 돌아오지 않고 「도착했다」 · 「다녀왔다」.
 //   2-1. GPS로 1층에서 2층으로: 「다음」 · 「다녀왔다」로 이어 가면 앞 곳의 층에서 떠나 오르는 곳을 말한다. 앞 곳이 없으면 어느 층으로 봤는지 접힌 판에도 보인다. 누른 층은 다음 곳으로 넘어가면 지워진다.   2-2. 루프를 타는 걸음은 그렇게 말한다.
 //   3. 배치도에 없는 번호: 점선 · 「대략」 · 속이 빈 핀.   4. 번호로 자리를 맞추면 「정식 배치도의 것이다」.   5. 지도를 미는 동안 바닥 그물을 짜지 않는다.   6. 폰의 저장소가 멈춰도 지도는 배치도 없이 열린다.
 // 배치도와 동선은 모두 지어낸 것이다(scripts/fake-planfile.mjs).
@@ -74,6 +75,13 @@ await run({ title: 'planway', timeout: 20000 }, async (t) => {
   await page.evaluate(() => [...document.querySelectorAll('.plan-floors .seg')].find((b) => b.textContent === '1층').click());
   await page.waitForFunction(() => [...document.querySelectorAll('.way-tag text')].some((n) => /↑ 2층/.test(n.textContent)));
   check((await lines(page))[0].on === 'f:T1', '사람이 1층을 누르면 1층에서 떠나는 길로 바뀐다');
+
+  // ---- 2-0. GPS 점이 가려는 부스 칸 안
+  await page.evaluate(() => localStorage.removeItem('ces2027.stopsSeen.v1'));
+  await standGps(STOPS[1]);
+  await goNav(page, 'w2');
+  const inBooth = await band(page), inWay = await lines(page), inLen = inWay.reduce((s, l) => s + l.pts.slice(1).reduce((a, q, k) => a + Math.hypot(q[0] - l.pts[k][0], q[1] - l.pts[k][1]), 0), 0);
+  check(/도착했다/.test(inBooth.text) && await page.locator('.navbar button', { hasText: /^다녀왔다$/ }).count() === 1 && inLen < 30, `GPS 점이 가려는 부스 칸 안이면 문까지 돌아가지 않고 「도착했다」 · 「다녀왔다」가 나온다 (길 ${Math.round(inLen)}m · "${inBooth.text.slice(0, 80)}")`);
 
   // ---- 2-1. 층을 모르는 GPS: 1층에서 2층으로
   const climbs = async () => { const way = await lines(page), b = await band(page), tag = await tags(page), floor = await floorNow(page); return { ok: way[0].on === 'f:T1' && way.some((l) => l.on === 'f:T2') && tag.some((x) => /↑ 2층/.test(x)) && /(에스컬레이터|승강기|계단)로 2층/.test(b.text + await steps(page)) && floor === '1층' && /1층으로 봤다/.test(b.floor), say: `${way.map((l) => l.on).join(' ')} · 켠 층 ${floor} · "${b.text.slice(0, 130)}"` }; };
