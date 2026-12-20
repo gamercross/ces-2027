@@ -2,6 +2,7 @@
 // 화면과 따로 두어 Node에서도 시험한다.
 
 import { dayRank } from './days.js';
+import { floorOf } from './floors.js';
 
 const CAMPUS_ORDER = { lvcc: 0, ven: 1, cs: 2 };
 
@@ -12,10 +13,11 @@ export function placeTable(places) {
   return table;
 }
 
-// "14731@LVCC_N" → { code, place }
+// "14731@LVCC_N" → { code, place }. 퐁텐블로 · 윈의 부스는 여기서 제 층의 장소로 바뀐다(floors.js). 다른 곳에서 "@"를 따로 자르지 않는다.
 export function splitBooth(booth) {
   const at = booth.lastIndexOf('@');
-  return { code: booth.slice(0, at), place: booth.slice(at + 1) };
+  const code = booth.slice(0, at);
+  return { code, place: floorOf(code, booth.slice(at + 1)) };
 }
 
 // 부스 하나의 걷는 자리: 캠퍼스 → 장소 → 통로 → 통로 안 순서(통로마다 방향을 바꿔 지그재그) → 부스 글.

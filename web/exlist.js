@@ -1,8 +1,10 @@
 // 전시사 목록의 속: 거르기 · 줄 세우기 · 첫 글자 색인 · 위치 묶음. 화면 없이 Node에서 시험한다.
 // 줄 하나(전시사 자료 ex의 한 줄): [id, name, intro, country(나라 번호), cats("4.19.26"), award(1 혁신상 · 2 최고), featured, booths(["14731@LVCC_N"])]
 
-const placeOfBooth = (b) => b.slice(b.lastIndexOf('@') + 1);
-const codeOfBooth = (b) => b.slice(0, b.lastIndexOf('@'));
+import { splitBooth } from './route.js';
+
+const placeOfBooth = (b) => splitBooth(b).place;
+const codeOfBooth = (b) => splitBooth(b).code;
 
 // 첫 글자: 영문 A–Z, 그 밖(숫자 · 기호 · 한글)은 "#"
 export const LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '#'];

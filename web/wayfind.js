@@ -9,6 +9,7 @@
 // 모르는 것은 지어내지 않는다: 어림한 토막은 known: false로 돌려주고, 이을 수 없는 곳은 gap으로 남긴다(그리는 쪽이 「대략」이라고 보인다).
 
 import { bbox, centroid, inside, layout } from './geo.js';
+import { roomPoly } from './floors.js';
 import { roadGraph } from './routepath.js';
 
 const KEEP = 0.75;     // 부스 · 벽에서 떼는 거리(m)
@@ -126,7 +127,36 @@ export function gridOf(s) {
     }
     if (n * cell * cell < POCKET) for (let q = 0; q < n; q += 1) label[stack[q]] = -1;
   }
-  const g = { x0, z0, w, h, cell, room, bar, label, X, Z, at: (c) => [X(c % w), Z(Math.floor(c / w))], cellOf: (x, z) => { const i = Math.floor((x - x0) / cell), j = Math.floor((z - z0) / cell); return i > 0 && j > 0 && i < w - 1 && j < h - 1 ? j * w + i : -1; } };
+  // 곧게 편 줄이 벽을 넘나: 칸 사이의 걸음은 bar가 막지만, 곧은 줄은 벽 끝을 스칠 수 있어 줄끼리 다시 본다(문짝 자리는 뺀다). 벽은 8m 네모마다 모아 두고 찾는다.
+  const PATCH = 8, patches = new Map();
+  for (const line of s.walls) for (let k = 1; k < line.length; k += 1) {
+    const a = line[k - 1], e = line[k];
+    for (let j = Math.floor(Math.min(a[1], e[1]) / PATCH); j <= Math.floor(Math.max(a[1], e[1]) / PATCH); j += 1) for (let i = Math.floor(Math.min(a[0], e[0]) / PATCH); i <= Math.floor(Math.max(a[0], e[0]) / PATCH); i += 1) {
+      const id = `${i},${j}`;
+      if (!patches.has(id)) patches.set(id, []);
+      patches.get(id).push([a, e]);
+    }
+  }
+  const clips = (a, b) => {
+    if (!patches.size) return false;
+    const n = Math.ceil(gap(a, b) / (PATCH / 2)) || 1, seen = new Set();
+    for (let t = 0; t <= n; t += 1) {
+      const ci = Math.floor((a[0] + ((b[0] - a[0]) * t) / n) / PATCH), cj = Math.floor((a[1] + ((b[1] - a[1]) * t) / n) / PATCH);
+      for (let j = cj - 1; j <= cj + 1; j += 1) for (let i = ci - 1; i <= ci + 1; i += 1) {
+        const id = `${i},${j}`;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        for (const [p, q] of patches.get(id) || []) {
+          const u = hitAt(a, b, p, q);
+          if (u < 0) continue;
+          const at = [a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1])];
+          if (!(s.gates || []).some((line) => line.some((d, k) => k && gap(at, footOn(at, line[k - 1], d)) <= 1.5))) return true;
+        }
+      }
+    }
+    return false;
+  };
+  const g = { x0, z0, w, h, cell, room, bar, label, clips, X, Z, at: (c) => [X(c % w), Z(Math.floor(c / w))], cellOf: (x, z) => { const i = Math.floor((x - x0) / cell), j = Math.floor((z - z0) / cell); return i > 0 && j > 0 && i < w - 1 && j < h - 1 ? j * w + i : -1; } };
   s.grid = g;
   return g;
 }
@@ -199,7 +229,7 @@ function trace(f, end) {
   for (let i = 0; i < cells.length - 1;) {
     let best = i + 1, miss = 0;
     for (let j = i + 2; j < cells.length && miss < 14; j += 1) {
-      if (straight(g, cells[i], cells[j]) <= (f.dist[cells[i]] - f.dist[cells[j]]) * 1.03 + 6) { best = j; miss = 0; } else miss += 1;
+      if (straight(g, cells[i], cells[j]) <= (f.dist[cells[i]] - f.dist[cells[j]]) * 1.03 + 6 && !g.clips(g.at(cells[i]), g.at(cells[j]))) { best = j; miss = 0; } else miss += 1;
     }
     out.push(cells[best]);
     i = best;
@@ -242,7 +272,7 @@ export function makeWorld({ places, osm = null, guess = null, boxes = new Map(),
     }
     const p = s.place, mine = boxesOf.get(p.k) || [];
     for (const [code, b] of mine) if (!b.lost) s.blocks.push({ key: code, poly: boxRing(b), official: !!b.official });
-    for (const [k, name, [x0, z0, x1, z1]] of indoor.rooms || []) if (k === p.k) s.blocks.push({ key: name, poly: [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => L.W(p.c, x, z)) });
+    for (const [k, name, box] of indoor.rooms || []) if (k === p.k) s.blocks.push({ key: name, poly: roomPoly(box).map(([x, z]) => L.W(p.c, x, z)) });
     if (p.kind !== 'room') for (const q of L.list) if (q.kind === 'room' && q !== p && inside(q.center, p.world)) s.blocks.push({ key: q.k, poly: q.world });
     for (const line of indoor.walls || []) { const [k, flat] = line; if (k === p.k && Array.isArray(flat)) s.walls.push(pairs(flat).map(([x, z]) => L.W(p.c, x, z))); }
     s.sure = mine.length > 0 && mine.every(([, b]) => b.official); // 부스 자리가 모두 정식이면 이 바닥의 길은 어림이 아니다
@@ -380,6 +410,15 @@ export function makeWorld({ places, osm = null, guess = null, boxes = new Map(),
   }
   function nearest(a, b) { let best = null; for (const p of a) { const e = edgeOf(p, b); if (!best || e.d < best.d) best = { p, q: e.at, d: e.d }; } for (const q of b) { const e = edgeOf(q, a); if (e.d < best.d) best = { p: e.at, q, d: e.d }; } return best; }
   function boardsOf(poly) { let best = null; for (let i = 0; i < roads.xs.length; i += 1) { const n = [roads.xs[i], roads.zs[i]], e = edgeOf(n, poly); if (e.d < 250 && (!best || e.d < best.d) && roads.adj[i].length) best = { p: e.at, i, j: roads.adj[i][0], at: n, d: e.d }; } return best; }
+  // ⑤ 위층 바닥에 바깥에서 바로 들어가는 문은 없다: 1층의 문으로 들어가 올라간다. 그 층의 에스컬레이터 · 승강기 자리를 알면 거기로, 문에서 거기까지는 모르는 사이로 둔다.
+  for (const q of portals) {
+    const s = !q.b && q.k === 'door' && surfaces.get(q.a);
+    if (!s || !s.place) continue;
+    const floor = Number(/(\d+)층/.exec(s.place.ko)?.[1] || 1), low = Math.min(...own.filter((o) => o.group === s.group).map((o) => o.lv));
+    if (floor < 2 && s.lv - low < FLOOR_GAP) continue;
+    const r = risers.filter((o) => o.k === s.place.k).sort((a, b) => gap(a.at, q.at) - gap(b.at, q.at) || (a.how === 'lift') - (b.how === 'lift'))[0];
+    Object.assign(q, { at: r ? r.at : q.at, to: q.at, k: r ? r.how : 'step', up: true, sure: !!r });
+  }
   setBoxes(boxes);
   return { L, places, surfaces, floorsOf, portals, roads, ways, setBoxes, fill, groundAt, boards };
 }
@@ -388,7 +427,7 @@ export function makeWorld({ places, osm = null, guess = null, boxes = new Map(),
 // 끝점 하나: { at: [x, z], place?(장소 기호), code?(부스 번호), floor?(배치도의 층) }
 // 그 끝점이 선 바닥과, 걸음을 시작할 수 있는 칸들(부스면 그 둘레, 아니면 가장 가까운 칸)
 function anchor(world, p, peer, near = false) {
-  if (p.gate) return { out: true, at: p.at, boards: p.gate.boards };
+  if (p.gate) return { out: true, at: p.at, boards: p.gate.boards, gate: p.gate };
   let id = p.floor && world.surfaces.has(`f:${p.floor}`) ? `f:${p.floor}` : null;
   if (!id && p.place) { const list = world.floorsOf.get(p.place) || []; id = list.find((k) => { const s = world.surfaces.get(k); return p.code && world.fill(s).blocks.some((b) => b.key === p.code); }) || list.find((k) => world.surfaces.get(k).rings.some((r) => inside(p.at, r))) || list[0] || null; }
   if (!p.code && !p.floor && peer?.floor && world.floorsOf.get(p.place)?.includes(`f:${peer.floor}`)) id = `f:${peer.floor}`; // 층을 안 적은 곳은 떠나는 곳과 같은 층으로 본다
@@ -420,7 +459,7 @@ function anchor(world, p, peer, near = false) {
   // 둘레에 설 곳이 없으면(문을 모르는 방 안) 가장 가까운 통로까지만 잇는다
   const short = !!block && !seeds.length;
   if (!seeds.length) { const c = cellNear(g, p.at, 40); if (c >= 0) seeds.push([c, 0]); }
-  return seeds.length ? { s, g, at: p.at, block, short, seeds, sure: s.exact || (!!block?.official && !!s.sure) } : { out: true, at: p.at, boards: world.boards(p.at) };
+  return seeds.length ? { s, g, at: p.at, block, short, seeds, sure: s.exact || (!!block?.official && !!s.sure) } : { lost: s, at: p.at }; // 그 바닥에 설 곳이 없다: 건물 입구까지만 안내한다(partly)
 }
 function within(s, rooms) {
   if (!rooms.length) return s;
@@ -444,18 +483,19 @@ function partly(world, from, to) {
   const entry = (p, peer) => {
     const X = anchor(world, p, peer);
     if (X.out) return null;
-    const group = X.s.group, near = world.L.list.filter((q) => world.floorsOf.get(q.k)?.some((id) => world.surfaces.get(id).group === group));
+    const group = (X.s || X.lost).group, near = world.L.list.filter((q) => world.floorsOf.get(q.k)?.some((id) => world.surfaces.get(id).group === group));
     const doors = world.portals.filter((q) => !q.b && q.boards?.length && (world.surfaces.get(q.a).group === group || near.some((o) => edgeOf(q.at, o.world).d < DOOR_NEAR)));
     return doors.sort((a, b) => gap(a.at, peer.at) + gap(a.at, p.at) - gap(b.at, peer.at) - gap(b.at, p.at))[0] || null;
   };
-  const same = anchor(world, from).s?.group === anchor(world, to).s?.group && !!anchor(world, from).s;
+  const home = (p) => { const X = anchor(world, p); return (X.s || X.lost)?.group; };
+  const same = !!home(from) && home(from) === home(to);
   const a = same ? null : entry(from, to), b = same ? null : entry(to, from);
   for (const [da, db] of [[null, b], [a, null], [a, b]]) {
     if (!da && !db) continue;
-    const way = search(world, da ? { at: da.at, gate: da } : from, db ? { at: db.at, gate: db } : to);
+    const way = search(world, da ? { at: da.to, gate: da } : from, db ? { at: db.to, gate: db } : to);
     if (!way) continue;
-    if (da) way.legs.unshift({ kind: 'gap', pts: [from.at, da.at], known: false });
-    if (db) way.legs.push({ kind: 'gap', pts: [db.at, to.at], known: false });
+    if (da) way.legs.unshift({ kind: 'gap', pts: [from.at, da.to], known: false });
+    if (db) way.legs.push({ kind: 'gap', pts: [db.to, to.at], known: false });
     return finish(way.legs);
   }
   return finish([{ kind: 'gap', pts: [from.at, to.at], known: false }]);
@@ -463,8 +503,10 @@ function partly(world, from, to) {
 function search(world, from, to) {
   const near = gap(from.at, to.at) < 80;
   const A = anchor(world, from, to, near), B = anchor(world, to, from, near);
+  if (A.lost || B.lost) return null;
   const ends = []; // 문마다 두 쪽: { p(문), at, s(바닥 | null) }
   for (const p of world.portals) { ends.push({ p, at: p.at, s: p.a }, { p, at: p.to, s: p.b }); }
+  const gateOf = (X) => (X.gate ? world.roads.xs.length + 2 * world.portals.indexOf(X.gate) + 1 : -1); // 입구에서 떠나거나 입구까지 갈 때는 그 문의 바깥쪽이 끝이다
   const mine = new Map();
   ends.forEach((e, i) => { if (e.s) { if (!mine.has(e.s)) mine.set(e.s, []); mine.get(e.s).push(i); } });
   const cellsOf = (X) => new Map((mine.get(X.s.id) || []).map((i) => [i, cellAt(X.g, ends[i])]));
@@ -495,6 +537,7 @@ function search(world, from, to) {
       done[u] = 1;
       if (u === T) break;
       if (u === S) {
+        if (A.gate) go(S, gateOf(A), 0, { kind: 'road', via: [] });
         if (A.out) { board(S, A.at, A.boards); if (B.out && gap(A.at, B.at) < 60) go(S, T, gap(A.at, B.at) * 1.6, { kind: 'road', via: [] }); } else for (const [i, c] of fa.cells) if (c >= 0 && fa.f.dist[c] >= 0) go(S, n + i, fa.f.dist[c] / 10, { kind: 'first', end: i });
       } else if (u < n) {
         const adj = R.adj[u];
@@ -503,6 +546,7 @@ function search(world, from, to) {
       } else {
         const i = u - n, e = ends[i], o = i ^ 1;
         if (!banned.has(`p${i >> 1}`)) go(u, n + o, COST[e.p.k] + (e.p.known ? 0 : COST.rough), { kind: 'portal', end: i });
+        if (u === gateOf(B)) go(u, T, 0, { kind: 'road', via: [] });
         if (!e.s) board(u, e.at, e.p.boards);
         else {
           if (B.s && e.s === B.s.id) { const c = fb.cells.get(i); if (c >= 0 && fb.f.dist[c] >= 0) go(u, T, fb.f.dist[c] / 10, { kind: 'last', end: i }); }
@@ -531,7 +575,11 @@ function search(world, from, to) {
         legs.push({ kind: 'walk', pts: [...on(c.end), ...trace(f, b).reverse(), ...on(c.next)], known: s.exact || !!s.sure, surface: s.id, ko: s.ko });
       } else {
         const e = ends[c.end], o = ends[c.end ^ 1], s = world.surfaces.get(o.s), rise = e.p.k !== 'door';
-        legs.push({ kind: rise ? 'rise' : 'door', how: e.p.k, pts: [e.at, o.at], known: e.p.known, seam: !!e.p.seam, ko: s?.ko || '', into: o.s, from: e.s, up: s && e.s ? Math.sign(s.lv - world.surfaces.get(e.s).lv) : 0 });
+        if (e.p.up) {
+          const into = !e.s, lift = { kind: 'rise', how: e.p.k, pts: [into ? o.at : e.at], known: e.p.sure, ko: into ? s.ko : '1층', into: o.s, from: e.s, up: into ? 1 : -1 };
+          const gate = { kind: 'door', how: 'door', pts: [into ? e.at : o.at], known: e.p.known, ko: '', into: into ? o.s : null, from: into ? null : e.s, up: 0 }, lost = { kind: 'gap', pts: [e.at, o.at], known: false };
+          legs.push(...(into ? [gate, lost, lift] : [lift, lost, gate]));
+        } else legs.push({ kind: rise ? 'rise' : 'door', how: e.p.k, pts: [e.at, o.at], known: e.p.known, seam: !!e.p.seam, ko: s?.ko || '', into: o.s, from: e.s, up: s && e.s ? Math.sign(s.lv - world.surfaces.get(e.s).lv) : 0 });
       }
     }
     if (!bad) return finish(legs);
@@ -542,7 +590,7 @@ function search(world, from, to) {
 // 바닥 위의 한 토막. f는 X(시작 쪽이나 끝 쪽)의 부스에서 퍼진 물결, c는 닿은 칸.
 function walkLeg(X, f, c, A, B, end) {
   const pts = trace(f, c); // c → X
-  const stub = (Y, at) => (Y.short || Y.block?.soft ? at : Y.block ? edgeOf(at, Y.block.poly).at : Y.at);
+  const stub = (Y, at) => (Y.short || Y.block?.soft || (!Y.block && X.g.clips(at, Y.at)) ? at : Y.block ? edgeOf(at, Y.block.poly).at : Y.at);
   let out;
   if (A === X) { out = pts.reverse(); out.unshift(stub(A, out[0])); if (B) out.push(stub(B, out[out.length - 1])); else if (end.p.k === 'door') out.push(end.at); } else { out = pts; if (end.p.k === 'door') out.unshift(end.at); out.push(stub(B, out[out.length - 1])); }
   return { kind: 'walk', pts: out, known: X.sure && (!B || B.sure), surface: X.s.id, ko: X.s.ko, short: !!B?.short };
@@ -567,7 +615,7 @@ export function entranceOf(world, to) {
   const group = world.surfaces.get(id).group;
   const doors = world.portals.filter((q) => !q.b && q.boards?.length && (q.a === id || world.surfaces.get(q.a).group === group));
   const q = doors.sort((a, b) => (b.a === id) - (a.a === id) || b.known - a.known || gap(a.at, to.at) - gap(b.at, to.at))[0];
-  return q ? { at: q.at, gate: q } : null;
+  return q ? { at: q.to, gate: q } : null;
 }
 
 // 모서리를 둥글게(2D · 3D가 같은 점을 그린다). 부스 모서리를 스치지 않게 조금만 깎는다: r는 깎기 시작하는 거리(m).

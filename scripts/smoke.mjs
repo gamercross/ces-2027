@@ -891,10 +891,10 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
         const grid = rp.roadGraph({ roads: [[3, null, [0, 0, 100, 0]], [3, null, [50, -50, 50, 50]], [3, null, [100, 0, 100, 80]]], corridors: [] });
         const way = rp.roadPath(grid, [0, 5], [100, 85]);
         const far = rp.roadPath(grid, [0, 5], [900, 900]);
-        check(/^import [^;]*from '\.\/(tokens|mapmath|hallgroups|mapfeel|routepath)\.js';$/gm.test(m3Src) && (m3Src.match(/^import /gm) || []).length === 5 && !/https?:\/\//.test(m3Src) && mapSrc3.includes('three.set(') && mapSrc3.includes('over.routes = lines') && mapSrc3.includes('const drawWay = (list, alpha = 1)') && m3Src.includes('routeWidth(1 / k)')
+        check(/^import [^;]*from '\.\/(tokens|mapmath|hallgroups|mapfeel|routepath|floors)\.js';$/gm.test(m3Src) && (m3Src.match(/^import /gm) || []).length === 6 && !/https?:\/\//.test(m3Src) && mapSrc3.includes('three.set(') && mapSrc3.includes('over.routes = lines') && mapSrc3.includes('const drawWay = (list, alpha = 1)') && m3Src.includes('routeWidth(1 / k)')
           && rp.routeWidth(12) === 2 && rp.routeWidth(6) === 2 && rp.routeWidth(0.5) === 4.5 && rp.routeWidth(0.1) === 4.5 && rp.routeWidth(2) > 2 && rp.routeWidth(2) < rp.routeWidth(1) && rp.ROUTE_CASE === 2
           && grid.xs.length === 6 && !!way && Math.abs(way.roadMeters - 180) < 1 && way.road.length === 4 && far === null && rp.roadPath(null, [0, 0], [1, 1]) === null,
-          '3D 지도는 바깥 엔진 없이 이미 받은 조각 다섯(색 · 지도 셈 · 홀 이름 · 2D와 같이 쓰는 손짓 · 길 셈 — R77에 더함)만 쓰고, 2D가 그리는 차례 선 · 길 안내 선을 그대로 넘겨받아 그린다 · 길의 굵기는 멀리 2px → 가까이 4.5px + 흰 테 2px(2D · 3D 같은 셈) · 길 그물은 엇갈리는 곳에서 이어지고 가장 짧은 길을 찾으며, 길이 없으면 null(곧은 점선으로)');
+          '3D 지도는 바깥 엔진 없이 이미 받은 조각 여섯(색 · 지도 셈 · 홀 이름 · 2D와 같이 쓰는 손짓 · 길 셈 — R77에 더함 · 층 나누기)만 쓰고, 2D가 그리는 차례 선 · 길 안내 선을 그대로 넘겨받아 그린다 · 길의 굵기는 멀리 2px → 가까이 4.5px + 흰 테 2px(2D · 3D 같은 셈) · 길 그물은 엇갈리는 곳에서 이어지고 가장 짧은 길을 찾으며, 길이 없으면 null(곧은 점선으로)');
       }
       // 길 안내의 셈 (web/nav.js)
       const nv = await import('../web/nav.js');
@@ -925,11 +925,12 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       if (idx && (await exists('data/exhibitors.json'))) {
         const full = await json('data/exhibitors.json');
         const bad = [];
+        const { splitBooth } = await import('../web/route.js');
         const idsAt = new Map();
         for (const [k, n] of Object.entries(idx.halls)) {
           const doc = await json(`data/halls/${k}.json`);
           if (doc.ex.length !== n || doc.hall !== k || !doc.cats || !doc.catsKo || !doc.countries || !doc.link) bad.push(k);
-          for (const r of doc.ex) { if (!r[7].some((b) => b.endsWith(`@${k}`))) bad.push(`${k}:${r[0]}`); idsAt.set(r[0], (idsAt.get(r[0]) || 0) + 1); }
+          for (const r of doc.ex) { if (!r[7].some((b) => splitBooth(b).place === k)) bad.push(`${k}:${r[0]}`); idsAt.set(r[0], (idsAt.get(r[0]) || 0) + 1); }
         }
         const missing = full.ex.filter((r) => r[7].length && !idsAt.has(r[0]) && r[7].some((b) => /^[A-Za-z0-9_]+$/.test(b.slice(b.lastIndexOf('@') + 1)))).length;
         const sizes = await Promise.all(Object.keys(idx.halls).map(async (k) => (await readFile(join(dist, `data/halls/${k}.json`))).length));
@@ -1300,9 +1301,9 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   const pl83 = JSON.parse(await readFile(join(dist, 'data/places.json'), 'utf8'));
   const keys83 = new Set(pl83.places.map((p) => p.k));
   const facts83 = pl83.inside?.facts || [];
-  check(facts83.length >= 15 && facts83.every((f) => Array.isArray(f[0]) && f[0].length && f[0].every((k) => keys83.has(k)) && f[1] && f[2] && f.length === 3) && /^\d{4}-\d{2}-\d{2}$/.test(pl83.inside.read)
-    && pl83.inside.source.split(' · ').every((u) => u.startsWith('https://www.ces.tech/')) && !/\.inside\b/.test(m3Src83) && mapSrc83.includes('places.inside?.facts') && mapSrc83.includes('CES 공식 안내에서 읽었다 (${places.inside.read})'),
-    `홀 안팎의 사실 ${facts83.length}줄은 CES 공식 안내(ces.tech)에서 읽은 것이고 본 날(${pl83.inside?.read})과 함께 장소 카드에 글로만 보인다(자리를 몰라 지도에 찍지 않는다)`);
+  check(facts83.length >= 15 && facts83.every((f) => Array.isArray(f[0]) && f[0].length && f[0].every((k) => keys83.has(k)) && f[1] && f[2] && (f.length === 3 || (f.length === 4 && f[3]))) && /^\d{4}-\d{2}-\d{2}$/.test(pl83.inside.read)
+    && pl83.inside.source.split(' · ').every((u) => u.startsWith('https://www.ces.tech/')) && !/\.inside\b/.test(m3Src83) && mapSrc83.includes('places.inside?.facts') && mapSrc83.includes('insideNote(inside, places.inside.read)') && (await import('../web/floors.js')).insideNote([[[], '갈래', '글']], '날').startsWith('CES 공식 안내에서 읽었다 (날)'),
+    `홀 안팎의 사실 ${facts83.length}줄은 CES 공식 안내(ces.tech)에서 읽은 것이고(제 출처를 단 ${facts83.filter((f) => f[3]).length}줄은 그 출처를 카드에 적는다) 본 날(${pl83.inside?.read})과 함께 장소 카드에 글로만 보인다(자리를 몰라 지도에 찍지 않는다)`);
   check(!/motion\.js/.test(m3Src83) && m3Src83.includes('setMe:') && m3Src83.includes('moveMe:') && m3Src83.includes('const standMe ='), '3D 지도는 「나」를 그리기만 한다(걷는 사람 · 탄 것 · 흐린 어림): 가르기 셈을 불러오지 않는다');
 }
 const missing = mustCache.filter((f) => !swFiles.includes(f));
@@ -1470,6 +1471,7 @@ if (await exists('data/meta.json')) {
   // 부스 자리 짐작: 장소가 정해진 부스는 모두 제 장소 모양 안에 놓여야 한다.
   const { boothSpots, spotOf } = await import('../web/spots.js');
   const { layout, inside } = await import('../web/geo.js');
+  const { splitBooth } = await import('../web/route.js');
   const L = layout(places);
   const spots = boothSpots(places, data, await json('data/booth-spots.json'));
   let placed = 0, outside = 0;
@@ -1477,7 +1479,7 @@ if (await exists('data/meta.json')) {
     const spot = spotOf(spots, b);
     if (!spot) continue;
     placed += 1;
-    const p = L.list.find((x) => b.endsWith(`@${x.k}`));
+    const p = L.list.find((x) => x.k === splitBooth(b).place);
     if (!inside([spot.x, spot.z], p.world)) outside += 1;
   }
   // 정식 배치도 자리: 적힌 부스는 그 자리를 쓰고, 나머지는 짐작 그대로다.
@@ -1517,6 +1519,32 @@ if (await exists('data/meta.json')) {
     check(overlap === 0 && inRoom === 0 && big.every((k) => sizes[k] >= 3) && segs.map((x) => `${x.aisle}:${x.even.join('/')}|${x.odd.join('/')}`).join(' ') === '147:14700/14702|14731 148:|14801 150:15000|' && segs[2].group === 15
       && o1.official && o1.x === 600 && o1.w === guessN.w && (!o2 || (o2.official && o2.w === 12 && o2.d === 9)),
       `부스 칸(대략 네모): 홀 안 겹침 ${overlap} · 회의실 자리에 든 홀 부스 ${inRoom} · 한 변(m) ${big.map((k) => `${k} ${sizes[k]}`).join(' · ')} · 홀마다 칸 수 ${halls.map((k) => `${k} ${counts[k] || 0}`).join(' · ')}. 번호 → 통로 토막(짝수 한쪽 · 홀수 맞은편), 정식 자리는 그 자리(크기가 있으면 그 크기)로 바뀐다`);
+  }
+  // 퐁텐블로 · 윈 · 앙코르의 층(장부 794): 한 호텔에 몰려 있던 부스가 빠짐없이 새 층으로 가고, 이름을 아는 방의 부스는 그 방 칸 안에 놓인다.
+  {
+    const fl = await import('../web/floors.js').catch(() => null);
+    const raw = { FONT: new Set(), WYNN: new Set() };
+    for (const row of data.ex) for (const b of row[7]) { const at = b.lastIndexOf('@'); raw[b.slice(at + 1)]?.add(b.slice(0, at)); }
+    const floors = fl ? { FONT: fl.BUILDINGS[0], WYNN: fl.BUILDINGS[1] } : { FONT: ['FONT'], WYNN: ['WYNN'] };
+    const now = {}, lost = [], stray = [], onTop = [];
+    const rooms = places.indoor.rooms || [];
+    for (const [old, codes] of Object.entries(raw)) for (const code of codes) {
+      const spot = spotOf(spots, `${code}@${old}`);
+      const k = splitBooth(`${code}@${old}`).place;
+      if (!spot || !floors[old].includes(k)) { lost.push(code); continue; }
+      (now[k] ||= []).push([code, spot]);
+      if (spot.room && !rooms.some(([pk, , box]) => pk === k && inside([spot.x, spot.z], fl.roomPoly(box)))) stray.push(code);
+    }
+    // 같은 건물의 부스끼리 한 자리에 겹쳐 서지 않는다(가운데가 3m 넘게 떨어진다). 전에는 60m 높이에 바둑판으로 몰려 있었다.
+    for (const list of Object.values(floors)) { const all = list.flatMap((k) => now[k] || []); for (let i = 0; i < all.length; i += 1) for (let j = i + 1; j < all.length; j += 1) if (Math.hypot(all[i][1].x - all[j][1].x, all[i][1].z - all[j][1].z) < 3) onTop.push(`${all[i][0]} / ${all[j][0]}`); }
+    const n = (k) => (now[k] || []).length;
+    const named = Object.values(now).flat().filter(([, s]) => s.room).length;
+    check(fl && lost.length === 0 && stray.length === 0 && onTop.length === 0 && floors.FONT.reduce((a, k) => a + n(k), 0) === raw.FONT.size && floors.WYNN.reduce((a, k) => a + n(k), 0) === raw.WYNN.size && n('FONT') > 0 && n('WYNN_C') > 0 && n('WYNN_L') > 0 && n('WYNN_E') > 0 && n('WYNN_E2') > 0 && named >= 40,
+      `퐁텐블로 · 윈의 층: 부스 글 퐁텐블로 ${raw.FONT.size}개 → ${floors.FONT.map((k) => `${k} ${n(k)}`).join(' · ')} / 윈 ${raw.WYNN.size}개 → ${floors.WYNN.map((k) => `${k} ${n(k)}`).join(' · ')}. 빠진 부스 ${lost.length} · 제 방 밖 ${stray.length} · 겹친 자리 ${onTop.length} · 방까지 아는 부스 ${named}`);
+    const word = (room, official) => fl?.spotTag({ room, official });
+    check(fl && word('sure') !== word() && word('rough') !== word() && word() === '자리는 짐작' && word(null, true) === '' && (places.indoor.booths || []).every(([k, , , , how]) => ['sure', 'rough', 'guess'].includes(how) && (how !== 'sure' || k.startsWith('WYNN')))
+      && splitBooth('Wynn Encore Latour 2@WYNN').place === 'WYNN_C' && splitBooth('Fontainebleau Moonstone 1@FONT').place === 'FONT_2' && splitBooth('FT-12@FONT').place === 'FONT' && splitBooth('Wynn Encore Hospitality Suites 3@WYNN').place === 'WYNN' && splitBooth('Bachman@WYNN').place === 'WYNN' && splitBooth('14731@LVCC_N').place === 'LVCC_N' && fl.floorKey('WYNN|Latour') === 'WYNN_C|Latour' && fl.floorKey('LVCC_N|14731') === 'LVCC_N|14731',
+      `폰에 남은 옛 기호(@FONT · @WYNN)도 새 층으로 읽히고, 방을 확인한 자리("${word('sure')}") · 사본에서 읽은 방("${word('rough')}") · 짐작("${word()}")을 다른 말로 보인다. "확인"은 호텔 배치도를 읽은 윈 · 앙코르에만 붙는다`);
   }
   const rows = core.loadIndex(await readFile(join(dist, 'data/search-index.txt')));
   check(rows === data.n, `찾기 색인의 줄 수가 전시사 수와 같다 (${rows})`);

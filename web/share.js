@@ -4,6 +4,8 @@
 // 목록 코드: 회사 id의 뒤 일곱 글자와 날짜를 "abc1234.1,def5678" 꼴로 잇는다 (날짜 미정은 점 없이).
 // 링크는 주소 뒤에 "#plan=<코드>"를 붙인 것이다. 받은 사람이 열면 자기 목록에 더할지 묻는다.
 
+import { splitBooth } from './route.js';
+
 const SHORT = 7;
 export const shortId = (id) => (id.length > SHORT ? id.slice(-SHORT) : id);
 const clampDay = (d) => Math.max(0, Math.min(5, parseInt(d || '0', 10) || 0));
@@ -49,8 +51,8 @@ function grouped(items, days, byId) {
     .map((d) => ({ d, rows: items.filter((it) => (it.day || 0) === d.key).map((it) => byId.get(it.id)).filter(Boolean) }))
     .filter((g) => g.rows.length);
 }
-const codesOf = (row) => row[7].map((b) => b.slice(0, b.lastIndexOf('@')));
-const placesOf = (row, placeKo) => [...new Set(row[7].map((b) => placeKo.get(b.slice(b.lastIndexOf('@') + 1)) || '장소 모름'))];
+const codesOf = (row) => row[7].map((b) => splitBooth(b).code);
+const placesOf = (row, placeKo) => [...new Set(row[7].map((b) => placeKo.get(splitBooth(b).place) || '장소 모름'))];
 
 // 단톡방에 붙여 넣을 글.
 export function planText(items, days, byId, placeKo) {
@@ -90,7 +92,7 @@ export function planCsv(items, days, byId, placeKo, data) {
 // 폰의 공유 창이나 복사로만 건넨다. 우리 서버도 공식 쪽도 거치지 않는다. row는 전시사 줄, placeKo는 장소 기호 → 이름.
 export function companyText(row, placeKo, link, dataDate) {
   const booths = row[7] || [];
-  const where = booths.slice(0, 3).map((b) => `부스 ${b.slice(0, b.lastIndexOf('@'))} · ${placeKo.get(b.slice(b.lastIndexOf('@') + 1)) || '장소 모름'}`);
+  const where = booths.slice(0, 3).map((b) => `부스 ${splitBooth(b).code} · ${placeKo.get(splitBooth(b).place) || '장소 모름'}`);
   if (booths.length > 3) where.push(`그 밖 ${booths.length - 3}곳`);
   return [
     row[1],
@@ -126,7 +128,7 @@ export function planIcs(days, placeKo, link, pace, now = new Date()) {
     const [y, mo, d] = date.split('-').map(Number);
     for (const { row, start } of rows) {
       const booths = row[7] || [];
-      const where = booths.slice(0, 2).map((b) => `${placeKo.get(b.slice(b.lastIndexOf('@') + 1)) || '장소 모름'} 부스 ${b.slice(0, b.lastIndexOf('@'))}`).join(' / ') || '부스 미정';
+      const where = booths.slice(0, 2).map((b) => `${placeKo.get(splitBooth(b).place) || '장소 모름'} 부스 ${splitBooth(b).code}`).join(' / ') || '부스 미정';
       lines.push('BEGIN:VEVENT', `UID:${date}-${row[0]}@ces-2027`, `DTSTAMP:${utcStamp(now)}`);
       if (start == null) {
         const next = new Date(Date.UTC(y, mo - 1, d + 1)).toISOString().slice(0, 10).replace(/-/g, '');

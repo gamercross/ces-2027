@@ -1203,6 +1203,7 @@ window.BOARD = {
     {f: 'req', id: 'rq_85', t: 'requirement', n: '정해진 하루의 동선을 지도에서 보기', s: 'part', no: 'R85', kind: 'func', accept: '파일 하나를 폰에 넣으면 날마다 정류장이 지도에 때 차례로 번호와 선으로 보인다. 회사가 아닌 곳도 든다. 두 번 넣어도 늘지 않고 인터넷 없이 같다. 폰에만 남는다.', verify: 'test', tests: ['scripts/browser-stops.mjs', 'scripts/smoke.mjs'], ch: '12/20 · 항목 137(장부 783 · 784). 실제 아이폰 확인 전. 홀 안 부스 자리는 짐작'},
     {f: 'req', id: 'rq_86', t: 'requirement', n: '부스는 분야 색, 이름은 동선만', s: 'part', no: 'R86', kind: 'func', accept: '홀 안을 아무리 확대해도 그 날 동선에 없는 부스의 이름이 0개다. 부스는 분야 일곱과 그 밖의 색으로 갈리고, 누르거나 찾으면 이름과 분야가 글로 나온다. 동선이 없으면 고른 회사만 이름이 보인다.', verify: 'test', tests: ['scripts/browser-names.mjs', 'scripts/smoke.mjs'], ch: '12/20 · 항목 137(장부 792). 실제 아이폰 확인 전'},
     {f: 'req', id: 'rq_87', t: 'requirement', n: '일정과 챙길 것을 한 화면에서', s: 'part', no: 'R87', kind: 'func', accept: '앱을 열고 아래 줄을 한 번 누르면 그 날 일정이, 한 번 더 누르면 챙길 것이 보인다. 지도를 거치지 않는다. 체크는 가기 전 준비와 서로 같다. 전시 날이면 지금 · 다음이 보인다. 인터넷 없이 같다.', verify: 'test', tests: ['scripts/browser-trip.mjs', 'scripts/smoke.mjs'], ch: '12/20 · 항목 137(장부 793). 실제 아이폰 확인 전'},
+    {f: 'req', id: 'rq_88', t: 'requirement', n: '퐁텐블로 · 윈 · 앙코르를 층과 방으로', s: 'part', no: 'R88', kind: 'func', accept: '퐁텐블로 4층 · 2층 · 타워, 윈 본층 · 아래층 · 타워, 앙코르 1층 · 2층으로 나뉘고 부스가 하나도 빠지지 않는다. 한 층을 고르면 같은 건물의 다른 층은 덮인다. 확인한 방과 짐작한 자리를 다른 말로 보인다. 인터넷 없이 같다.', verify: 'test', tests: ['scripts/browser-floors.mjs', 'scripts/smoke.mjs'], ch: '12/20 · 항목 137(장부 794). 퐁텐블로는 호텔 원본을 못 봐 방 자리가 대략'},
     {f: 'req', id: 'rq_57', t: 'requirement', n: '갈 곳: 캠퍼스 사이 이동 시간', s: 'done', no: 'R57', kind: 'func', accept: '캠퍼스가 바뀌는 자리에만 "LVCC에서 베네시안까지 걸어서 약 29분 또는 셔틀" 한 줄(줄 사이 · 다음에 갈 곳 카드). 분은 길 안내 띠의 어림 그대로. 같은 캠퍼스 안에는 없다.', verify: 'test', tests: ['scripts/browser-plan.mjs', 'scripts/smoke.mjs'], ch: '11/25 · 강연 메모 "LVCC 베네시안 거리 멂, 미리 동선 시간 파악". 때 어림은 R58에서 셈한다'},
     {f: 'req', id: 'rq_58', t: 'requirement', n: '갈 곳: 때 어림이 이동 시간을 셈한다', s: 'done', no: 'R58', kind: 'func', accept: '캠퍼스가 바뀌는 곳과 그 뒤의 때가 걷는 만큼 밀린다(10:30쯤 → 11:30쯤). 분은 R57의 어림을 5분 단위로 올린 것. 하루에 볼 수 있는 수 · 날마다 나누기도 같은 셈.', verify: 'test', tests: ['scripts/browser-plan.mjs', 'scripts/smoke.mjs'], ch: '11/25 · 이재엽 "때 어림이 이동 시간을 셈하게". 새 칸 · 단추 없이 숫자만 바뀐다'},
     {f: 'req', id: 'rq_59', t: 'requirement', n: '첫 화면 홈', s: 'done', no: 'R59', kind: 'func', accept: '앱을 열면 홈(아래 탭 다섯의 가운데, 늘 강조색). 홈에는 홈 화면에 추가 안내 칸 · 지금 할 일 하나 · 한눈에 보기 · 자료 파일의 칸들. 인터넷 없이 2초 안에 열린다.', verify: 'test', tests: ['tests/offline.mjs', 'scripts/smoke.mjs'], ch: '11/26 · 그림을 보고 정함: 가운데 홈 탭(강조색) · 한눈에 보기 · 11/25 · 이재엽이 그림 둘 안을 보고 정함(열면 홈 · 탭 넷)'},
@@ -1317,6 +1318,7 @@ window.BOARD = {
     ['ai_map', 'rq_85', 'realization'],
     ['ai_map', 'rq_86', 'realization'],
     ['ai_trip', 'rq_87', 'realization'],
+    ['ai_map', 'rq_88', 'realization'],
     ['ai_map', 'rq_79', 'realization'],
     ['ai_card', 'rq_79', 'realization'],
     ['ai_settings', 'rq_78', 'realization'],
@@ -2074,6 +2076,7 @@ const TEXT_EN = {
   '이루거나, 넘겨주거나, 읽고 쓴다': 'Realizes, passes on, or reads and writes',
   '귀퉁이의 말': 'Corner tags',
   '일부 · 아직 · 후보 · 뺌. 없으면 다 된 것': 'Partial · Not yet · Candidate · Dropped. No tag means done',
+  '없으면 다 된 것': 'No tag means done',
   '상자를 누르면': 'Click a box',
   '이어진 것만 밝게 남고 설명이 나온다': 'Only what it connects to stays bright, and details open',
   '움직이기': 'Move around',
@@ -2262,6 +2265,9 @@ if (EN) { // 종류는 표준 영어 이름을 그대로 쓴다
 
 /* ───────── 데이터 읽기 — board-data.js가 window.BOARD에 둔 것을 엔진이 쓰는 모양으로 ───────── */
 const B = window.BOARD || {};
+// 상태 이름 칸 — BOARD.states = {done, part, todo, cand, gone}: 보드가 제 말로 부른다(적은 것만 바뀐다). 귀퉁이 표시 · 옆 칸 · 범례가 같은 말을 쓴다. 보드의 말로 볼 때만 듣는다
+const STN = B.states && typeof B.states === 'object' && LANG === BASE ? B.states : null;
+if (STN) Object.keys(ST).forEach(k => { if (typeof STN[k] === 'string' && STN[k].trim()) ST[k] = STN[k].trim(); });
 const FORMAT = 1;
 if (B.format && Math.floor(B.format) !== FORMAT) console.warn(tr`[archi-board] 데이터 형식 ${B.format}은 이 엔진(v${FORMAT})과 다릅니다. engine/v${Math.floor(B.format)}/를 쓰세요.`);
 const arr = v => Array.isArray(v) ? v : [];
@@ -2828,6 +2834,7 @@ const isView = it => FR[it.f] && FR[it.f].layout === 'view';
 const isTime = it => FR[it.f] && FR[it.f].layout === 'time' && TST[it.t];
 const stName = it => (isTime(it) ? TST[it.t] : ST)[it.s];
 const VST = {part: tr('일부'), todo: tr('아직'), cand: tr('후보'), gone: tr('뺌')};
+if (STN) Object.keys(VST).forEach(k => { if (typeof STN[k] === 'string' && STN[k].trim()) VST[k] = ST[k]; }); // 보드가 이름을 적은 상태는 귀퉁이에서도 그 이름
 [...E].sort((a, b) => (b.vbox ? 1 : 0) - (a.vbox ? 1 : 0)).forEach(it => {
   const [ko, , lk, sh] = TYPES[it.t];
   const b = document.createElement('button');
@@ -3391,10 +3398,17 @@ function flyOpen(f, pad) {
   if (t.k < .5 && k > t.k * 1.05) t = {k, x: (v.w - f.w * k) / 2 - f.x * k, y: pad + v.t - f.y * k};
   if (t.k < .15) t = {k: .22, x: pad - f.x * .22, y: pad + v.t - f.y * .22}; // 아주 넓은 지도는 왼쪽 위부터 — 다 넣으면 이름도 못 읽는다
   if (picked) t = toTop(t, f);
-  setOpen(f, t.k); fly(t);
+  setOpen(f, held() ? cam.k : t.k); fly(t);
 }
 let camTo = null; // 마지막으로 가려고 한 자리
+/* 누를 때 판 안 옮김 — BOARD.still = true: 상자 · 창 · 카드를 눌러 설명을 열어도 판의 자리와 배율이 그대로다.
+   판을 옮기는 것은 사람이 그렇게 시킨 때뿐이다: 전체 보기 · 창 고르기 · 앞뒤 창 · 차례 넘기기(흐름 따라가기 · 발표 · 순서도) · 보는 쪽 바꾸기 · 주소로 처음 열기 · ArchiBoard.openFrame. 그런 함수는 byHand로 감싼다 */
+const STILL = !!B.still;
+let moveOk = 0;
+const byHand = fn => function (...a) { moveOk++; try { return fn.apply(this, a); } finally { moveOk--; } };
+const held = () => STILL && !moveOk;
 function fly(t) {
+  if (held()) return;
   camTo = t;
   if (LIGHT && LIGHT.touch) LIGHT.touch(); // 손대지 않고 움직이는 때(ArchiBoard.present · 저절로 넘기기)도 나머지 글꼴을 부른다
   cancelAnimationFrame(anim);
@@ -3416,7 +3430,7 @@ function zoomAt(px, py, f) {
   if (openF && k < openK * .8) setOpen(null); // 멀리 물러나면 다시 제목 표지로
   cam = {k, x: px - wx * k, y: py - wy * k}; apply();
 }
-const fitAll = () => { setOpen(null); const u = union(shown().map(fbox)); fly(camFor({x: u.x - 40, y: u.y - 200, w: u.w + 80, h: u.h + 240}, 16)); };
+const fitAll = () => byHand(() => { setOpen(null); const u = union(shown().map(fbox)); fly(camFor({x: u.x - 40, y: u.y - 200, w: u.w + 80, h: u.h + 240}, 16)); })();
 
 /* ───────── 끌기 · 확대 ───────── */
 const pts = new Map();
@@ -3469,7 +3483,7 @@ $('#zIn').addEventListener('click', () => zoomAt(board.clientWidth / 2, board.cl
 $('#zOut').addEventListener('click', () => zoomAt(board.clientWidth / 2, board.clientHeight / 2, 1 / 1.35));
 $('#bFit').addEventListener('click', () => { stopTour(); clearFocus(); closePanel(); fitAll(); });
 // 창으로 가기 — 창 고르기 판의 줄 · 지도, Shift + ← →(또는 PageUp · PageDown)가 모두 여기로 온다
-function goFrame(f) { $('#legend').hidden = true; stopPres(); picked = true; try { openFrame(f.id); } finally { picked = false; } markNow(f); }
+function goFrame(f) { $('#legend').hidden = true; stopPres(); picked = true; moveOk++; try { openFrame(f.id); } finally { picked = false; moveOk--; } markNow(f); }
 function stepFrame(d) { const l = shown(), c = openF || nowF, i = l.indexOf(c); if (l.length) goFrame(l[i < 0 ? (d > 0 ? 0 : l.length - 1) : (i + d + l.length) % l.length]); }
 addEventListener('keydown', ev => {
   if (ev.target.closest && ev.target.closest('input,textarea')) return;
@@ -4656,7 +4670,7 @@ $('#lgV').innerHTML = [
   [tr('상자 색'), `<span class="lgc">${LAYERS.filter(([k]) => E.some(x => TYPES[x.t][2] === k && AUD(FR[x.f]) === 'view')).map(([k]) => `<span><i class="sw" style="background:var(--l-${k})"></i>${({mot: tr('까닭 · 요구'), str: tr('할 수 있는 것'), bus: tr('사람 · 하는 일'), app: tr('프로그램'), tec: tr('바탕 기술'), imp: tr('만드는 순서')})[k]}</span>`).join('')}</span>`],
   [tr('실선 화살표'), tr('다음으로 이어지거나, 돕는다')],
   [tr('점선 화살표'), tr('이루거나, 넘겨주거나, 읽고 쓴다')],
-  [tr('귀퉁이의 말'), tr('일부 · 아직 · 후보 · 뺌. 없으면 다 된 것')],
+  [tr('귀퉁이의 말'), STN ? [VST.part, VST.todo, VST.cand, VST.gone].join(' · ') + '. ' + tr('없으면 다 된 것') : tr('일부 · 아직 · 후보 · 뺌. 없으면 다 된 것')],
   [tr('상자를 누르면'), tr('이어진 것만 밝게 남고 설명이 나온다')],
   [tr('움직이기'), tr('끌면 옮기고, Ctrl(⌘) + 휠로 키운다. Shift + ← →는 앞 · 다음 창')]
 ].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
@@ -4795,7 +4809,8 @@ function navShow(s, jump) {
     stopTour(); lb.hidden = true; $('#legend').hidden = true; [$('#wp'), $('#mm')].forEach(p => p.shut && p.shut());
     if (HASV && s.m && s.m !== AUDM) setMode(s.m, true);
     if (!s.k || s.k === 'mode') { clearFocus(); endStory(); closePanel(); } else navOpen(s.k, s.a);
-    if (s.c && s.c.k > 0) { setOpen(s.o && FR[s.o] || null, s.c.k); if (jump || reduce) { cancelAnimationFrame(anim); cam = {x: s.c.x, y: s.c.y, k: s.c.k}; apply(); } else fly(s.c); }
+    if (s.c && s.c.k > 0 && STILL && !jump) setOpen(s.o && FR[s.o] || null, cam.k); // 판을 안 옮기는 보드: 뒤로 · 앞으로도 옆 칸만 되돌린다
+    else if (s.c && s.c.k > 0) { setOpen(s.o && FR[s.o] || null, s.c.k); if (jump || reduce) { cancelAnimationFrame(anim); cam = {x: s.c.x, y: s.c.y, k: s.c.k}; apply(); } else fly(s.c); }
   } finally { navBusy--; }
   navCur = s; navAll = false; navUI();
   if (navFocus) { navFocus = false; const b = !panel.hidden && (pTr.hidden ? $('#pX') : $('#pTr .ptr-b')); (b || (bare ? board : $('#bPick'))).focus({preventScroll: true}); }
@@ -4836,6 +4851,7 @@ pTr.addEventListener('click', ev => {
 });
 $('#bHome').addEventListener('click', ev => { navFocus = false; if (navCur && navCur.i) navGo(-navCur.i); });
 // 감싸기 — need(보는 쪽 바꾸기)를 두른 것 위에 한 겹 더
+if (STILL) { ucStep = byHand(ucStep); objStep = byHand(objStep); showStep = byHand(showStep); seqGo = byHand(seqGo); presShow = byHand(presShow); presBack = byHand(presBack); openUStory = byHand(openUStory); openObjects = byHand(openObjects); openDataMap = byHand(openDataMap); setMode = byHand(setMode); }
 select = navWrap('go', select); openFrame = navWrap('fr', openFrame); openObj = navWrap('obj', openObj); openData = navWrap('dm', openData);
 openImpact = navWrap('imp', openImpact); openChanged = navWrap('chg', openChanged); openInsight = navWrap('ins', openInsight); openInsights = navWrap('insl', openInsights);
 openUCInfo = navWrap('ucx', openUCInfo); openUStory = navWrap('ust', openUStory); playUC = navWrap('uc', playUC); playObj = navWrap('ouc', playObj); playJourney = navWrap('jy', playJourney);
@@ -4849,7 +4865,7 @@ function navInit() { // 처음 열 때: 새로 고침이면 그 칸을, 아니�
   if (hs && hs.p && hs.c) { navList[hs.i] = hs; navShow(hs, true); return; }
   const h0 = location.hash; // 처음 자리를 적으면 주소의 #가 지워지므로 먼저 읽어 둔다
   navWrite({i: 0, k: null, a: [], m: HASV ? AUDM : '', c: {x: cam.x, y: cam.y, k: cam.k}, o: openF ? openF.id : '', t: tr('처음 자리'), p: []}, 'replace');
-  if (navHashOpen('push', h0)) { cancelAnimationFrame(anim); if (camTo) { cam = {x: camTo.x, y: camTo.y, k: camTo.k}; apply(); } }
+  if (byHand(navHashOpen)('push', h0)) { cancelAnimationFrame(anim); if (camTo) { cam = {x: camTo.x, y: camTo.y, k: camTo.k}; apply(); } }
 }
 function navHashOpen(how, hash) { // #k=값,값[&m=build] → 그것을 연다. 우리 것이 아니면 false
   const h = /^#([a-z]+)=([^&]*)(?:&m=(view|build))?$/.exec(hash == null ? location.hash : hash); if (!h || !(h[1] === 'in' || NAVF[h[1]])) return false;
@@ -4966,7 +4982,7 @@ function keepView() { // 창 안의 같은 자리를 가운데에 — 말이 바
     if (ev.target.closest('[data-px]')) return wp.shut();
     const b = ev.target.closest('[data-wf]');
     if (b) { wp.shut(); pick.focus({preventScroll: true}); goFrame(FR[b.dataset.wf]); }
-    else if (ev.target.closest('.wp-map')) { const r = map.getBoundingClientRect(), wx = U.x + (ev.clientX - r.left) / r.width * U.w, wy = U.y + (ev.clientY - r.top) / r.height * U.h, v = viewBox(); wp.shut(); setOpen(null); fly({k: cam.k, x: v.w / 2 - wx * cam.k, y: v.h / 2 + v.t - wy * cam.k}); }
+    else if (ev.target.closest('.wp-map')) { const r = map.getBoundingClientRect(), wx = U.x + (ev.clientX - r.left) / r.width * U.w, wy = U.y + (ev.clientY - r.top) / r.height * U.h, v = viewBox(); wp.shut(); setOpen(null); byHand(fly)({k: cam.k, x: v.w / 2 - wx * cam.k, y: v.h / 2 + v.t - wy * cam.k}); }
   });
   // 지도와 목록이 서로를 비춘다 — 한쪽에 올리거나 초점이 가면 다른 쪽의 같은 창이 밝아지고, 지도 위에 그 창의 이름이 뜬다(작은 창에는 번호만 들어가므로)
   let litB = null;
@@ -4998,11 +5014,13 @@ const first = startFrame();
 if (first) { cam = toTop(camFor(fbox(first), 20), first); apply(); } else { apply(); fitAll(); }
 const mainF = FRAMES.find(f => f.main);
 if (innerWidth <= 720 && mainF && !(HASV && AUDM === 'view')) { cam = toTop(camFor(fbox(mainF), 12), mainF); apply(); }
+// 처음 자리 — BOARD.at = {x, y, k}: 그 자리 · 그 배율에서 연다(쪽을 다시 열며 판을 그대로 두려는 받개가 쓴다). 새로 고침으로 되살아난 자리가 있으면 그쪽이 이긴다
+if (B.at && isFinite(B.at.x) && isFinite(B.at.y) && B.at.k > 0 && isFinite(B.at.k)) { cancelAnimationFrame(anim); cam = {x: +B.at.x, y: +B.at.y, k: clamp(+B.at.k, KMIN, KMAX)}; setOpen(openF, cam.k); apply(); }
 navInit();
 keepView();
 if (LIGHT) chipNow(); // 왼쪽 아래 이름을 먼저 정해 두고 글꼴을 고른다
 if (LIGHT) $('#app').dataset.light = '1'; // 화면 밖의 창 · 상자는 가까워질 때 셈한다(board.css)
-window.ArchiBoard = {version: VERSION, format: FORMAT, setMode, present: i => { if ($('#presBar').hidden) startPres(); presStep((i || 0) - presIdx); }, mode: () => AUDM, openFrame, openObj: id => OBJ[id] && openObj(id), openInside: (id, part) => (OBJ[id] || DMI[id]) && openIn(id, part ? String(part).split('/') : []), openData: id => DMI[id] && openData(id), openInsight: id => INSI[id] && openInsight(id), openStory: (id, i) => UCI[id] && openUStory(id, i), startPres, stopPres};
+window.ArchiBoard = {version: VERSION, format: FORMAT, setMode, present: i => { if ($('#presBar').hidden) startPres(); presStep((i || 0) - presIdx); }, mode: () => AUDM, openFrame: byHand(openFrame), openObj: id => OBJ[id] && openObj(id), openInside: (id, part) => (OBJ[id] || DMI[id]) && openIn(id, part ? String(part).split('/') : []), openData: id => DMI[id] && openData(id), openInsight: id => INSI[id] && openInsight(id), openStory: (id, i) => UCI[id] && openUStory(id, i), startPres, stopPres};
 Object.assign(window.ArchiBoard, {slot: n => $('#app').querySelector(`[data-slot="${n}"]`), closeMenu: () => $('#mm').shut(), step: stepFrame}); // 엔진 1.8 — 사이트가 제 것을 싣는 칸(brand · menu-top · menu-end) · 더 보기 닫기 · 앞(-1) · 다음(1) 창
 Object.assign(window.ArchiBoard, {impact: id => byId[id] && openImpact(id), impactOf: id => byId[id] ? impactOf(id) : null, changed: fid => openChanged(fid)}); // 엔진 1.6
 /* 다른 화면 틀(engine/v2) 안에서 열렸을 때 그 틀이 쓰는 문 — 부르지 않으면 아무것도 달라지지 않는다.

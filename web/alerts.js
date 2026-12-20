@@ -3,6 +3,8 @@
 // 서버가 없다. 앱을 열 때와 내 자리가 바뀔 때 확인해서 알린다. 앱이 닫혀 있을 때 정해진 시각에 알리지는 못한다.
 // 계산은 화면과 따로 두어 Node에서도 시험한다.
 
+import { splitBooth } from './route.js';
+
 const pad = (n) => String(n).padStart(2, '0');
 export const dateOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
@@ -28,7 +30,7 @@ export function cardsNeeded(interests, marks, date, dayOfDate, boothsOf) {
   const out = [];
   for (const it of interests) {
     if ((it.day || 0) !== day || it.seen) continue;
-    const hit = (boothsOf(it.id) || []).map((b) => { const at = b.lastIndexOf('@'); return `${b.slice(at + 1)}|${b.slice(0, at)}`; }).find((key) => marks[key]);
+    const hit = (boothsOf(it.id) || []).map((b) => { const { code, place } = splitBooth(b); return `${place}|${code}`; }).find((key) => marks[key]);
     if (hit) out.push({ id: it.id, key: hit, by: marks[hit].by });
   }
   return out;

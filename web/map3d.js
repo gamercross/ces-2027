@@ -8,6 +8,7 @@
 // 누르면 손가락 아래에 있는 것이 열린다: 갈 곳 번호 · 부스 점 → 회사, 홀 → 홀, (멀리 볼 때만) 캠퍼스 바닥 → 캠퍼스. 애매하면 아무것도 열지 않는다.
 
 import { T, DAY_COLORS, rgbOf, withAlpha } from './tokens.js';
+import { onlyFloor, otherFloors, roomPoly, towerClear } from './floors.js';
 import { MIN_FONT, clip, layoutLabels, levelOf, nearPlaces, zoneBands } from './mapmath.js';
 import { routeWidth } from './routepath.js';
 import { shortName } from './hallgroups.js';
@@ -182,7 +183,7 @@ export function create(L, places, on = {}) {
     const area = Math.abs(A);
     const c = [poly.reduce((a, p) => a + p[0], 0) / poly.length, poly.reduce((a, p) => a + p[1], 0) / poly.length];
     return { id, ko, poly, ccw: A > 0, area, center: c, height: capHeight(osmHeight(h, lv, area), area), known: Number.isFinite(h) || Number.isFinite(lv) };
-  }).filter((b) => !insideSome(b.center[0], b.center[1]));
+  }).filter((b) => !L.list.some((p) => p.osm === b.id) && (L.list.some((p) => p.standsOn === b.id) || !insideSome(b.center[0], b.center[1])));
   // 회의실 층(장소)을 품은 둘레 건물: 그 층의 지붕을 벗겼을 때는 세우지 않는다(안의 방 칸을 가리지 않게).
   for (const b of buildings) b.covers = L.list.filter((p) => p.kind === 'room' && inPoly(p.center[0], p.center[1], b.poly)).map((p) => p.k);
   const osmRoads = (osm?.roads || []).map(([rank, name, flat]) => ({ rank, name: name || '', w: ROAD_W[rank] || 4, pts: pairs(flat) }));
@@ -201,10 +202,10 @@ export function create(L, places, on = {}) {
   //            ② 장소 자료 places.indoor(공식 캠퍼스 지도에서 자리와 이름만 읽은 베네시안 엑스포 · 회의실 층별 방 · 벽 · 문과 LVCC 통로 · 에스컬레이터 · 승강기 · 출입구).
   const ind = places.indoor || {};
   const roomsOf = new Map();
-  for (const [pk, ko, [x0, z0, x1, z1]] of ind.rooms || []) {
+  for (const [pk, ko, box] of ind.rooms || []) {
     if (!roomsOf.has(pk)) roomsOf.set(pk, []);
-    const poly = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
-    roomsOf.get(pk).push({ pk, ko, poly, ccw: signedArea(poly) > 0, center: [(x0 + x1) / 2, (z0 + z1) / 2] });
+    const poly = roomPoly(box);
+    roomsOf.get(pk).push({ pk, ko, poly, ccw: signedArea(poly) > 0, center: [(poly[0][0] + poly[2][0]) / 2, (poly[0][1] + poly[2][1]) / 2] });
   }
   const wallsOf = new Map();
   for (const [pk, flat] of ind.walls || []) {
@@ -340,12 +341,15 @@ export function create(L, places, on = {}) {
       const near = sx > -w * 0.2 && sx < w * 1.2 && sy > -h * 0.2 && sy < h * 1.2;
       // 가까이 볼 때 보는 자리를 품은 홀과 고른 부스의 홀은 홀 가운데가 화면 밖이어도 걷는다(가장자리 부스를 찾으면 지붕에 덮여 안 보였다, R86).
       const here = cam.span <= BOOTH_SPAN && (chosenBooth?.startsWith(`${p.k}|`) || (p.kind === 'hall' && inPoly(cam.cx, cam.cz, p.world)));
-      if (p.k === chosen || here || (p.kind === 'hall' && cam.span <= 1000 && middle) || (cam.span <= BOOTH_SPAN && near) || (p.kind === 'room' && cam.span <= 780 && middle)) open.add(p.k);
+      // 층으로 나눈 호텔(퐁텐블로)은 다른 호텔의 회의실 층처럼 780m부터 연다: 길 건너 웨스트 홀만 볼 때 함께 열리지 않게(R88).
+      const far = otherFloors(p.k).size ? 780 : 1000;
+      if (p.k === chosen || here || (p.kind === 'hall' && cam.span <= far && middle) || (cam.span <= BOOTH_SPAN && near) || (p.kind === 'room' && cam.span <= 780 && middle)) open.add(p.k);
     }
     // 베네시안 홀 A-D(2층)를 보면 같은 2층의 볼룸 · 2층 회의실(과 위 3 · 4층 회의실)도 지붕을 벗겨 실내 방 · 벽을 보인다. 홀 G(1층)를 보면 1층 회의실도 벗긴다.
     if (open.has('VEN_AD')) for (const k of ['VEN_BALL', 'VEN_L2', 'VEN_L3', 'VEN_L4']) open.add(k);
     if (open.has('VEN_G')) open.add('VEN_L1');
     if (['VEN_BALL', 'VEN_L1', 'VEN_L2', 'VEN_L3', 'VEN_L4'].some((k) => k === chosen)) for (const k of ['VEN_BALL', 'VEN_L1', 'VEN_L2', 'VEN_L3', 'VEN_L4']) open.add(k);
+    const covered = onlyFloor(open, chosen); // 퐁텐블로 · 윈: 한 층을 고르면 그 층만 열린다
     const toCam = [sin, cos]; // 세계에서 카메라 쪽(앞) 방향
     // 옆면 하나가 보이나: 바깥쪽 법선이 카메라 쪽을 향하면 보인다.
     const facing = (a, b, ccw) => { const ex = b[0] - a[0], ez = b[1] - a[1]; const nx = ccw ? ez : -ez, nz = ccw ? -ex : ex; return nx * toCam[0] + nz * toCam[1] > 0; };
@@ -401,7 +405,7 @@ export function create(L, places, on = {}) {
       const isOpen = open.has(p.k);
       // 지붕을 벗긴 홀 위의 회의실(위층)은 그 홀을 보고 있을 때만 반쯤 비친다(아래 칸이 보이게). 회의실 자체를 골랐으면 선명하게 보인다.
       const overOpen = p.kind === 'room' && p.k !== chosen && openHalls.some((poly) => inPoly(p.center[0], p.center[1], poly));
-      const baseAlpha = overOpen ? 0.55 : 1;
+      const baseAlpha = overOpen ? 0.55 : towerClear(p, open) ? 0.18 : 1;
       ctx.globalAlpha = baseAlpha;
       if (isOpen) {
         // 지붕 없는 홀 · 회의실 층: 안쪽 벽(먼 쪽) → 바닥 → 실내 방 · 낮은 벽 · 문 → 부스 칸 상자 → 가까운 벽(옅게).
@@ -442,7 +446,7 @@ export function create(L, places, on = {}) {
             for (let i = 0; i < 4; i += 1) { const a = rm.poly[i], c = rm.poly[(i + 1) % 4]; if (facing(a, c, rm.ccw)) wall(a, c, y0, y0 + WALL_H, ROOM_FILL.map((v) => v * 0.9)); }
           }
           strokePoly(rTop, withAlpha(T.ink2, 0.72), 1.2);
-          if (rm.ko && cam.span <= 950) {
+          if (rm.ko && cam.span <= 950 && (!on.roomNamed || on.roomNamed(rm.pk, rm.poly))) {
             const [rx, ry] = project(rm.center[0], y0 + WALL_H, rm.center[1]);
             const shortRm = rm.ko.replace(/ \d.*$/, '');
             cands.push({ id: `ir:${p.k}:${rm.ko}`, x: rx, y: ry, text: rm.ko, alts: [shortRm], size: LABEL, prio: p.k === chosen ? 52 : 27, anchor: 'middle' });
@@ -636,7 +640,7 @@ export function create(L, places, on = {}) {
     if (cam.span <= BOOTH_SPAN) {
       const extra = [];
       for (const b of booths) {
-        if (b.hall) continue;
+        if (b.hall || (covered.has(b.k) && !mineKeys.has(b.key))) continue;
         const y = open.has(b.k) ? (floorOf.get(b.k) ?? 0) + 1.5 : b.top;
         const [sx, sy] = project(b.x, y, b.z);
         if (sx < -6 || sy < -6 || sx > w + 6 || sy > h + 6) continue;

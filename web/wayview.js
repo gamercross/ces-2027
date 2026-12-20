@@ -12,7 +12,8 @@ const bare = (ko) => String(ko || '').replace(/ \(.*\)$/, '').replace(/ ·.*$/, 
 
 // 그을 줄: [{ pts(둥글린 점), style: 'solid' | 'dots', surface(장소나 층, 바깥이면 null) }]. 모르는 사이(gap)와 오르내리는 사이는 줄이 없다.
 export const linesOf = (way) => (way?.legs || []).filter((l) => (l.kind === 'walk' || l.kind === 'road') && l.pts.length > 1)
-  .map((l) => ({ pts: roundWay(l.pts), style: l.known ? 'solid' : 'dots', surface: l.surface || null }));
+  // 정식 배치도의 층은 벽 끝을 바짝 돌아가므로 점을 깎지 않는다(선의 이음새만 둥글다)
+  .map((l) => ({ pts: roundWay(l.pts, l.surface?.startsWith('f:') ? 0 : 2.4), style: l.known ? 'solid' : 'dots', surface: l.surface || null }));
 
 // 잔 굽이를 편다(더글러스-포이커): 안내는 크게 꺾는 곳에서만 말한다
 function calm(pts, tol) {

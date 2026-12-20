@@ -5,6 +5,7 @@
 //   방:   회의실(장소 자료의 kind room · places.indoor.rooms)로 들어간 수. 떠난 방과 가는 방은 뺀다.
 //   벽:   홀 · 호텔의 둘레를 넘은 자리 가운데, 아는 문(아래 doorsOf)에서 DOOR_M 안이 아닌 것의 수. 둘레 밖에서 안의 다른 장소로 바로 이어진 곳도 벽이다.
 
+import { roomPoly } from '../web/floors.js';
 import { inside, layout } from '../web/geo.js';
 
 export const DOOR_M = 9; // 문 자리의 어림(오픈스트리트맵의 문 · 길과 홀 윤곽이 서로 몇 미터 어긋난다)
@@ -42,7 +43,7 @@ export function judgeOf({ places, boxes, osm, guess }) {
   const L = layout(places);
   const booths = [...boxes].map(([key, b]) => { const poly = b.ring || [[b.x - b.w / 2, b.z - b.d / 2], [b.x + b.w / 2, b.z - b.d / 2], [b.x + b.w / 2, b.z + b.d / 2], [b.x - b.w / 2, b.z + b.d / 2]]; return { key, k: key.slice(0, key.indexOf('|')), poly, thin: shrink(poly), box: boxOf(poly) }; });
   const rooms = [...L.list.filter((p) => p.kind === 'room').map((p) => ({ key: p.k, poly: p.world })),
-    ...(places.indoor?.rooms || []).map(([k, name, [x0, z0, x1, z1]]) => { const p = L.list.find((q) => q.k === k); return { key: `${k}|${name}`, poly: [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].map(([x, z]) => L.W(p.c, x, z)) }; })]
+    ...(places.indoor?.rooms || []).map(([k, name, room]) => { const p = L.list.find((q) => q.k === k); return { key: `${k}|${name}`, poly: roomPoly(room).map(([x, z]) => L.W(p.c, x, z)) }; })]
     .map((r) => ({ ...r, thin: shrink(r.poly), box: boxOf(r.poly) }));
   const halls = L.list.filter((p) => p.kind === 'hall' || p.kind === 'hotel').map((p) => ({ key: p.k, poly: p.world, box: boxOf(p.world) }));
   const doors = doorsOf(places, osm, guess, L);
