@@ -222,7 +222,7 @@ await run({ title: 'map3d' }, async (t) => {
   const way = { pts: ways.flatMap((l) => l.pts), width: ways[0]?.width };
   const casing = nav.lines.find((l) => l.nav && l.case && Math.abs(l.width - way.width - 2) < 0.01);
   const bar = await page.locator('.navbar').innerText();
-  check(ways.length >= 1 && way.width >= 2 && way.width <= 4.5 && !!casing && way.pts.length >= 2, `길 안내 중에 3D에도 길 선이 그려진다 (점 ${way?.pts.length}개, 흰 테두리 + 강조색)`);
+  check(ways.length >= 1 && way.width >= 2 && way.width <= 7.2 && !!casing && way.pts.length >= 2, `길 안내 중에 3D에도 길 선이 그려진다 (점 ${way?.pts.length}개, 흰 테두리 + 강조색)`);
   check(way.pts.every(([x, y]) => x >= 0 && x <= nav.w && y >= nav.l.band[0] - 30 && y <= nav.l.band[1] + 2), '길 선(내 자리 ~ 가는 곳)이 한 화면에 든다');
   check(nav.l.next === seed.first.name.slice(0, 16) && bar.includes('짐작') && bar.includes(seed.first.name), `가는 곳 이름 "${nav.l.next}"이 지도에 있고 아래 띠에 "(짐작)"이 그대로 있다`);
   await shot('226-map3d-nav-360.png');

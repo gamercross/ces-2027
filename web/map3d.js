@@ -148,7 +148,7 @@ export function create(L, places, on = {}) {
   let chosenBooth = null;
   let moving = false;
   // 2D와 같이 그릴 것: 갈 곳 번호 · 선(차례 · 길 안내) · 점(내 자리 · 가는 곳) · 다음에 갈 곳.
-  let scene = { pins: [], lines: [], dots: [], next: null, quiet: false };
+  let scene = { pins: [], lines: [], dots: [], tags: [], next: null, quiet: false };
   const SCALE = on.scale || 1;
   const LABEL = Math.max(LABEL_MIN, MIN_FONT * SCALE);
   // 부스: 가까이 볼 때(또는 홀을 골랐을 때) 그 홀의 지붕을 벗기고 칸을 상자로 세운다. 홀 바닥 높이에 놓는다.
@@ -671,12 +671,18 @@ export function create(L, places, on = {}) {
     // 길(rk가 있는 줄)의 굵기는 2D와 같은 규칙이다: 멀리 보면 가늘고 가까이 보면 조금 굵다(routeWidth, 1px이 몇 m인가 = 1 / k) + 흰 테(add).
     const lines = [];
     const roadW = routeWidth(1 / k);
+    // 지붕을 벗긴 홀에서는 부스 윗면 높이에 놓는다. 지붕 높이에 두면 기울여 볼 때 통로의 길이 옆 부스 위로 밀려 보인다.
+    const seatAt = (x, z, pk) => {
+      if (pk != null && topOf.has(pk)) return open.has(pk) ? floorOf.get(pk) + BOOTH_H : topOf.get(pk);
+      const bare = L.list.filter((p) => open.has(p.k) && inPoly(x, z, p.world)).map((p) => floorOf.get(p.k) + BOOTH_H);
+      return bare.length ? Math.min(...bare) : topAt(x, z);
+    };
     canvas.dataset.routeW = String(roadW);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     for (const l of scene.lines) {
       if (l.pts.length < 2) continue;
-      const at = l.pts.map(([x, z, pk]) => project(x, topAt(x, z, pk), z));
+      const at = l.pts.map(([x, z]) => project(x, seatAt(x, z, l.k), z));
       const core = l.rk != null ? roadW * l.rk : l.width;
       const width = l.rk != null ? core + (l.add || 0) : l.width;
       const dash = l.style === 'dots' ? [0.01, core * 2.1] : l.style === 'dash' ? [core * 2.6, core * 2.4] : l.dash ? String(l.dash).split(' ').map(Number) : [];
@@ -726,7 +732,7 @@ export function create(L, places, on = {}) {
     const standDot = (d) => {
       const mine = d.tag === 'me' || d.tag === 'ring';
       const [wx, wz] = mine && mePos ? mePos : [d.x, d.z];
-      const [sx, sy] = project(wx, topAt(wx, wz, d.k), wz);
+      const [sx, sy] = project(wx, seatAt(wx, wz, d.k), wz);
       shownDots.push({ sx, sy, pin: !!d.pin, r: d.r || 0, tag: d.tag || '' });
       if (d.tag === 'me' && meState) {
         standMe(sx, sy, meState);
@@ -764,14 +770,27 @@ export function create(L, places, on = {}) {
       if (d.stroke) { ctx.strokeStyle = d.stroke; ctx.lineWidth = d.width || 1.5; ctx.stroke(); }
     };
     for (const d of scene.dots) standDot(d);
+    // 길 위의 짧은 글(「↑ 2층」 「↰」): 2D와 같은 알약. 그 자리의 점에서 오른쪽 위에 둔다.
+    const tagRects = scene.tags.map((t) => {
+      const [sx, sy] = project(t.x, seatAt(t.x, t.z, t.k), t.z);
+      ctx.font = `800 ${LABEL}px ${FONT}`;
+      const tw = Math.max(22, ctx.measureText(t.text).width + 12), x0 = sx + 8, y0 = sy - 26;
+      ctx.fillStyle = T.accent; ctx.strokeStyle = T.panel; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(sx, sy, 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x0, y0, tw, 20, 10) : ctx.rect(x0, y0, tw, 20); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = T.panel; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(t.text, x0 + tw / 2, y0 + 10.5);
+      return { text: t.text, rect: [x0, y0, x0 + tw, y0 + 20] };
+    });
+    canvas.dataset.tags = tagRects.map((t) => t.text).join('|');
 
     // 갈 곳 번호: 뒤에 있는 것부터, 다음에 갈 곳은 맨 위에 조금 크게.
     const next = scene.next;
     const R = 11 * SCALE;
     const pinHits = [];
-    const blocked = [];
+    const blocked = tagRects.map((t) => t.rect);
     const drawn = scene.pins.map((pin) => {
-      const top = topAt(pin.x, pin.z, pin.k);
+      const top = seatAt(pin.x, pin.z, pin.k);
       const [sx, sy, depth] = project(pin.x, top, pin.z);
       const [, ty] = project(pin.x, top + 26, pin.z);
       // 원은 꽂힌 자리보다 늘 원 지름쯤 위에 둔다(멀리 볼 때 26m 줄기가 몇 px뿐이라 원이 선을 덮지 않게).
@@ -828,7 +847,7 @@ export function create(L, places, on = {}) {
     let nextRect = null;
     if (next) {
       const here = drawn.find((d) => d.isNext);
-      const [nx, ny] = here ? [here.sx, here.ty] : project(next.x, topAt(next.x, next.z, next.k), next.z);
+      const [nx, ny] = here ? [here.sx, here.ty] : project(next.x, seatAt(next.x, next.z, next.k), next.z);
       const r = (here ? R + 2 : 15 * SCALE) + 5;
       const label = clip(next.name, 16);
       const fs = LABEL + 2;
@@ -941,7 +960,7 @@ export function create(L, places, on = {}) {
     north: (ms = 0) => { if (ms) feel.animateTo({ rot: 0, tilt: TILT_HOME }, ms); else { cam.yaw = 0; cam.pitch = Math.PI / 2 - TILT_HOME; draw(); } },
     busy: () => feel.busy(),
     // 2D와 같이 그릴 것을 받는다: { pins, lines, dots, next, quiet(길 안내 중) }.
-    set: (next) => { scene = { pins: next.pins || [], lines: next.lines || [], dots: next.dots || [], next: next.next || null, quiet: !!next.quiet, route: !!next.route, fill: next.fill || null }; draw(); },
+    set: (next) => { scene = { pins: next.pins || [], lines: next.lines || [], dots: next.dots || [], tags: next.tags || [], next: next.next || null, quiet: !!next.quiet, route: !!next.route, fill: next.fill || null }; draw(); },
     // 고른 장소를 밝게 칠한다 (null이면 지운다).
     choose: (k) => { if (chosen !== k) { chosen = k; draw(); } },
     // 고른 부스를 짙게 칠한다.

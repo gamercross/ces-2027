@@ -214,7 +214,7 @@ await run({ title: 'map3dfirst', timeout: 25000 }, async (t) => {
   await settle(page, 1000);
   const nav = await three(page, (th) => ({ lines: th.linesOnScreen(), dots: th.dotsOnScreen() }));
   const bar = await page.locator('.navbar').innerText();
-  check(nav.lines.some((x) => x.nav && !x.case && x.width >= 2 && x.width <= 4.5) && nav.lines.some((x) => x.nav && x.case) && nav.dots.some((d) => d.pin), '길 안내: 얇은 길 선(흰 테 + 강조색)과 가는 곳 핀이 3D에 그려진다');
+  check(nav.lines.some((x) => x.nav && !x.case && x.width >= 3.2 && x.width <= 7.2) && nav.lines.some((x) => x.nav && x.case) && nav.dots.some((d) => d.pin), '길 안내: 길 선 하나(흰 테 + 강조색)과 가는 곳 핀이 3D에 그려진다');
   check(bar.includes('짐작'), '길 안내 띠에 "(짐작)"이 그대로 있다');
   await page.locator('.navbar').getByRole('button', { name: '끝내기' }).click();
   await settle(page, 500);
