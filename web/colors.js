@@ -1,5 +1,5 @@
 // 지도의 부스 점을 칠하는 법 (reference/미리보기판의 exColor · boothColor에서 옮겼다).
-// 분야 묶음 · 한국 회사 · 혁신상 가운데 하나를 골라 칠한다. 색은 눈이 편한 파스텔로 바꿨다.
+// 처음에는 분야로 칠한다(R86). 한 색 · 한국 회사 · 혁신상으로 바꿔 볼 수 있다.
 // 화면과 따로 두어 Node에서도 시험한다.
 
 // 색의 원본은 tokens.css(--map-* · --group-*)다. 여기서는 이름만 붙여 쓴다.
@@ -13,25 +13,46 @@ const BEST = T.best;
 const HONOREE = T.honoree;
 
 export const MODES = [
-  { k: 'plain', ko: '한 색' },
   { k: 'group', ko: '분야' },
+  { k: 'plain', ko: '한 색' },
   { k: 'korea', ko: '한국' },
   { k: 'award', ko: '혁신상' },
 ];
 
-// 전시사 줄마다 가장 많이 걸친 분야 묶음의 기호(없으면 null). 같으면 묶음 차례가 앞선 것.
+// 그 밖: 자료에 갈래가 없거나, 일곱에 들지 않는 갈래뿐인 회사. 짐작해 채우지 않는다.
+export const ETC = { k: 'etc', ko: '그 밖' };
+// 범례의 차례: 이웃한 색이 밝기로도 크게 갈리게(tokens.css의 차례와 같다)
+const ORDER = ['mob', 'hom', 'rob', 'hea', 'sec', 'ai', 'qua'];
+
+// 전시사 줄마다 분야 하나의 기호(없으면 'etc'). 묶음(data/categories.json의 boothGroups)의 step이 작은 것이 먼저이고,
+// step이 같으면 가장 많이 걸친 것, 그것도 같으면 차례가 앞선 것이다.
 export function rowGroups(data, table) {
-  const groupOfCat = data.cats.map((c) => table.groups.findIndex((g) => g.cats.includes(c)));
+  const list = table?.boothGroups || [];
+  const groupOfCat = (Array.isArray(data.cats) ? data.cats : []).map((c) => list.findIndex((g) => g.cats.includes(c)));
+  const step = (i) => list[i].step || 1;
   const out = new Map();
   for (const row of data.ex) {
-    const count = table.groups.map(() => 0);
-    if (row[4]) for (const c of row[4].split('.')) if (groupOfCat[c] >= 0) count[groupOfCat[c]] += 1;
+    const count = list.map(() => 0);
+    if (row[4]) for (const c of String(row[4]).split('.')) if (groupOfCat[c] >= 0) count[groupOfCat[c]] += 1;
     let best = -1;
-    count.forEach((n, i) => { if (n > 0 && (best < 0 || n > count[best])) best = i; });
-    out.set(row[0], best >= 0 ? table.groups[best].k : null);
+    count.forEach((n, i) => { if (n > 0 && (best < 0 || step(i) < step(best) || (step(i) === step(best) && n > count[best]))) best = i; });
+    out.set(row[0], best >= 0 ? list[best].k : ETC.k);
   }
   return out;
 }
+// 부스 하나의 분야 기호를 돌려주는 함수. 한 부스에 회사가 여럿이면 가장 많은 분야(그 밖은 다른 분야가 하나도 없을 때만).
+export function boothGrouper(data, table, rowsAt) {
+  const groups = rowGroups(data, table);
+  const order = (table?.boothGroups || []).map((g) => g.k);
+  return (key) => {
+    const count = new Map();
+    for (const r of rowsAt(key)) { const g = groups.get(r[0]); if (g && g !== ETC.k) count.set(g, (count.get(g) || 0) + 1); }
+    let best = null;
+    for (const g of order) if (count.has(g) && (best === null || count.get(g) > count.get(best))) best = g;
+    return best || ETC.k;
+  };
+}
+export const groupName = (k, table) => (table?.boothGroups || []).find((g) => g.k === k)?.ko || ETC.ko;
 
 // 부스 하나의 색을 돌려주는 함수를 만든다. rowsAt(key)는 그 부스의 전시사 줄들이다.
 export function boothColorer(mode, data, table, rowsAt) {
@@ -47,16 +68,8 @@ export function boothColorer(mode, data, table, rowsAt) {
     };
   }
   if (mode === 'group') {
-    const groups = rowGroups(data, table);
-    const order = table.groups.map((g) => g.k);
-    return (key) => {
-      // 한 부스에 회사가 여럿이면 가장 많은 묶음으로 칠한다.
-      const count = new Map();
-      for (const r of rowsAt(key)) { const g = groups.get(r[0]); if (g) count.set(g, (count.get(g) || 0) + 1); }
-      let best = null;
-      for (const g of order) if (count.has(g) && (best === null || count.get(g) > count.get(best))) best = g;
-      return best ? GROUP_COLORS[best] : NONE;
-    };
+    const groupOf = boothGrouper(data, table, rowsAt);
+    return (key) => GROUP_COLORS[groupOf(key)] || GROUP_COLORS.etc;
   }
   return () => PLAIN;
 }
@@ -65,6 +78,9 @@ export function boothColorer(mode, data, table, rowsAt) {
 export function legend(mode, table) {
   if (mode === 'korea') return [{ color: KOREA, ko: '한국 회사' }, { color: NONE, ko: '그 밖' }];
   if (mode === 'award') return [{ color: BEST, ko: '최고 혁신상' }, { color: HONOREE, ko: '혁신상' }, { color: NONE, ko: '없음' }];
-  if (mode === 'group') return [...table.groups.map((g) => ({ color: GROUP_COLORS[g.k] || NONE, ko: g.ko })), { color: NONE, ko: '분야 없음' }];
+  if (mode === 'group') {
+    const rank = (g) => { const i = ORDER.indexOf(g.k); return i < 0 ? ORDER.length : i; };
+    return [...[...(table?.boothGroups || [])].sort((p, q) => rank(p) - rank(q)), ETC].map((g) => ({ color: GROUP_COLORS[g.k] || GROUP_COLORS.etc, ko: g.ko }));
+  }
   return [];
 }

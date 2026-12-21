@@ -89,7 +89,7 @@ await run({ title: 'uxhome' }, async (t) => {
   const casing = far.lines.find((l) => l.add === 2);
   say(far.order >= 0 && far.order < far.nav && far.nav < far.pins && far.pins < far.label && far.label < far.me && far.pinCount >= 3, `${tag} · 길 선은 번호 핀과 글자 아래 층이다(차례 선 ${far.order} < 안내 선 ${far.nav} < 핀 ${far.pins} < 글자 ${far.label} < 내 자리 ${far.me})`, `핀 ${far.pinCount}개 · 글자 ${far.labelCount}개`);
   say(far.routeW >= 2 && far.routeW <= 4.5 && !!core && Math.abs(core.w - far.routeW) < 0.011 && !!casing && Math.abs(casing.w - far.routeW - 2) < 0.011 && far.lines.every((l) => l.fixed === 'non-scaling-stroke' && l.cap === 'round') && far.hidden === 'true' && far.events === 'none', `${tag} · 길의 굵기는 정해 둔 대로다: 2 ~ 4.5px(지금 ${far.routeW}px) + 흰 테 2px(${casing?.w}px), 끝이 둥글고 누르는 것을 막지 않는다`);
-  say(far.roadnet > 500 && core.n > INTERESTS.length, `${tag} · 길은 곧은 줄이 아니라 받아 둔 실제 길을 따라 꺾인다`, `길 그물 선분 ${far.roadnet}개 · 회사 ${INTERESTS.length}곳을 점 ${core?.n}개로 이음`);
+  say(far.roadnet > 500 && core.n > 2, `${tag} · 길(지금 → 다음 한 곳, R89)은 곧은 줄이 아니라 통로를 따라 꺾인다`, `길 그물 선분 ${far.roadnet}개 · 다음 한 곳까지 점 ${core?.n}개`);
   // 가까이 보면 조금 굵어지고, 멀리 보면 가늘어진다(정해 둔 범위 안에서).
   await page.evaluate(() => { const g = document.querySelector('#view > .page').mapApi; const b = g.bounds; g.fit([b[0], b[1], b[2], b[3]]); });
   await page.waitForTimeout(700);
@@ -117,14 +117,14 @@ await run({ title: 'uxhome' }, async (t) => {
     return {
       n: lines.length, styles: [...new Set(lines.map((l) => l.dataset.rstyle || 'solid'))], ws: [...new Set(lines.map((l) => Number(l.getAttribute('stroke-width'))))].sort((a, b) => a - b), routeW: Number(document.querySelector('.mapx').dataset.routeW),
       start: world.querySelectorAll('.route-nav [data-start]').length, pin: world.querySelectorAll('#me-layer [data-endpin]').length, top: world.querySelectorAll('#me-layer polyline').length,
-      dim: world.querySelector('.route-order').getAttribute('opacity'),
+      dim: world.querySelectorAll('.route-order polyline').length,
       inside: r.left >= box.left - 1 && r.right <= box.right + 1 && r.top >= box.top - 1 && r.bottom <= (bar ? bar.top : box.bottom) + 1, size: `${Math.round(r.width)}×${Math.round(r.height)}`,
       bar: document.querySelector('.navbar')?.innerText.replace(/\s+/g, ' ') || '',
     };
   });
   await scan(`${tag} 길 안내`);
-  say(nav.n >= 2 && nav.styles.includes('solid') && nav.ws[0] >= 2 && nav.ws[nav.ws.length - 1] <= 6.5 && nav.ws.includes(nav.routeW) && nav.ws.includes(nav.routeW + 2) && nav.top === 0, `${tag} · 길 안내 선도 같은 굵기(${nav.routeW}px + 흰 테)이고 핀 · 글자 아래 층에 있다. 실제 길은 실선, 짐작은 점선이다`, `줄 ${nav.n}개 · 꼴 ${nav.styles.join('/')} · 굵기 ${nav.ws.join('/')}`);
-  say(nav.start === 1 && nav.pin === 1 && nav.dim === '0.28', `${tag} · 시작(흰 점)과 끝(핀)이 하나씩 있고, 안내하는 동안 차례 선은 흐려진다`, `시작 ${nav.start} · 끝 ${nav.pin} · 차례 선 ${nav.dim}`);
+  say(nav.n >= 2 && nav.styles.includes('solid') && nav.ws[0] >= 3.2 && nav.ws[nav.ws.length - 1] <= 9.2 && nav.ws.some((w) => Math.abs(w - nav.routeW * 1.6) < 0.02) && nav.ws.some((w) => Math.abs(w - nav.routeW * 1.6 - 2) < 0.02) && nav.top === 0, `${tag} · 길 안내 선은 차례 선의 1.6배 굵기(R89, 바탕 ${nav.routeW}px + 흰 테)이고 핀 · 글자 아래 층에 있다. 실제 길은 실선, 짐작은 점선이다`, `줄 ${nav.n}개 · 꼴 ${nav.styles.join('/')} · 굵기 ${nav.ws.join('/')}`);
+  say(nav.start === 1 && nav.pin === 1 && nav.dim === 0, `${tag} · 시작(흰 점)과 끝(핀)이 하나씩 있고, 안내하는 동안 차례 선은 없다(길은 하나만, R89)`, `시작 ${nav.start} · 끝 ${nav.pin} · 차례 선 ${nav.dim}`);
   say(nav.inside && /\d+(m|km)/.test(nav.bar) && !/NaN|undefined|null/.test(nav.bar), `${tag} · 길 전체가 한 화면에 들어오고(아래 띠에 가리지 않는다) 띠에 남은 거리가 나온다`, `길 ${nav.size}px · ${nav.bar.slice(0, 60)}`);
   if (three) {
     const b3 = page.locator('.ctls button', { hasText: /^3D$/ });

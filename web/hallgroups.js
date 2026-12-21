@@ -7,8 +7,8 @@ export const HALL_GROUPS = [
   ['베네시안 A-D', ['VEN_AD']],
   ['베네시안 G', ['VEN_G']],
   ['아리아', ['ARIA']],
-  ['윈', ['WYNN']],
-  ['퐁텐블로', ['FONT']],
+  ['윈', ['WYNN_C', 'WYNN_L', 'WYNN_E', 'WYNN_E2', 'WYNN']],
+  ['퐁텐블로', ['FONT', 'FONT_2', 'FONT_TOWER']],
   ['웨스트게이트', ['WESTGATE']],
 ];
 

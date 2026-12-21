@@ -3,6 +3,7 @@
 // 앱은 어디로도 보내지 않고, 번역도 하지 않는다(번역은 폰의 번역 앱에서 하고 결과를 "영어 말"에 붙인다).
 // 옛 일기와 같은 자리(diary.v1)를 쓴다: 옛 기록이 여기 그대로 보이고, 옛 칸(회사 · 느낀 점 · 푸는 문제 …)은 고쳐도 남는다. 옛 "이게 뭐였나"가 "본 것"(saw) 칸이다.
 
+import { watchDayTurn } from '../dayturn.js';
 import { chevron, el } from '../dom.js';
 import { bundle, fileName, talksFor } from '../diary.js';
 import { handFile } from '../handoff.js';
@@ -13,6 +14,8 @@ import { getDiary, getFuture, getProfile, getTalks, load, save, setDiary, setFut
 const DRAFT = 'recordDraft.v1';
 const NOTE = 'ces2027.recordNote';
 const NO_SAVE = '이 폰에 저장하지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다.';
+const FUTURE_ASK = '내 미래에 뭐가 달라지나';
+const WRITING = 10 * 60 * 1000; // 하루 한 줄을 치다가 이만큼 쉬면 그 글은 다 쓴 것으로 본다
 const FIELDS = [
   { k: 'saw', label: '본 것', rows: 2, max: 600 },
   { k: 'learned', label: '배운 것', rows: 2, max: 600 },
@@ -20,6 +23,7 @@ const FIELDS = [
 ];
 
 const today = () => { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+const dayName = (k) => `${Number(k.slice(5, 7))}월 ${Number(k.slice(8, 10))}일`;
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 const oneLine = (s) => String(s || '').split(/\s+/).filter(Boolean).join(' ');
 const titleOf = (e) => oneLine(e.saw || e.learned || e.phrase || e.company || e.felt) || (e.photo ? '사진' : '기록');
@@ -42,11 +46,24 @@ function thumb(e) {
 
 function list(go) {
   const all = getDiary().sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
-  const day = today();
   const message = sessionStorage.getItem(NOTE) || '';
   sessionStorage.removeItem(NOTE);
 
-  // 하루 한 줄. 적는 대로 폰에 남는다.
+  // 하루 한 줄. 적는 대로 폰에 남는다. 맨 위 칸은 한 날(day)을 맡는다: 화면을 그린 날이고, 날이 바뀌면 아래 규칙으로 옮긴다.
+  // 앱을 켠 채 자정을 넘기면(전에는 칸이 어제에 묶인 채여서 아침에 쓴 글이 어제 줄을 덮었다):
+  //   쓰는 중이 아니면 칸을 새 날 것으로 바꾼다. 어제 줄은 건드리지 않고, 아래 그 날 묶음에 보인다.
+  //     칸을 바꾸기 전에 글이 먼저 들어오면 칸은 그대로 두고 맡은 날만 오늘로 옮긴다(어제 줄은 그대로, 칸의 글은 오늘 줄).
+  //     다만 오늘에 이미 줄이 있으면 옮기지 않는다(그 줄을 덮지 않게): 칸의 글은 쓰기 시작한 날에 남고, 칸에서 손을 떼면 오늘 줄이 칸에 나온다.
+  //   쓰는 중이면(칸에 손이 가 있고 마지막으로 친 지 10분이 안 됐다) 쓰던 글은 쓰기 시작한 날의 줄로 남는다.
+  //     한 줄이 두 날로 갈리지 않고, 밤늦게 적는 줄은 막 끝난 그 날의 이야기라서다. 그동안 머리에 「오늘」 대신 그 날짜를 적는다.
+  //     다 쓰고 칸 밖을 누르면 칸이 새 날 것으로 바뀐다.
+  //   폰에 적지 못한 글이 칸에 있으면 칸을 바꾸지 않는다(그 글이 화면에서 사라지지 않게). 머리에 그 날짜를 적어 둔다.
+  // 폰에 적는 꼴은 그대로다: { 날짜: 글 }. 지난 날의 줄을 옮기거나 지우는 일은 없다.
+  let day = today();
+  let typedAt = 0; // 마지막으로 친 때
+  let unsaved = false; // 칸의 글을 폰에 적지 못했다
+  let said = ''; // 날이 바뀐 것을 알리는 글(다음에 알릴 것이 생길 때까지 칸 아래에 둔다)
+  const mineHead = el('h2', { id: 'record-future-h', text: `오늘, ${FUTURE_ASK}` });
   const mine = el('textarea', { rows: 2, maxlength: 600, 'aria-labelledby': 'record-future-h' });
   mine.value = getFuture()[day] || '';
   const mineNote = el('p', { class: 'note', role: 'status' });
@@ -68,13 +85,68 @@ function list(go) {
     got.textContent = `기록 ${entries.length}개 · 하루 한 줄 ${Object.keys(future).length}개를 파일 하나로 ${how === 'shared' ? '건넸다.' : '내려받는다. 파일이 생겼는지 "파일" 앱이나 다운로드에서 확인한다.'}${lost ? ` 사진 ${lost}장은 이 폰에서 꺼내지 못해 빠졌다.` : ''}`;
   });
 
-  mine.addEventListener('input', () => {
+  // 칸의 글을 칸이 맡은 날의 줄로 폰에 적는다.
+  const keepLine = () => {
     const future = getFuture();
     if (mine.value.trim()) future[day] = mine.value; else delete future[day];
-    mineNote.textContent = setFuture(future) ? '' : NO_SAVE;
+    unsaved = !setFuture(future);
+    return !unsaved;
+  };
+  // 머리와 알림: 칸이 맡은 날이 오늘이 아니면 머리에 그 날짜를 적는다.
+  const paintMine = (now = today()) => {
+    mineHead.textContent = `${day === now ? '오늘' : dayName(day)}, ${FUTURE_ASK}`;
+    mineNote.textContent = unsaved ? (day === now ? NO_SAVE : `${NO_SAVE} 칸의 글은 ${dayName(day)}의 한 줄이다.`) : said;
+  };
+  // 칸을 새 날 것으로 바꾼다. 칸의 글은 이미 제 날의 줄로 적혀 있다(못 적었으면 한 번 더 적어 보고, 그래도 안 되면 바꾸지 않는다).
+  const roll = (now) => {
+    if (unsaved && !keepLine()) { paintMine(now); return; }
+    const was = day;
+    day = now;
+    typedAt = 0;
+    mine.value = getFuture()[day] || '';
+    said = getFuture()[was] ? `날이 바뀌었다. ${dayName(was)}의 한 줄은 아래 그 날 묶음에 그대로 있다. 이 칸은 오늘(${dayName(day)}) 것이다.` : '';
+    paintMine(now);
+    paintDays();
+    paintTake();
+  };
+  const crossed = (now) => `${now > day ? '자정을 넘겼다' : '폰의 날짜가 바뀌었다'}. 쓰던 글은 ${dayName(day)}의 한 줄로 남는다. 다 쓰고 칸 밖을 누르면 이 칸이 오늘(${dayName(now)}) 것으로 바뀐다.`;
+  // 날짜를 다시 본다: 화면으로 돌아왔을 때 · 자정의 시계(web/dayturn.js), 칸을 누를 때, 칸에서 손을 뗄 때.
+  // 글이 들어오는 도중(키 누름 · 글 들어오기 직전)에는 칸의 글을 바꾸지 않는다: WebKit은 그때 칸을 바꾸면 들어오던 글자를 버린다.
+  const turn = () => {
+    const now = today();
+    if (now === day) return;
+    if (document.activeElement === mine && Date.now() - typedAt < WRITING) {
+      said = crossed(now);
+      paintMine(now);
+      return;
+    }
+    roll(now);
+  };
+  for (const kind of ['focus', 'pointerdown', 'blur']) mine.addEventListener(kind, turn);
+
+  mine.addEventListener('input', () => {
+    const now = today();
+    if (now !== day && Date.now() - typedAt >= WRITING && !getFuture()[now]) {
+      // 날이 바뀐 것을 알아채기 전에 글이 먼저 들어왔다(칸에 손이 간 채 밤을 넘기고 그대로 이어 침 · 붙여 넣기 · 받아쓰기).
+      // 어제 줄은 건드리지 않고, 칸의 글(어제 글 + 새 글)은 한 글자도 버리지 않고 오늘 것으로 적는다. 어제 글과 겹치는 앞머리는 사람이 지운다.
+      // 맡은 날은 빈 날로만 옮긴다. 오늘에 이미 줄이 있으면(떠나온 곳의 날짜로 적어 둔 줄 · 시간대가 뒤로 가 다시 만난 날의 줄) 옮기지 않는다:
+      // 옮기면 칸의 글이 그 줄을 덮는다. 그때는 아래 갈래처럼 칸의 글을 쓰기 시작한 날의 줄로 적고, 칸에서 손을 떼면 오늘 줄이 칸에 나온다.
+      const was = day;
+      day = now;
+      said = `날이 바뀌었다. ${dayName(was)}의 한 줄은 아래 그 날 묶음에 그대로 두었다. 이 칸의 글은 오늘(${dayName(day)}) 것으로 남는다.`;
+      paintDays();
+    } else if (now !== day) said = crossed(now); // 쓰는 중에 날이 바뀌었거나 오늘에 이미 줄이 있다: 쓰기 시작한 날의 줄로 적는다
+    else if (!said.startsWith('날이 바뀌었다')) said = '';
+    typedAt = Date.now();
+    keepLine();
+    paintMine(now);
     paintTake();
   });
-  mine.addEventListener('change', () => { if (mine.value.trim() && !mineNote.textContent) { mineNote.textContent = '폰에 남겼다.'; keepData(); } });
+  mine.addEventListener('change', () => {
+    if (!mine.value.trim() || unsaved) return;
+    if (day === today()) { said = '폰에 남겼다.'; paintMine(); }
+    keepData();
+  });
 
   const row = (e) => {
     const title = titleOf(e);
@@ -87,11 +159,35 @@ function list(go) {
           sub ? el('span', { class: 'where clamp', text: sub }) : null)));
   };
 
-  // 날마다 한 묶음. 지난 날의 하루 한 줄은 그 날 묶음 위에 보인다(기록이 없는 날도). 오늘 한 줄은 맨 위 칸이다.
-  const future = getFuture();
-  const days = [...new Set([...all.map((e) => e.date), ...Object.keys(future).filter((d) => d !== day)])].sort().reverse();
+  // 날마다 한 묶음. 지난 날의 하루 한 줄은 그 날 묶음 위에 보인다(기록이 없는 날도). 맨 위 칸이 맡은 날의 한 줄은 그 칸에 있다.
+  const daySections = () => {
+    const future = getFuture();
+    const days = [...new Set([...all.map((e) => e.date), ...Object.keys(future).filter((d) => d !== day)])].sort().reverse();
+    if (!days.length) return [el('section', { class: 'panel' }, el('p', { text: '아직 기록이 없다. "기록 쓰기"로 본 것 하나부터 남긴다.' }))];
+    return days.map((d) => {
+      const rows = all.filter((e) => e.date === d);
+      return el('section', { class: 'panel' },
+        el('h2', { text: d }),
+        d !== day && future[d] ? el('p', { class: 'record-future' }, el('span', { class: 'label', text: '내 미래에' }), ` ${future[d]}`) : null,
+        rows.length ? el('ul', { class: 'stops' }, rows.map(row)) : null);
+    });
+  };
+  let dayNodes = daySections();
+  const moving = el('section', { class: 'panel' },
+    el('h2', { text: '기록 옮기기' }),
+    el('p', { class: 'note', text: '사진까지 전부 파일 하나에 담는다(녹음은 빼고). 폰의 자료는 지워질 수 있으니 날마다 받아 둔다.' }),
+    all.length || Object.keys(getFuture()).length ? null : el('p', { class: 'note', text: '남긴 것이 생기면 받을 수 있다.' }),
+    el('div', { class: 'actions' }, take),
+    got);
+  // 칸이 맡은 날이 바뀌면 날 묶음만 다시 놓는다(칸 · 쪽 자리 · 아래 단추는 그대로).
+  function paintDays() {
+    const fresh = daySections();
+    for (const n of dayNodes) n.remove();
+    moving.before(...fresh);
+    dayNodes = fresh;
+  }
 
-  return el('div', { class: 'page listpage record-page' },
+  const page = el('div', { class: 'page listpage record-page' },
     el('section', { class: 'head' },
       // 통역 판(#/interpret, R84). 아래 탭 "내 기록"에서 한 번이라 어디서든 두 번 안에 닿는다.
       el('a', { class: 'fc-prep', href: '#/interpret' }, el('span', { text: '통역 · 말로 이야기하기' }), chevron()),
@@ -99,24 +195,18 @@ function list(go) {
       el('p', { class: 'note', text: '이 폰에만 남는다. 인터넷 없이 써진다.' }),
       message ? el('p', { class: 'note', role: 'status', text: message }) : null),
     el('section', { class: 'panel' },
-      el('h2', { id: 'record-future-h', text: '오늘, 내 미래에 뭐가 달라지나' }),
+      mineHead,
       el('div', { class: 'field' }, mine),
       mineNote),
-    days.length ? null : el('section', { class: 'panel' }, el('p', { text: '아직 기록이 없다. "기록 쓰기"로 본 것 하나부터 남긴다.' })),
-    ...days.map((d) => {
-      const rows = all.filter((e) => e.date === d);
-      return el('section', { class: 'panel' },
-        el('h2', { text: d }),
-        d !== day && future[d] ? el('p', { class: 'record-future' }, el('span', { class: 'label', text: '내 미래에' }), ` ${future[d]}`) : null,
-        rows.length ? el('ul', { class: 'stops' }, rows.map(row)) : null);
-    }),
-    el('section', { class: 'panel' },
-      el('h2', { text: '기록 옮기기' }),
-      el('p', { class: 'note', text: '사진까지 전부 파일 하나에 담는다(녹음은 빼고). 폰의 자료는 지워질 수 있으니 날마다 받아 둔다.' }),
-      all.length || Object.keys(future).length ? null : el('p', { class: 'note', text: '남긴 것이 생기면 받을 수 있다.' }),
-      el('div', { class: 'actions' }, take),
-      got),
+    ...dayNodes,
+    moving,
     el('div', { class: 'dock solo' }, el('button', { class: 'btn', type: 'button', text: '기록 쓰기', onclick: () => go('#/record/new') })));
+  watchDayTurn('record', () => {
+    if (!page.isConnected) return false;
+    turn();
+    return true;
+  });
+  return page;
 }
 
 function form(entry, done) {

@@ -1,4 +1,4 @@
-// 브라우저 시험: 위치(R12: 권한 거부 · 흐린 위치 · 튄 위치 · 뒤로 간 화면) · 홀 안 짐작 길(R21) · 인터넷 없이 다시 열기.
+// 브라우저 시험: 위치(R12: 권한 거부 · 흐린 위치 · 튄 위치 · 뒤로 간 화면) · 홀 안 길(R21 · R89) · 인터넷 없이 다시 열기.
 // 알림(R24)은 #129에서 없어진 기능이라 뺐고, 남은 것(명함 넣는 부스의 지도 테두리)만 본다.
 // 쓰는 법: node scripts/browser-hardening.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]  (틀: scripts/lib-browser.mjs)
 
@@ -36,9 +36,10 @@ await run({ title: 'hardening' }, async (t) => {
   await page.getByRole('heading', { name: '시험 목적 회사' }).waitFor();
 
   await page.getByRole('button', { name: '내 자리에서 길 보기' }).click();
-  await page.locator('svg.map polyline[aria-label="홀 안 짐작 길"]').first().waitFor({ state: 'attached' }).catch(() => {});
-  check(await page.locator('svg.map polyline[aria-label="홀 안 짐작 길"]').count() === 1,
-    'R21: 부스까지의 홀 안 길을 짐작으로 그린다');
+  // R89: 통로를 따라가는 길. 부스 자리가 어림이라 점선이다.
+  await page.locator('svg.map .route-nav polyline[data-rstyle="dots"]').first().waitFor({ state: 'attached' }).catch(() => {});
+  check(await page.locator('svg.map .route-nav polyline[data-rstyle="dots"]').count() >= 1 && await page.locator('#me-layer line, #me-layer polyline').count() === 0,
+    'R21 · R89: 부스까지의 홀 안 길을 어림(점선)으로 그리고 곧은 줄은 없다');
 
   // "내 위치" 칸은 판의 바탕에 있다: 카드를 닫고 판을 올린다.
   await page.locator('.sheet-close').click();

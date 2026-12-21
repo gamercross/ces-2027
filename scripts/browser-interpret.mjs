@@ -46,7 +46,7 @@ await run({ title: 'interpret' }, async (t) => {
   // 1. 어디서든 두 번: 지도 · 명함 · 내 기록 탭에서 "내 기록" → "통역"
   const ctx = await open();
   const { page } = ctx;
-  for (const from of ['#/find', '#/map', '#/card', '#/record/new']) {
+  for (const from of ['#/find', '#/map', '#/trip', '#/card', '#/record/new']) {
     await page.goto(`${URL0}${from}`);
     await page.locator('#view > :not(.wait)').first().waitFor();
     await page.locator('.tabs a[data-tab="record"]').click();
