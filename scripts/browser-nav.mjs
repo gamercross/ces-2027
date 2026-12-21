@@ -42,8 +42,8 @@ await run({ title: 'nav' }, async (t) => {
     const ws = [...world.querySelectorAll('.route-nav polyline')].map((n) => Number(n.getAttribute('stroke-width')));
     return { navAt, meAt, textAt, onTop: world.querySelectorAll('#me-layer polyline').length, pin: world.querySelectorAll('#me-layer [data-endpin]').length, start: world.querySelectorAll('.route-nav [data-start]').length, max: Math.max(...ws), min: Math.min(...ws) };
   });
-  check(under.navAt > 0 && under.navAt < under.textAt && under.textAt < under.meAt && under.onTop === 0 && under.pin === 1 && under.start === 1 && under.max <= 6.5 && under.min >= 2,
-    `길 안내 선은 글자 · 핀 아래에 있고(층 ${under.navAt} < 글자 ${under.textAt} < 내 자리 ${under.meAt}) 굵기는 2 ~ 4.5px + 흰 테 2px(${under.min} ~ ${under.max}px), 시작 흰 점 하나 · 끝 핀 하나`);
+  check(under.navAt > 0 && under.navAt < under.textAt && under.textAt < under.meAt && under.onTop === 0 && under.pin === 1 && under.start === 1 && under.max <= 9.2 && under.min >= 3.2,
+    `길 안내 선은 글자 · 핀 아래에 있고(층 ${under.navAt} < 글자 ${under.textAt} < 내 자리 ${under.meAt}) 굵기는 차례 선의 1.6배(3.2 ~ 7.2px) + 흰 테 2px(${under.min} ~ ${under.max}px), 시작 흰 점 하나 · 끝 핀 하나`);
   const fits = await api((m) => { const t = m.nav.spot; const v = m.view; return t.x > v[0] && t.x < v[2] && t.z > v[1] && t.z < v[3]; });
   check(fits, '내 자리와 목적지가 한 화면에 들어온다');
   const noScroll = await page.evaluate(() => document.documentElement.scrollWidth <= 360);

@@ -9,6 +9,7 @@
 //   - 긴 통로는 실제 홀 모양(오픈스트리트맵 윤곽) 안에서 줄마다 들어가는 만큼 길게 잡는다. 네모 크기는 홀마다 하나이고,
 //     모든 부스가 들어가는 가장 큰 크기를 고른다(긴 통로가 동서인지 남북인지도 더 크게 들어가는 쪽).
 // 글자 부스(회의실 · 스위트 · 야외의 이름)는 칸에 차례로 바둑판처럼 놓는다.
+// 폰에 넣은 정식 배치도(web/floorplan.js)가 있으면 그 자리 · 모양이 먼저다.
 // 정식 배치도에서 옮긴 자리(data/booth-spots.json)는 [x, z] 또는 [x, z, 너비, 깊이]이고, 적힌 부스는 그 자리 · 크기를 쓴다.
 
 import { bbox, centroid as centerOf, inside as insidePoly, worldOf } from './geo.js';
@@ -166,14 +167,18 @@ export function boothBoxes(places, exhibitors, official) {
     }
     size ||= [ROOM_BOOTH, ROOM_BOOTH];
     const known = official?.places?.[p.k] || official?.places?.[baseOf(p.k)] || {};
+    const covered = !!official?.plan?.places.has(p.k);
     for (const [code, [x, z]] of local) {
+      // 폰에 넣은 정식 배치도: 칸의 진짜 모양(ring)과 층(floor)까지 안다. 그 홀의 배치도에 없는 번호는 자리를 모르는 것이다(lost: 칸을 그리지 않는다).
+      const plan = official?.plan?.booths.get(`${p.k}|${code}`);
+      if (plan) { boxes.set(`${p.k}|${code}`, { x: plan.x, z: plan.z, w: plan.w, d: plan.d, ring: plan.ring, floor: plan.floor, official: true }); continue; }
       const o = known[code];
       const real = Array.isArray(o) && (o.length === 2 || o.length === 4) && o.every(Number.isFinite) ? o : null;
       const [wx, wz] = W(p.c, ...(real ? [real[0], real[1]] : [x, z]));
       const [w, d] = real?.length === 4 ? [real[2], real[3]] : size;
       const named = inRoom.get(`${p.k}|${code}`);
       const s = named ? Math.min(w, ROOM_BOOTH) : w;
-      boxes.set(`${p.k}|${code}`, real ? { x: wx, z: wz, w, d, official: true } : named ? { x: wx, z: wz, w: s, d: s, ...(named.room ? { room: named.room } : {}) } : { x: wx, z: wz, w, d });
+      boxes.set(`${p.k}|${code}`, real ? { x: wx, z: wz, w, d, official: true } : covered ? { x: wx, z: wz, w, d, lost: true } : named ? { x: wx, z: wz, w: s, d: s, ...(named.room ? { room: named.room } : {}) } : { x: wx, z: wz, w, d });
     }
   }
   return boxes;
