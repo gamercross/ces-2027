@@ -1865,10 +1865,8 @@ export async function render({ rest = [] } = {}) {
   }
   let clearArmed = 0;
   let clearDays = 0; // 길이 남은 날 수(지우기 단추와 묻는 글에 적는다)
-  let paintedDay = ''; // 글을 적은 때의 폰 날짜
   function paintTrail() {
     const { key, keys, now, today, list } = trailDay();
-    paintedDay = now;
     const sum = trailSummary(list);
     const day = today ? '오늘' : key ? dayKo(key) : '';
     trailText.textContent = sum.n < 2 ? '걸은 길이 아직 없다. 따라가기를 켜고 다니면 이 폰에만 남는다.'
@@ -2088,9 +2086,13 @@ export async function render({ rest = [] } = {}) {
   paintTrail();
   // 날이 바뀌었으면 걸은 길의 글 · 칩 · 단추를 다시 적고, 갈 곳의 굵은 선(오늘 차례)과 「다음 갈 곳」도 새 날로 다시 센다. 지도는 옮기지 않는다.
   // 새 날에 갈 곳이 없어 아래 띠가 사라지거나 새로 생겨도 지도는 화면에서 그 자리다(holdStill). 걷는 모습 중에는 내 자리 · 아래 띠를 그 끝에 그린다(끝날 때 drawMe가 불린다).
+  // 넘긴 날은 여기서만 적는다: 걸은 길의 글(paintTrail)은 위치가 올 때마다 다시 적혀서, 그것을 보면 위치가 먼저 온 날에 굵은 선이 어제에 남는다.
+  let turnedDay = dayKey(Date.now());
   watchDayTurn('map', () => {
     if (!mapx.isConnected) return false;
-    if (dayKey(Date.now()) !== paintedDay) {
+    const now = dayKey(Date.now());
+    if (now !== turnedDay) {
+      turnedDay = now;
       holdStill = true;
       try {
         paintTrail();

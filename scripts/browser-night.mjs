@@ -476,6 +476,31 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
     await c.context.close();
   }
 
+  // 6-자. 「기록 쓰기」를 켠 채 자정을 넘긴다: 머리의 날짜는 저장될 날짜다. 고치기 화면의 날짜는 그 기록의 것이라 그대로다.
+  const formHead = (page) => page.locator('.diary-form p.note').first().innerText();
+  const savedDates = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('ces2027.diary.v1') || '[]').filter((e) => e.saw.startsWith('지어낸 새 기록')).map((e) => e.date));
+  const s7 = await plain('2027-01-06T23:59:40-08:00', REC);
+  await openAt(s7.page, '#/record/new', '.diary-form');
+  const f0 = await formHead(s7.page);
+  await s7.page.locator('.diary-form textarea').first().fill('지어낸 새 기록');
+  const f1ok = await until(s7.page, async () => (await formHead(s7.page)).startsWith('2027-01-07'), 40000); // 신호 없이 자정의 시계
+  const f1 = await formHead(s7.page);
+  await night(s7.page, 24 * HOUR); // 1/8 아침에 돌아온다
+  await until(s7.page, async () => (await formHead(s7.page)).startsWith('2027-01-08'), 3000);
+  const f2 = await formHead(s7.page);
+  const kept = await s7.page.locator('.diary-form textarea').first().inputValue();
+  await s7.page.getByRole('button', { name: '폰에 남기기' }).click();
+  await s7.page.waitForTimeout(600);
+  const saved = await savedDates(s7.page);
+  check(f0.startsWith('2027-01-06') && f1ok && f2.startsWith('2027-01-08') && kept === '지어낸 새 기록' && saved.join() === '2027-01-08',
+    `기록 쓰기: 켠 채 자정을 넘기면 머리 날짜가 새 날로 바뀌고 그 날짜로 저장되며 쓰던 글은 그대로다 ("${f0.slice(0, 10)}" → "${f1.slice(0, 10)}" → "${f2.slice(0, 10)}" · 저장 ${saved.join() || '없음'})`);
+  await openAt(s7.page, '#/record/edit/d0', '.diary-form');
+  await night(s7.page, 24 * HOUR);
+  await s7.page.waitForTimeout(400);
+  const e1 = await formHead(s7.page);
+  check(e1.startsWith('2027-01-05'), `기록 고치기: 머리는 그 기록의 날짜 그대로다 ("${e1.slice(0, 10)}")`);
+  await s7.context.close();
+
   // ---- 7. 가기 전 준비: 남은 날 · 「오늘 일정」 · 「오늘」 꼬리표가 날을 따라온다. 쓰던 글 · 쪽 자리 · 칩 줄은 그대로다.
   const prep = (page) => page.evaluate(() => ({
     big: document.querySelector('.prep-dday-big')?.textContent || '',
@@ -546,7 +571,36 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
     await mp.context.close();
   }
 
-  // 새 날에 갈 곳이 없으면 아래 띠가 사라지고, 어제 갈 곳이 없었으면 새로 생긴다. 사람이 누른 것이 아니니 그때도 지도는 화면에서 그 자리다.
+  // 날이 바뀐 뒤 돌아온 신호보다 위치가 먼저 온다: 위치가 올 때마다 걸은 길의 글은 새 날로 다시 적힌다.
+  // 그래도 그 뒤의 신호에, 「오늘 동선」(R85)을 골라 둔 지도는 새 날의 동선 · 칩 · 띠로 넘어가야 한다. 동선은 지어낸 것이다.
+  {
+    const stop = (id, row) => ({ id, 글: `연습 ${id}`, 부스: row[7][0] });
+    const PLAN = [{ 날: '2027-01-06', 줄: [stop('a1', FIRMS[0]), stop('a2', FIRMS[1])] }, { 날: '2027-01-07', 줄: [stop('b1', FIRMS[3]), stop('b2', FIRMS[4])] }];
+    const shift = shiftTo('2027-01-06T21:00:00-08:00');
+    const gp = await plain('2027-01-06T21:00:00-08:00', { 'profile.v1': ME, 'stops.v1': PLAN, 'mapHint.v1': 1, 'mapRough.v1': 1 }, { map: '2d', init: GEO });
+    await openAt(gp.page, '#/map', '.chip-go[data-day]');
+    const seen = () => gp.page.evaluate(() => ({
+      chips: [...document.querySelectorAll('.chip-go[data-day]')].map((c) => `${c.textContent}${c.getAttribute('aria-pressed') === 'true' ? '*' : ''}`).join(' '),
+      rows: [...document.querySelectorAll('.stops-part .stop-row')].map((b) => b.dataset.stop).join(' '),
+      band: document.querySelector('.nav-head')?.textContent || '',
+    }));
+    await startFollow(gp.page);
+    let at = await move(gp.page, [C1[0] + 60, C1[1] + 520], [1, 0], 1.4, 6, shift);
+    await gp.page.locator('.chip-go', { hasText: '오늘 동선' }).click();
+    await gp.page.waitForTimeout(1500);
+    const before = await seen();
+    await sleep(gp.page, 10 * HOUR); // 날짜만 넘어간다(신호 없음)
+    clock += 120 * 1000;
+    at = await move(gp.page, at, [1, 0], 1.4, 4, shift + 10 * HOUR);
+    await gp.page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await until(gp.page, async () => (await seen()).rows !== before.rows, 3000);
+    const after = await seen();
+    check(before.rows === 'a1 a2' && after.rows === 'b1 b2' && /오늘 동선\*/.test(after.chips) && /연습 b1/.test(after.band),
+      `지도(2D): 날이 바뀐 직후 돌아온 신호보다 위치가 먼저 와도 「오늘 동선」이 새 날 것이 된다 (줄 ${before.rows} → ${after.rows} · 칩 ${before.chips} → ${after.chips} · 띠 "${after.band.slice(0, 30)}")`);
+    await gp.context.close();
+  }
+
+  // 새 날에 갈 곳이 없으면 아래 띠가 사라지고,어제 갈 곳이 없었으면 새로 생긴다. 사람이 누른 것이 아니니 그때도 지도는 화면에서 그 자리다.
   //   2D는 보는 네모가 같은지, 3D는 땅의 한 점이 화면의 같은 자리에 있는지 본다(3D의 카메라 값은 보이는 자리의 가운데를 따라 바뀐다).
   const bandOf = (page) => page.evaluate(() => { const n = document.querySelector('.nav-head'); return n && !n.closest('[hidden]') ? n.textContent : ''; });
   const placeOf = (page, at) => page.evaluate(async (pt) => {
