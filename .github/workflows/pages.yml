@@ -199,6 +199,10 @@ jobs:
           cp data/speech-model.json dist/data/
           node scripts/fetch-speech-runtime.mjs dist .cache/speech-runtime
 
+      # 번역 시험 쪽(lab/)의 단어 사전. web/lab/model.json의 approved가 false면 아무것도 받지 않고 지나간다.
+      - name: 번역 시험 단어 사전 (정해진 뒤에만)
+        run: node scripts/fetch-translate-tokenizers.mjs dist .cache/speech-runtime/translate
+
       - name: 전시사 자료를 홀마다 나눈다 (지도가 홀로 가까이 갈 때 그 홀의 것만 받게)
         run: node scripts/split-halls.mjs dist
 
