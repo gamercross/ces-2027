@@ -8,6 +8,7 @@
 //   6. 내 기록의 「하루 한 줄」: 자정 전에 적어 둔 줄 → 아침에 새로 씀 · 쓰는 중에 자정 · 같은 날 고쳐 쓰기. 어제 줄은 한 글자도 안 바뀌고 새 글은 새 날에 들어간다.
 //      옮겨 갈 날에 이미 줄이 있을 때(있음 · 없음 × 날짜가 앞으로 · 뒤로 × 쉰 것 9분 · 12분 × 돌아온 신호 있음 · 없음)와 600자 상한에서도 적힌 글자가 사라지지 않는다.
 //   7. 가기 전 준비의 남은 날 · 「오늘 일정」 · 「오늘」 꼬리표, 8. 지도의 굵은 동선과 「다음 갈 곳」도 날을 따라온다(쓰던 글 · 쪽 자리 · 지도는 그대로).
+//      걷는 모습이 도는 중에 날이 바뀌어도 끌어 둔 지도는 그 자리이고, 준비 일정의 묶음은 저절로 펴지거나 접히지 않는다(누르지 않은 이동 0).
 //   9. 밖으로 나가는 요청이 없고, 앱 주소로 가는 요청에도 좌표가 없다.
 // 위치와 날짜는 꾸며서 넣는다(scripts/browser-traildays.mjs와 같은 장치). 시험의 길은 지어낸 것이다.
 // 쓰는 법: node scripts/browser-night.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<그림 폴더>]  (틀: scripts/lib-browser.mjs)
@@ -626,6 +627,62 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
         `지도(${kind === '2d' ? '2D' : '3D'}): 날이 바뀌어 아래 띠가 ${word} 때에도 지도는 화면에서 그 자리다 (띠 "${b0.slice(0, 16)}" → "${b1.slice(0, 16)}" · ${kind === '2d' ? '보는 네모' : '땅의 한 점이 화면에 놓인 자리'} ${g0.screen} → ${g1.screen})`);
       await mp.context.close();
     }
+  }
+
+  // 걷는 모습이 도는 중에 날이 바뀌어 아래 띠가 사라진다(띠는 걷는 모습이 끝날 때 다시 그려진다). 손으로 끌어 둔 지도는 그때도 화면에서 그 자리다.
+  for (const kind of ['2d', 'auto']) {
+    const mp = await plain('2027-01-06T21:00:00-08:00', { 'profile.v1': ME, 'interests.v1': FIRMS.slice(0, 3).map((row) => ({ id: row[0], day: 1 })), 'mapHint.v1': 1, 'mapRough.v1': 1 }, { map: kind, init: GEO });
+    await openAt(mp.page, '#/map', '.map-frame .map, .map-frame canvas');
+    const shift = shiftTo('2027-01-06T21:00:00-08:00');
+    await startFollow(mp.page);
+    let at = await move(mp.page, [C1[0] + 60, C1[1] + 520], [1, 0], 1.4, 4, shift);
+    await mp.page.waitForTimeout(2800);
+    const fbox = await mp.page.locator('.map-frame').boundingBox();
+    await mp.page.mouse.move(fbox.x + 200, fbox.y + 300);
+    await mp.page.mouse.down();
+    await mp.page.mouse.move(fbox.x + 160, fbox.y + 340, { steps: 5 });
+    await mp.page.mouse.up();
+    await mp.page.waitForTimeout(2800); // 끈 뒤의 움직임 · 걷는 모습이 다 선다
+    const b0 = await bandOf(mp.page), g0 = await placeOf(mp.page, null);
+    const walked0 = await mp.page.evaluate(() => Number(document.querySelector('[data-walked]')?.dataset.walked) || 0);
+    at = await move(mp.page, at, [1, 0], 1.4, 1, shift); // 걷는 모습이 2.5초 돈다
+    await sleep(mp.page, 10 * HOUR);
+    await mp.page.evaluate(() => window.dispatchEvent(new Event('focus'))); // 걷는 중에 날이 바뀐 것을 안다
+    const bMid = await bandOf(mp.page);
+    await until(mp.page, async () => (await bandOf(mp.page)) === '', 5000);
+    await mp.page.waitForTimeout(900);
+    const b1 = await bandOf(mp.page), g1 = await placeOf(mp.page, g0.at);
+    const walked1 = await mp.page.evaluate(() => Number(document.querySelector('[data-walked]')?.dataset.walked) || 0);
+    check(/다음 갈 곳/.test(b0) && /다음 갈 곳/.test(bMid) && b1 === '' && walked1 > walked0 && g1.screen === g0.screen,
+      `지도(${kind === '2d' ? '2D' : '3D'}): 걷는 모습이 도는 중에 날이 바뀌어 아래 띠가 사라져도 끌어 둔 지도는 화면에서 그 자리다 (걷는 중 띠 ${bMid ? '있음' : '없음'} → 끝난 뒤 ${b1 ? '있음' : '없음'} · 걸음 ${walked0} → ${walked1} · ${kind === '2d' ? '보는 네모' : '땅의 한 점이 화면에 놓인 자리'} ${g0.screen} → ${g1.screen})`);
+    t.info(`자정 · 걷는 중(${kind === '2d' ? '2D' : '3D'}): ${g0.screen} → ${g1.screen}`);
+    await mp.context.close();
+  }
+
+  // 가기 전 준비 · 일정: 켠 채 날이 바뀌어도 묶음이 저절로 펴지거나 접히지 않는다(사람이 누르지 않은 이동 0). 「오늘」 꼬리표만 옮긴다.
+  {
+    const folds = (page) => page.evaluate(() => [...document.querySelectorAll('.prep-folds > .prep-fold')].map((li) => {
+      const d = li.querySelector('details');
+      return { day: li.querySelector('.prep-fold-day')?.textContent || '', open: d ? d.open : null, top: Math.round(li.getBoundingClientRect().top), tag: li.querySelector('.tag')?.textContent || '' };
+    }));
+    // 지어낸 내 목록: 날마다 줄이 든 일정(접히는 묶음). 실제 일정이 아니다.
+    const day = (d, n) => ({ id: `s-${d}`, 날: `2027-01-0${d}`, 제목: `연습 날 ${d}`, 줄: Array.from({ length: n }, (_, i) => ({ 때: `${9 + i}:00`, 글: `연습 줄 ${i + 1}` })) });
+    const LIST = { 묶음: [{ id: 'g', 제목: '연습 묶음', 줄: [{ id: 'r', 글: '연습 줄' }] }], 일정: [day(5, 3), day(6, 5), day(7, 5), day(8, 5)] };
+    const sp = await plain('2027-01-06T21:00:00-08:00', { 'prepList.v1': LIST });
+    await openAt(sp.page, '#/prep/sched', '.prep-folds');
+    await sp.page.locator('.prep-fold[data-id="s-5"] summary').click(); // 사람이 어제 묶음을 펴 둔다
+    await sp.page.waitForTimeout(200);
+    const f0 = await folds(sp.page);
+    await night(sp.page, 10 * HOUR); // 1/7 아침
+    await until(sp.page, async () => (await folds(sp.page)).map((f) => f.tag).join() !== f0.map((f) => f.tag).join(), 3000);
+    const f1 = await folds(sp.page);
+    const tagged = (list) => list.find((f) => f.tag)?.day || '없음';
+    const same = f0.length > 2 && f1.length === f0.length && f0.every((f, i) => f.open === f1[i].open && f.top === f1[i].top);
+    const moved = f0.map((f, i) => `${f.day} ${f.open ? '펴짐' : '접힘'}→${f1[i]?.open ? '펴짐' : '접힘'} ${f1[i] ? f1[i].top - f.top : '?'}px`).join(' · ');
+    check(same && tagged(f0) !== tagged(f1) && tagged(f1) !== '없음',
+      `가기 전 준비 · 일정: 켠 채 날이 바뀌어도 묶음이 저절로 펴지거나 접히지 않고 줄이 밀리지 않는다 (「오늘」 ${tagged(f0)} → ${tagged(f1)} · ${moved})`);
+    t.info(`자정 · 준비 일정: ${moved}`);
+    await sp.context.close();
   }
 
   // ---- 9. 밖으로 나가는 요청이 없고, 앱 주소로 가는 요청에도 좌표가 없다

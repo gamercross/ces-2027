@@ -110,7 +110,7 @@ export async function render({ rest = [] } = {}) {
     const box = el('details', { class: 'more' }, el('summary', {}, head), list);
     box.open = opened.has(key) ? opened.get(key) : openFirst;
     box.addEventListener('toggle', () => opened.set(key, box.open));
-    return el('li', { class: cls, 'data-id': fold.id }, box);
+    return el('li', { class: cls, 'data-id': fold.id, 'data-fold': key }, box);
   }
 
   function foldList(tabKey, folds) {
@@ -468,6 +468,9 @@ export async function render({ rest = [] } = {}) {
       }
       return true;
     }
+    // 묶음은 지금 보이는 대로 둔다: 새 날 묶음이 저절로 펴지거나 어제 묶음이 접히면 아래 줄이 밀린다(사람이 누르지 않은 이동).
+    // 「먼저 펴 둘 날」은 이 쪽을 새로 열 때 다시 고른다.
+    for (const d of body.querySelectorAll('.prep-fold[data-fold] > details')) opened.set(d.parentElement.dataset.fold, d.open);
     const y = window.scrollY;
     paintBody();
     if (window.scrollY !== y) window.scrollTo(0, y);
