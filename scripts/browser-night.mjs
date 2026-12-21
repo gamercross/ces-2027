@@ -506,7 +506,7 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
   const prep = (page) => page.evaluate(() => ({
     big: document.querySelector('.prep-dday-big')?.textContent || '',
     label: document.querySelector('.prep-next-label')?.textContent || '',
-    tags: [...document.querySelectorAll('.prep-fold .tag')].map((n) => `${n.closest('.prep-fold').querySelector('.prep-fold-day')?.textContent}=${n.textContent}`).join(' '),
+    tags: [...document.querySelectorAll('.prep-fold .tag:not(.tag-slot)')].map((n) => `${n.closest('.prep-fold').querySelector('.prep-fold-day')?.textContent}=${n.textContent}`).join(' '),
     y: Math.round(window.scrollY),
     chips: Math.round(document.querySelector('.prep-tabs')?.scrollLeft || 0),
     tab: document.querySelector('.prep-tabs [aria-pressed="true"]')?.textContent || '',
@@ -594,7 +594,8 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
     clock += 120 * 1000;
     at = await move(gp.page, at, [1, 0], 1.4, 4, shift + 10 * HOUR);
     await gp.page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await until(gp.page, async () => (await seen()).rows !== before.rows, 3000);
+    // 아래 띠는 걷는 모습이 도는 중이면 그것이 끝난 뒤에 새 날 것으로 그려진다(지도를 붙든 채, #148). 줄과 띠를 다 기다린다.
+    await until(gp.page, async () => { const s = await seen(); return s.rows !== before.rows && /연습 b1/.test(s.band); }, 5000);
     const after = await seen();
     check(before.rows === 'a1 a2' && after.rows === 'b1 b2' && /오늘 동선\*/.test(after.chips) && /연습 b1/.test(after.band),
       `지도(2D): 날이 바뀐 직후 돌아온 신호보다 위치가 먼저 와도 「오늘 동선」이 새 날 것이 된다 (줄 ${before.rows} → ${after.rows} · 칩 ${before.chips} → ${after.chips} · 띠 "${after.band.slice(0, 30)}")`);
@@ -663,7 +664,7 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
   {
     const folds = (page) => page.evaluate(() => [...document.querySelectorAll('.prep-folds > .prep-fold')].map((li) => {
       const d = li.querySelector('details');
-      return { day: li.querySelector('.prep-fold-day')?.textContent || '', open: d ? d.open : null, top: Math.round(li.getBoundingClientRect().top), tag: li.querySelector('.tag')?.textContent || '' };
+      return { day: li.querySelector('.prep-fold-day')?.textContent || '', open: d ? d.open : null, top: Math.round(li.getBoundingClientRect().top), tag: li.querySelector('.tag:not(.tag-slot)')?.textContent || '' };
     }));
     // 지어낸 내 목록: 날마다 줄이 든 일정(접히는 묶음). 실제 일정이 아니다.
     const day = (d, n) => ({ id: `s-${d}`, 날: `2027-01-0${d}`, 제목: `연습 날 ${d}`, 줄: Array.from({ length: n }, (_, i) => ({ 때: `${9 + i}:00`, 글: `연습 줄 ${i + 1}` })) });
@@ -683,6 +684,33 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
       `가기 전 준비 · 일정: 켠 채 날이 바뀌어도 묶음이 저절로 펴지거나 접히지 않고 줄이 밀리지 않는다 (「오늘」 ${tagged(f0)} → ${tagged(f1)} · ${moved})`);
     t.info(`자정 · 준비 일정: ${moved}`);
     await sp.context.close();
+
+    // 긴 제목: 「오늘」 꼬리표가 붙고 떨어질 때 묶음 머리의 줄 수가 바뀌면 아래 줄이 움직인다. 제목 길이를 6 ~ 34자로 바꿔 가며 여러 밤을 넘긴다.
+    //   제목은 지어낸 낱말이다. 폭은 360 · 390px.
+    const WORD = '연습 일정 묶음 제목 낱말 하나 둘 셋 넷 다섯 여섯 일곱 여덟 아홉';
+    const title = (n) => WORD.slice(0, n).trim();
+    const LENS = [6, 9, 12, 14, 15, 16, 18, 20, 23, 26, 30, 34];
+    const longDay = (i) => ({ id: `l-${i}`, 날: `2027-01-${String(4 + i).padStart(2, '0')}`, 제목: title(LENS[i]), 줄: [{ 때: '09:00', 글: '연습 줄' }] });
+    const LONG = { 묶음: [{ id: 'g', 제목: '연습 묶음', 줄: [{ id: 'r', 글: '연습 줄' }] }], 일정: LENS.map((_, i) => longDay(i)) };
+    for (const width of [390, 360]) {
+      const lp = await plain('2027-01-03T21:00:00-08:00', { 'prepList.v1': LONG }, { width });
+      await openAt(lp.page, '#/prep/sched', '.prep-folds');
+      const bad = [];
+      let prev = await folds(lp.page), nights = 0;
+      for (let k = 0; k < LENS.length - 1; k += 1) {
+        await night(lp.page, 24 * HOUR);
+        await until(lp.page, async () => (await folds(lp.page)).map((f) => f.tag).join() !== prev.map((f) => f.tag).join(), 3000);
+        await lp.page.waitForTimeout(150);
+        const now = await folds(lp.page);
+        if (now.map((f) => f.tag).join() !== prev.map((f) => f.tag).join()) nights += 1;
+        const off = now.map((f, i) => f.top - prev[i].top).filter((d) => d !== 0);
+        if (off.length || now.some((f, i) => f.open !== prev[i].open)) bad.push(`${tagged(now)} ${off.join('/') || '펴짐 바뀜'}px`);
+        prev = now;
+      }
+      check(nights === LENS.length - 1 && bad.length === 0,
+        `가기 전 준비 · 일정 (${width}px, 제목 ${LENS[0]} ~ ${LENS.at(-1)}자): 「오늘」 꼬리표가 옮겨 가도 묶음 머리 높이가 그대로라 아래 줄이 움직이지 않는다 (넘긴 자정 ${nights} · 움직인 자정 ${bad.length}${bad.length ? `: ${bad.join(', ')}` : ''})`);
+      await lp.context.close();
+    }
   }
 
   // ---- 9. 밖으로 나가는 요청이 없고, 앱 주소로 가는 요청에도 좌표가 없다

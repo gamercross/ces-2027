@@ -96,7 +96,8 @@ export async function render({ rest = [] } = {}) {
       el('span', { class: 'prep-fold-top' },
         day ? el('span', { class: 'prep-fold-day', text: dayLabel(day) }) : null,
         el('span', { class: 'prep-fold-title' }, tie(fold.제목)),
-        day === today ? el('span', { class: 'tag mint', text: '오늘' }) : null),
+        // 날짜 있는 묶음은 「오늘」 꼬리표의 자리를 늘 잡아 둔다(오늘이 아니면 안 보이고 읽히지도 않는다). 자정에 꼬리표가 옮겨 가도 머리의 줄 수가 그대로라 아래 줄이 움직이지 않는다.
+        day ? el('span', day === today ? { class: 'tag mint', text: '오늘' } : { class: 'tag mint tag-slot', text: '오늘', 'aria-hidden': 'true' }) : null),
       fold.한줄 ? el('span', { class: 'prep-fold-line' }, tie(fold.한줄)) : null);
     const cls = `prep-fold${day && day < today ? ' past' : ''}`;
     const rows = Array.isArray(fold.줄) ? fold.줄 : [];
