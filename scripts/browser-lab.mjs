@@ -9,6 +9,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { run } from './lib-browser.mjs';
+import { resum } from './sums.mjs';
 
 // 가짜 실행기: 일꾼이 부르는 것만 흉내 낸다. 첫 걸음에 낱말 하나, 다음 걸음에 끝(2)을 고른다.
 const STUB = `
@@ -36,7 +37,7 @@ const kept = {};
 async function prepare(dist) {
   temp = await mkdtemp(join(tmpdir(), 'lab-'));
   await cp(dist, temp, { recursive: true });
-  for (const p of ['lab/model.json', 'data/speech-model.json']) kept[p] = await readFile(join(temp, p));
+  for (const p of ['lab/model.json', 'data/speech-model.json', 'sw.js']) kept[p] = await readFile(join(temp, p));
   return temp;
 }
 
@@ -47,7 +48,8 @@ await run({ title: '번역 시험 쪽', prepare: async (d) => ({ dist: await pre
   // 앞 엔진이 고쳐 둔 것을 되돌린다 (두 엔진이 같은 사본을 쓴다).
   for (const [p, body] of Object.entries(kept)) await writeFile(join(temp, p), body);
 
-  // ① 가짜 모델
+  // ① 가짜 모델. 저장소의 값과 상관없이, 정하기 전(approved: false)의 꼴을 만들어 본다.
+  await writeFile(join(temp, 'lab/model.json'), JSON.stringify({ ...JSON.parse(kept['lab/model.json']), approved: false }));
   const a = await t.phone();
   await a.page.goto(`${t.url}lab/`);
   await a.page.waitForFunction(() => !document.getElementById('run').disabled);
@@ -85,6 +87,8 @@ await run({ title: '번역 시험 쪽', prepare: async (d) => ({ dist: await pre
   for (const f of speech.runtime.files) if (!f.notice) Object.assign(f, await put(speech.runtime.dir + f.name, f.name === speech.runtime.entry ? STUB : 'x'));
   await put('lab/model.json', JSON.stringify(model));
   await put('data/speech-model.json', JSON.stringify(speech));
+  // 지은 뒤에 고친 파일은 sw.js의 지문도 같이 바꿔야 서비스 워커가 담는다 (scripts/sums.mjs).
+  await writeFile(join(temp, 'sw.js'), resum(await readFile(join(temp, 'sw.js'), 'utf8'), { 'data/speech-model.json': JSON.stringify(speech) }));
 
   const b = await t.phone();
   await b.page.goto(`${t.url}lab/`);

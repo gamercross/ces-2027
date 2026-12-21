@@ -1,6 +1,6 @@
 {
   "about": "시험 쪽(lab/)의 영한 번역 모델 목록. approved가 false인 동안은 모델 · 단어 사전을 받지 않는다. 받아도 되는지는 docs/번역_시험/관문_판정.md를 보고 사람이 정한다.",
-  "approved": false,
+  "approved": true,
   "ko": "OPUS-MT 영한 tc-big (int8)",
   "id": "OpenVoiceOS-Model-Exports/opus-mt-en-ko-onnx",
   "revision": "3f82b3877eaca8785be0f5b4ffcb08e6ec1cff59",
