@@ -1,8 +1,10 @@
 // 서비스 워커: 한 번 열면 화면 · 코어 · 자료를 폰에 담아 두고, 다음부터는 인터넷 없이 연다.
 // 새 판은 받아만 두고, 쓰는 판은 사용자가 "다시 열기"를 누를 때만 바꾼다(아래 "쓰는 판").
-// 판 이름과 담아 둘 파일 목록은 지을 때 scripts/stamp.mjs가 채운다. 채우지 않은 채로는 아무것도 담지 않는다.
+// 판 이름과 담아 둘 파일 목록 · 파일마다의 지문은 지을 때 scripts/stamp.mjs가 채운다. 채우지 않은 채로는 아무것도 담지 않는다.
 const VERSION = '__VERSION__';
 const FILES = [/*__FILES__*/];
+// 지문: 그 파일 내용의 sha256 앞 16글자(FILES와 같은 차례). 받은 파일이 이 판의 것인지 담기 전에 확인한다.
+const SUMS = [/*__SUMS__*/];
 const PREFIX = 'ces2027-';
 const CACHE = PREFIX + VERSION;
 
@@ -50,11 +52,37 @@ async function dropTranslation() {
   }
 }
 
+// 받은 내용의 지문(scripts/sums.mjs의 sumOf와 같은 셈).
+async function sumOf(buffer) {
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', buffer));
+  return [...hash.slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+// 이 판의 파일을 모두 받아 담는다. 전부 아니면 하나도 아니다.
+// 배포 직후 몇 초 동안은 서버가 옛 파일과 새 파일을 섞어 줄 수 있다. 섞인 것을 이 판 이름으로 담아 두면 다음 배포까지 그대로 쓰게 된다
+// (새 화면 조각이 옛 조각을 만나 "화면을 불러오지 못했다"가 되고, 다시 받아도 같은 담음에서 나와 못 고친다).
+// 그래서 파일마다 지문을 확인하고, 하나라도 이 판의 것이 아니면 담지 않고 실패로 끝낸다. 다음에 앱을 열 때(또는 새 판을 다시 알아볼 때) 처음부터 다시 받는다.
+async function fill() {
+  const check = SUMS.length === FILES.length && !!self.crypto?.subtle;
+  const got = await Promise.all(FILES.map(async (path, i) => {
+    // 브라우저가 들고 있던 옛 것 말고 새로 받는다.
+    const res = await fetch(new Request(path, { cache: 'reload' }));
+    if (!res.ok) throw new Error(`못 받았다: ${path} (${res.status})`);
+    if (check && (await sumOf(await res.clone().arrayBuffer())) !== SUMS[i]) throw new Error(`이 판의 파일이 아니다: ${path}`);
+    return [path, res];
+  }));
+  const cache = await caches.open(CACHE);
+  await Promise.all(got.map(([path, res]) => cache.put(new Request(path), res)));
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
-    const cache = await caches.open(CACHE);
-    // 브라우저가 들고 있던 옛 것 말고 새로 받아 담는다.
-    await cache.addAll(FILES.map((path) => new Request(path, { cache: 'reload' })));
+    try {
+      await fill();
+    } catch (e) {
+      // 못 담았다: 반쯤 담긴 것을 남기지 않는다(지금 쓰는 판의 담음이면 건드리지 않는다).
+      if ((await readUse()) !== CACHE) await caches.delete(CACHE).catch(() => {});
+      throw e;
+    }
     await self.skipWaiting();
   })());
 });

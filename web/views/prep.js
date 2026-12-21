@@ -6,9 +6,13 @@
 // 체크 · 내 목록 · 내가 더한 줄은 모두 이 폰(localStorage)에만 남는다. 글은 모두 글자(textContent)로만 그린다.
 
 import { chevron, el, out } from '../dom.js';
-import { getInfo } from '../data.js';
-import { getInterests, getPrepDone, getPrepExtra, getPrepList, setPrepDone, setPrepExtra, setPrepList } from '../store.js';
-import { activePrep, dayLabel, MORE_CLAMP, MAX_PREP_BYTES, MAX_PREP_ROWS, nextFold, officialSchedule, parsePrepList, prepCounts, prepDday, prepNext, todayKey } from '../prep.js';
+import { forgetPlan, getInfo, getPlan } from '../data.js';
+import { MAX_PLAN_BYTES, dropPlanDoc, looksLikePlan, parsePlan, savePlanDoc } from '../floorplan.js';
+import { getInterests, getPrepDone, getPrepExtra, getPrepList, getStops, setPrepDone, setPrepExtra, setPrepList, setStops } from '../store.js';
+import { watchDayTurn } from '../dayturn.js';
+import { dayKeyOf } from '../days.js';
+import { prepRow, tie } from './prep-rows.js';
+import { activePrep, dayLabel, MAX_PREP_BYTES, MAX_PREP_ROWS, nextFold, officialSchedule, parsePrepList, prepCounts, prepDday, prepNext, todayKey } from '../prep.js';
 
 const BLOCKED = '이 폰에 저장하지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다.';
 // 갈래: k는 주소의 끝, key는 내 목록의 열쇠(접는 갈래만).
@@ -20,21 +24,8 @@ const TABS = [
   { k: 'plan', ko: '참관', key: '참관' },
   { k: 'ot', ko: '정해진 것', key: '정해진것' },
 ];
-// 짧은 붙임표 낱말(날짜 · e-SIM 등)만 한 칸으로 묶어 붙임표 뒤에서 끊기지 않게 한다. 긴 글은 칸 안에서 줄을 바꾼다.
-const tie = (s) => String(s).split(/(\S*-\S*)/).filter(Boolean).map((w) => (w.includes('-') && w.length <= 20 ? el('span', { class: 'fc-tie', text: w }) : w));
 // 영어로만 된 줄은 화면 읽기 도구가 영어로 읽게 알린다.
 const isEnglish = (s) => /[A-Za-z]/.test(s) && !/[^\x20-\x7E‘’“”…—–]/.test(s);
-
-function checkSvg() {
-  const NS = 'http://www.w3.org/2000/svg';
-  const s = document.createElementNS(NS, 'svg');
-  s.setAttribute('viewBox', '0 0 24 24');
-  s.setAttribute('aria-hidden', 'true');
-  const p = document.createElementNS(NS, 'path');
-  p.setAttribute('d', 'm5 12.5 4.5 4.5L19 7.5');
-  s.append(p);
-  return s;
-}
 
 export async function render({ rest = [] } = {}) {
   let doneMap = getPrepDone();
@@ -42,7 +33,7 @@ export async function render({ rest = [] } = {}) {
   let custom = getPrepList();
   const expanded = new Set(); // 펼쳐 둔 긴 「더」
   const opened = new Map(); // 접는 묶음을 열었나: '갈래:id' → true | false
-  const today = todayKey();
+  let today = todayKey(); // 그릴 때마다 다시 읽는다(paintBody): 앱을 켠 채 밤을 넘겨도 남은 날 · 「오늘」 꼬리표 · 지남이 오늘 것이다
   // 공식 전시 날짜(기본 일정). 못 읽어도 준비 쪽은 열린다.
   const info = await getInfo().catch(() => null);
 
@@ -72,89 +63,29 @@ export async function render({ rest = [] } = {}) {
   const paintCount = () => { if (countLine) countLine.textContent = countText(); };
 
   // ---- 챙길 줄 하나 (지금 · 챙길 것이 같이 쓴다) ----
-  function makeRow(item, { removable = false, late = false } = {}) {
-    const id = item.id;
-    const moreText = typeof item.더 === 'string' ? item.더.trim() : '';
-    const whenText = typeof item.언제 === 'string' ? item.언제.trim() : '';
-    const longMore = moreText.length > MORE_CLAMP;
-    const checked = !!doneMap[id];
-
-    const cb = el('input', { type: 'checkbox', class: 'prep-cb' });
-    cb.checked = checked;
-    const mark = el('span', { class: 'prep-mark', 'aria-hidden': 'true' }, checkSvg());
-    const box = el('span', { class: 'prep-box' }, cb, mark);
-
-    const headLine = el('span', { class: 'prep-line' },
-      el('span', { class: 'prep-title' }, tie(item.글)),
-      whenText ? el('span', { class: 'prep-when' }, tie(whenText)) : null,
-      late ? el('span', { class: 'prep-late', text: '지남' }) : null);
-
-    const textCol = el('span', { class: 'prep-text' },
-      headLine,
-      moreText && !longMore ? el('span', { class: 'prep-more' }, tie(moreText)) : null);
-
-    const label = el('label', { class: 'prep-row' }, box, textCol);
-
-    let moreBtn = null;
-    if (longMore) {
-      const isOpen = expanded.has(id);
-      const more = el('span', { class: isOpen ? 'prep-more' : 'prep-more clamp' }, tie(moreText));
-      const cue = el('span', { class: 'prep-more-cue', text: isOpen ? '접기' : '더 보기' });
-      moreBtn = el('button', {
-        type: 'button',
-        class: 'prep-more-btn',
-        'aria-expanded': isOpen ? 'true' : 'false',
-        onclick: () => {
-          const next = !expanded.has(id);
-          if (next) expanded.add(id); else expanded.delete(id);
-          more.classList.toggle('clamp', !next);
-          cue.textContent = next ? '접기' : '더 보기';
-          moreBtn.setAttribute('aria-expanded', next ? 'true' : 'false');
-        },
-      }, more, cue);
-    }
-
-    let delBtn = null;
-    if (removable) {
-      delBtn = el('button', {
-        type: 'button',
-        class: 'btn ghost prep-del',
-        onclick: () => {
-          extra = extra.filter((x) => x.id !== id);
-          const nextDone = { ...doneMap };
-          delete nextDone[id];
-          doneMap = nextDone;
-          const ok1 = setPrepExtra(extra);
-          const ok2 = setPrepDone(doneMap);
-          sayBlocked(ok1 && ok2);
-          paint();
-        },
-      }, '지우기', el('span', { class: 'sr-only', text: ` ${item.글}` }));
-    }
-
-    const li = el('li', { class: checked ? 'prep-item done' : 'prep-item', 'data-id': id },
-      removable ? el('div', { class: 'prep-removable' }, label, delBtn) : label,
-      moreBtn);
-
-    // 긴 「더」가 있는 줄도 왼쪽 여백을 누르면 체크되게 한다(펼치기 · 지우기 단추는 제외).
-    li.addEventListener('click', (ev) => {
-      if (ev.target.closest('label, button, input, a')) return;
-      cb.click();
-    });
-
-    // 체크해도 줄은 제자리에 남는다(지금 갈래의 "다음 할 것"도 다시 들어올 때 바뀐다).
-    cb.addEventListener('change', () => {
-      const on = cb.checked;
+  // 체크해도 줄은 제자리에 남는다(지금 갈래의 "다음 할 것"도 다시 들어올 때 바뀐다).
+  const makeRow = (item, { removable = false, late = false } = {}) => prepRow(item, {
+    checked: !!doneMap[item.id],
+    late,
+    expanded,
+    onCheck: (on) => {
       const next = { ...doneMap };
-      if (on) next[id] = true; else delete next[id];
+      if (on) next[item.id] = true; else delete next[item.id];
       doneMap = next;
-      li.classList.toggle('done', on);
       sayBlocked(setPrepDone(doneMap));
       paintCount();
-    });
-
-    return li;
-  }
+    },
+    onRemove: removable ? () => {
+      extra = extra.filter((x) => x.id !== item.id);
+      const nextDone = { ...doneMap };
+      delete nextDone[item.id];
+      doneMap = nextDone;
+      const ok1 = setPrepExtra(extra);
+      const ok2 = setPrepDone(doneMap);
+      sayBlocked(ok1 && ok2);
+      paint();
+    } : null,
+  });
 
   // ---- 접는 묶음 (일정 · 말하기 · 참관 · 정해진 것) ----
   // 한 줄(날 · 제목 · 한줄)로 보이고, 누르면 안의 줄(때 · 글 · 더)이 펼쳐진다. 줄이 없는 묶음은 접히지 않는 한 줄이다.
@@ -248,6 +179,11 @@ export async function render({ rest = [] } = {}) {
       foldList(k, foldsOf(TABS.find((t) => t.k === k).key))),
   ];
 
+  // 넣은 동선(R85): 날마다 한 줄. 누르면 지도에서 그 날의 번호 · 차례 선이 열린다. 없으면 [].
+  const stopLinks = () => getStops().filter((d) => info && dayKeyOf(info, d.날)).map((d) => el('a', { class: 'prep-picks prep-stops', href: `#/map/day/${dayKeyOf(info, d.날)}` },
+    el('span', {}, tie(`${dayLabel(d.날)} 동선 ${d.줄.length}곳 · 지도에서 보기`)),
+    chevron()));
+
   // ---- 갈래: 참관 ----
   function paintPlan() {
     const folds = foldsOf('참관');
@@ -255,11 +191,12 @@ export async function render({ rest = [] } = {}) {
     return [
       el('section', { class: 'panel prep-sheet', 'aria-labelledby': 'prep-plan-h' },
         el('h2', { id: 'prep-plan-h', text: '참관 계획' }),
+        stopLinks(),
         folds.length ? foldList('plan', folds) : null,
         el('a', { class: 'prep-picks', href: '#/find' },
           el('span', { text: picks ? `고른 회사 ${picks}곳 · 부스 자리 보기` : '볼 회사 고르기' }),
           chevron())),
-      folds.length ? null : hintMine('날마다 갈 곳은 내 목록에 넣으면 여기 보여요.'),
+      folds.length || getStops().length ? null : hintMine('날마다 갈 곳은 내 목록에 넣으면 여기 보여요.'),
     ];
   }
 
@@ -303,6 +240,7 @@ export async function render({ rest = [] } = {}) {
   const openBtn = el('button', { class: 'btn ghost prep-open-import', type: 'button', text: '내 목록 넣기', 'aria-expanded': 'false' });
   const resetBtn = el('button', { class: 'btn ghost prep-reset', type: 'button', text: '기본 목록으로', hidden: true });
   const importStatus = el('p', { class: 'note', role: 'status' });
+  const importLinks = el('div', { class: 'prep-stop-links' });
   const importError = el('p', { class: 'field-error', role: 'alert', hidden: true });
   const pasteInput = el('textarea', {
     class: 'prep-paste',
@@ -327,7 +265,7 @@ export async function render({ rest = [] } = {}) {
     importError,
     el('div', { class: 'actions' }, applyBtn, fileBtn, closeImportBtn),
     fileInput,
-    el('p', { class: 'note', text: '넣은 목록은 이 폰에만 남는다. 챙길 것 · 일정 · 말하기 · 참관 · 정해진 것이 한 번에 들어간다. 같은 id의 체크와 내가 더한 줄은 그대로 남는다.' }));
+    el('p', { class: 'note', text: '넣은 목록은 이 폰에만 남는다. 챙길 것 · 일정 · 말하기 · 참관 · 정해진 것 · 동선이 한 번에 들어간다. 같은 id의 체크와 내가 더한 줄은 그대로 남는다. 동선만 든 파일은 목록을 바꾸지 않는다. 정식 배치도 파일도 여기에 넣는다.' }));
 
   const showImportError = (msg) => {
     importError.textContent = msg;
@@ -348,17 +286,21 @@ export async function render({ rest = [] } = {}) {
       showImportError(res.error);
       return;
     }
-    const ok = setPrepList(res.doc);
+    // 동선만 든 파일은 챙길 것 목록을 건드리지 않는다. 동선이 없는 파일은 넣어 둔 동선을 건드리지 않는다. 같은 파일을 또 넣으면 같은 것으로 바뀔 뿐 늘지 않는다.
+    const before = getStops();
+    const ok = (!res.stops || setStops(res.stops)) && (!res.doc || setPrepList(res.doc));
+    if (!ok && res.stops) setStops(before); // 저장이 꽉 차 목록을 못 적었으면 동선도 앞의 것으로 둔다
     sayBlocked(ok);
     if (!ok) {
       showImportError(BLOCKED);
       return;
     }
-    custom = res.doc;
+    if (res.doc) custom = res.doc;
     pasteInput.value = '';
     showImportError('');
     toggleImport(false);
-    importStatus.textContent = `내 목록(${res.count}개)으로 바꿨다.`;
+    importStatus.textContent = [res.doc ? `내 목록(${res.count}개)으로 바꿨다.` : '', res.stops ? (res.stops.length ? `동선 ${res.stops.map((d) => `${dayLabel(d.날)} ${d.줄.length}곳`).join(' · ')}을 넣었다.` : '동선을 비웠다.') : ''].filter(Boolean).join(' ');
+    importLinks.replaceChildren(...(res.stops ? stopLinks() : []));
     paint();
   }
 
@@ -372,10 +314,45 @@ export async function render({ rest = [] } = {}) {
       applyRaw(pasteInput.value);
     }
   });
+  // ---- 정식 배치도: 같은 「파일 고르기」로 폰에 한 번 넣는다. 목록 · 체크 · 동선 · 기록은 건드리지 않는다. 빼면 지도가 짐작 자리로 돌아간다.
+  const planLine = el('p', { class: 'note', role: 'status' });
+  const planDrop = el('button', { class: 'btn ghost prep-plan-drop', type: 'button', text: '배치도 빼기' });
+  const planBox = el('div', { class: 'prep-plan', hidden: true }, planLine, el('div', { class: 'actions' }, planDrop, el('a', { class: 'btn ghost', href: '#/map', text: '지도에서 보기' })));
+  async function paintPlanBox(said = '') {
+    const plan = await getPlan();
+    planBox.hidden = !plan && !said;
+    planDrop.hidden = !plan;
+    planLine.textContent = said || (plan ? `정식 배치도가 들어 있다 (받은 날 ${dayLabel(plan.got)}, 건물 ${plan.buildings.length}곳 · 층 ${plan.floors.size}개). 이 폰에만 있다.` : '');
+  }
+  async function applyPlan(text) {
+    const res = parsePlan(text);
+    if (!res.ok) { showImportError(res.error); return; }
+    try { await savePlanDoc(res.doc); } catch { showImportError(BLOCKED); return; }
+    forgetPlan();
+    showImportError('');
+    toggleImport(false);
+    importStatus.textContent = '정식 배치도를 넣었다. 목록 · 체크 · 동선은 그대로다.';
+    importLinks.replaceChildren();
+    await paintPlanBox();
+  }
+  planDrop.addEventListener('click', async () => {
+    try { await dropPlanDoc(); } catch { planLine.textContent = BLOCKED; return; }
+    forgetPlan();
+    importStatus.textContent = '';
+    await paintPlanBox('배치도를 뺐다. 지도는 짐작 자리로 돌아간다. 목록 · 체크 · 동선은 그대로다.');
+  });
+  paintPlanBox();
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files?.[0];
     fileInput.value = '';
     if (!file) return;
+    // 배치도인지 먼저 본다(목록보다 크다). 처음 200바이트만 읽어 가른다.
+    const head = await file.slice(0, 200).text().catch(() => '');
+    if (looksLikePlan(head)) {
+      if (file.size > MAX_PLAN_BYTES) { showImportError('배치도 파일이 너무 크다.'); return; }
+      try { await applyPlan(await file.text()); } catch { showImportError('파일을 읽지 못했다. 다시 골라 본다.'); }
+      return;
+    }
     if (file.size > MAX_PREP_BYTES) {
       showImportError('파일 크기가 100KB를 넘는다. 100KB 안으로 줄여 넣는다.');
       return;
@@ -389,23 +366,27 @@ export async function render({ rest = [] } = {}) {
   });
 
   resetBtn.addEventListener('click', () => {
-    const ok = setPrepList(null);
+    const had = getStops().length;
+    const ok = setPrepList(null) && (!had || setStops([]));
     sayBlocked(ok);
     if (!ok) return;
     custom = null;
     showImportError('');
-    importStatus.textContent = '기본 목록으로 되돌렸다.';
+    importStatus.textContent = had ? '기본 목록으로 되돌렸다. 넣은 동선도 뺐다.' : '기본 목록으로 되돌렸다.';
+    importLinks.replaceChildren();
     paint();
   });
 
   const listFoot = el('div', { class: 'prep-foot' },
     el('div', { class: 'prep-foot-acts' }, openBtn, resetBtn),
     importStatus,
+    importLinks,
+    planBox,
     importPanel);
 
   function paintList() {
     const { doc: d, mine } = activePrep(custom);
-    resetBtn.hidden = !mine;
+    resetBtn.hidden = !mine && !getStops().length;
     countLine = el('p', { class: 'prep-count', role: 'status', 'aria-live': 'polite', text: countText() });
     const sections = d.묶음.map((g) => el('section', { class: 'prep-group', 'aria-labelledby': `prep-g-${g.id}` },
       el('h3', { id: `prep-g-${g.id}` }, tie(g.제목)),
@@ -428,6 +409,14 @@ export async function render({ rest = [] } = {}) {
 
   const PAINT = { now: paintNow, sched: paintSched, list: paintList, say: paintFolds('say', '말하기'), plan: paintPlan, ot: paintFolds('ot', '정해진 것') };
 
+  // 지금 갈래의 속만 다시 그린다. 「오늘」은 이때의 폰 날짜다.
+  function paintBody() {
+    today = todayKey();
+    countLine = null;
+    body.replaceChildren(...PAINT[tab]().filter(Boolean));
+    body.dataset.tab = tab;
+  }
+
   // 칩 줄과 지금 갈래를 다시 그린다.
   function paint() {
     const tabs = tabsNow();
@@ -436,9 +425,7 @@ export async function render({ rest = [] } = {}) {
       class: 'seg', type: 'button', 'data-tab': t.k, 'aria-pressed': t.k === tab ? 'true' : 'false', text: t.ko,
       onclick: () => select(t.k),
     })));
-    countLine = null;
-    body.replaceChildren(...PAINT[tab]().filter(Boolean));
-    body.dataset.tab = tab;
+    paintBody();
     showChip();
     // 처음 그릴 때는 아직 화면에 붙기 전이라 너비가 0이다. 붙은 뒤에 한 번 더 민다.
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(showChip);
@@ -466,6 +453,27 @@ export async function render({ rest = [] } = {}) {
     el('section', { class: 'head' }, el('h1', { text: '가기 전 준비' }), warnLine),
     tabsBox,
     body);
+
+  // 날이 바뀌었으면(web/dayturn.js) 갈래의 속만 다시 그린다. 칩 줄 · 고른 갈래 · 펴 둔 묶음 · 쪽 자리는 그대로 둔다.
+  // 글을 쓰는 중이면(한 줄 더하기 · 목록 붙여 넣기) 건드리지 않는다: 칸에서 손을 뗀 뒤에 다시 본다(누르던 단추가 발밑에서 옮겨 가지 않게 조금 뒤에).
+  let waiting = false;
+  const dayLook = () => {
+    if (!page.isConnected) return false;
+    if (todayKey() === today) return true;
+    const at = document.activeElement;
+    if (at && page.contains(at) && (at.tagName === 'TEXTAREA' || (at.tagName === 'INPUT' && at.type === 'text'))) {
+      if (!waiting) {
+        waiting = true;
+        at.addEventListener('blur', () => setTimeout(() => { waiting = false; dayLook(); }, 500), { once: true });
+      }
+      return true;
+    }
+    const y = window.scrollY;
+    paintBody();
+    if (window.scrollY !== y) window.scrollTo(0, y);
+    return true;
+  };
+  watchDayTurn('prep', dayLook);
 
   // 칩 줄은 굴려도 머리 바로 아래에 붙어 있다. 머리 높이(인터넷 없음 줄이 생기면 달라진다)를 재서 그 아래에 세운다.
   const bar = document.querySelector('.bar');

@@ -44,29 +44,33 @@ export function nearestArea(places, lat, lng, limit = 350) {
 }
 
 // 적은 부스 글과 같은 부스를 찾는다. 같은 글이 여러 장소에 있으면 모두 돌려준다.
-// spots는 web/spots.js의 "장소|부스 글" → 자리.
-export function findBooth(spots, text) {
+// spots는 web/spots.js의 "장소|부스 글" → 자리. plan(폰에 넣은 정식 배치도)이 있으면 그 번호 · 자리가 먼저이고, 배치도에 없어 자리를 모르는 번호(lost)로는 맞추지 않는다.
+function* known(spots, plan) {
+  for (const [key, b] of plan?.booths || []) yield [key, b, { official: true, floor: b.floor }];
+  for (const [key, spot] of spots) if (!spot.lost && !plan?.booths.has(key)) yield [key, spot, spot.official ? { official: true } : {}];
+}
+export function findBooth(spots, text, plan = null) {
   const want = text.trim().toLowerCase();
   if (!want) return [];
   const out = [];
-  for (const [key, spot] of spots) {
+  for (const [key, spot, more] of known(spots, plan)) {
     const bar = key.indexOf('|');
-    if (key.slice(bar + 1).toLowerCase() === want) out.push({ place: key.slice(0, bar), code: key.slice(bar + 1), x: spot.x, z: spot.z });
+    if (key.slice(bar + 1).toLowerCase() === want) out.push({ place: key.slice(0, bar), code: key.slice(bar + 1), x: spot.x, z: spot.z, ...more });
   }
   return out;
 }
 
 // 숫자 부스 번호가 자료에 없을 때, 같은 장소의 가장 가까운 번호를 찾는다 (옆 부스에 서 있을 때).
-export function nearBooth(spots, text) {
+export function nearBooth(spots, text, plan = null) {
   const n = /^\d+$/.test(text.trim()) ? parseInt(text.trim(), 10) : null;
   if (n == null) return null;
   let best = null;
-  for (const [key, spot] of spots) {
+  for (const [key, spot, more] of known(spots, plan)) {
     const bar = key.indexOf('|');
     const m = key.slice(bar + 1).match(/^(\d+)[a-zA-Z]?$/);
     if (!m) continue;
     const gap = Math.abs(parseInt(m[1], 10) - n);
-    if (gap <= 30 && (!best || gap < best.gap)) best = { place: key.slice(0, bar), code: key.slice(bar + 1), x: spot.x, z: spot.z, gap };
+    if (gap <= 30 && (!best || gap < best.gap)) best = { place: key.slice(0, bar), code: key.slice(bar + 1), x: spot.x, z: spot.z, gap, ...more };
   }
   return best;
 }

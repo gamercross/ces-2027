@@ -112,12 +112,14 @@ export async function run({ title, timeout = 20000, prepare }, body) {
     // 자기 오류 듣기를 따로 두는 시험도 t.left로 같은 것을 거른다.
     const left = (m) => engine === 'webkit' && m.includes(new URL(site.url).host) && m.includes('due to access control checks');
     // 폰 하나. 자바스크립트 오류 · CSP 위반 · 밖으로 나간 요청을 모두 모은다. 폰마다 저장소가 따로다.
-    const phone = async ({ width = 390, height = 844, init, initArg, ...rest } = {}) => {
+    // 지도는 3D로 먼저 열린다(R82). 2D 지도를 보는 시험이 많아, 따로 말하지 않으면 "2D를 골라 둔 폰"으로 연다(map: '2d' — 사람이 2D 단추를 누른 것과 같은 저장값). 3D로 먼저 열리는 것을 보는 시험은 map: 'auto'.
+    const phone = async ({ width = 390, height = 844, init, initArg, map = '2d', ...rest } = {}) => {
       const context = await browser.newContext({ viewport: { width, height }, locale: 'ko-KR', ...rest });
       contexts.push(context);
       context.setDefaultTimeout(timeout);
       await context.exposeBinding('__violation', (_, v) => errors.push(`CSP 위반 ${v}`));
       await context.addInitScript(() => document.addEventListener('securitypolicyviolation', (e) => window.__violation(`${e.violatedDirective} ${e.blockedURI}`)));
+      if (map === '2d') await context.addInitScript(() => { try { localStorage.setItem('ces2027.mapMode.v1', JSON.stringify('2d')); } catch { /* 빈 쪽에서는 저장소가 없다 */ } });
       if (init) await context.addInitScript(init, initArg);
       context.on('request', (r) => { const u = r.url(); if (!u.startsWith(site.url) && !/^(data|blob|about):/.test(u)) outside.push(u); });
       // 빈 쪽(about:blank)에서 시험이 넣은 글이 낸 오류는 앱 것이 아니라서 세지 않는다.

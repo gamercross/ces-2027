@@ -4,6 +4,8 @@
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { BUILDINGS } from '../web/floors.js';
+import { splitBooth } from '../web/route.js';
 
 const dist = process.argv[2] || 'dist';
 const file = join(dist, 'data/exhibitors.json');
@@ -13,11 +15,12 @@ if (!text) {
   process.exit(0);
 }
 const { ex, ...meta } = JSON.parse(text);
-const byPlace = new Map();
+// 나눈 층은 회사가 없어도 빈 파일을 둔다(지도가 전체 자료를 대신 받지 않게).
+const byPlace = new Map(BUILDINGS.flat().map((k) => [k, []]));
 for (const row of ex) {
   const seen = new Set();
   for (const booth of row[7]) {
-    const place = booth.slice(booth.lastIndexOf('@') + 1);
+    const { place } = splitBooth(booth);
     if (!place || seen.has(place)) continue;
     seen.add(place);
     if (!byPlace.has(place)) byPlace.set(place, []);

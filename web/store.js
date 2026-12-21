@@ -22,6 +22,9 @@ export function save(name, value) {
   }
 }
 
+// 저장 공간을 읽을 수 있나. 못 읽으면 막혀 있는 것이다(쿠키를 막은 폰 등). 꽉 찬 것과 다르다: 비워도 적지 못한다.
+export const storeOpen = () => { try { return localStorage.length >= 0; } catch { return false; } };
+
 // 화면 테마: 'auto'(폰 설정 따름) · 'light' · 'dark'. theme.js가 첫 그림 전에 읽는다.
 export const getTheme = () => { const v = load('theme.v1', 'auto'); return v === 'light' || v === 'dark' ? v : 'auto'; };
 export const setTheme = (v) => save('theme.v1', v);
@@ -113,6 +116,12 @@ export const getPrepExtra = () => {
   return Array.isArray(list) ? list.filter((x) => x && typeof x.id === 'string' && typeof x.글 === 'string' && x.글.trim()) : [];
 };
 export const setPrepExtra = (list) => save('prepExtra.v1', list);
+
+// 날마다의 동선(R85): 내 목록 파일의 「동선」([{ 날, 줄: [정류장] }], web/stops.js) · 다녀온 정류장({ [id]: true }). 챙길 것 목록과 따로 적어, 동선만 든 파일을 넣어도 목록이 그대로다. 이 폰에만 남는다.
+export const getStops = () => { const v = load('stops.v1', []); return Array.isArray(v) ? v.filter((d) => d && typeof d.날 === 'string' && Array.isArray(d.줄)) : []; };
+export const setStops = (days) => save('stops.v1', days);
+export const getStopsSeen = () => { const v = load('stopsSeen.v1', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
+export const setStopsSeen = (map) => save('stopsSeen.v1', map);
 
 // 이 폰의 내 자료를 모두 지운다: 명함 · 관심 · 동선 · 일기 · 만난 사람 · 대화 · 주제 · 일정 · 설정 · 표시 · 이 탭에서 적어 둔 것(ces2027.로 시작하는 열쇠 전부).
 // 앱 껍데기(인터넷 없이 열리게 담아 둔 파일)는 여기 없다 — 건드리지 않는다. 지운 열쇠 수를 돌려주고, 저장 공간이 막혀 있으면 null.

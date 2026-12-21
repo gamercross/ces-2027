@@ -6,25 +6,23 @@
 // 쓰는 법: node scripts/browser-update.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]  (틀: scripts/lib-browser.mjs)
 
 import { run } from './lib-browser.mjs';
+import { fakeNext } from './fake-next.mjs';
 
 await run({ title: 'update' }, async (t) => {
   const { page } = await t.phone();
   const URL = t.url;
   const check = t.check;
-  // 옛 판 → 새 판 흉내: /__switch를 부르면 store.js에 새 이름(export)이 생기고 화면 조각(views/*.js)이 그 이름을 가져다 쓰며 sw.js · version.json의 판 이름이 바뀐다.
+  // 옛 판 → 새 판 흉내(scripts/fake-next.mjs): /__switch를 부르면 store.js에 새 이름(export)이 생기고 화면 조각(views/*.js)이 그 이름을 가져다 쓰며 sw.js · version.json의 판 이름과 지문이 바뀐다.
   //   옛 store.js와 새 화면 조각이 섞이면 "이름을 못 찾는다"로 화면이 안 열린다. 실제 배포에서 생기는 일과 같다. /__reset은 다시 옛 판.
-  const base = (await t.json('version.json')).v;
   let turn = 0;
+  const nexts = new Map();
+  const nextOf = async (n) => { if (!nexts.has(n)) nexts.set(n, await fakeNext(t.dist, n)); return nexts.get(n); };
   t.net.cache = 'max-age=600'; // GitHub Pages와 같은 머리글
-  t.net.swap = (path, body) => {
+  t.net.swap = async (path, body) => {
     if (path === '/__switch') { turn += 1; return `새 판 ${turn}`; }
     if (path === '/__reset') { turn = 0; return '옛 판'; }
     if (!turn || body == null) return body;
-    const name = `__next${turn}`;
-    if (path === '/store.js') return `${body}\nexport const ${name} = true;\n`;
-    if (/^\/views\/[^/]+\.js$/.test(path)) return `import { ${name} } from '../store.js';\n${body}`;
-    if (path === '/sw.js' || path === '/version.json') return String(body).split(base).join(`${base}-next${turn}`);
-    return body;
+    return (await nextOf(turn)).body(path, body);
   };
   const state = () => page.evaluate(async () => ({
     fail: !!document.querySelector('#view [role="alert"]'),

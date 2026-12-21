@@ -13,6 +13,7 @@ import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { join, extname } from 'node:path';
+import { resum } from '../scripts/sums.mjs';
 
 const args = process.argv.slice(2);
 const dist = args.find((a) => !a.startsWith('--')) || 'dist';
@@ -38,7 +39,11 @@ const server = createServer(async (req, res) => {
     if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
     let body = await readFile(file);
     // 새 판 흉내: 판 이름만 바꾼다(담는 목록은 그대로). 현장에서 새 판이 올라온 것과 같은 모양이다.
-    if (net.variant && (path === '/sw.js' || path === '/version.json')) body = Buffer.from(String(body).split(await baseVersion()).join(`${await baseVersion()}-new${net.variant}`));
+    // version.json의 내용이 바뀌므로 sw.js에 찍힌 그 파일의 지문도 맞춘다(안 맞추면 서비스 워커가 "이 판의 파일이 아니다"로 보고 담지 않는다).
+    if (net.variant && (path === '/sw.js' || path === '/version.json')) {
+      const base = await baseVersion(), renamed = (text) => String(text).split(base).join(`${base}-new${net.variant}`);
+      body = Buffer.from(path === '/sw.js' ? resum(renamed(body), { 'version.json': renamed(await readFile(join(dist, 'version.json'), 'utf8')) }) : renamed(body));
+    }
     net.served.push(path);
     res.writeHead(200, { 'content-type': types[extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
     res.end(body);
@@ -170,7 +175,7 @@ await step('고른 회사', '앱을 열면(주소만) 지도 탭 첫 화면이�
     tabs: [...document.querySelectorAll('.tabs a')].map((a) => a.textContent.trim()).join(' '),
     cur: document.querySelector('.tabs a[aria-current=page]')?.dataset.tab,
   }));
-  const ok = r.h1 === '갈 회사 고르기' && r.input && r.items === 40 && r.gates === 5 && r.tabs === '지도 내 기록 명함' && r.cur === 'map';
+  const ok = r.h1 === '갈 회사 고르기' && r.input && r.items === 40 && r.gates === 5 && r.tabs === '지도 일정·준비 내 기록 명함' && r.cur === 'map';
   return { status: ok ? '됨' : '안 됨', note: `제목 "${r.h1}" · 줄 ${r.items} · 홀까지 길 ${r.gates} · 탭 "${r.tabs}"` };
 });
 await step('고른 회사', '찾기: 회사 이름(samsung) · 부스 번호(14731) · 한글(삼성)로 찾는다', async () => {
@@ -219,7 +224,7 @@ await step('고른 회사', '끊겼을 때 길 찾기 단추 옆에 "구글맵 �
 await step('고른 회사', '고른 회사 줄을 누르면 그 홀 지도에서 부스 자리가 열리고(회사 카드), "뒤로"는 고른 회사로 돌아온다', async () => {
   await page.locator('.fc-picks .fc-go').first().click();
   await page.locator('.sheet .card h2').waitFor({ timeout: 12000 });
-  const at = await page.evaluate(() => ({ hash: decodeURIComponent(location.hash), svg: !!document.querySelector('svg.map'), card: document.querySelector('.sheet .card h2')?.textContent }));
+  const at = await page.evaluate(() => ({ hash: decodeURIComponent(location.hash), svg: !!document.querySelector('.map-frame .map'), card: document.querySelector('.sheet .card h2')?.textContent }));
   await page.locator('#back').click();
   await page.waitForFunction(() => location.hash === '#/find' && !!document.querySelector('.fc-picks .fc-group'), null, { timeout: 8000 });
   return { status: /^#\/map\/at\/[^/]+\/[A-Z0-9_]+\|/.test(at.hash) && at.svg && at.card ? '됨' : '안 됨', note: `${at.hash} · ${at.card}` };
@@ -244,29 +249,31 @@ await step('가기 전 준비', '끊은 채 첫 화면 맨 위 "가기 전 준�
 
 // ================= 4. 지도 =================
 // 캠퍼스 이름 글자는 고른 회사의 번호 점에 밀려 숨을 수 있다(점이 글자보다 앞선다). 그래서 홀 칩으로 본다.
-await step('지도', '고른 회사 화면의 "전체 지도 보기"로 지도(SVG) · 홀 칩(LVCC 넷 · 베네시안)이 열린다. 전체 지도는 뒤로 줄 없이 화면 가득이다', async () => {
+await step('지도', '고른 회사 화면의 "전체 지도 보기"로 지도(3D가 먼저, 2D를 골랐으면 2D) · 홀 칩(LVCC 넷 · 베네시안)이 열린다. 전체 지도는 뒤로 줄 없이 화면 가득이다', async () => {
   await go('#/find', '전체 지도로');
   await page.locator('.fc-all-map').click();
-  await page.locator('svg.map').waitFor({ timeout: 12000 });
+  await page.locator('.map-frame .map').waitFor({ timeout: 12000 });
   await sleep(600);
   const r = await page.evaluate(() => ({ hash: location.hash, back: !document.getElementById('back').hidden, top: document.querySelector('#view > .page').mapApi.cover().top, chips: [...document.querySelectorAll('.chip-go')].map((b) => b.textContent.trim()) }));
   const want = ['웨스트', '센트럴', '노스', '사우스', '베네시안 A-D'];
   const ok = r.hash === '#/map' && want.every((w) => r.chips.includes(w)) && !r.back && !(await failedView());
   return { status: ok ? '됨' : '안 됨', note: `칩 ${r.chips.length}개 · 뒤로 ${r.back ? '있음' : '없음'} · 지도 위 가림 ${r.top}px(인터넷 없음 줄 포함)` };
 });
-const viewBox = () => page.evaluate(() => document.querySelector('#view > .page')?.mapApi?.view?.slice() || null);
+// 지금 지도의 크기(1m가 몇 px인가). 3D로 열렸든 2D로 열렸든 같은 값으로 잰다.
+const zoomOf = () => page.evaluate(() => document.querySelector('#view > .page')?.mapApi?.camera?.().k ?? null);
 await step('지도', '확대 · 축소 단추로 크기가 바뀐다', async () => {
-  const a = await viewBox();
-  await page.evaluate(() => document.querySelector('.mapx button[aria-label="크게"]').click()); await sleep(600);
-  const b = await viewBox();
-  await page.evaluate(() => document.querySelector('.mapx button[aria-label="작게"]').click()); await sleep(600);
-  return a && b && (b[2] - b[0]) < (a[2] - a[0]);
+  const a = await zoomOf();
+  await page.evaluate(() => document.querySelector('.mapx button[aria-label="크게"]').click()); await sleep(700);
+  const b = await zoomOf();
+  await page.evaluate(() => document.querySelector('.mapx button[aria-label="작게"]').click()); await sleep(700);
+  const c = await zoomOf();
+  return { status: a && b > a * 1.05 && c < b * 0.95 ? '됨' : '안 됨', note: `1m = ${a?.toFixed(3)} → ${b?.toFixed(3)} → ${c?.toFixed(3)}px` };
 });
 await step('지도', '홀 칩(노스)을 누르면 그 홀로 간다', async () => {
-  const a = await viewBox();
-  await page.getByRole('button', { name: '노스', exact: true }).click(); await sleep(900);
-  const b = await viewBox();
-  return a && b && (b[2] - b[0]) < (a[2] - a[0]);
+  const a = await zoomOf();
+  await page.getByRole('button', { name: '노스', exact: true }).click(); await sleep(1100);
+  const b = await zoomOf();
+  return { status: a && b > a * 1.05 ? '됨' : '안 됨', note: `1m = ${a?.toFixed(3)} → ${b?.toFixed(3)}px` };
 });
 await step('지도', '지도 안 찾기: 회사 이름을 적으면 결과가 나오고, 누르면 그 부스로 가고 회사 카드(이름 · 부스 · 고르기)가 올라온다', async () => {
   await page.locator('.find-field input').fill('samsung');
@@ -297,16 +304,19 @@ await step('지도', '길 안내: 내 위치(GPS)를 잡으면 선 · 남은 거
   return { status: /\d+m|km/.test(t) && /걸어서 \d+분/.test(t) ? '됨' : '일부', note: t.replace(/\n/g, ' · ').slice(0, 80) };
 });
 await page.getByRole('button', { name: '끝내기' }).click().catch(() => {});
-await step('지도', '3D 지도(누를 때만 불러오는 조각 map3d.js)가 열린다', async () => {
+await step('지도', '지도는 3D로 먼저 열린다(지도 화면에서 불러오는 조각 map3d.js, R82). "2D" 단추로 2D가 되고 "3D" 단추로 돌아온다', async () => {
   await go('#/map', '지도 3D');
-  await page.locator('svg.map').waitFor({ timeout: 12000 });
-  await page.getByRole('button', { name: /3D/ }).first().click();
-  await page.locator('.map-frame canvas').waitFor({ timeout: 10000 });
-  return true;
+  await page.locator('.map-frame canvas.map').waitFor({ timeout: 12000 });
+  const drawn = await page.evaluate(() => Number(document.querySelector('.map-frame canvas.map').dataset.faces));
+  await page.getByRole('button', { name: '2D 지도로 보기' }).click();
+  await page.locator('.map-frame svg.map').waitFor({ timeout: 10000 });
+  await page.getByRole('button', { name: '3D 지도로 보기' }).click();
+  await page.locator('.map-frame canvas.map').waitFor({ timeout: 10000 });
+  return { status: drawn > 100 ? '됨' : '안 됨', note: `그린 면 ${drawn}` };
 });
 await step('지도', '지도 위의 내 위치 · 부스 번호로 맞추기', async () => {
   await go('#/map', '지도 내 위치');
-  await page.locator('svg.map').waitFor();
+  await page.locator('.map-frame .map').waitFor();
   await page.evaluate(() => document.querySelector('#view > .page').mapApi.menu('full')); await sleep(500);
   const fit = page.locator('form.inline:not(.nav-form)', { has: page.locator('input[placeholder^="가까운 부스 번호"]') });
   await fit.locator('input').fill('14731');
@@ -533,7 +543,7 @@ await step('판 바뀜', '새 판을 받는 도중에 끊기면(담는 파일 �
   // 이제 완전히 끊고 열어 본다
   await ctx.setOffline(true); net.up = false; offlineNow = true;
   await go('#/map', '판 바뀜 뒤 지도');
-  await page.locator('svg.map').waitFor({ timeout: 10000 });
+  await page.locator('.map-frame .map').waitFor({ timeout: 10000 });
   const bandShown = await page.evaluate(() => !document.getElementById('update').hidden);
     fact('끊긴 새 판 때문에 "새 판이 있다" 띠가 뜨나', String(bandShown));
   return { status: stillOld && reg && !bandShown ? '됨' : '안 됨', note: `담긴 판 ${keys.length}개 · 홀 자료 ${net.failed.length}번 끊음` };
@@ -548,7 +558,7 @@ await step('판 바뀜', '새 판을 끝까지 받아도 "다시 열기"를 누�
   await page.locator('#update:not([hidden])').waitFor({ timeout: 20000 });
   await ctx.setOffline(true); net.up = false; offlineNow = true;
   await go('#/map', '판 바뀜 뒤 새로 열기');
-  await page.locator('svg.map').waitFor({ timeout: 10000 });
+  await page.locator('.map-frame .map').waitFor({ timeout: 10000 });
   const band = await page.locator('#update:not([hidden])').waitFor({ timeout: 8000 }).then(() => true, () => false);
   const v = await pageVersion();
   const sizes = await cacheSizes();

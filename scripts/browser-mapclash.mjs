@@ -79,6 +79,8 @@ for (const engine of ['chromium', 'webkit']) {
       put('interests.v1', items);
       put('hometip.v1', { closed: true });
       put('mapHint.v1', 1); put('mapRough.v1', 1);
+      // 이 시험은 2D 지도의 글자 겹침을 본다. 지도는 3D로 먼저 열리므로(R82) "2D를 골라 둔 폰"으로 둔다.
+      put('mapMode.v1', '2d');
     }, [INTERESTS, theme]);
     const page = await ctx.newPage();
     const errs = [];

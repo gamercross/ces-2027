@@ -13,7 +13,7 @@ const dayKo = (date) => { const [, m, d] = date.split('-').map(Number); const w 
 export function placeLink(places, text) {
   const t = (text || '').trim();
   if (!t) return null;
-  const known = [...(places.cityPlaces || []), ...places.places].find((p) => p.ko === t || p.en === t);
+  const known = [...(places.cityPlaces || []), ...places.places].find((p) => p.ko === t || p.en === t || p.was === t);
   if (known?.maps?.address) return places.mapsUrls.search.replace('{query}', encodeURIComponent(`${known.maps.query}, ${known.maps.address}`));
   if (known) return mapsLink(places, known);
   return places.mapsUrls.search.replace('{query}', encodeURIComponent(`${t}, Las Vegas`));
