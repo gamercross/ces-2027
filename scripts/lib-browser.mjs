@@ -113,13 +113,15 @@ export async function run({ title, timeout = 20000, prepare }, body) {
     const left = (m) => engine === 'webkit' && m.includes(new URL(site.url).host) && m.includes('due to access control checks');
     // 폰 하나. 자바스크립트 오류 · CSP 위반 · 밖으로 나간 요청을 모두 모은다. 폰마다 저장소가 따로다.
     // 지도는 3D로 먼저 열린다(R82). 2D 지도를 보는 시험이 많아, 따로 말하지 않으면 "2D를 골라 둔 폰"으로 연다(map: '2d' — 사람이 2D 단추를 누른 것과 같은 저장값). 3D로 먼저 열리는 것을 보는 시험은 map: 'auto'.
-    const phone = async ({ width = 390, height = 844, init, initArg, map = '2d', ...rest } = {}) => {
+    // 앱에는 날마다 볼 차례가 들어 있어(R93) 지도에 번호가 선다. 번호와 상관없는 손짓 · 자리만 재는 시험은 route: false — 동선을 비운 폰(사람이 "동선": [] 파일을 넣은 것과 같은 저장값)으로 연다.
+    const phone = async ({ width = 390, height = 844, init, initArg, map = '2d', route = true, ...rest } = {}) => {
       const context = await browser.newContext({ viewport: { width, height }, locale: 'ko-KR', ...rest });
       contexts.push(context);
       context.setDefaultTimeout(timeout);
       await context.exposeBinding('__violation', (_, v) => errors.push(`CSP 위반 ${v}`));
       await context.addInitScript(() => document.addEventListener('securitypolicyviolation', (e) => window.__violation(`${e.violatedDirective} ${e.blockedURI}`)));
       if (map === '2d') await context.addInitScript(() => { try { localStorage.setItem('ces2027.mapMode.v1', JSON.stringify('2d')); } catch { /* 빈 쪽에서는 저장소가 없다 */ } });
+      if (!route) await context.addInitScript(() => { try { if (localStorage.getItem('ces2027.stops.v1') == null) localStorage.setItem('ces2027.stops.v1', JSON.stringify({ 비움: true })); } catch { /* 빈 쪽에서는 저장소가 없다 */ } });
       if (init) await context.addInitScript(init, initArg);
       context.on('request', (r) => { const u = r.url(); if (!u.startsWith(site.url) && !/^(data|blob|about):/.test(u)) outside.push(u); });
       // 빈 쪽(about:blank)에서 시험이 넣은 글이 낸 오류는 앱 것이 아니라서 세지 않는다.

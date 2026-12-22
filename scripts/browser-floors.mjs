@@ -36,7 +36,7 @@ await run({ title: 'floors', timeout: 30000, prepare }, async (t) => {
   const api = (page, fn, arg) => page.evaluate(([src, a]) => { const p = document.querySelector('#view > .page'); return new Function('m', 't', 'a', `return (${src})(m, t, a)`)(p.mapApi, p.three, a); }, [fn.toString(), arg]);
   const settle = (page, ms = 900) => page.waitForTimeout(ms);
   const open = async (width, map, interests = []) => {
-    const phone = await t.phone({ width, height: width === 375 ? 812 : 932, map: map === '3d' ? 'auto' : '2d', hasTouch: true, deviceScaleFactor: 2,
+    const phone = await t.phone({ width, height: width === 375 ? 812 : 932, map: map === '3d' ? 'auto' : '2d', route: false, hasTouch: true, deviceScaleFactor: 2,
       init: (list) => { try { localStorage.setItem('ces2027.interests.v1', JSON.stringify(list)); localStorage.setItem('ces2027.mapRough.v1', '1'); localStorage.setItem('ces2027.mapHint.v1', '1'); } catch { /* 빈 쪽 */ } }, initArg: interests });
     await phone.page.goto(`${t.url}#/map`);
     await phone.page.locator(map === '3d' ? '.map-frame canvas.map' : '.map-frame svg.map').waitFor();

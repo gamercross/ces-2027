@@ -626,7 +626,16 @@ export function create(L, places, on = {}) {
       }
     }
     if (level === 'campus') {
-      for (const { c, poly } of campuses) cands.push({ id: `c:${c.k}`, x: poly.reduce((a, q) => a + q[0], 0) / 4, y: Math.min(...poly.map((q) => q[1])) - LABEL, text: c.ko, size: LABEL + 1, prio: 100, anchor: 'middle' });
+      for (const { c, poly } of campuses) {
+        const xs = poly.map((q) => q[0]), ys = poly.map((q) => q[1]), x = xs.reduce((a, b) => a + b, 0) / 4, size = LABEL + 1;
+        const name = { group: `c:${c.k}`, text: c.ko, size, anchor: 'middle' };
+        cands.push({ ...name, id: `c:${c.k}`, x, y: Math.min(...ys) - LABEL, prio: 100 });
+        // 날마다의 차례(R93)를 보일 때는 번호가 캠퍼스 위를 덮는다: 위가 막히면 이름을 아래 가장자리(가운데 → 오른쪽 → 왼쪽)나 오른쪽에 놓아 어디인지는 남긴다.
+        if (scene.route) {
+          const x0 = Math.min(...xs), x1 = Math.max(...xs), low = Math.max(...ys) + LABEL;
+          [[x, low], [x0 + (x1 - x0) * 0.75, low], [x0 + (x1 - x0) * 0.75, low + LABEL * 1.5], [x0 + (x1 - x0) * 0.25, low], [x1 + c.ko.length * size * 0.5, (Math.min(...ys) + Math.max(...ys)) / 2]].forEach(([px, py], i) => cands.push({ ...name, id: `c:${c.k}:${i}`, x: px, y: py, prio: 99 - i }));
+        }
+      }
     }
     // 모노레일(점선, 뜬 높이) · 정거장 · 실내 통로 · 계단 · 에스컬레이터 · 승강기 · 화장실 · 출입구(홀 단계부터).
     // 모노레일: 기둥 위의 가로 마디 줄(뜬 높이). 역은 아래의 장소 표시가 맡는다(타는 곳의 높이가 글자로 있다).

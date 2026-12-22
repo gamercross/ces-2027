@@ -4,7 +4,7 @@
 import { run } from './lib-browser.mjs';
 
 await run({ title: 'map' }, async (t) => {
-  const { page } = await t.phone();
+  const { page } = await t.phone({ route: false }); // 갈 곳이 아직 없는 폰: 홀로 가까이 가야 그 홀 자료를 받는다
   const URL = t.url;
   const info = [];
   const check = t.check;

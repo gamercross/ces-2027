@@ -683,6 +683,7 @@ export async function render({ rest = [] } = {}) {
   // ---- 자료가 들어온 뒤: 관심 회사 번호 점과 선, 랜드마크, 점 · 글자
   // 지도의 번호: 그 날의 동선(R85)이 먼저, 그 날로 정해 둔 관심 회사는 그 뒤 번호로 잇는다. 동선에 든 부스의 관심 회사는 번호를 두 번 찍지 않는다.
   const stopPlaceOf = (k) => placeBy.get(k) || L.city.find((p) => p.k === k); // 전시장 밖 공개 장소(places.json의 cityPlaces)도 장소 기호로 받는다
+  let everyDay = false;            // "모두 보기"를 눌렀다
   let stopsMine = false;           // 폰에 넣은 동선인가(아니면 앱에 든 차례, R93)
   function readPins() {
     stopsMine = getMyStops().length > 0;
@@ -708,7 +709,13 @@ export async function render({ rest = [] } = {}) {
     rebuildChips();
   }
   // 넣은 동선이 있는 날을 골랐으면 그 날 것만 보인다(정류장이 많아 다른 날 번호 · 선이 겹치면 길이 안 읽힌다). 아니면 다른 날은 흐리게 둔다.
-  const shownPins = () => (stopList.some((p) => p.day === dayFocus) ? pins.filter((p) => p.day === dayFocus) : pins);
+  // 앱에 든 차례만 있는 폰(R93)은 날을 안 골랐을 때 하루치 차례(오늘이나 다가오는 날)만 보인다: 누구나 이 화면으로 시작하는데 사흘 번호 70여 개가 겹치면 하나도 못 읽는다. "모두 보기"를 누르면 다 보인다. 내가 고른 회사는 늘 보인다.
+  const shownPins = () => {
+    if (stopList.some((p) => p.day === dayFocus)) return pins.filter((p) => p.day === dayFocus);
+    if (dayFocus != null || stopsMine || everyDay || !stopList.length) return pins;
+    const day = stopsDay();
+    return pins.filter((p) => !p.stop || p.day === day);
+  };
   function drawPins() {
     pinLayer.replaceChildren(...shownPins().map((pin) => {
       const g = svg('g', { 'data-pin': pin.id, 'data-bw': pin.w || 0, 'data-bd': pin.d || 0, role: 'button', tabindex: 0, 'aria-label': `${pin.no}번 ${pin.name}` },
@@ -1186,13 +1193,22 @@ export async function render({ rest = [] } = {}) {
     };
     const todo = list.filter((p) => !p.seen), done = list.filter((p) => p.seen);
     const wasOpen = !!stopsPart.querySelector('.stops-done')?.open;
+    // 판을 내려 아래 글을 보는 중에 차례가 길어지거나 짧아져도(자정에 날이 바뀔 때) 보던 글은 화면에서 그 자리다. 브라우저의 맞춤(overflow-anchor)은 바뀌는 줄이 화면에 걸쳐 있으면 듣지 않아, 잠깐 끄고 여기서 맞춘다.
+    const box = stopsPart.closest('.sheet-body'), next = stopsPart.nextElementSibling;
+    const at = box?.scrollTop > 0 && next && next.getBoundingClientRect().top < box.getBoundingClientRect().bottom ? next.getBoundingClientRect().top : null;
+    if (at != null) box.style.overflowAnchor = 'none';
     stopsPart.replaceChildren(...[el('h2', { text: `${dayName(day)} 동선 ${list.length}곳` }),
       todo.length ? el('div', { class: 'pick-list' }, todo.map(row)) : el('p', { class: 'note', text: '이 날 차례를 다 돌았다.' }),
       done.length ? el('details', { class: 'more stops-done', open: wasOpen }, el('summary', { text: `다녀온 곳 ${done.length}곳` }), el('div', { class: 'pick-list' }, done.map(row))) : null,
       stopsMine ? null : el('p', { class: 'note stops-from' }, '앱에 들어 있는 차례다. 모이는 때와 곳은 ', el('a', { href: '#/prep/list', text: '내 목록' }), '에 파일을 넣으면 보인다.')].filter(Boolean));
+    if (at != null) {
+      box.scrollTop += next.getBoundingClientRect().top - at;
+      requestAnimationFrame(() => requestAnimationFrame(() => { box.style.overflowAnchor = ''; }));
+    }
   }
   // 날을 고른다(위의 날 칩 · 가기 전 준비의 "지도에서 보기"): 그 날의 번호와 선만 진하게, 판에는 그 날의 차례(위 한 줄의 "차례"로 연다). 지도는 그 날 간 곳이 다 들어오게 맞춘다.
   function pickDay(day) {
+    everyDay = false;
     dayFocus = day;
     focusToday = day === nowDay();
     sheet.close();
@@ -2292,7 +2308,7 @@ export async function render({ rest = [] } = {}) {
   }
   // 아래 띠: 안내 중이면 목적지 · 남은 거리 · 걷는 시간 · 방향, 아니면 "다음 갈 곳"에서 안내를 시작한다.
   let navKey = '';
-  let navShown = null; // 판이 이미 안내하고 있는 곳
+  let navShown = null; // 아래 띠가 이미 말하고 있는 것: 「갈래:곳」(안내 중 · 다음 갈 곳)
   let navMaps = null; // 판에 구글맵 단추가 서 있는 회사(없으면 null)
   function paintNav() {
     // 카드가 올라와 있으면 판의 머리 줄(다음 갈 곳 · 길 안내)은 쉰다.
@@ -2306,7 +2322,7 @@ export async function render({ rest = [] } = {}) {
       const pin = nx ? pins.find((p) => p.id === nx.id && !p.seen) : null;
       if (pin) { target = targetOf(pin); kind = 'next'; }
     }
-    if (!target) { if (!navbar.hidden || menuTitle.hidden) { navbar.hidden = true; menuTitle.hidden = false; viewTitle.hidden = true; sheet.refit(); coverCache = null; recenter(0); } navKey = ''; navMaps = null; boothForm.hidden = false; return; }
+    if (!target) { if (!navbar.hidden || menuTitle.hidden) { navbar.hidden = true; navShown = null; menuTitle.hidden = false; viewTitle.hidden = true; sheet.refit(); coverCache = null; recenter(0); } navKey = ''; navMaps = null; boothForm.hidden = false; return; }
     const est = at ? navEstimate(target, where, at) : null;
     // 전시장 밖(라스베이거스 밖이거나 전시장 사이)이면 지도에 내 자리를 찍지 못한다. 그 까닭을 띠에 말한다.
     const outside = !est && where?.by === 'gps' && where.inside === false;
@@ -2354,10 +2370,10 @@ export async function render({ rest = [] } = {}) {
     navbar.hidden = false;
     menuTitle.hidden = true;
     viewTitle.hidden = false;
-    // 머리 줄의 높이가 바뀌었으면 판의 한 줄 높이를 다시 잰다. 안내하는 동안 글이 한 줄 늘거나 줄었다고 지도를 옮기지는 않는다(사람이 누르지 않은 이동).
+    // 머리 줄의 높이가 바뀌었으면 판의 한 줄 높이를 다시 잰다. 같은 곳을 두고 글이 한 줄 늘거나 줄었다고 지도를 옮기지는 않는다(사람이 누르지 않은 이동): 안내하는 동안에도, 걷는 동안 「다음 갈 곳」의 글이 바뀔 때도.
     const still = holdStill;
-    if (kind === 'nav' && navShown === target.id) holdStill = true;
-    navShown = kind === 'nav' ? target.id : null;
+    if (navShown === `${kind}:${target.id}`) holdStill = true;
+    navShown = `${kind}:${target.id}`;
     sheet.refit(); coverCache = null;
     recenter(0);
     holdStill = still;
@@ -2396,7 +2412,7 @@ export async function render({ rest = [] } = {}) {
     daybar.replaceChildren(
       el('span', { class: 'daybar-text', text: `${ko} ${n}곳만 보는 중` }),
       ...(route ? [el('button', { class: 'pick', type: 'button', text: '차례', 'aria-label': '차례 보기', onclick: () => { if (sheet.kind() !== 'menu') sheet.close(); sheet.setState('half'); } })] : []),
-      el('button', { class: 'pick', type: 'button', text: '모두 보기', onclick: () => { dayFocus = null; focusToday = false; paintDayBar(); drawPins(); drawMe(); paintStops(); paintChips(); } }));
+      el('button', { class: 'pick', type: 'button', text: '모두 보기', onclick: () => { dayFocus = null; focusToday = false; everyDay = true; paintDayBar(); drawPins(); drawMe(); paintStops(); paintChips(); } }));
     daybar.hidden = false;
     measure();
   }

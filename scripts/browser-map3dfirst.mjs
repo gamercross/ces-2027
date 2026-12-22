@@ -185,6 +185,7 @@ await run({ title: 'map3dfirst', timeout: 25000 }, async (t) => {
   const put = (where) => page.evaluate(([list, wh]) => {
     localStorage.setItem('ces2027.profile.v1', JSON.stringify({ nick: '시험', tag: 'stu', line: '', github: '', discord: '' }));
     localStorage.setItem('ces2027.interests.v1', JSON.stringify(list));
+    localStorage.setItem('ces2027.stops.v1', JSON.stringify({ 비움: true })); // 여기부터는 고른 다섯 곳만 있는 폰(앞은 앱에 든 차례가 있는 폰, R93)
     if (wh) localStorage.setItem('ces2027.where.v1', JSON.stringify(wh));
   }, [seed.list, where]);
   await put(null);

@@ -50,6 +50,26 @@ await run({ title: 'ourroute', timeout: 15000 }, async (t) => {
     const stored = await page.evaluate(() => Object.keys(localStorage).filter((k) => /stops/.test(k)));
     check(stored.length === 0, `빈 폰: 앱에 든 차례를 폰에 적지 않는다 (${stored.join(', ') || '없음'})`);
 
+    // 날을 안 고르면 하루치만, "모두 보기"를 누르면 사흘 다
+    const pinned = () => page.locator('[data-pin^="stop:"]').count();
+    await page.evaluate(() => sessionStorage.clear());
+    await cold(page, '#/map');
+    await until(page, async () => (await pinned()) > 0);
+    await page.waitForTimeout(500);
+    const oneDay = await pinned();
+    await page.locator('.chip-go[data-day="1"]').click();
+    await page.locator('.daybar').getByRole('button', { name: '모두 보기' }).click();
+    const every = await pinned(), sum = OUR_ROUTE.reduce((a, d) => a + d.줄.length, 0);
+    check(oneDay === OUR_ROUTE[0].줄.length && every === sum, `빈 폰: 지도를 처음 열면 하루치 번호만(${oneDay}개), "모두 보기"를 누르면 사흘 다 보인다(${every}개)`);
+
+    // 폰에 적어 둔 그 날 일정은 앱에 든 차례와 함께 보인다(사라지지 않는다)
+    await page.evaluate(() => localStorage.setItem('ces2027.events.v1', JSON.stringify([{ id: 'e1', date: '2027-01-06', from: '18:30', to: '19:30', name: '지어낸 옛 일정', place: '지어낸 자리' }])));
+    await cold(page, '#/trip');
+    await page.locator('.trip-page').waitFor();
+    const both = await page.evaluate(() => document.querySelector('.trip-page').innerText);
+    check(both.includes('지어낸 옛 일정') && both.includes(OUR_ROUTE[0].줄[0].글), '일정·준비: 폰에 적어 둔 일정과 앱에 든 차례가 함께 보인다');
+    await page.evaluate(() => localStorage.removeItem('ces2027.events.v1'));
+
     // ---- 2. 다녀왔다
     await openDay(page, 1);
     const [a, b] = OUR_ROUTE[0].줄;
@@ -64,6 +84,34 @@ await run({ title: 'ourroute', timeout: 15000 }, async (t) => {
     const trip = await page.evaluate(() => [...document.querySelectorAll('.trip-order .trip-row')].map((r) => ({ id: r.dataset.row, mark: r.dataset.mark, text: r.textContent })));
     check(trip.map((r) => r.id).join() === OUR_ROUTE[0].줄.map((s) => s.id).join() && trip.filter((r) => r.mark).map((r) => r.id).join() === b.id && /다녀옴/.test(trip[0].text), `일정·준비: 같은 차례가 서고 "다음 갈 곳"은 ${trip.find((r) => r.mark)?.id} 하나다 (${trip.length}줄)`);
     await t.shot(page, '2-일정');
+    await context.close();
+  };
+
+  // ---- 2-나. 켠 채 자정을 넘기면 다음 날 차례로 넘어가고 지도는 그대로다
+  const midnight = async () => {
+    const { page, context } = await phone({ init: () => {
+      const Real = Date; window.__shift = Number(sessionStorage.getItem('test.shift')) || 0;
+      window.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(Real.now() + window.__shift); } static now() { return Real.now() + window.__shift; } };
+    } });
+    await cold(page, '#/map');
+    await page.evaluate((ms) => sessionStorage.setItem('test.shift', String(ms)), Date.parse('2027-01-06T23:00:00-08:00') - Date.now());
+    await page.reload();
+    const now = () => page.evaluate(() => ({ next: document.querySelector('.stop-row[aria-current="true"]')?.dataset.stop, n: document.querySelectorAll('.stop-row').length, pins: document.querySelectorAll('[data-pin^="stop:"]').length, view: [...document.querySelector('#view > .page').mapApi.view].map((v) => Math.round(v)).join() }));
+    await until(page, async () => { const a = await now().catch(() => ({})); return a.n === OUR_ROUTE[0].줄.length && a.pins === a.n; });
+    // 판을 다 올려 차례 아래의 「내 위치」를 보고 있다: 다음 날 차례가 길거나 짧아도 보던 글은 화면에서 그 자리다
+    await page.evaluate(() => document.querySelector('#view > .page').mapApi.menu('full'));
+    await page.waitForTimeout(700);
+    await page.evaluate(() => { const box = document.querySelector('.sheet-body'); box.scrollTop += document.querySelector('.stops-part').nextElementSibling.getBoundingClientRect().top - box.getBoundingClientRect().top - 60; });
+    await page.waitForTimeout(500);
+    const seat = () => page.evaluate(() => Math.round(document.querySelector('.stops-part').nextElementSibling.getBoundingClientRect().top));
+    const s0 = await seat();
+    const a = await now();
+    await page.evaluate(() => { window.__shift += 10 * 3600e3; document.dispatchEvent(new Event('visibilitychange')); });
+    await until(page, async () => { const x = await now(); return x.next === OUR_ROUTE[1].줄[0].id && x.pins === x.n; }, 6000);
+    await page.waitForTimeout(400);
+    const b = await now(), s1 = await seat();
+    check(Math.abs(s1 - s0) <= 2, `그때 판에서 보던 글(차례 아래)은 화면에서 그 자리다 (${s0} → ${s1} · 차례 ${a.n}줄 → ${b.n}줄)`);
+    check(a.next === OUR_ROUTE[0].줄[0].id && b.next === OUR_ROUTE[1].줄[0].id && b.n === OUR_ROUTE[1].줄.length && b.pins === b.n && a.view === b.view, `켠 채 자정을 넘기면 차례 · 번호가 다음 날 것으로 바뀌고 지도는 그 자리다 (${a.next} ${a.pins}개 → ${b.next} ${b.pins}개 · 보는 곳 ${a.view === b.view ? '같다' : '다르다'})`);
     await context.close();
   };
 
@@ -98,7 +146,7 @@ await run({ title: 'ourroute', timeout: 15000 }, async (t) => {
     check(JSON.stringify(await mine(page)) === k0, '넣고 빼고 비워도 체크 · 기록 · 대화 · 관심 · 다녀온 표시가 그대로다');
     await context.close();
   };
-  await Promise.all([empty(), filed()]); // 폰마다 저장소가 따로라 나란히 본다
+  await Promise.all([empty(), midnight(), filed()]); // 폰마다 저장소가 따로라 나란히 본다
 
   // ---- 4 · 5. 회사 카드와 인터넷 끊기
   {

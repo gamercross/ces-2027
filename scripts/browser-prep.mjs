@@ -24,7 +24,7 @@ const SMALL_TEXT = (root) => {
 await run({ title: 'prep', timeout: 45000 }, async (t) => {
   const check = t.check;
   const open = async (size) => {
-    const made = await t.phone(size);
+    const made = await t.phone({ route: false, ...size });
     await made.page.clock.setFixedTime(NOW);
     return made;
   };
@@ -478,7 +478,7 @@ await run({ title: 'prep', timeout: 45000 }, async (t) => {
 
   // 참관 · 정해진 것: 날이 든 참관 묶음은 다음 날이 열려 있고, 맨 끝 칩을 골라도 칩이 화면 안에 보인다
   await page.locator('.prep-tabs .seg[data-tab="plan"]').click();
-  const plan = await page.evaluate(() => ({ open: document.querySelector('.prep-fold[data-id="p-1"] details').open, main: document.querySelector('.prep-fold[data-id="p-1"] .prep-fmain').textContent, picks: document.querySelector('.prep-picks').textContent, hint: !!document.querySelector('.prep-hint') }));
+  const plan = await page.evaluate(() => ({ open: document.querySelector('.prep-fold[data-id="p-1"] details').open, main: document.querySelector('.prep-fold[data-id="p-1"] .prep-fmain').textContent, picks: document.querySelector('.prep-picks:not(.prep-stops)').textContent, hint: !!document.querySelector('.prep-hint') }));
   await cold('#/prep/ot');
   await page.locator('.prep-fold[data-id="o-1"]').waitFor();
   await settle(150);

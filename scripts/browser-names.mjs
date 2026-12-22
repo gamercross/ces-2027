@@ -144,7 +144,7 @@ await run({ title: 'names', timeout: 15000 }, async (t) => {
     const cell = await a.page.evaluate(() => [...document.querySelectorAll('rect[data-mine]')].map((n) => [n.getAttribute('fill'), n.getAttribute('stroke'), getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()]));
     check(cell.length >= 1 && cell.every(([f, s, c]) => s === c && f !== c), `담은 회사의 칸은 분야 색 그대로, 강조색 테를 두른다 (${cell[0]?.join(' · ')})`);
     await a.context.close();
-    const b = await phoneWith({ width: 430, height: 932 });
+    const b = await phoneWith({ width: 430, height: 932, route: false });
     await open(b.page);
     const e = await goHall(b.page, '노스');
     check(foreign(e.texts).length === 0 && e.texts.some((x) => /노스/.test(x)), `아무것도 안 담은 폰: 홀 이름만 보인다 (${e.texts.join(' / ')})`);
