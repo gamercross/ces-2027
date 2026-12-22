@@ -17,7 +17,7 @@ import { findBooth, fixProblem, nearBooth, nearestArea, nearestCampus } from '..
 import { nextStop, splitBooth } from '../route.js';
 import { dayByKey, dayKeyOf, dayList, dayRank } from '../days.js';
 import { placed, stopPins } from '../stops.js';
-import { companyAt, introOf } from '../intros.js';
+import { companyAt, introOf, stopIntro } from '../intros.js';
 import { boardText, partDash, partWidth, partsOf, rideNear, rideSpots, WAYS, wayLine, wayNames, wayOf, waySample } from '../ways.js';
 import { markLayer, placeMarks, rideLabel } from '../planmarks.js';
 import { attachImage } from '../company-image.js';
@@ -1144,9 +1144,10 @@ export async function render({ rest = [] } = {}) {
     three?.chooseBooth(chosenBooth);
     const maps = stopMaps(p);
     const firm = companyAt(s.글, boothEx.get(t.key)); // 여럿이 같이 쓰는 부스에서 어느 회사인지 모르면 없다
+    const what = stopIntro(s.글, boothEx.get(t.key));
     sheet.open(el('div', { class: 'card stop-card' },
       el('div', { class: 'card-head' }, el('h2', { text: `${p.no} · ${s.글}` }),
-        firm ? whatLine(firm, t.key) : null,
+        what ? el('p', { class: 'card-what' }, tie(what)) : firm ? fieldLine([firm], t.key) : null,
         el('p', { class: 'card-where' }, tie([s.때, stopWhere(p)].filter(Boolean).join(' · '))),
         el('p', { class: 'card-tags' },
           s.공식 ? el('span', { class: 'tag mint', text: '공식 일정' }) : null,
@@ -1185,10 +1186,10 @@ export async function render({ rest = [] } = {}) {
     // 다음 한 곳이 가장 먼저 읽히게(R93): 그 줄만 크게, 한 줄 소개와 함께. 다녀온 곳은 아래에 접는다(번호는 그대로).
     const goal = list.find((p) => !p.seen && placed(p)) || list.find((p) => !p.seen);
     const row = (p) => {
-      const firm = p === goal ? companyAt(p.stop.글, boothEx.get(targetOf(p).key)) : null;
+      const what = p === goal ? stopIntro(p.stop.글, boothEx.get(targetOf(p).key)) : '';
       return el('button', { class: 'pick-row stop-row', type: 'button', 'data-stop': p.stop.id, 'aria-current': p === goal ? 'true' : null, onclick: () => openStop(p) },
         el('b', {}, tie([p.no, p.stop.때, p.stop.글].filter(Boolean).join(' · '))),
-        firm && introOf(firm[0]) ? el('span', { class: 'stop-what' }, tie(introOf(firm[0]))) : null,
+        what ? el('span', { class: 'stop-what' }, tie(what)) : null,
         el('span', {}, tie([p === goal ? '다음 갈 곳' : p.seen ? '다녀옴' : '', p.stop.공식 ? '공식 일정' : '', wayLine(p.stop.탈것), stopWhere(p), ...stopExtra(p)].filter(Boolean).join(' · '))));
     };
     const todo = list.filter((p) => !p.seen), done = list.filter((p) => p.seen);

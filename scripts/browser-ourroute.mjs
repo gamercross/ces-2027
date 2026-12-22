@@ -9,7 +9,7 @@
 
 import { run, SPLIT_WORDS } from './lib-browser.mjs';
 import { OUR_ROUTE } from '../web/ourroute.js';
-import { introIds, introOf } from '../web/intros.js';
+import { introIds, introOf, stopIntro } from '../web/intros.js';
 
 const TZ = 'America/Los_Angeles';
 const FILE = { 이름: '지어낸 동선', 동선: [{ 날: '2027-01-06', 줄: [{ id: 'z1', 때: '09:40', 글: '연습 모임', 장소: 'LVCC_N' }, { id: 'd7-nvidia', 때: '10:50', 글: '연습 회사', 부스: 'FT-02@FONT', 탈것: '걸어서' }, { id: 'z2', 때: '12:20', 글: '연습 도시락' }] }] };
@@ -174,6 +174,15 @@ await run({ title: 'ourroute', timeout: 15000 }, async (t) => {
     const stop = await page.evaluate(() => document.querySelector('.stop-card .card-head').children[1].textContent);
     check(stop === introOf(ex.find((r) => r[1] === 'Waymo')[0]), `차례에 있는 회사의 카드도 소개가 먼저다 ("${stop}")`);
     await t.shot(page, '3-차례 카드');
+    // 부스 번호가 CES 자료에 없는 회사도, 이름으로 아는 곳이면 소개가 나온다. 여럿이 같이 쓰는 부스는 지어내지 않는다.
+    for (const [id, name] of [['d6-teradar', 'Teradar'], ['d6-kotra1', '통합한국관 (62805)']]) {
+      await openDay(page, 1);
+      await page.locator('.daybar').getByRole('button', { name: '차례 보기' }).click();
+      await page.locator(`.stop-row[data-stop="${id}"]`).click();
+      await page.locator('.stop-card').waitFor();
+      const got = await page.evaluate(() => [...document.querySelectorAll('.stop-card .card-what')].map((p) => p.textContent).join('|'));
+      check(got === stopIntro(name, []), `자료에 회사가 하나로 없는 정류장 ${name}: ${got ? `"${got}"` : '소개를 비워 둔다'}`);
+    }
     await cold(page, '#/find');
     await page.locator('.fc-choose .fc-item').first().waitFor();
     const total = await page.locator('.fc-choose p[role="status"]').textContent();
