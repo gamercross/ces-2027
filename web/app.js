@@ -2,7 +2,7 @@
 // 아래 탭은 넷이다: 지도 탭(고른 회사 → 홀 지도의 부스 자리) · 일정·준비 탭(날짜별 일정과 챙길 것, 12/20) · 내 기록 탭(한 줄 기록 · 파일로 받기) · 명함 탭(내 명함 QR).
 // 갈 곳 · 설정 화면은 뺐다. 폰에 이미 남긴 일기(내 기록에 그대로 보인다) · 후기 · 만난 사람 자료는 그대로 둔다.
 
-import { getDiary, getFuture, getInterests, getPrepDone, getPrepExtra, getPrepList, getProfile, getStops } from './store.js';
+import { getDiary, getFuture, getInterests, getPrepDone, getPrepExtra, getPrepList, getProfile, getMyStops } from './store.js';
 import { getSettings } from './data.js';
 import { closeBand, healOnce, keepData, offline, reopen, startOffline } from './offline.js';
 import { failed, frame, loading, missing } from './frame.js';
@@ -118,7 +118,7 @@ async function show() {
     if (name === 'got' && !getProfile()) return; // 명함만 보러 온 폰에는 앱을 담지 않는다
     startOffline();
     // 남길 것(명함 · 고른 회사 · 챙길 것 · 내 기록)이 생긴 뒤에만 폰에 "저절로 지우지 말아 달라"고 부탁한다.
-    if (getProfile() || getInterests().length || getPrepList() || getStops().length || getPrepExtra().length || Object.keys(getPrepDone()).length || getDiary().length || Object.keys(getFuture()).length) keepData();
+    if (getProfile() || getInterests().length || getPrepList() || getMyStops().length || getPrepExtra().length || Object.keys(getPrepDone()).length || getDiary().length || Object.keys(getFuture()).length) keepData();
   } catch (e) {
     if (mine !== turn) return;
     view.replaceChildren(failed({ retry: show }));

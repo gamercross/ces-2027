@@ -2180,6 +2180,32 @@ if (await exists('data/meta.json')) {
     const stopsS = await readFile(join(dist, 'stops.js'), 'utf8');
     check(!/fetch\(|localStorage|innerHTML|sendBeacon/.test(stopsS), '날마다의 동선(R85): 셈 모듈은 보내지도 저장하지도 HTML로 그리지도 않는다');
   }
+  // 앱에 든 차례(R93): 저장소와 앱은 누구나 본다. 날 · 회사 · 부스 · 차례 밖의 것(때 · 모이는 곳 · 식사 · 숙소 · 차)은 칸도 낱말도 없다.
+  {
+    const { OUR_ROUTE } = await import('../web/ourroute.js');
+    const ST = await import('../web/stops.js');
+    const IN = await import('../web/intros.js');
+    const TL = await import('../web/timeline.js');
+    const all = OUR_ROUTE.flatMap((d) => d.줄);
+    const words = /\d{1,2}:\d\d|\d시|오전|오후|아침|점심|저녁|석식|모임|모이|집결|숙소|호텔|셔틀|택시|우버로|차로|타는 곳|연수|인솔|선생|쌤|님/;
+    const odd = all.filter((r) => Object.keys(r).join() !== 'id,글,부스' || words.test(r.글));
+    const again = ST.parseStops(OUR_ROUTE);
+    check(OUR_ROUTE.map((d) => d.날).join() === '2027-01-06,2027-01-07,2027-01-08' && OUR_ROUTE.every((d) => Object.keys(d).join() === '날,줄' && d.줄.length) && odd.length === 0 && again.ok && JSON.stringify(again.days) === JSON.stringify(OUR_ROUTE),
+      `앱에 든 차례(R93): 날마다 ${OUR_ROUTE.map((d) => d.줄.length).join(' · ')}곳, 칸은 id · 글 · 부스뿐이고 때 · 모이는 곳 같은 낱말이 없다 (${odd.map((r) => r.글).join(', ') || '없음'})`);
+    const doc = JSON.parse(await readFile(join(dist, 'data/exhibitors.json'), 'utf8').catch(() => 'null'));
+    if (doc) {
+      const ids = new Set(doc.ex.map((r) => r[0])), booths = new Set(doc.ex.flatMap((r) => r[7]));
+      const gone = IN.introIds().filter((id) => !ids.has(id));
+      const lost = all.filter((r) => !booths.has(r.부스)).map((r) => r.부스);
+      const n = [doc.ex.filter((r) => IN.introOf(r[0])).length, doc.ex.filter((r) => !IN.introOf(r[0]) && r[4]).length, doc.ex.filter((r) => !IN.introOf(r[0]) && !r[4]).length];
+      check(gone.length === 0 && IN.introIds().every((id) => IN.introOf(id).length <= 50), `한 줄 소개(R93): 열쇠가 모두 전시사 자료에 있다 (소개 ${n[0]} · 분야만 ${n[1]} · 갈래도 없음 ${n[2]})`);
+      lines.push(`앱에 든 차례 | 자료에 없는 부스 번호 ${lost.length}개: ${lost.join(' · ') || '없음'} (화면이 「자리는 짐작」이라고 말한다)`);
+    }
+    const share = [['1', 'Alpha Inc.'], ['2', 'Beta'], ['3', 'Alpha Two']];
+    check(IN.companyAt('Beta 한 번 더', share)?.[0] === '2' && IN.companyAt('Alpha', share) === null && IN.companyAt('무엇', [share[0]])?.[0] === '1' && IN.companyAt('Beta', []) === null && IN.introOf('없는 id') === '', '한 줄 소개(R93): 여럿이 같이 쓰는 부스는 이름이 딱 하나 맞을 때만 그 회사로 본다');
+    const [d] = TL.tripDays({ info: null, stops: [{ 날: '2027-01-06', 줄: [{ id: 'a', 글: '가' }, { id: 'b', 글: '나' }] }], folds: [{ id: 'f', 날: '2027-01-06', 제목: '제목', 줄: [{ 때: '08:00', 글: '라' }] }] });
+    check(d.order.map((r) => r.no + r.id).join() === '1a,2b' && d.rows.map((r) => r.글).join() === '라' && d.notes.length === 0, '일정 한 줄기(R93): 때가 없는 차례는 따로 서고, 그 날 적어 둔 일정은 접히지 않고 때 차례로 선다');
+  }
   // 가기 전 준비(#/prep): 기본 목록 22줄 · 내 목록 검사 · HTML 미사용 · 밖으로 보내는 코드 없음.
   {
     const PR = await import('../web/prep.js');
