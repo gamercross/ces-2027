@@ -96,7 +96,8 @@ export async function render({ rest = [] } = {}) {
       el('span', { class: 'prep-fold-top' },
         day ? el('span', { class: 'prep-fold-day', text: dayLabel(day) }) : null,
         el('span', { class: 'prep-fold-title' }, tie(fold.제목)),
-        day === today ? el('span', { class: 'tag mint', text: '오늘' }) : null),
+        // 날짜 있는 묶음은 「오늘」 꼬리표의 자리를 늘 잡아 둔다(오늘이 아니면 안 보이고 읽히지도 않는다). 자정에 꼬리표가 옮겨 가도 머리의 줄 수가 그대로라 아래 줄이 움직이지 않는다.
+        day ? el('span', day === today ? { class: 'tag mint', text: '오늘' } : { class: 'tag mint tag-slot', text: '오늘', 'aria-hidden': 'true' }) : null),
       fold.한줄 ? el('span', { class: 'prep-fold-line' }, tie(fold.한줄)) : null);
     const cls = `prep-fold${day && day < today ? ' past' : ''}`;
     const rows = Array.isArray(fold.줄) ? fold.줄 : [];
@@ -110,7 +111,7 @@ export async function render({ rest = [] } = {}) {
     const box = el('details', { class: 'more' }, el('summary', {}, head), list);
     box.open = opened.has(key) ? opened.get(key) : openFirst;
     box.addEventListener('toggle', () => opened.set(key, box.open));
-    return el('li', { class: cls, 'data-id': fold.id }, box);
+    return el('li', { class: cls, 'data-id': fold.id, 'data-fold': key }, box);
   }
 
   function foldList(tabKey, folds) {
@@ -468,6 +469,9 @@ export async function render({ rest = [] } = {}) {
       }
       return true;
     }
+    // 묶음은 지금 보이는 대로 둔다: 새 날 묶음이 저절로 펴지거나 어제 묶음이 접히면 아래 줄이 밀린다(사람이 누르지 않은 이동).
+    // 「먼저 펴 둘 날」은 이 쪽을 새로 열 때 다시 고른다.
+    for (const d of body.querySelectorAll('.prep-fold[data-fold] > details')) opened.set(d.parentElement.dataset.fold, d.open);
     const y = window.scrollY;
     paintBody();
     if (window.scrollY !== y) window.scrollTo(0, y);

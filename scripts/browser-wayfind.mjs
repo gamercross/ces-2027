@@ -1,6 +1,6 @@
 // 브라우저 시험: 걸어가는 길(R89) — 줄이 부스 · 방 · 벽을 뚫지 않고 통로 · 문 · 오르내리는 곳으로 가는지 본다. 크롬 · WebKit 둘 다.
 //   1. 날을 보는 동안 길은 「지금 → 다음 한 곳」 하나뿐이다(나머지는 번호로만).  2. 길 안내: 걸음마다 뚫는 곳 0 · 층이 다르면 오르내리는 곳 · 건물이 다르면 문 · 어림이면 점선과 「대략」.
-//   2-1. 짐작한 문은 문마다 점선과 「대략」(퐁텐블로).  3. 「다음」으로 다음 한 곳.  4. 걸은 만큼 옅어지고 남은 거리가 준다. 지도는 저절로 움직이지 않는다.  5. 3D도 같은 길 · 같은 표시.  6. 고른 부스까지 「홀 입구에서 길 보기」.
+//   4-2. 어느 곳이 다음이어도 말없이 비어 있지 않다(방만 그린 건물 · 길을 모르는 사이 · 루프) · 자리를 준 부스의 카드.  2-1. 짐작한 문은 문마다 점선과 「대략」(퐁텐블로).  3. 「다음」으로 다음 한 곳.  4. 걸은 만큼 옅어지고 남은 거리가 준다. 지도는 저절로 움직이지 않는다.  5. 3D도 같은 길 · 같은 표시.  6. 고른 부스까지 「홀 입구에서 길 보기」.
 // 잣대(scripts/wayfind-lib.mjs)는 지도 코드와 따로 짰고 화면에 그려진 줄만 잰다. 앞 판의 지도에 대면 빨강이다.
 // 동선은 모두 지어낸 것이다(이 저장소는 공개다). 부스는 받은 자료에서 자리 차례로 고른다.
 // 쓰는 법: node scripts/browser-wayfind.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]
@@ -20,7 +20,9 @@ await run({ title: 'wayfind', timeout: 20000 }, async (t) => {
   const STOPS = [pick('LVCC_N', 0.2), pick('LVCC_N', 0.8), pick('LVCC_C', 0.7), pick('LVCC_C', 0.1), pick('LVCC_W', 0.5), pick('VEN_AD', 0.5), pick('VEN_G', 0.3), pick('VEN_G', 0.9)];
   const PLAN = { 이름: '지어낸 동선', 동선: [
     { 날: '2027-01-06', 줄: STOPS.map((s, i) => ({ id: `w${i + 1}`, 때: `${String(9 + i).padStart(2, '0')}:00`, 글: `연습 회사 ${i + 1}`, 부스: s.booth, ...(i ? { 탈것: i === 5 ? '셔틀' : '걸어서' } : {}) })) },
-    { 날: '2027-01-07', 줄: [pick('LVCC_S1', 0.3), pick('LVCC_S1', 0.7), pick('LVCC_W', 0.5), { booth: `${[...boxes.keys()].find((k) => k.startsWith('FONT|')).split('|')[1]}@FONT` }].map((s, i) => ({ id: `v${i + 1}`, 때: `1${i}:00`, 글: `연습 둘째 날 ${i + 1}`, 부스: s.booth })) }] };
+    { 날: '2027-01-07', 줄: [pick('LVCC_S1', 0.3), pick('LVCC_S1', 0.7), pick('LVCC_W', 0.5), { booth: `${[...boxes.keys()].find((k) => k.startsWith('FONT|')).split('|')[1]}@FONT` }].map((s, i) => ({ id: `v${i + 1}`, 때: `1${i}:00`, 글: `연습 둘째 날 ${i + 1}`, 부스: s.booth })) },
+    // 셋째 날: 방만 그린 건물(윈 회의장)에서 떠나고, 길을 모르는 건물(앙코르 회의장)을 들르고, 자료에 없는 부스에 파일이 자리를 준다
+    { 날: '2027-01-08', 줄: [{ 장소: 'WYNN_C' }, { 부스: STOPS[4].booth }, { 장소: 'WYNN_E' }, { 부스: '99998@LVCC_N', 위치: [36.1326, -115.1521] }, { 부스: '99999@LVCC_N' }, { 장소: 'LVCC_W', 탈것: '루프' }].map((s, i) => ({ id: `x${i + 1}`, 때: `1${i}:00`, 글: `연습 셋째 날 ${i + 1}`, ...s })) }] };
   const floorY = (k) => places.places.find((p) => p.k === k).floorY ?? 0;
   const building = (k) => places.gpsAreas.find((a) => a.places.includes(k))?.ko || k;
 
@@ -129,6 +131,26 @@ await run({ title: 'wayfind', timeout: 20000 }, async (t) => {
   const doors = hotel.flatMap((l) => judge(l.pts).guess.filter(([k]) => k.startsWith('FONT')).map(([k, x, z]) => ({ k, x, z, style: l.style })));
   check(doors.length > 0 && doors.every((d) => d.style === 'dots') && hotelSteps.some((x) => /문을 지나 퐁텐블로/.test(x)) && hotelSteps.some((x) => /로비를 지난다 \(자리는 대략\)/.test(x)), `퐁텐블로로 들어가는 짐작한 문은 점선이고 「대략」이라고 말한다 (${doors.map((d) => `${d.k} ${Math.round(d.x)},${Math.round(d.z)} ${d.style}`).join(' · ') || '문 없음'} · ${hotelSteps.filter((x) => /문을|로비/.test(x)).join(' / ')})`);
   await page.locator('.navbar button', { hasText: '끝내기' }).click();
+
+  // ---- 4-2. 날을 고르면 어느 곳이 다음이어도 말없이 비어 있지 않다: 줄이 다음 곳에 닿거나, 줄이 없으면 까닭이 아래 띠에 보인다
+  const nextSub = () => page.evaluate(() => { const n = document.querySelector('.navbar'); return n && !n.hidden && n.getBoundingClientRect().height > 0 ? n.innerText.replace(/\n+/g, ' · ') : ''; });
+  // 까닭이 좁은 폰에서 말줄임으로 잘리지 않고 끝까지 보이는가
+  const whole = () => page.evaluate(() => { const w = document.createTreeWalker(document.querySelector('.navbar'), NodeFilter.SHOW_TEXT), say = '길을 모른다. 안내판을 본다'; for (let n = w.nextNode(); n; n = w.nextNode()) { const at = n.data.indexOf(say); if (at < 0) continue; const r = document.createRange(); r.setStart(n, at); r.setEnd(n, at + say.length); return r.getBoundingClientRect().right <= n.parentElement.getBoundingClientRect().right + 0.5; } return false; });
+  const LOST = /길을 모른다\. 안내판을 본다/;
+  for (const [i, want] of [[1, 'line'], [2, 'line'], [3, 'lost'], [4, 'lost'], [5, 'line'], [6, 'loop']]) {
+    await page.evaluate((n) => localStorage.setItem('ces2027.stopsSeen.v1', JSON.stringify(Object.fromEntries(Array.from({ length: n }, (_, j) => [`x${j + 1}`, true])))), i - 1);
+    await cold('#/map/day/3');
+    const step = await linesOf(page, '.route-order polyline'), say = await nextSub(), goal = await page.evaluate((id) => { const c = document.querySelector(`[data-pin="stop:${id}"] circle`); return [Number(c.getAttribute('cx')), Number(c.getAttribute('cy'))]; }, `x${i}`);
+    const tail = step.length ? Math.hypot(step.at(-1).pts.at(-1)[0] - goal[0], step.at(-1).pts.at(-1)[1] - goal[1]) : Infinity;
+    const good = want === 'line' ? step.length > 0 && tail < 60 && !LOST.test(say) && (i !== 2 || step.some((l) => l.style === 'solid')) : !step.length && (want === 'lost' ? LOST.test(say) && await whole() : /루프/.test(say) && !LOST.test(say));
+    check(good, `셋째 날 ${i}번이 다음일 때: ${{ line: '줄이 다음 곳에 닿는다', lost: '모르는 사이라 줄이 없고 까닭이 잘리지 않고 보인다', loop: '땅속 루프라 줄이 없고 루프라고 말한다' }[want]} (줄 ${step.length} · 실선 ${step.filter((l) => l.style === 'solid').length} · 끝에서 ${Math.round(tail)}m · 「${say}」)`);
+    if (i <= 3) await t.shot(page, `wayfind-gap-${i}`);
+  }
+  await page.evaluate(() => localStorage.removeItem('ces2027.stopsSeen.v1'));
+  // 자료에 없는 부스의 카드: 파일이 자리를 줬으면 「홀 가운데」라고 하지 않는다
+  const said = [];
+  for (const id of ['x4', 'x5']) { await cold(`#/map/day/3/${id}`); await page.locator('.stop-card').waitFor(); said.push(await page.locator('.stop-card').innerText()); }
+  check(!/홀 가운데/.test(said[0]) && /파일에 적힌 자리에 찍었다/.test(said[0]) && /홀 가운데에 찍었다/.test(said[1]), '자료에 없는 부스: 파일이 자리를 준 카드에는 「홀 가운데」가 없고, 자리도 없는 카드에는 그대로 있다');
 
   // ---- 6. 고른 부스까지 「홀 입구에서 길 보기」
   await page.evaluate(() => localStorage.removeItem('ces2027.where.v1'));

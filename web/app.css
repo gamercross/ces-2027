@@ -86,6 +86,7 @@ body:has(.mappage) .bar .tag { display: none; }
 .net { flex: 1 1 100%; margin: 0; padding: var(--s1) var(--s3); border-radius: var(--radius-ctl); background: var(--peach); font-size: var(--fs-small); font-weight: 700; }
 .tag { display: inline-block; font-size: var(--fs-fine); font-weight: 700; line-height: 1.5; padding: 1px var(--s2); border-radius: var(--radius-tag); background: var(--peach); color: var(--ink); white-space: nowrap; }
 .tag.mint { background: var(--mint); }
+.tag.tag-slot { visibility: hidden; } /* 자리만 잡는 꼬리표(가기 전 준비의 날짜 묶음) */
 .count { display: inline-block; font-weight: 800; }
 
 /* ---- 가운데: 한 줄 ---- */
