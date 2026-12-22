@@ -22,7 +22,8 @@ const INTROS = {
   '001Pp00000R9bglIAB': '강아지 모양 돌봄 로봇을 만드는 미국 회사', // Tombot, Inc.
 };
 
-export const introOf = (id) => INTROS[id] || '';
+// 낱말에 붙은 괄호 앞에서 줄이 갈리지 않게 한다: 좁은 화면 · 큰 글자에서 「칩 / (반도체)을」이 되지 않는다(보이지 않는 이음 글자).
+export const introOf = (id) => (INTROS[id] || '').replace(/(\S)\(/g, '$1\u2060(');
 export const introIds = () => Object.keys(INTROS);
 
 // 정류장(동선의 한 줄)이 어느 회사인가: 그 부스에 회사가 하나면 그 회사, 여럿이 같이 쓰면 이름의 첫 낱말이 든 회사가 딱 하나일 때만. 아니면 null(짐작하지 않는다).
