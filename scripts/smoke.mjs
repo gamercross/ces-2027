@@ -2167,6 +2167,20 @@ if (await exists('data/meta.json')) {
     check(te.at[0] > 480 && te.at.join() === link.from.at.join() && osm.stations.some((x) => x[0] === '루프 웨스트 홀역') && osm.counts.stations === osm.stations.length, `타는 곳: LVCC의 Tech Express(${te.at.join(', ')})는 패러다이스 길 동쪽이고 셔틀 선과 같은 자리다. 루프 역이 둘 다 있다`);
     const stopsS = await readFile(join(dist, 'stops.js'), 'utf8');
     check(!/fetch\(|localStorage|innerHTML|sendBeacon/.test(stopsS), '날마다의 동선(R85): 셈 모듈은 보내지도 저장하지도 HTML로 그리지도 않는다');
+    // 사람별 동선(R92): 「사람」과 정류장의 「누구」. 이름은 지어낸 것이다.
+    {
+      const who = { 사람: [{ id: 'A', 이름: '연습 가' }, { id: 'B', 이름: '연습 나' }, { id: 'C', 이름: '연습 다' }], 동선: [{ 날: '2027-01-06', 줄: [{ id: 'w1', 글: '모두', 때: '09:00' }, { id: 'w2', 글: '가', 때: '10:00', 누구: ['A'] }, { id: 'w3', 글: '가와 나', 때: '11:00', 누구: ['A', 'B', 'A'] }, { id: 'w4', 글: '빈 누구', 때: '12:00', 누구: [] }] }] };
+      const ok = PR.parsePrepList(JSON.stringify(who));
+      const r = ok.stops?.[0]?.줄 || [];
+      const person = (p) => ({ ...who, 사람: [p] , 동선: [{ 날: '2027-01-06', 줄: [{ 글: '연습' }] }] });
+      const badWho = [{ ...who, 사람: {} }, person({ id: 'a b', 이름: '연습' }), person({ id: 'A' }), person({ id: 'A', 이름: '가'.repeat(21) }), { ...who, 사람: [{ id: 'A', 이름: '가' }, { id: 'A', 이름: '나' }] }, { ...who, 사람: Array.from({ length: ST.MAX_PEOPLE + 1 }, (_, i) => ({ id: `p${i}`, 이름: '연습' })) },
+        { ...who, 사람: [{ id: 'A', 이름: '가' }] }, { 동선: [{ 날: '2027-01-06', 줄: [{ 글: '연습', 누구: 'A' }] }] }, { 동선: [{ 날: '2027-01-06', 줄: [{ 글: '연습', 누구: ['A'] }] }] }].map((d) => PR.parsePrepList(JSON.stringify(d)));
+      check(ok.ok && ok.people.length === 3 && !('누구' in r[0]) && r[1].누구.join() === 'A' && r[2].누구.join() === 'A,B' && !('누구' in r[3]) && good.ok && good.people.length === 0 && listOnly.people == null
+        && badWho.every((x) => !x.ok && typeof x.error === 'string' && x.error && !x.error.includes('\n')),
+        `사람별 동선(R92): 「사람」과 「누구」를 받고(같은 id는 한 번, 빈 「누구」는 모두의 것), 틀린 꼴 ${badWho.length}가지는 한 줄로 거절한다. 「사람」이 없는 동선은 그대로 받는다`);
+      check(r.map((x) => ST.forWho(x, 'A')).join() === 'true,true,true,true' && r.map((x) => ST.forWho(x, 'B')).join() === 'true,false,true,true' && r.every((x) => ST.forWho(x, '')) && ST.peopleIn(ok.stops, ok.people).map((p) => p.id).join() === 'A,B' && ST.peopleIn(good.stops, []).length === 0,
+        '사람별 동선(R92): 한 사람을 고르면 그 사람과 모두의 정류장만 그 사람 것이고, 칩은 동선에 나오는 사람만 선다');
+    }
   }
   // 가기 전 준비(#/prep): 기본 목록 22줄 · 내 목록 검사 · HTML 미사용 · 밖으로 보내는 코드 없음.
   {

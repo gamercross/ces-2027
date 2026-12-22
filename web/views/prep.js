@@ -8,7 +8,7 @@
 import { chevron, el, out } from '../dom.js';
 import { forgetPlan, getInfo, getPlan } from '../data.js';
 import { MAX_PLAN_BYTES, dropPlanDoc, looksLikePlan, parsePlan, savePlanDoc } from '../floorplan.js';
-import { getInterests, getPrepDone, getPrepExtra, getPrepList, getStops, setPrepDone, setPrepExtra, setPrepList, setStops } from '../store.js';
+import { getInterests, getPrepDone, getPrepExtra, getPrepList, getStops, getStopsPeople, getStopsWho, setPrepDone, setPrepExtra, setPrepList, setStops, setStopsPeople, setStopsWho } from '../store.js';
 import { watchDayTurn } from '../dayturn.js';
 import { dayKeyOf } from '../days.js';
 import { prepRow, tie } from './prep-rows.js';
@@ -288,8 +288,10 @@ export async function render({ rest = [] } = {}) {
     }
     // 동선만 든 파일은 챙길 것 목록을 건드리지 않는다. 동선이 없는 파일은 넣어 둔 동선을 건드리지 않는다. 같은 파일을 또 넣으면 같은 것으로 바뀔 뿐 늘지 않는다.
     const before = getStops();
-    const ok = (!res.stops || setStops(res.stops)) && (!res.doc || setPrepList(res.doc));
-    if (!ok && res.stops) setStops(before); // 저장이 꽉 차 목록을 못 적었으면 동선도 앞의 것으로 둔다
+    const who = getStopsPeople();
+    const ok = (!res.stops || (setStops(res.stops) && setStopsPeople(res.people || []))) && (!res.doc || setPrepList(res.doc));
+    if (!ok && res.stops) { setStops(before); setStopsPeople(who); } // 저장이 꽉 차 목록을 못 적었으면 동선도 앞의 것으로 둔다
+    else if (res.stops && !(res.people || []).some((p) => p.id === getStopsWho())) setStopsWho(''); // 새 판에 없는 사람을 골라 두었으면 모두 보기로
     sayBlocked(ok);
     if (!ok) {
       showImportError(BLOCKED);
@@ -367,7 +369,7 @@ export async function render({ rest = [] } = {}) {
 
   resetBtn.addEventListener('click', () => {
     const had = getStops().length;
-    const ok = setPrepList(null) && (!had || setStops([]));
+    const ok = setPrepList(null) && (!had || (setStops([]) && setStopsPeople([]) && setStopsWho('')));
     sayBlocked(ok);
     if (!ok) return;
     custom = null;
