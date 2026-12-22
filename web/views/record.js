@@ -4,7 +4,7 @@
 // 옛 일기와 같은 자리(diary.v1)를 쓴다: 옛 기록이 여기 그대로 보이고, 옛 칸(회사 · 느낀 점 · 푸는 문제 …)은 고쳐도 남는다. 옛 "이게 뭐였나"가 "본 것"(saw) 칸이다.
 
 import { watchDayTurn } from '../dayturn.js';
-import { el } from '../dom.js';
+import { chevron, el } from '../dom.js';
 import { bundle, fileName, talksFor } from '../diary.js';
 import { handFile } from '../handoff.js';
 import { keepData } from '../offline.js';
@@ -189,6 +189,8 @@ function list(go) {
 
   const page = el('div', { class: 'page listpage record-page' },
     el('section', { class: 'head' },
+      // 통역 판(#/interpret, R84). 아래 탭 "내 기록"에서 한 번이라 어디서든 두 번 안에 닿는다.
+      el('a', { class: 'fc-prep', href: '#/interpret' }, el('span', { text: '통역 · 말로 이야기하기' }), chevron()),
       el('h1', { text: '내 기록' }),
       el('p', { class: 'note', text: '이 폰에만 남는다. 인터넷 없이 써진다.' }),
       message ? el('p', { class: 'note', role: 'status', text: message }) : null),

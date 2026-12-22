@@ -14,10 +14,11 @@ const VIEWS = {
   card: () => import('./views/card.js'),
   got: () => import('./views/got.js'),
   record: () => import('./views/record.js'),
+  interpret: () => import('./views/interpret.js'),
   trip: () => import('./views/trip.js'),
 };
-// 어느 탭 아래의 화면인가: 지도 탭(고른 회사 · 가기 전 준비 · 홀 지도) · 내 기록 탭 · 명함 탭(내 명함 · 받은 명함).
-const TAB_OF = { find: 'map', prep: 'map', map: 'map', record: 'record', trip: 'trip', card: 'card', got: 'card' };
+// 어느 탭 아래의 화면인가: 지도 탭(고른 회사 · 가기 전 준비 · 홀 지도) · 일정·준비 탭 · 내 기록 탭(통역) · 명함 탭(내 명함 · 받은 명함).
+const TAB_OF = { find: 'map', prep: 'map', map: 'map', record: 'record', interpret: 'record', trip: 'trip', card: 'card', got: 'card' };
 
 // 아래 탭은 넷(지도 · 일정·준비 · 내 기록 · 명함). 앱을 열면 지도 탭의 첫 화면(고른 회사).
 // 전체 지도(#/map)도 뒤로 없이 지도를 화면 가득 쓴다(고른 회사로는 지도 위 "목록" 칩 · 아래 탭으로 돌아간다).
