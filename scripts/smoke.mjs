@@ -249,6 +249,15 @@ check(fixProblem(null, { lat: 36.1324, lng: -115.1523, accuracy: 80, at: 1000 })
     check(ends.length > 8 && doors > 4 && bare.length === 0 && gate.length === 1 && go.legs.slice(i + 1).every((l) => l.kind === 'rise' || !l.known) && linesOf(go).some((l) => l.style === 'solid'),
       `짐작 문마다 점선과 「대략」: 홀 · 호텔 ${ends.length}곳을 오가는 길의 짐작 문 ${doors}자리 가운데 실선이거나 말이 없는 자리 ${bare.length}${bare.length ? ` (${bare.map((b) => b.join(' ')).slice(0, 6).join(' · ')})` : ''}. 퐁텐블로는 적힌 문으로 들어가고 그 안은 점선이다(${gate.length})`);
   }
+  // 방만 그린 건물(윈 회의장)에서도 나가는 길이 있다.
+  {
+    const far = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]), mid = (k) => ({ at: L.list.find((p) => p.k === k).center, place: k }), long = (l) => l.pts.reduce((m, q, i) => (i ? m + far(q, l.pts[i - 1]) : 0), 0);
+    const doors = [...osm.entrances, ...placesAll.indoor.entrances.map(([k, x, z]) => L.W(L.list.find((p) => p.k === k).c, x, z))];
+    const curb = placesAll.landmarks.find((m) => /^윈 사우스 게이트/.test(m.ko)), trips = [['WYNN_C', { at: L.W(curb.c, ...curb.at) }], ['WYNN_C', at('LVCC_W', 0.5)], ['WYNN_L', at('VEN_AD', 0.5)]].map(([k, to]) => ({ to, way: findWay(world, mid(k), to) }));
+    const bad = trips.filter(({ to, way }) => { const holes = way.legs.filter((l) => l.kind === 'gap'); return !way.legs.some((l) => l.kind === 'road' && l.known) || holes.length !== 1 || long(holes[0]) > 40 || !doors.some((d) => far(d, holes[0].pts.at(-1)) < 1) || way.meters > 3 * far(way.legs[0].pts[0], to.at); });
+    const climb = findWay(world, mid('WYNN_L'), mid('WYNN_C'));
+    check(!bad.length && climb.legs.some((l) => l.kind === 'rise') && climb.legs.every((l) => l.kind !== 'road'), `윈 회의장에서 나가는 길: 적힌 문으로 나가 바깥 길로 이어진다(${trips.map(({ way }) => `${Math.round(way.meters)}m`).join(' · ')}). 방에서 문까지는 모르는 사이로 남기고, 두 층은 건물 안에서 오르내린다`);
+  }
   // 루프(테슬라가 다니는 굴)는 걷는 길도 문의 근거도 아니다: 걷는 길 자료에 한 토막도 없고, 굴이 건물 둘레 밑을 지나는 자리에 문이 서지 않는다.
   {
     const two = (flat) => { const o = []; for (let i = 0; i + 1 < flat.length; i += 2) o.push([flat[i], flat[i + 1]]); return o; };
@@ -2161,6 +2170,9 @@ if (await exists('data/meta.json')) {
       `날마다의 동선(R85): 동선만 든 파일도 받고 때 차례로 세우며(때 없는 줄은 앞 줄을 따라간다: ${rows.map((r) => r.id).join(' ')}), 틀린 꼴 ${bads.length}가지는 한 줄로 거절한다. 동선이 없는 파일은 동선을 말하지 않는다`);
     check(pins.length === 4 && pins.map((p) => p.no).join() === '1,2,3,4' && pins.every((p) => p.day === 1) && pins[0].x === 5 && pins[1].x === 7 && pins[1].seen && !pins[0].seen && Math.abs(pins[2].x) < 1 && Math.abs(pins[2].z) < 1 && !ST.placed(pins[3]) && ST.underground(rows[1]) && !ST.underground(rows[0]),
       '날마다의 동선(R85): 부스 · 장소 · 위도 경도가 지도의 점이 되고, 자리를 모르는 줄은 번호만 받는다');
+    // 자료에 없는 부스: 파일이 준 위치가 있으면 거기에 찍고 「홀 가운데」라고 하지 않는다. 위치도 없을 때만 홀 가운데다.
+    const lost = ST.stopPins([{ 날: '2027-01-06', 줄: [{ id: 'p', 글: '연습', 부스: '99998@LVCC_N', 위치: [36.13, -115.16] }, { id: 'q', 글: '연습', 부스: '99999@LVCC_N' }] }], { info, places, spotOf: () => null, placeOf: () => ({ center: [7, 8] }) });
+    check(Math.abs(lost[0].x) < 1 && lost[0].given && !lost[0].rough && lost[1].x === 7 && lost[1].rough && !lost[1].given && !pins.some((p) => p.given || p.rough), '날마다의 동선(R85): 자료에 없는 부스는 파일의 위치에 찍고, 위치도 없을 때만 홀 가운데에 찍었다고 말한다');
     check(ST.ROUTE_FROM === info.show.pre[0].date && ST.ROUTE_TO === info.show.to, `날마다의 동선(R85): 받는 날(${ST.ROUTE_FROM} ~ ${ST.ROUTE_TO})이 앱의 날 칩과 같다`);
     // 저장소는 공개다: 동선 꼴(날마다의 줄)이 든 자료 파일이 dist에 없다. Tech Express 자리는 공식 지도대로 패러다이스 길(x 460 ~ 477) 동쪽이다.
     const te = places.landmarks.find((m) => m.c === 'lvcc' && /^Tech Express/.test(m.ko)), link = places.links.find((l) => l.ko === 'Tech Express');

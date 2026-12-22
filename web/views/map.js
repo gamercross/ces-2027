@@ -791,18 +791,20 @@ export async function render({ rest = [] } = {}) {
     return h.way ? { way: h.way, gone: on?.s || 0 } : null;
   }
   const nowEnd = (to, was) => { const where = getWhere(), at = meMove && meShown ? meShown : myPoint(where); return at ? myEnd(where, at, to, was) : null; };
-  let stepKey = '';
+  let stepKey = '', stepLost = false; // stepLost: 다음 곳까지 길을 몰라 줄이 하나도 없다
   function drawSteps(hide = !!nav) {
     const next = hide ? null : nextOfDay();
     const pin = next ? pins.find((p) => p.id === next.id && placed(p)) : null;
-    let lines = [];
+    let lines = [], lost = false;
     if (pin && ways()) {
       const to = endOf(pin), at = nowEnd(to, lastSeen || seenBefore(pin.id));
       const list = pins.filter((p) => p.day === pin.day), prev = list[list.indexOf(pin) - 1];
       const ride = !at && prev ? rideOf(pin.stop?.탈것) : '';
       const got = ride === 'under' ? null : wayTo('step', at, () => (prev ? endOf(prev) : entranceOf(wayNet, to)), to);
       if (got) lines = cutAt(got.way, got.gone).rest.map((l) => ({ ...l, color: T.accent, today: true, rk: ride ? 0.6 : 1, cased: !ride && !offFloor(l.surface), style: ride ? 'dash' : l.style, alpha: offFloor(l.surface) ? 0.3 : ride ? 0.55 : 0.95, k: placeOfFloor(l.surface) }));
+      lost = !lines.length && ride !== 'under' && !(got && got.way.meters - got.gone < 10); // 루프는 타는 것이고, 다 왔으면 그을 줄이 없다
     }
+    if (lost !== stepLost) { stepLost = lost; if (!hide) paintNav(); }
     const key = JSON.stringify(lines.map((l) => [l.style, l.alpha, l.pts.length, l.pts[0], l.pts[l.pts.length - 1]]));
     if (key === stepKey) return;
     stepKey = key;
@@ -1137,7 +1139,7 @@ export async function render({ rest = [] } = {}) {
       s.탈것 ? el('p', { class: 'note stop-way', 'data-way': wayOf(s.탈것) }, tie(`여기까지: ${wayLine(s.탈것)}`)) : null,
       stopExtra(p).map((line) => el('p', { class: 'note stop-level' }, tie(line))),
       s.더 ? el('p', { class: 'note' }, tie(s.더)) : null,
-      fullDone && p.rough ? el('p', { class: 'note', text: '이 부스 번호가 자료에 없어 홀 가운데에 찍었다.' }) : null,
+      fullDone && (p.rough || p.given) ? el('p', { class: 'note', text: `이 부스 번호가 자료에 없어 ${p.given ? '파일에 적힌 자리' : '홀 가운데'}에 찍었다.` }) : null,
       el('div', { class: 'actions' },
         placed(p) ? el('button', { class: 'btn', type: 'button', text: '길 안내 시작', onclick: () => startNavTo(t) }) : null,
         maps ? out(maps, '구글맵 길찾기', 'btn ghost') : null,
@@ -2286,6 +2288,7 @@ export async function render({ rest = [] } = {}) {
     // 땅속 루프를 타고 가는 걸음: 걷는 시간만 보면 걸어가라는 말로 읽힌다. 루프가 걸리는 시간은 자료에 없어 적지 않는다. 가는 건물에 들어섰으면 말하지 않는다.
     const loop = target.pin && rideOf(target.pin.stop.탈것) === 'under' && !est?.arrived && !(at && wayNet && target.place && wayNet.floorsOf.get(target.place.k)?.some((id) => wayNet.surfaces.get(id).group === wayNet.surfaces.get(wayNet.groundAt(at))?.group));
     if (loop && est) sub = `루프를 탄다. 걸으면 ${est.minutes}분 · ${fmtDistance(est.meters)}${est.sameCampus ? ` · ${est.word}` : ''}`;
+    if (kind === 'next' && stepLost) sub = `길을 모른다. 안내판을 본다${sub ? ` · ${sub}` : ''}`; // 줄이 없는 까닭을 말없이 비워 두지 않는다. 좁은 폰에서 줄 끝이 잘리니 앞에 둔다
     if (target.pin?.stop.때) sub = `${target.pin.stop.때} · ${sub}`;
     // 바로 다음에 할 걸음 하나: 「120m 앞에서 왼쪽으로」. 내 자리를 모르면 떠나는 곳부터의 첫 걸음.
     const ahead = kind === 'nav' && !est?.arrived ? (nav.steps || []).find((x) => !['go', 'rough'].includes(x.k) && x.s > nav.gone + 4) : null;

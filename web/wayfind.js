@@ -18,7 +18,9 @@ const BOOTH_NO = /^([A-Z]{0,3}-?\d{2,}[a-z]?|[A-Z]{2}\d+[a-z]?)$/i; // 전시 �
 const POCKET = 150;    // 이보다 작은(m²) 막힌 주머니는 버린다
 const BIG = 700000;    // 1m 칸이 이보다 많으면 2m 칸으로
 const FLOOR_GAP = 6;   // 바닥 높이가 이만큼 다르면 다른 층이다(장소 자료의 floorY)
+const ROOM_GAP = 4;    // 홀 없이 방만 그린 건물의 회의장끼리는 이만큼만 달라도 다른 층이다
 const DOOR_NEAR = 6;   // 문 자료가 둘레에서 이만큼 안에 있으면 그 둘레의 문이다
+const DOOR_FAR = 40;   // 홀 없이 방만 그린 건물에서 이만큼 안에 적힌 문이 있으면 그 문으로 나간다. 방 둘레에서 문까지는 모르는 사이로 둔다
 const AJAR = 0.9;      // 문짝 줄에서 이만큼 안이면 그 문으로 지나는 것이다
 const CROWD = 1.25;    // 바닥 안의 큰 차례를 어림할 때: 부스를 돌아가는 몫
 const HOP = 5;         // 길이 없어 곧게 건너뛴 줄이 이보다 길면 아는 길이 아니다(점선)
@@ -354,7 +356,10 @@ export function makeWorld({ places, osm = null, guess = null, boxes = new Map(),
     if (twin) return { to: twin.at, known: true };
     return inside(r.at, q.world) ? { to: r.at, known: true } : { to: edgeOf(r.at, q.world).at, known: false };
   };
-  const storeys = (p, q) => Math.abs((p.floorY ?? 0) - (q.floorY ?? 0)) >= FLOOR_GAP;
+  // 홀 없이 회의장 방만 그린 건물의 방. 회의장 층은 홀보다 낮아서 높이가 조금만 달라도 다른 층이다.
+  const loners = new Set(L.list.filter((p) => p.kind === 'room' && L.list.every((o) => o.kind === 'room' || ((groupOf.get(o.k) || o.k) !== (groupOf.get(p.k) || p.k) && !inside(p.center, o.world)))));
+  const alone = (p) => loners.has(p);
+  const storeys = (p, q) => Math.abs((p.floorY ?? 0) - (q.floorY ?? 0)) >= (alone(p) && alone(q) ? ROOM_GAP : FLOOR_GAP);
   for (const r of risers) for (const q of L.list) if (surfaces.has(q.k) && q.k !== r.k && surfaces.get(q.k).group === surfaces.get(r.k).group && storeys(q, placeBy.get(r.k))) { const d = landing(r, q); link({ a: r.k, at: r.at, b: q.k, to: d.to, k: r.how, known: d.known }); }
   for (const m of places.landmarks || []) {
     if (m.kind !== 'stairs' || !m.at) continue;
@@ -397,6 +402,12 @@ export function makeWorld({ places, osm = null, guess = null, boxes = new Map(),
     }
   }
 
+  // 방만 그린 건물은 둘레에 문이 적혀 있지 않아 바깥으로 이어지지 않았다. 가까운 적힌 문으로 나가되, 둘레와 문이 떨어진 만큼은 finish가 모르는 사이(gap)로 남긴다.
+  for (const s of own) {
+    if (!alone(s.place)) continue;
+    for (const e of listed) { const at = edgeOf(e, s.place.world); if (at.d <= DOOR_FAR && [null, s.id].includes(groundAt(e))) link({ a: s.id, at: at.at, b: null, to: e, k: 'door', known: false, far: true }); }
+  }
+
   // ---- 바깥 길
   const roads = roadGraph({ roads: kept.map((f) => [4, null, f]) });
   const walls = L.list.filter((p) => p.kind !== 'room').map((p) => ({ p, box: bbox(p.world) }));
@@ -423,7 +434,8 @@ export function makeWorld({ places, osm = null, guess = null, boxes = new Map(),
     for (const s of list.slice(0, 60)) { if (out.length >= most) break; if (!out.some((o) => gap(o.at, s.at) < 3) && (s.d < 1 || open(p, s.at, skin))) out.push(s); }
     return out;
   }
-  for (const q of portals) if (!q.b) q.boards = boards(q.at, 120, 2, surfaces.get(q.a).exact ? 14 : 2); // 배치도의 입구는 어림 윤곽보다 몇 미터 안쪽에 있다
+  // 방 둘레에서 떨어진 문(far)은 문 자리에서 찾고 넷까지 본다: 문 앞의 막힌 찻길만 잡으면 바로 옆 큰길을 두고 멀리 돈다
+  for (const q of portals) if (!q.b) q.boards = q.far ? boards(q.to, 120, 4) : boards(q.at, 120, 2, surfaces.get(q.a).exact ? 14 : 2); // 배치도의 입구는 어림 윤곽보다 몇 미터 안쪽에 있다
   // 바깥으로도 다른 바닥으로도 나갈 수 없는 곳: 가장 가까운 길이나 같은 캠퍼스의 바닥으로 어림해 잇는다
   for (const s of own) {
     if (portals.some((q) => (q.a === s.id || q.b === s.id) && (q.b || q.boards?.length))) continue;

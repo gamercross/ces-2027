@@ -63,7 +63,7 @@ export function parseStops(list) {
 
 // 저장해 둔 동선 → 지도의 점. 번호는 그 날의 차례다. 자리를 모르는 줄(부스 · 장소 · 위치가 없다)도 번호를 받지만 x · z가 없다(목록에만 보인다).
 //   spotOf(부스) → { x, z, w, d } | null(아직 자료를 못 받았다) · placeOf(장소 기호) → { center: [x, z] } | undefined
-//   rough: 부스를 못 찾아 홀 가운데에 찍었다
+//   rough: 부스를 못 찾아 홀 가운데에 찍었다 · given: 부스를 못 찾았지만 파일이 준 위치에 찍었다
 export function stopPins(days, { info, places, spotOf, placeOf, seen = {} }) {
   if (!info) return [];
   return (days || []).flatMap((d) => {
@@ -73,11 +73,11 @@ export function stopPins(days, { info, places, spotOf, placeOf, seen = {} }) {
       const k = s.부스 ? splitBooth(s.부스).place : s.장소 || '';
       const spot = s.부스 ? spotOf(s.부스) : null;
       const at = spot ? [spot.x, spot.z] : s.위치 ? xzOf(places, ...s.위치) : placeOf(k)?.center;
-      return { ...(spot || {}), x: at?.[0], z: at?.[1], id: `stop:${s.id}`, stop: s, no: i + 1, day, name: s.글, booth: s.부스 || (k ? `@${k}` : ''), seen: !!seen[s.id], rough: !!s.부스 && !spot };
+      return { ...(spot || {}), x: at?.[0], z: at?.[1], id: `stop:${s.id}`, stop: s, no: i + 1, day, name: s.글, booth: s.부스 || (k ? `@${k}` : ''), seen: !!seen[s.id], rough: !!s.부스 && !spot && !s.위치, given: !!s.부스 && !spot && !!s.위치 };
     });
   });
 }
 export const placed = (pin) => Number.isFinite(pin.x) && Number.isFinite(pin.z);
 
-// 루프는 땅속 길이라 길 자료에 없다: 실제 길을 따라 그리지 않고 짐작 점선으로 곧게 잇는다.
+// 루프는 땅속 길이라 길 자료에 없다: 지도에 선을 긋지 않는다(R89).
 export const underground = (stop) => /루프/.test(stop?.탈것 || '');
