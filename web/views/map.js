@@ -27,7 +27,7 @@ import { insideNote, otherFloors, placeTag, roomPoly, spotTag } from '../floors.
 import { getMarks } from '../notify.js';
 import { getEvents } from '../store.js';
 import { entranceOf, findWay, floorAt, makeWorld } from '../wayfind.js';
-import { cutAt, floorOn, minutesOf, progress, rideOf, stepsOf, toward } from '../wayview.js';
+import { cutAt, floorOn, minutesOf, noLine, progress, rideOf, stepsOf, toward } from '../wayview.js';
 import { ROUTE_CASE, roadGraph, roadPath, routeWidth } from '../routepath.js';
 import { T, mapScale, withAlpha } from '../tokens.js';
 import { findBox } from '../mapfind.js';
@@ -2183,8 +2183,8 @@ export async function render({ rest = [] } = {}) {
   // 판을 올리면 보이는 안내 차례(지나온 안내는 뺀다). 첫 줄은 어디에서 떠나는지다.
   const wayPart = el('section', { class: 'sheet-part way-part', hidden: true });
   function paintWay() {
-    const steps = (nav?.steps || []).filter((x) => x.s >= nav.gone - 2 && !(x.k === 'rough' && x.s < 1)); // 처음부터 대략이면 아래 한 줄이 말한다
-    wayPart.hidden = !nav || !steps.length;
+    const steps = (nav?.steps || []).filter((x) => x.s >= nav.gone - 2 && !(x.k === 'rough' && x.s < 1) && !(x.k === 'end' && nav.way.legs.at(-1).kind === 'gap')); // 처음부터 대략이면 아래 한 줄이 말한다. 모르는 사이로 끝나면 「도착」 줄은 없다
+    wayPart.hidden = !nav || !steps.length || noLine(nav.way, nav.gone);
     if (wayPart.hidden) { wayPart.replaceChildren(); return; }
     const guess = floorGuess();
     const start = nav.kind === 'me' ? `내 자리${guess ? `(${guess})` : ''}에서` : nav.prev ? `앞 곳(${nav.prev.name})에서` : '입구에서';
@@ -2288,11 +2288,15 @@ export async function render({ rest = [] } = {}) {
     // 땅속 루프를 타고 가는 걸음: 걷는 시간만 보면 걸어가라는 말로 읽힌다. 루프가 걸리는 시간은 자료에 없어 적지 않는다. 가는 건물에 들어섰으면 말하지 않는다.
     const loop = target.pin && rideOf(target.pin.stop.탈것) === 'under' && !est?.arrived && !(at && wayNet && target.place && wayNet.floorsOf.get(target.place.k)?.some((id) => wayNet.surfaces.get(id).group === wayNet.surfaces.get(wayNet.groundAt(at))?.group));
     if (loop && est) sub = `루프를 탄다. 걸으면 ${est.minutes}분 · ${fmtDistance(est.meters)}${est.sameCampus ? ` · ${est.word}` : ''}`;
+    // 길 안내인데 남은 길에 그을 줄이 없다: 곧은 거리나 「도착」을 말하면 아는 길로 읽힌다
+    const blind = kind === 'nav' && !!wayNet && !loop && !est?.arrived && (!nav.way || noLine(nav.way, nav.gone));
+    if (blind && est) sub = ''; // 곧은 거리 · 분 · 방향을 지운다. 까닭은 아래 굵은 한 줄(step)이 말한다
     if (kind === 'next' && stepLost) sub = `길을 모른다. 안내판을 본다${sub ? ` · ${sub}` : ''}`; // 줄이 없는 까닭을 말없이 비워 두지 않는다. 좁은 폰에서 줄 끝이 잘리니 앞에 둔다
-    if (target.pin?.stop.때) sub = `${target.pin.stop.때} · ${sub}`;
+    if (target.pin?.stop.때) sub = [target.pin.stop.때, sub].filter(Boolean).join(' · ');
     // 바로 다음에 할 걸음 하나: 「120m 앞에서 왼쪽으로」. 내 자리를 모르면 떠나는 곳부터의 첫 걸음.
     const ahead = kind === 'nav' && !est?.arrived ? (nav.steps || []).find((x) => !['go', 'rough'].includes(x.k) && x.s > nav.gone + 4) : null;
-    const step = kind === 'nav' && wayNet && !nav.way ? '이 건물 안의 길은 모른다. 안내판을 본다' : !ahead ? '' : nav.kind === 'me' ? `${fmtDistance(ahead.s - nav.gone)} 앞 · ${ahead.text}` : `${nav.prev ? '앞 곳' : '입구'}에서 약 ${fmtDistance(nav.way.meters)} · ${loop ? '루프를 탄다. 걸으면' : '걸어서'} ${minutesOf(nav.way.meters, nav.way.floors)}분`;
+    // 끝이 모르는 사이면 「…m 앞 · 도착」이라고 하지 않는다
+    const step = blind ? '길을 모른다. 안내판을 본다' : !ahead ? '' : ahead.k === 'end' && nav.way.legs.at(-1).kind === 'gap' ? '길을 모른다. 안내판을 본다' : nav.kind === 'me' ? `${fmtDistance(ahead.s - nav.gone)} 앞 · ${ahead.text}` : `${nav.prev ? '앞 곳' : '입구'}에서 약 ${fmtDistance(nav.way.meters)} · ${loop ? '루프를 탄다. 걸으면' : '걸어서'} ${minutesOf(nav.way.meters, nav.way.floors)}분`;
     const guess = kind === 'nav' && !est?.arrived ? floorGuess() : '';
     const then = kind === 'nav' ? afterNav() : null;
     const key = [kind, target.id, sub, step, guess, then?.id].join('|');

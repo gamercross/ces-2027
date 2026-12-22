@@ -200,7 +200,7 @@ check(fixProblem(null, { lat: 36.1324, lng: -115.1523, accuracy: 80, at: 1000 })
   `홀 입구 짐작 자료: 공식 지도 출처 ${paths.read}, 홀 ${Object.keys(paths.halls).length}곳`);
   // 걸어가는 길(R89): 지어낸 부스(홀마다 가로 6m · 세로 3m 칸을 통로 3m로 늘어놓은 것)로 본다. 잣대는 따로 짠 scripts/wayfind-lib.mjs.
   const { findWay, floorAt, makeWorld } = await import('../web/wayfind.js');
-  const { cutAt, floorOn, linesOf, progress, rideOf, stepsOf } = await import('../web/wayview.js');
+  const { cutAt, floorOn, linesOf, noLine, progress, rideOf, stepsOf } = await import('../web/wayview.js');
   const { cross, judgeOf, sum } = await import('./wayfind-lib.mjs');
   const { inside, layout } = await import('../web/geo.js');
   const osm = await json('data/osm-map.json'), L = layout(placesAll), boxes = new Map();
@@ -257,6 +257,11 @@ check(fixProblem(null, { lat: 36.1324, lng: -115.1523, accuracy: 80, at: 1000 })
     const bad = trips.filter(({ to, way }) => { const holes = way.legs.filter((l) => l.kind === 'gap'); return !way.legs.some((l) => l.kind === 'road' && l.known) || holes.length !== 1 || long(holes[0]) > 40 || !doors.some((d) => far(d, holes[0].pts.at(-1)) < 1) || way.meters > 3 * far(way.legs[0].pts[0], to.at); });
     const climb = findWay(world, mid('WYNN_L'), mid('WYNN_C'));
     check(!bad.length && climb.legs.some((l) => l.kind === 'rise') && climb.legs.every((l) => l.kind !== 'road'), `윈 회의장에서 나가는 길: 적힌 문으로 나가 바깥 길로 이어진다(${trips.map(({ way }) => `${Math.round(way.meters)}m`).join(' · ')}). 방에서 문까지는 모르는 사이로 남기고, 두 층은 건물 안에서 오르내린다`);
+  }
+  {
+    const gapLeg = { kind: 'gap', pts: [[0, 0], [0, 800]], known: false }, walkLeg = { kind: 'walk', pts: [[0, 0], [0, 100]], known: true };
+    const only = { legs: [gapLeg], meters: 800 }, tail = { legs: [walkLeg, { ...gapLeg, pts: [[0, 100], [0, 400]] }], meters: 400 };
+    check(noLine(only) && !noLine(only, 795) && !noLine(tail) && noLine(tail, 100) && !noLine({ legs: [walkLeg], meters: 100 }, 100) && !noLine(null), '길 안내: 남은 길에 그을 줄이 없고 모르는 사이만 남으면 거리 · 「도착」을 말하지 않는다(끝이 모르는 사이인 길은 그 사이에 들어선 뒤부터)');
   }
   // 루프(테슬라가 다니는 굴)는 걷는 길도 문의 근거도 아니다: 걷는 길 자료에 한 토막도 없고, 굴이 건물 둘레 밑을 지나는 자리에 문이 서지 않는다.
   {
