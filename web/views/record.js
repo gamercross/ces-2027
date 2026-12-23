@@ -1,11 +1,13 @@
 // 내 기록: 한 줄 기록(날짜 · 본 것과 사진 · 배운 것 · 영어 말)과 하루 한 번 "내 미래에 뭐가 달라지나". 모두 이 폰에만 남고 인터넷 없이 써진다.
-// 폰 밖으로 나가는 길은 "파일로 받기" 하나다: 기록 전부(사진 · 하루 한 줄 · 대화 글, 녹음은 빼고)를 파일 하나로 만들어 공유 창이나 내려받기로 건넨다.
+// 맨 아래에 만난 사람(보기 · 지우기)과 "이 폰의 내 자료 지우기"가 있다(web/record-mine.js).
+// 폰 밖으로 나가는 길은 "파일로 받기" 하나다: 기록 전부(사진 · 하루 한 줄 · 대화 글 · 만난 사람 · 고른 회사 · 동선 · 다녀온 표시, 녹음은 빼고)를 파일 하나로 만들어 공유 창이나 내려받기로 건넨다.
 // 앱은 어디로도 보내지 않고, 번역도 하지 않는다(번역은 폰의 번역 앱에서 하고 결과를 "영어 말"에 붙인다).
 // 옛 일기와 같은 자리(diary.v1)를 쓴다: 옛 기록이 여기 그대로 보이고, 옛 칸(회사 · 느낀 점 · 푸는 문제 …)은 고쳐도 남는다. 옛 "이게 뭐였나"가 "본 것"(saw) 칸이다.
 
 import { watchDayTurn } from '../dayturn.js';
 import { chevron, el } from '../dom.js';
 import { bundle, fileName, talksFor } from '../diary.js';
+import { extras, extrasText, mineSections } from '../record-mine.js';
 import { handFile } from '../handoff.js';
 import { keepData } from '../offline.js';
 import { isFull, dropPhoto, loadPhoto, photosFor, savePhoto } from '../photo-store.js';
@@ -72,17 +74,27 @@ function list(go) {
   let photos = null;
   const got = el('p', { class: 'note', role: 'status' });
   const take = el('button', { class: 'btn ghost', type: 'button', text: '파일로 받기', disabled: true });
-  const paintTake = () => { take.disabled = !photos || (!all.length && !Object.keys(getFuture()).length); };
+  const contacts = el('p', { class: 'note', id: 'record-contacts', text: '만난 사람의 연락처도 든다. 남에게 건넬 때 조심한다.' });
+  const nothing = el('p', { class: 'note', text: '남긴 것이 생기면 받을 수 있다.' });
+  const paintTake = () => {
+    const more = extras();
+    const any = all.length || Object.keys(getFuture()).length || Object.keys(more).length;
+    take.disabled = !photos || !any;
+    nothing.hidden = !!any;
+    contacts.hidden = !more.people;
+  };
   photosFor(all).catch(() => ({})).then((p) => { photos = p; paintTake(); });
   take.addEventListener('click', async () => {
     const entries = getDiary();
     const future = getFuture();
     const payload = bundle(entries, getProfile(), new Date(), talksFor(entries, getTalks(), true), photos);
     if (Object.keys(future).length) payload.future = future;
+    const more = extras();
+    Object.assign(payload, more);
     const how = await handFile(fileName(getProfile()), JSON.stringify(payload, null, 2));
     if (how === 'cancel') { got.textContent = '받지 않았다. 기록은 폰에 그대로 있다.'; return; }
     const lost = entries.filter((e) => e.photo && !photos[e.id]).length;
-    got.textContent = `기록 ${entries.length}개 · 하루 한 줄 ${Object.keys(future).length}개를 파일 하나로 ${how === 'shared' ? '건넸다.' : '내려받는다. 파일이 생겼는지 "파일" 앱이나 다운로드에서 확인한다.'}${lost ? ` 사진 ${lost}장은 이 폰에서 꺼내지 못해 빠졌다.` : ''}`;
+    got.textContent = `기록 ${entries.length}개 · 하루 한 줄 ${Object.keys(future).length}개${extrasText(more)}를 파일 하나로 ${how === 'shared' ? '건넸다.' : '내려받는다. 파일이 생겼는지 "파일" 앱이나 다운로드에서 확인한다.'}${lost ? ` 사진 ${lost}장은 이 폰에서 꺼내지 못해 빠졌다.` : ''}`;
   });
 
   // 칸의 글을 칸이 맡은 날의 줄로 폰에 적는다.
@@ -175,10 +187,12 @@ function list(go) {
   let dayNodes = daySections();
   const moving = el('section', { class: 'panel' },
     el('h2', { text: '기록 옮기기' }),
-    el('p', { class: 'note', text: '사진까지 전부 파일 하나에 담는다(녹음은 빼고). 폰의 자료는 지워질 수 있으니 날마다 받아 둔다.' }),
-    all.length || Object.keys(getFuture()).length ? null : el('p', { class: 'note', text: '남긴 것이 생기면 받을 수 있다.' }),
+    el('p', { class: 'note', text: '사진 · 만난 사람 · 고른 회사 · 동선까지 파일 하나에 담는다(녹음은 빼고). 폰의 자료는 지워질 수 있으니 날마다 받아 둔다.' }),
+    nothing,
     el('div', { class: 'actions' }, take),
+    contacts,
     got);
+  paintTake();
   // 칸이 맡은 날이 바뀌면 날 묶음만 다시 놓는다(칸 · 쪽 자리 · 아래 단추는 그대로).
   function paintDays() {
     const fresh = daySections();
@@ -200,6 +214,7 @@ function list(go) {
       mineNote),
     ...dayNodes,
     moving,
+    ...mineSections({ onChange: paintTake }),
     el('div', { class: 'dock solo' }, el('button', { class: 'btn', type: 'button', text: '기록 쓰기', onclick: () => go('#/record/new') })));
   watchDayTurn('record', () => {
     if (!page.isConnected) return false;

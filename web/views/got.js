@@ -78,12 +78,19 @@ export async function render({ rest = [] }) {
       line.textContent = r.had ? '만난 사람에 이미 있다.' : '만난 사람에 남겼다.';
       const next = el('input', { name: 'next', maxlength: 80, autocomplete: 'off', enterkeyhint: 'done', placeholder: '예: 7일 3시에 다시 만나기' });
       const form = el('form', { class: 'nc-nextform' }, el('label', { class: 'field' }, el('span', { class: 'label', text: '다음' }), next), el('button', { class: 'btn ghost', type: 'submit', text: '적기' }));
-      form.addEventListener('submit', (ev) => { ev.preventDefault(); if (!next.value.trim()) { next.focus(); return; } if (K.addNext(person.id, next.value)) { line.textContent = '만난 사람의 메모에 날짜와 함께 적었다.'; next.value = ''; next.blur(); } });
-      box.replaceChildren(line, form, el('div', { class: 'nc-pair' },
-        r.had ? null : el('button', { class: 'btn ghost', type: 'button', text: '남기지 않기', onclick: () => { K.dropPerson(person.id); person = null; nextTap.hidden = true; try { sessionStorage.setItem(skip, '1'); } catch { /* 막힌 폰 */ } again(); } })));
+      form.addEventListener('submit', (ev) => { ev.preventDefault(); if (!next.value.trim()) { next.focus(); return; } if (K.addNext(person.id, next.value)) { if (r.had) undo.hidden = true; line.textContent = '만난 사람의 메모에 날짜와 함께 적었다.'; next.value = ''; next.blur(); } });
+      // 열면 바로 남기는 것은 정한 것이다(R75). 되돌리기 하나를 둔다. 이미 있던 사람은 이번에 바뀐 것이 있을 때만 보이고, 그 사람 메모에 새로 적은 뒤에는 뺀다(적은 글이 같이 사라지지 않게).
+      const undo = el('button', { class: 'btn ghost', type: 'button', text: '되돌리기', hidden: !K.changedBy(r), onclick: () => {
+        if (!K.undoKeep(r)) { line.textContent = '이 폰에 저장하지 못해 되돌리지 못했다.'; return; }
+        person = null;
+        nextTap.hidden = true;
+        try { sessionStorage.setItem(skip, '1'); } catch { /* 막힌 폰 */ }
+        again(r.had ? '되돌렸다. 만난 사람은 전의 것 그대로다.' : '되돌렸다. 만난 사람에 남기지 않았다.');
+      } });
+      box.replaceChildren(line, form, el('div', { class: 'nc-pair' }, undo));
       nextTap.hidden = flip.side !== 'back';
     };
-    const again = () => box.replaceChildren(el('p', { class: 'note', text: '남기지 않았다.' }), el('button', { class: 'btn ghost', type: 'button', text: '만난 사람에 남기기', onclick: () => { try { sessionStorage.removeItem(skip); } catch { /* 막힌 폰 */ } put(); } }));
+    const again = (said = '남기지 않았다.') => box.replaceChildren(el('p', { class: 'note', role: 'status', text: said }), el('button', { class: 'btn ghost', type: 'button', text: '만난 사람에 남기기', onclick: () => { try { sessionStorage.removeItem(skip); } catch { /* 막힌 폰 */ } put(); } }));
     let skipped = false;
     try { skipped = !!sessionStorage.getItem(skip); } catch { /* 막힌 폰 */ }
     if (skipped) again(); else put();

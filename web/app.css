@@ -791,6 +791,8 @@ body.scan-open { overflow: hidden; }
 .record-page h2 { font-variant-numeric: tabular-nums; }
 /* 한 줄 기록이라 칸을 낮게: "폰에 남기기"가 한 화면 가까이에 있게. */
 .record-page textarea, .diary-form textarea { min-height: 0; }
+/* 만난 사람 줄에는 오른쪽에 "열기"가 있다(기록 줄에는 없다). */
+#mine-people .stop { grid-template-columns: minmax(0, 1fr) auto; }
 .diary-form .photo-pick:not(.filled) { min-height: 96px; }
 /* 글자가 커지면 회사 카드의 날짜 칩은 두 줄로 접는다("날짜 없음"이 옆으로 숨지 않게) */
 :root[data-text="3"] .pcard .segs, :root[data-text="4"] .pcard .segs { flex-wrap: wrap; overflow: visible; }

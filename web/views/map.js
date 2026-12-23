@@ -9,7 +9,7 @@
 import { el, out } from '../dom.js';
 import { getCategories, getExhibitors, getHall, getIndoorPaths, getInfo, getOfficialSpots, getOsm, getPlaces, getPlan, forgetPlan, planLate } from '../data.js';
 import { boothColorer, boothGrouper, groupName, legend, MODES } from '../colors.js';
-import { getInterests, getMyStops, getStops, getStopsSeen, getWhere, hasInterest, load, save, setInterests, setStopsSeen, setWhere, storeOpen, toggleInterest } from '../store.js';
+import { dropWhere, getInterests, getMyStops, getStops, getStopsSeen, getWhere, hasInterest, load, save, setInterests, setStopsSeen, setWhere, storeOpen, toggleInterest } from '../store.js';
 import { bbox, inside, layout, xzOf } from '../geo.js';
 import { boothSpots, spotOf } from '../spots.js';
 import { mapsLink } from '../maps.js';
@@ -58,6 +58,8 @@ const tie = (s) => s.split(/(\S*-\S*)/).filter(Boolean).map((w) => (w.includes('
 //   held: 그 가운데 적다가 못 적어 들고 있는 점 수(0이 아니면 걸은 길 칸에 알린다) · why: 못 적은 까닭('full' 옛 길이 있다 · 'empty' 적힌 길이 없다 · 'blocked' 저장이 막혀 있다)
 //   day: 사람이 날 칩을 눌러 고른 지난 날. 비어 있으면 오늘을 따라간다. 지도를 떠나면 비운다(다시 열면 오늘, 없으면 가장 최근 날부터).
 const TRAIL_KEEP = { points: [], held: 0, why: '', day: '' };
+// 「이 폰의 내 자료 지우기」를 눌렀다(store.js의 clearMine): 들고 있던 점도 버린다.
+window.addEventListener('ces-wiped', () => { TRAIL_KEEP.points.length = 0; TRAIL_KEEP.held = 0; });
 const TRAIL_FULL = {
   full: '폰 저장 공간이 꽉 차 새로 걸은 길을 폰에 적지 못하고 있다. 못 적은 길은 앱을 닫으면 사라진다. "내 기록"에서 안 쓰는 기록을 지워 자리를 내면 못 적은 길까지 적는다. "걸은 길 지우기"를 누르면 옛 길과 못 적은 길을 지우고 그 뒤의 길부터 다시 적는다.',
   empty: '폰 저장 공간이 꽉 차 걸은 길을 폰에 적지 못하고 있다. 폰에 적힌 걸은 길이 없어서 "걸은 길 지우기"로는 자리가 나지 않는다. "내 기록"에서 안 쓰는 기록을 지워 자리를 내면 못 적은 길까지 적는다. 못 적은 길은 앱을 닫으면 사라진다.',
@@ -1954,6 +1956,10 @@ export async function render({ rest = [] } = {}) {
     save('trail.v1', trail);
     showTrail = false;
     paintTrail();
+    // 마지막 위치도 같이 지운다. 옮겨 가던 「나」도 멈춘다(안 멈추면 지운 자리가 화면에 남는다).
+    if (meMove) { cancelAnimationFrame(meMove.raf); meMove = null; three?.moveMe(null); }
+    acceptedFix = null;
+    if (dropWhere()) whereNote.textContent = following ? '마지막 위치도 지웠다. 따라가기가 켜져 있어 새 위치는 다시 남는다.' : '마지막 위치도 지웠다.';
     drawMe();
     trailText.textContent = '걸은 길을 지웠다.';
   });
@@ -2166,7 +2172,7 @@ export async function render({ rest = [] } = {}) {
     trailDays,
     trailFull,
     el('div', { class: 'actions' }, trailButton, trailClear),
-    el('p', { class: 'note', text: `걸은 길은 ${MOTION.TRAIL_DAYS}일 동안 남는다. 더 오래된 길은 새로 걸을 때 지워진다.` }),
+    el('p', { class: 'note', text: `걸은 길은 ${MOTION.TRAIL_DAYS}일 동안 남는다. 더 오래된 길은 새로 걸을 때 지워진다. 「걸은 길 지우기」는 마지막 위치도 지운다.` }),
     el('p', { class: 'note', text: '위치와 걸은 길은 이 폰 안에서만 쓴다. 홀 안은 부스 번호로 맞춘다.' }));
 
 
