@@ -57,15 +57,15 @@ function followRow(p, ctx) {
   return el('div', { class: 'follow-row' }, label, href ? out(href, '링크드인 열기', 'linkish') : null);
 }
 
-// ctx: { shell, companies: [{id,name,booth}], after(message) } — after는 바뀐 뒤 화면 목록을 다시 그린다.
+// ctx: { shell, companies: [{id,name,booth}], after(message), look } — after는 바뀐 뒤 화면 목록을 다시 그린다. look이면 보기와 지우기만 있다(내 기록의 만난 사람).
 export function personCard(p, ctx) {
   const { shell } = ctx;
   const del = el('button', { class: 'btn ghost warn-btn', type: 'button', text: '지우기' });
   del.addEventListener('click', () => {
     if (del.dataset.ask) {
-      setPeople(removePerson(getPeople(), p.id));
+      const gone = setPeople(removePerson(getPeople(), p.id));
       shell.close();
-      ctx.after(`${nameOf(p)} 님을 지웠다.`);
+      ctx.after(gone ? `${nameOf(p)} 님을 지웠다.` : '이 폰에 저장하지 못해 지우지 못했다.');
       return;
     }
     del.dataset.ask = '1';
@@ -82,8 +82,8 @@ export function personCard(p, ctx) {
     whereOf(p) || p.title ? el('p', { class: 'pcard-where', text: [p.company, p.title, p.booth && `부스 ${p.booth.split('@')[0]}`].filter(Boolean).join(' · ') || ' ' }) : null,
     p.links.length || p.email ? el('ul', { class: 'contacts' }, p.links.map(linkLine), p.email ? emailLine(p.email) : null) : null,
     p.note ? el('p', { class: 'pcard-note', text: p.note }) : null,
-    followRow(p, ctx),
-    el('div', { class: 'actions' },
+    ctx.look ? null : followRow(p, ctx),
+    ctx.look ? null : el('div', { class: 'actions' },
       href ? el('a', { class: 'btn', href, text: `${p.company} 일기 쓰기` }) : null,
       el('button', { class: 'btn ghost', type: 'button', text: '고치기', onclick: () => shell.update(personEdit(p, ctx)) })),
     del,

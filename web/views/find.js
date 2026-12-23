@@ -33,6 +33,7 @@ export async function render() {
 
   // 한 번에 넣기(?pick=): 받아 둔 것을 여기서 넣는다. 목록에 없는 회사는 넣지 않고 센다.
   const said = el('p', { class: 'fc-said', role: 'status' });
+  const before = new Set(getInterests().map((it) => it.id));
   let incoming = null;
   try { incoming = sessionStorage.getItem(PICK_IN); sessionStorage.removeItem(PICK_IN); } catch { /* 막힌 폰 */ }
   if (incoming != null) {
@@ -40,6 +41,15 @@ export async function render() {
     const kept = !r.added || setInterests(r.list);
     said.textContent = [kept ? `★ ${r.added}곳을 넣었다` : `★ ${r.added}곳을 넣지 못했다. ${whyNotSaved()}`, r.had ? `이미 있던 ${r.had}곳` : '', r.unknown ? `목록에 없는 ${r.unknown}곳은 뺐다` : ''].filter(Boolean).join(' · ');
   }
+  // 링크로 들어온 ★는 바로 남긴다(R79). 이번에 들어온 것만 한 번에 도로 뺀다. 전부터 있던 ★는 그대로다.
+  const came = incoming == null ? [] : getInterests().map((it) => it.id).filter((id) => !before.has(id));
+  const undo = came.length ? el('button', { class: 'btn ghost', type: 'button', id: 'pick-undo', text: '되돌리기', onclick: () => {
+    if (!setInterests(getInterests().filter((it) => !came.includes(it.id)))) { said.textContent = '이 폰에 저장하지 못해 되돌리지 못했다.'; return; }
+    said.textContent = `되돌렸다. 링크로 들어온 ${came.length}곳을 뺐다.`;
+    undo.remove();
+    paintPicks();
+    paintList();
+  } }) : null;
 
   const title = el('h1');
   // 담김 한 줄(인터넷 없이 열릴 준비가 됐나, web/offline.js의 savedState). 사실대로만: "다 담았다"는 서비스 워커가 다 담은 것을 확인한 뒤에만.
@@ -192,7 +202,7 @@ export async function render() {
     prepLeft === 0 ? el('span', { class: 'sr-only', text: ', 가기 전 준비 쪽 보기' }) : null,
     chevron());
 
-  const head = el('section', { class: 'head' }, prepLink, title, saved, said.textContent ? said : null,
+  const head = el('section', { class: 'head' }, prepLink, title, saved, said.textContent ? said : null, undo,
     el('a', { class: 'fc-all-map', href: '#/map', text: '전체 지도 보기' }));
   // 고른 것이 있으면: 고른 회사 → 다른 홀까지 길 → 더 고르기. 없으면: 찾기 → 홀까지 길.
   return el('div', { class: 'page fc-page' }, head, ...(has ? [picksBox, routesBox, chooser] : [picksBox, chooser, routesBox]));
