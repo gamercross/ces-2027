@@ -69,8 +69,8 @@ const BY_NAME = {
   'Naqi Logix': '얼굴의 작은 움직임으로 기기를 다루는 이어폰 회사',
 };
 
-// 낱말에 붙은 괄호 앞에서 줄이 갈리지 않게 한다: 좁은 화면 · 큰 글자에서 「칩 / (반도체)을」이 되지 않는다(보이지 않는 이음 글자).
-const held = (line) => (line || '').replace(/(\S)\(/g, '$1\u2060(');
+// 낱말에 붙은 괄호 앞뒤에서 줄이 갈리지 않게 한다: 좁은 화면 · 큰 글자에서 「칩 / (반도체)을」이나 「칩(반도체) / 을」이 되지 않는다(보이지 않는 이음 글자).
+const held = (line) => (line || '').replace(/(\S)\(/g, '$1\u2060(').replace(/\)(?=\S)/g, ')\u2060');
 export const introOf = (id) => held(INTROS[id]);
 export const introIds = () => Object.keys(INTROS);
 export const introNames = () => Object.keys(BY_NAME);
