@@ -38,6 +38,7 @@ const BARE = { nick: '물개', tag: 'job' };
 const OLD = { nick: '옛물개', tag: 'mid', line: '', github: 'octocat', discord: 'seal.bot' }; // 링크드인 칸도 새 칸도 없던 때의 명함
 
 let bad = 0, good = 0;
+const skipped = [];
 const note = [];
 const ok = (cond, what, more = '') => { if (cond) good += 1; else bad += 1; const line = `${cond ? '됨' : '!! 안 됨'} | ${what}${more !== '' ? ` · ${more}` : ''}`; note.push(line); console.log(line); };
 
@@ -50,7 +51,7 @@ const readQr = (buf) => reader.evaluate(async (b64) => {
   const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
   return (await new BarcodeDetector({ formats: ['qr_code'] }).detect(bmp)).map((x) => x.rawValue);
 }, Buffer.from(buf).toString('base64'));
-if (!canRead) console.log('주의 | 이 크롬에는 QR 읽기가 없다. 되읽는 시험은 건너뛴다.');
+if (!canRead) { skipped.push('QR 되읽기'); console.log('주의 | 이 크롬에는 QR 읽기가 없다. 되읽는 시험은 건너뛴다.'); }
 
 // 화면 하나를 살핀다: 옆으로 넘침 · 48px · null 글자 · 명함 속 글(넘침 · 겹침 · 가장 작은 크기)
 const probe = (page) => page.evaluate(() => {
@@ -557,11 +558,12 @@ if (ONLY !== 'webkit') await run('크롬', chrome);
 if (ONLY !== 'chromium') {
   const wk = await launchWebkit();
   if (wk) { await run('사파리 엔진', wk); await wk.close(); } else {
+    skipped.push('사파리 엔진');
     console.log(`건너뜀 | 사파리 엔진 | ${NO_WEBKIT}`);
     if (ONLY === 'webkit') { bad += 1; console.log('!! 안 됨 | 본 엔진이 하나도 없다'); }
   }
 }
 await chrome.close();
 site?.close();
-console.log(`\n됨 ${good} · 안 됨 ${bad}`);
+console.log(`\n됨 ${good} · 안 됨 ${bad} · 건너뜀 ${skipped.length}${skipped.length ? ` (${skipped.join(', ')})` : ''}`);
 if (bad) process.exitCode = 1;

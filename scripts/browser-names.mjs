@@ -41,12 +41,13 @@ await run({ title: 'names', timeout: 15000 }, async (t) => {
     await until(page, () => page.evaluate(() => !!localStorage.getItem('ces2027.stops.v1')), 4000);
   };
   const open = async (page, hash = '#/map') => { await page.goto('about:blank'); await page.goto(`${t.url}${hash}`); await page.locator('.map-frame .map, .map-frame canvas').first().waitFor(); };
-  // 3D 바닥의 번호 대 이름("10000번대", 자리가 좁으면 "10000")은 부스 번호가 아니다. 글이 진짜 부스 번호와 같을 수 있어 글이 아니라 표시의 갈래(z:)로 뺀다.
+  // 3D 바닥의 번호 대 이름("10000번대", 자리가 좁으면 "10000")은 부스 번호가 아니다. 표시의 갈래(z:홀:번호 대)이면서 글도 바로 그 번호 대일 때만 뺀다. 그 자리에 다른 글(진짜 부스 번호 11035 같은 것)이 그려지면 센다.
   const look = (page) => page.evaluate(() => {
     const p = document.querySelector('#view > .page'), m = p.mapApi;
     const r = document.querySelector('.map-frame').getBoundingClientRect();
     const in3d = document.querySelector('.mapx').dataset.mode === '3d' && !!document.querySelector('.map-frame canvas');
-    const texts = in3d ? [...p.three.labelsOnScreen().labels.filter((l) => !/^z:/.test(l.id)).map((l) => l.text), p.three.labelsOnScreen().next].filter(Boolean)
+    const band = (l) => { const n = /^z:[^:]+:(0|\d+000)$/.exec(l.id)?.[1]; return !!n && (l.text === n || l.text === `${n}번대`); };
+    const texts = in3d ? [...p.three.labelsOnScreen().labels.filter((l) => !band(l)).map((l) => l.text), p.three.labelsOnScreen().next].filter(Boolean)
       : [...m.board.querySelectorAll('g[pointer-events="none"] text')].filter((n) => !n.closest('[data-pin]')).filter((n) => { const b = n.getBoundingClientRect(); return b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom; }).map((n) => n.textContent);
     const key = document.querySelector('.map-key');
     const cam = m.camera();
