@@ -2,7 +2,7 @@
 // 아래 탭은 넷이다: 지도 탭(고른 회사 → 홀 지도의 부스 자리) · 일정·준비 탭(날짜별 일정과 챙길 것, 12/20) · 내 기록 탭(한 줄 기록 · 파일로 받기) · 명함 탭(내 명함 QR).
 // 갈 곳 · 설정 화면은 뺐다. 폰에 이미 남긴 일기(내 기록에 그대로 보인다) · 후기 · 만난 사람 자료는 그대로 둔다.
 
-import { getDiary, getFuture, getInterests, getPrepDone, getPrepExtra, getPrepList, getProfile, getMyStops } from './store.js';
+import { getDiary, getFuture, getInterests, getPrepDone, getPrepExtra, getPrepList, getProfile, getMyStops, getNav } from './store.js';
 import { getSettings } from './data.js';
 import { closeBand, healOnce, keepData, offline, reopen, startOffline } from './offline.js';
 import { failed, frame, loading, missing } from './frame.js';
@@ -68,6 +68,7 @@ function stamp() {
 function replaceTo(hash) { replacing = true; location.replace(hash); }
 const backButton = document.getElementById('back');
 let parent = '#/map';
+let fromMap = true; // 지도 탭에서 마지막으로 본 것이 지도인가(목록이 아니라)
 backButton.addEventListener('click', () => { if (depth > 0) history.back(); else go(parent); });
 
 function frameFor(name, rest) {
@@ -77,6 +78,9 @@ function frameFor(name, rest) {
   document.body.classList.toggle('guest', guest);
   const root = (ROOTS.has(name) && !rest.length) || intro || guest;
   const tab = intro ? 'intro' : TAB_OF[name] || 'map';
+  // 길 안내 중에 지도를 보다가 다른 탭에 갔으면 「지도」는 그 지도로 돌아간다. 고른 회사(목록)를 보다 갔으면 목록으로, 지도 탭 안에서는 늘 목록으로.
+  if (tab === 'map') fromMap = name === 'map';
+  document.querySelector('.tabs a[data-tab="map"]')?.setAttribute('href', tab !== 'map' && fromMap && getNav() ? '#/map' : '#/find');
   parent = document.querySelector(`.tabs a[data-tab="${tab}"]`)?.getAttribute('href') || '#/map';
   backButton.hidden = root;
   document.body.dataset.tab = tab;

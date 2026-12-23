@@ -1514,14 +1514,27 @@ check(cats.groups.length === 7 && ['stu', 'job', 'ret', 'mid'].every((k) => cats
   ss.setItem('ces2027.introLater', '1'); ss.setItem('keep', '1');
   Object.defineProperty(globalThis, 'localStorage', { value: ls, configurable: true });
   Object.defineProperty(globalThis, 'sessionStorage', { value: ss, configurable: true });
-  const { clearMine } = await import('../web/store.js');
+  const { clearMine, getNav, setNav, NAV_KEEP } = await import('../web/store.js');
+  // 길 안내 중인 곳(R45): 같은 꼴의 열쇠에 가던 곳과 본 때만 남고, 오래됐거나 시계가 거꾸로 간 것은 없는 것으로 읽고, 끝내면 칸이 지워진다.
+  {
+    const key = 'ces2027.nav.v1', put = (at) => ls.setItem(key, JSON.stringify({ id: 'stop:x', key: 'LVCC_N|1', at }));
+    setNav({ id: 'stop:x', key: 'LVCC_N|1', name: '회사', spot: { x: 1, z: 2 } });
+    const only = Object.keys(JSON.parse(ls.getItem(key))).join(), live = getNav()?.id === 'stop:x';
+    put(Date.now() - NAV_KEEP - 1000); const old = getNav();
+    put(Date.now() + 3600e3); const ahead = getNav();
+    put('어제'); const broken = getNav();
+    setNav(null); const gone = ls.getItem(key);
+    check(only === 'id,key,at' && live && old === null && ahead === null && broken === null && gone === null && NAV_KEEP <= 6 * 3600e3,
+      '길 안내 이어 가기(R45): 폰에는 가던 곳과 본 때만 남고(nav.v1), 오래된 것 · 깨진 것은 없는 것으로 읽으며, 끝내면 칸이 지워진다');
+    setNav({ id: 'stop:x', key: 'LVCC_N|1' }); // 아래에서 "내 자료 지우기"가 같이 지우는지 본다
+  }
   const cleared = clearMine();
   const settingsJs2 = await readFile(join(dist, 'views/settings.js'), 'utf8');
   const mineFn = settingsJs2.slice(settingsJs2.indexOf('function mineRow'), settingsJs2.indexOf('// 후기(R65)'));
   const storageFn = settingsJs2.slice(settingsJs2.indexOf('function storageRow'), settingsJs2.indexOf('// 일기 전부와 폰에 있는 대화를'));
   check(linkedinBefore && !linkedinKept() && ls.getItem('ces2027.profile.v1') === null && /linkedin: linkedin\.input\.value\.trim\(\)/.test(await readFile(join(dist, 'views/card.js'), 'utf8')),
     '이 폰의 내 자료 지우기: 링크드인은 명함과 같은 열쇠(profile.v1) 안에 있어 명함과 함께 지워진다');
-  check(cleared === 6 && ls.length === 1 && ls.getItem('other.app') === '1' && ss.length === 1 && ss.getItem('keep') === '1'
+  check(cleared === 7 && ls.length === 1 && ls.getItem('other.app') === '1' && ss.length === 1 && ss.getItem('keep') === '1'
     && mineFn.includes("'이 폰의 내 자료'") && mineFn.includes('downloadExport()') && mineFn.indexOf('const first') < mineFn.indexOf('const second') && mineFn.includes('clearMine()') && mineFn.includes("'#/'") && !/caches/.test(mineFn)
     && storageFn.includes("rowState('받아 둔 모델')") && !/저장 공간/.test(storageFn.replace(/이 브라우저는 크기를|저장 공간 비우기/g, '')) && /dropAllAudio/.test(settingsJs2),
     '설정 "이 폰의 내 자료 지우기": 두 번 확인(첫 확인에서 내보내기를 권한다) 뒤 ces2027. 자료만 지우고 처음 명함부터 다시 시작한다. 앱 파일(캐시)은 그대로고, "받아 둔 모델 비우기" 줄과 이름이 나뉘어 있다');

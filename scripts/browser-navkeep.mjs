@@ -1,0 +1,178 @@
+// 브라우저 시험: 길 안내가 끊기지 않는다(R45).
+//   1. 안내 중에 다른 탭(내 기록 · 일정 · 명함 · 통역)에 갔다 와도 이어진다. 폰에는 가던 곳만 남는다.   2. 「끝내기」 뒤에는 안 살아난다.   3. 오래된 것은 안 살아난다(다음 날 아침).
+//   4. 차례 카드의 「다녀왔다」는 안내 띠의 「다녀왔다」와 같은 일을 한다. 다른 곳을 다녀왔다고 하면 안내는 그대로다.
+//   5. 눕힌 폰 · 작은 폰 · 가장 큰 글자에서도 안내 단추와 카드의 「길 안내 시작」이 처음 선 높이에서 눌린다.
+// 쓰는 법: node scripts/browser-navkeep.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]  (틀: scripts/lib-browser.mjs)
+
+import { run } from './lib-browser.mjs';
+import { OUR_ROUTE } from '../web/ourroute.js';
+
+const GEO = { geolocation: { latitude: 36.1316, longitude: -115.1517, accuracy: 12 }, permissions: ['geolocation'], timezoneId: 'America/Los_Angeles',
+  init: (text) => { try { localStorage.setItem('ces2027.text.v1', String(text || 1)); localStorage.setItem('ces2027.profile.v1', JSON.stringify({ nick: '시험', tag: 'stu', line: '', github: '', discord: '' })); } catch { /* 빈 쪽에서는 저장소가 없다 */ } } };
+const KEY = 'ces2027.nav.v1';
+
+await run({ title: 'navkeep', timeout: 9000 }, async (t) => {
+  const { check } = t;
+  const [first, second] = OUR_ROUTE[0].줄.map((s) => s.id), date = OUR_ROUTE[0].날;
+  // 시험이 도는 날이 언제든 그 날의 차례가 서게 날로 연다.
+  const day = await (async () => { const { page, context } = await t.phone(GEO); await page.goto(`${t.url}#/map`); const k = await page.evaluate(async (d) => { const [{ dayKeyOf }, info] = await Promise.all([import('./days.js'), fetch('data/info.json').then((r) => r.json())]); return dayKeyOf(info, d); }, date); await context.close(); return k; })();
+
+  const bar = (page) => page.evaluate(() => document.querySelector('.navbar:not([hidden]) .nav-head b')?.textContent || '');
+  const kept = (page) => page.evaluate((k) => localStorage.getItem(k), KEY);
+  const ready = (page) => page.waitForFunction(() => document.querySelector('#view > .page')?.mapApi?.rows.size > 1000);
+  const guiding = (page) => page.waitForFunction(() => !!document.querySelector('#view > .page')?.mapApi?.nav && /^→/.test(document.querySelector('.navbar:not([hidden]) .nav-head b')?.textContent || ''), null, { timeout: 4000 }).then(() => true, () => false);
+  const quiet = async (page) => { await ready(page); await page.waitForTimeout(700); return !(await page.evaluate(() => !!document.querySelector('#view > .page').mapApi.nav)) && !(await bar(page)).startsWith('→'); };
+  const card = async (page, id) => { await page.goto('about:blank'); await page.goto(`${t.url}#/map/day/${day}/${id}`); await page.locator('.stop-card h2').waitFor(); await ready(page); };
+  const start = async (page, id = first) => { await card(page, id); await page.locator('.stop-card button', { hasText: '길 안내 시작' }).click(); if (!(await guiding(page))) throw new Error('길 안내가 켜지지 않았다'); return bar(page); };
+  const tab = async (page, k) => { await page.locator(`.tabs a[data-tab="${k}"]`).click(); await page.waitForFunction((v) => document.body.dataset.tab === v, k); await page.waitForTimeout(250); };
+  const toMap = async (page) => { await tab(page, 'map'); if (!(await page.locator('.mapx').count())) await page.goto(`${t.url}#/map`); await page.locator('.mapx').waitFor(); };
+
+  // ---- 1. 다른 탭에 갔다 온다
+  {
+    const { page, context } = await t.phone(GEO);
+    const goal = await start(page);
+    for (const k of ['record', 'trip', 'card']) {
+      await tab(page, k);
+      await toMap(page);
+      check(await guiding(page) && (await bar(page)) === goal, `안내 중에 다른 탭(${k})에 갔다가 「지도」를 누르면 안내가 이어진다 (${await bar(page)})`);
+    }
+    await page.evaluate(() => { location.hash = '#/interpret'; });
+    await page.waitForFunction(() => !document.querySelector('.mapx'));
+    await page.goBack();
+    await page.locator('.mapx').waitFor();
+    check(await guiding(page) && (await bar(page)) === goal && (await page.locator('.stop-card').count()) === 0, '「통역」에 갔다가 뒤로 와도 안내가 이어지고, 안내를 켰던 카드가 그 위를 다시 덮지 않는다');
+    const v = JSON.parse(await kept(page) || '{}');
+    check(Object.keys(v).sort().join() === 'at,id,key' && v.id === `stop:${first}` && !/where|lat|lng/.test(JSON.stringify(v)), `폰에는 가던 곳 하나와 본 때만 남는다 (${KEY}: ${Object.keys(v).join(' · ')})`);
+    // 안내 중에 목록을 보다가 다른 탭에 갔으면 「지도」는 보던 목록으로 간다. 안내는 살아 있어 지도를 열면 이어진다.
+    await page.evaluate(() => { location.hash = '#/find'; });
+    await page.waitForFunction(() => !document.querySelector('.mapx'));
+    await tab(page, 'record');
+    await tab(page, 'map');
+    const list = await page.evaluate(() => location.hash);
+    await page.evaluate(() => { location.hash = '#/map'; });
+    check(list === '#/find' && await guiding(page), `안내 중에 목록을 보다가 다른 탭에 갔으면 「지도」는 목록으로 가고(${list}), 지도를 열면 안내가 이어진다`);
+    // 안내 중에 일정에서 다른 곳을 눌러 왔다: 그 카드가 보이고, 닫으면 안내가 그대로 있다.
+    await card(page, second);
+    await page.waitForTimeout(600);
+    const open = await page.locator('.stop-card').count();
+    await page.locator('.sheet-close').click();
+    check(open === 1 && await guiding(page) && (await bar(page)) === goal, '안내 중에 다른 곳의 카드를 열어도 카드를 덮지 않고, 닫으면 안내가 그대로다');
+
+    // ---- 2. 끝내기
+    const ended = page.locator('.navbar button', { hasText: '끝내기' });
+    if (await ended.count()) await ended.click();
+    const gone = await kept(page);
+    await tab(page, 'record');
+    await toMap(page);
+    check(gone === null && await quiet(page) && (await kept(page)) === null, '「끝내기」 뒤에는 안 살아난다: 남긴 칸도 지워지고, 다른 탭에 갔다 와도 안내가 없다');
+    await context.close();
+  }
+
+  // ---- 3. 오래된 것
+  {
+    const { page, context } = await t.phone(GEO);
+    await start(page);
+    const age = async (h) => { await tab(page, 'record'); await page.evaluate(([k, ms]) => { const v = JSON.parse(localStorage.getItem(k) || 'null'); if (v) localStorage.setItem(k, JSON.stringify({ ...v, at: Date.now() - ms })); }, [KEY, h * 3600e3]); await toMap(page); };
+    await age(2.9);
+    const young = await guiding(page);
+    await age(3.1);
+    const old = await quiet(page);
+    check(young && old, '오래된 것은 안 살아난다: 마지막으로 본 지 3시간이 안 됐으면 이어지고, 넘었으면(다음 날 아침) 뜨지 않는다');
+    // 지도를 켠 채 폰을 잠그고 잤다: 다시 켰을 때 어제 안내가 서 있지 않다.
+    await start(page);
+    const wake = async (h) => page.evaluate((ms) => {
+      const see = (v) => { Object.defineProperty(document, 'hidden', { value: v, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); };
+      see(true); const now = Date.now; Date.now = () => now() + ms; see(false); const on = !!document.querySelector('#view > .page').mapApi.nav; Date.now = now; return on;
+    }, h * 3600e3);
+    const short = await wake(1), long = await wake(9);
+    check(short && !long && (await kept(page)) === null, '지도를 켠 채 잠근 폰: 한 시간 뒤에는 안내가 그대로고, 아침에 켜면 끝나 있다');
+    await context.close();
+  }
+
+  // ---- 3-1. 창 둘: 다른 창에서 내 자료를 지웠으면 켜 둔 안내가 남긴 칸을 다시 적지 않는다. 걸은 길만 지운 것이면 안내는 이어진다.
+  {
+    const { page, context } = await t.phone(GEO);
+    await start(page);
+    const other = await context.newPage();
+    await other.goto(`${t.url}#/record`);
+    const wipe = (all) => other.evaluate(async (every) => { const { clearMine } = await import('./store.js'); if (every) clearMine(); localStorage.setItem('ces2027.trail.v1', JSON.stringify({ days: {}, cleared: Date.now() })); }, all);
+    const leave = async () => { await page.evaluate(() => { location.hash = '#/record'; }); await page.waitForFunction(() => !document.querySelector('.mapx')); await page.waitForTimeout(200); };
+    await wipe(false);
+    await leave();
+    const trailOnly = await kept(page);
+    await page.evaluate(() => { location.hash = '#/map'; });
+    const goes = await guiding(page);
+    await wipe(true);
+    await leave();
+    const after = await kept(page);
+    await page.evaluate(() => { location.hash = '#/map'; });
+    check(!!trailOnly && goes && after === null && await quiet(page) && (await kept(page)) === null, '창 둘: 다른 창에서 내 자료를 지운 뒤 지도를 떠나도 남긴 칸이 다시 적히지 않고 안내도 끝난다(걸은 길만 지웠으면 이어진다)');
+    await start(page);
+    await wipe(true);
+    const on = await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); return !!document.querySelector('#view > .page').mapApi.nav; });
+    check(!on && (await kept(page)) === null, '창 둘: 지운 뒤 이 창으로 돌아오면 켜져 있던 안내가 끝난다');
+    await context.close();
+  }
+
+  // ---- 4. 다녀왔다
+  {
+    const { page, context } = await t.phone(GEO);
+    const state = () => page.evaluate((k) => ({ seen: Object.keys(JSON.parse(localStorage.getItem('ces2027.stopsSeen.v1') || '{}')), nav: !!document.querySelector('#view > .page').mapApi.nav, kept: localStorage.getItem(k), bar: document.querySelector('.navbar:not([hidden]) .nav-head b')?.textContent || '', card: document.querySelectorAll('.stop-card').length }), KEY);
+    const open = (id) => page.evaluate((i) => document.querySelector(`[data-stop="${i}"]`).click(), id);
+    const cardSeen = () => page.locator('.stop-card button', { hasText: '다녀왔다' }).evaluate((b) => b.click());
+    await start(page);
+    await open(second);
+    await cardSeen();
+    const other = await state();
+    check(other.nav && other.bar.startsWith('→') && other.seen.join() === second, `다른 곳을 「다녀왔다」고 하면 안내는 그대로다 (${other.bar})`);
+    await open(first);
+    await cardSeen();
+    await page.waitForTimeout(300);
+    const byCard = await state();
+    // 같은 폰에서 띠의 단추로: 가는 곳에 서 있는 것으로 하고 누른다.
+    await page.evaluate(() => localStorage.removeItem('ces2027.stopsSeen.v1'));
+    await start(page);
+    await open(second);
+    await cardSeen();
+    await page.evaluate(() => { const m = document.querySelector('#view > .page').mapApi, s = m.nav.spot; localStorage.setItem('ces2027.where.v1', JSON.stringify({ by: 'booth', campus: m.nav.place.c, place: m.nav.place.k, code: '1', x: s.x + 2, z: s.z + 2, at: Date.now() })); m.drawMe(); });
+    await page.locator('.navbar button', { hasText: '다녀왔다' }).evaluate((b) => b.click());
+    await page.waitForTimeout(300);
+    const byBar = await state();
+    check(!byCard.nav && byCard.kept === null && byCard.card === 0 && byCard.seen.includes(first) && JSON.stringify(byCard) === JSON.stringify(byBar), `안내하던 곳의 카드에서 누른 「다녀왔다」는 띠의 것과 같은 일을 한다: 표시 · 안내 끝 · 남긴 칸 지움 · 다음 갈 곳 (${byCard.bar} / ${byBar.bar})`);
+    await context.close();
+  }
+
+  // ---- 5. 처음 선 높이에서 눌린다
+  const press = (page, sel, text) => page.locator(sel, text ? { hasText: text } : {}).first().evaluate((e) => { const b = e.getBoundingClientRect(), q = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2), low = document.elementFromPoint(b.left + b.width / 2, b.bottom - 6); return { ok: e.contains(q) && e.contains(low), y: `${Math.round(b.top)}~${Math.round(b.bottom)}` }; });
+  for (const [width, height] of [[390, 844], [360, 640], [844, 390]]) {
+    for (const text of [1, 4]) {
+      const { page, context } = await t.phone({ ...GEO, width, height, hasTouch: true, isMobile: t.engine !== 'webkit', reducedMotion: 'reduce', initArg: text });
+      const size = `${width}x${height} 글자 ${text === 4 ? '가장 크게' : '보통'}`, side = width > height;
+      await card(page, first);
+      await page.waitForTimeout(500);
+      const stop = await press(page, '.stop-card button', '길 안내 시작');
+      const order = await page.evaluate(() => { const c = document.querySelector('.stop-card'), all = [...c.querySelectorAll('button, a')]; const y = all.map((b) => b.getBoundingClientRect().top); return { n: all.filter((b) => b.textContent === '길 안내 시작').length, first: all[0].textContent, down: y.every((v, i) => !i || v >= y[i - 1] - 1) }; });
+      if (!side) check(stop.ok, `${size}: 차례 카드의 「길 안내 시작」이 처음 선 높이에서 눌린다 (y ${stop.y})`);
+      check(order.n === 1 && order.first === '길 안내 시작' && order.down, `${size}: 「길 안내 시작」은 하나고, 읽는 차례(Tab)가 보이는 차례와 같다`);
+      await page.evaluate(() => [...document.querySelectorAll('.stop-card button')].find((b) => b.textContent === '길 안내 시작').click());
+      if (!(await guiding(page))) throw new Error('길 안내가 켜지지 않았다');
+      await page.waitForTimeout(600);
+      const next = await press(page, '.nav-actions button', '다음'), end = await press(page, '.nav-actions button', '끝내기'), me = await press(page, '.ctls [aria-label="내 위치"]');
+      check(next.ok && end.ok && me.ok, `${size}: 안내 중 「다음」 ${next.y} · 「끝내기」 ${end.y} · 「내 위치」 ${me.y}가 눌린다`);
+      await t.shot(page, `navkeep-${width}x${height}-${text}`);
+      // 회사 카드: 부스가 여럿인 회사 · 하나인 회사 · 부스가 없는 회사
+      const ids = await page.evaluate(() => { const r = [...document.querySelector('#view > .page').mapApi.rows.values()]; return { many: r.find((x) => x[7].length > 4)[0], one: r.find((x) => x[7].length === 1 && /@LVCC_N$/.test(x[7][0]))[0], none: r.find((x) => !x[7].length)?.[0] || '' }; });
+      await page.evaluate(() => document.querySelector('#view > .page').mapApi.endNav());
+      for (const [k, id] of Object.entries(ids)) {
+        if (!id) continue;
+        await page.evaluate((i) => { const m = document.querySelector('#view > .page').mapApi; return m.openCompany(m.rows.get(i)); }, id);
+        await page.waitForTimeout(350);
+        const n = await page.locator('.card button', { hasText: '길 안내 시작' }).count(), empty = await page.locator('.card .card-go:empty, .card .card-go:not(:has(button))').count();
+        if (k === 'none') { check(n === 0 && empty === 0, `${size}: 지도에 자리가 없는 회사에는 단추도 빈 칸도 없다`); continue; }
+        const go = await press(page, '.card button', '길 안내 시작');
+        check(n === 1 && (go.ok || side), `${size}: 회사 카드(부스 ${k === 'many' ? '여럿' : '하나'})의 「길 안내 시작」이 하나고 ${side ? '카드 안에 있다' : '처음 선 높이에서 눌린다'} (y ${go.y})`);
+      }
+      await context.close();
+    }
+  }
+});
