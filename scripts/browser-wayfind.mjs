@@ -34,6 +34,7 @@ await run({ title: 'wayfind', timeout: 20000 }, async (t) => {
     await page.locator('.prep-import input[type="file"]').setInputFiles({ name: '동선.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(PLAN)) });
     await page.waitForFunction(() => !!localStorage.getItem('ces2027.stops.v1'));
     const cold = async (hash) => {
+      await page.evaluate(() => localStorage.removeItem('ces2027.nav.v1')).catch(() => {});
       await page.goto('about:blank');
       await page.goto(`${t.url}${hash}`);
       await page.waitForFunction(() => document.querySelector('#view > .page')?.mapApi);
