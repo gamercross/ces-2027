@@ -478,6 +478,11 @@ async function run(name, browser) {
   const h = await x.evaluate(() => ({ hit: window.__hit, bad: document.querySelectorAll('#view img, #view script, #view iframe, #view [onerror], #view [onload], #view foreignObject').length, h1: document.querySelector('h1').textContent, links: [...document.querySelectorAll('#view a[href]')].map((a) => a.href).filter((u) => !u.startsWith(location.origin)) }));
   ok(h.hit === 0 && h.bad === 0 && h.h1.startsWith('<img src=x') && h.links.join() === 'https://github.com/octocat', '이름 · 한 줄 · 걸어온 길에 <img onerror> · <script> · <svg onload> · <iframe>을 넣어도 글자로만 보인다(실행 0)', h.h1);
   ok((await probe(x)).length === 0, '꾸민 글로도 넘침이 없다', (await probe(x)).join(' / '));
+  for (const id of ['a', 'octocat']) {
+    await go(x, `#card=${encodeCard({ nick: '물개', tag: 'stu', github: id }, versionFor).code}`);
+    const b = await x.locator('.contact a').first().boundingBox();
+    ok(b.width >= 48 && b.height >= 48, `받은 명함: 아이디가 ${id.length}자여도 링크가 48px 이상이다`, `${b.width.toFixed(1)}x${b.height.toFixed(1)}`);
+  }
   const nameCut = decodeCard(rawCode.long);
   ok(nameCut === null || ([...nameCut.nick].length <= 20 && nameCut.line.length <= 60), '아주 긴 글은 한도에서 자른다', nameCut ? `${[...nameCut.nick].length}자 · ${nameCut.line.length}자` : '읽지 않음');
   await go(x, `#card=${rawCode.js}`);

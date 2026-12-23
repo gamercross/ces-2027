@@ -28,7 +28,7 @@
 .nc-pair { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .nc-pair .btn { flex: 1 1 auto; white-space: nowrap; }
 .nc-page .seg, .nc-page .contact a { min-height: 48px; }
-.nc-page .contact a { display: inline-flex; align-items: center; }
+.nc-page .contact a { display: inline-flex; align-items: center; min-width: 48px; }
 .nc-url { width: 100%; min-height: 48px; padding: 0 var(--s3); border: 0; border-radius: var(--radius-ctl); background: var(--panel-2); }
 .pcard .setlist .pick { min-height: 48px; }
 .pcard .setrow-state, .nc-page .note, .nc-form :is(.note, .hint, .welcome, .field-error), .show-say, .nc-foot { word-break: keep-all; }
