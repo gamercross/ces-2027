@@ -1362,7 +1362,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   const asks = (mapSrc83.match(/watchPosition\(/g) || []).length, starts = (mapSrc83.match(/startFollow\(\)/g) || []).length;
   let askers = 0;
   for (const f of swFiles.filter((x) => x.endsWith('.js'))) { const src = await readFile(join(dist, f), 'utf8').catch(() => ''); if (/watchPosition\(/.test(src)) askers += 1; }
-  check(asks === 1 && askers === 1 && starts === 3 && /followButton\.addEventListener\('click', \(\) => \(following \? stopFollow\('따라가기를 껐다\.'\) : startFollow\(\)\)\)/.test(mapSrc83) && mapSrc83.includes("followOff.addEventListener('click', () => stopFollow("),
+  check(asks === 1 && askers === 1 && starts === 3 && /followButton\.addEventListener\('click', \(\) => \(following \? followQuit\(\) : nav \? followNav\(true\) : startFollow\(\)\)\)/.test(mapSrc83) && mapSrc83.includes("followOff.addEventListener('click', () => followQuit())") && /function followQuit\(\) \{\s+stopFollow\(/.test(mapSrc83),
     `위치 지켜보기를 거는 곳은 한 곳(views/map.js)이고, 켜는 것은 따라가기 단추와 길 안내 시작뿐이다. 끄기는 한 번(지도 위 끄기 · 판 속 단추)`);
   check(mapSrc83.includes("const ROUGH_NOTE = '안쪽은 어림 — 가까운 부스 번호를 적으면 맞춰요'") && mapSrc83.includes('화면을 끄거나 다른 앱으로 가면 따라가기가 멈춘다') && mapSrc83.includes("document.addEventListener('visibilitychange'") && /prefers-reduced-motion: reduce/.test(mapSrc83),
     '정확도가 나쁠 때의 말(안쪽은 어림 — 부스 번호) · 화면을 끄면 멈춘다는 말이 화면에 있고, 화면이 뒤로 가면 지켜보기를 풀며, "움직임 줄이기"를 켠 폰에서는 미끄러지지 않는다');
@@ -1523,6 +1523,19 @@ check(cats.groups.length === 7 && ['stu', 'job', 'ret', 'mid'].every((k) => cats
     put(Date.now() - NAV_KEEP - 1000); const old = getNav();
     put(Date.now() + 3600e3); const ahead = getNav();
     put('어제'); const broken = getNav();
+    // 시계가 조금(5분까지) 뒤로 맞춰진 것은 봐준다.
+    put(Date.now() + 4 * 60e3); const slip = getNav()?.id; put(Date.now() + 6 * 60e3); const slipFar = getNav();
+    check(slip === 'stop:x' && slipFar === null, '길 안내(R45): 시계가 4분 뒤로 맞춰져도 안내가 남고, 6분이면 없는 것으로 읽는다');
+    // 못 적었으면 옛 칸을 지운다: 앞에 가던 곳이 되살아나지 않는다.
+    put(Date.now());
+    const write = Object.getOwnPropertyDescriptor(ls, 'setItem');
+    Object.defineProperty(ls, 'setItem', { value: () => { throw new Error('저장이 막혔다'); }, configurable: true, writable: true });
+    const saved = setNav({ id: 'stop:y', key: 'LVCC_N|2' }), left = ls.getItem(key);
+    if (write) Object.defineProperty(ls, 'setItem', write); else delete ls.setItem;
+    check(saved === false && left === null, '길 안내(R45): 저장이 막힌 채 가던 곳을 바꾸면 옛 칸이 지워지고 거짓을 돌려준다');
+    // 끈 따라가기: 껐을 때만 칸 하나가 더 붙고, 그 칸이 없는 옛 글도 읽힌다.
+    setNav({ id: 'stop:x', key: 'LVCC_N|1', off: true }); const offOn = getNav()?.off === true && Object.keys(JSON.parse(ls.getItem(key))).join() === 'id,key,at,off';
+    put(Date.now()); check(offOn && getNav()?.id === 'stop:x' && !getNav().off, '길 안내(R45 · R83): 끈 따라가기가 안내와 같이 남고, 그 칸이 없는 옛 글도 읽힌다');
     setNav(null); const gone = ls.getItem(key);
     check(only === 'id,key,at' && live && old === null && ahead === null && broken === null && gone === null && NAV_KEEP <= 6 * 3600e3,
       '길 안내 이어 가기(R45): 폰에는 가던 곳과 본 때만 남고(nav.v1), 오래된 것 · 깨진 것은 없는 것으로 읽으며, 끝내면 칸이 지워진다');

@@ -42,6 +42,8 @@ import { textWidth, BOOTH_BOXES, BOOTH_DOTS, MAX_W, MIN_FONT, MIN_W, clip, layou
 
 const NS = 'http://www.w3.org/2000/svg';
 const FILL = { hall: T.hall, room: T.room, out: T.out, hotel: T.hotel };
+// 안내 중에 지도를 떠날 때 위치 따라가기가 켜져 있었나('on') · 사람이 껐나('off'). 앱을 새로 열면 빈다: 탭만 옮긴 것과 새로 연 것을 가른다.
+let navHeld = '';
 
 function svg(tag, attrs, ...kids) {
   const node = document.createElementNS(NS, tag);
@@ -1533,7 +1535,7 @@ export async function render({ rest = [] } = {}) {
     if (compass.hidden !== hide) { compass.hidden = hide; if (in3d()) three?.redraw(); }
     needle.setAttribute('transform', `rotate(${(c.rot * 180 / Math.PI).toFixed(1)} 12 12)`);
   };
-  const locate = el('button', { class: 'ctl', type: 'button', 'aria-label': '내 위치', onclick: () => { navFollow = true; if (nav) navView(); else findMe(); } }, (() => { const s = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); s.append(svg('circle', { cx: 12, cy: 12, r: 3.5 }), svg('path', { d: 'M12 3v3M12 18v3M3 12h3M18 12h3' })); return s; })());
+  const locate = el('button', { class: 'ctl', type: 'button', 'aria-label': '내 위치', onclick: () => { navFollow = true; if (nav) navView(); if (!nav || !following) findMe(); } }, (() => { const s = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); s.append(svg('circle', { cx: 12, cy: 12, r: 3.5 }), svg('path', { d: 'M12 3v3M12 18v3M3 12h3M18 12h3' })); return s; })());
 
   // ---- 위: 찾기 칸 · 홀 바로 가기
   const finder = findBox({
@@ -1680,6 +1682,8 @@ export async function render({ rest = [] } = {}) {
   let acceptedFix = null;
   // 위치를 받는 일의 지금 상태(받는 중 · 거부 · 못 받음 · 흔들림). 길 안내 띠에도 같은 말을 보인다.
   let gpsNote = '';
+  const ASK_GPS = '「내 위치」 단추를 누르면 따라간다';
+  const OFF_GPS = '따라가기를 껐다. 「내 위치」 단추를 누르면 다시 켠다';
   const gpsSay = (text) => { whereNote.textContent = text; gpsNote = text; if (nav) paintNav(); };
   // walk: 따라가기에서 온 위치({ seconds: 옮겨 가는 시간, first: 켜고 처음, road: 길을 따라 }). 튄 값 · 나쁜 정확도는 가르기(tracker)가 이미 걸렀다.
   function useFix(lat, lng, accuracy, following, walk = null) {
@@ -1742,8 +1746,10 @@ export async function render({ rest = [] } = {}) {
     gpsSay(error?.code === 1 ? NO_GPS : '위치를 받지 못했다. 다시 누르거나 부스 번호로 맞춘다.');
   };
   // 내 위치를 한 번 받는다. 판 속의 "GPS로 찾기"와 오른쪽 아래 "내 위치" 단추가 같이 쓴다(판 속 단추는 판이 접혀 있으면 잠겨 있다).
+  // 안내 중에 따라가기가 꺼져 있으면 한 번 받는 대신 다시 켠다.
   function findMe() {
     if (!('geolocation' in navigator)) return noGps();
+    if (nav && !following) return followNav(true);
     gpsSay('위치를 받는 중이다. 위치를 묻는 창이 뜨면 허락한다.');
     navigator.geolocation.getCurrentPosition((pos) => useFix(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, false),
       gpsError, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
@@ -1772,7 +1778,7 @@ export async function render({ rest = [] } = {}) {
   const followBooth = el('button', { type: 'button', text: '부스 번호 적기', hidden: true });
   const followBar = el('div', { class: 'map-follow', hidden: true }, followSay, followBooth, followOff);
   credit.before(followBar);
-  followOff.addEventListener('click', () => stopFollow('따라가기를 껐다.'));
+  followOff.addEventListener('click', () => followQuit());
   followBooth.addEventListener('click', () => { if (sheet.kind() !== 'menu') sheet.close(); sheet.setState('full'); boothInput.focus(); });
   // 「나」의 모습을 정한다. rough면 정확도가 나빠 자리를 옮기지 않는 중이다.
   function paintMode(mode, rough, ride = '') {
@@ -2055,10 +2061,29 @@ export async function render({ rest = [] } = {}) {
     paintMode('unknown', false);
     watchFollow();
   }
-  followButton.addEventListener('click', () => (following ? stopFollow('따라가기를 껐다.') : startFollow()));
+  followButton.addEventListener('click', () => (following ? followQuit() : nav ? followNav(true) : startFollow()));
+  // 사람이 껐다. 안내 중이면 껐다는 것을 안내와 같이 남긴다: 다른 탭에 갔다 오거나 앱을 새로 열어도 저절로 켜지지 않는다(R83).
+  function followQuit() {
+    stopFollow('따라가기를 껐다.');
+    if (!nav) return;
+    nav.off = true;
+    gpsNote = OFF_GPS;
+    markNav();
+    paintNav();
+  }
+  // 안내가 따라가기를 켠다. pressed: 안내 중에 사람이 위치 단추를 눌렀다(껐던 것을 푼다).
+  function followNav(pressed = false) {
+    if (!('geolocation' in navigator)) return noGps();
+    navOwnsFollow = true;
+    startFollow();
+    gpsNote = myPoint(getWhere()) ? '' : '위치를 받는 중이다. 위치를 묻는 창이 뜨면 허락한다.';
+    if (!pressed) return;
+    if (nav.off) { nav.off = false; markNav(); }
+    paintNav();
+  }
   // 화면이 뒤로 가면 위치 감시를 멈추고, 돌아오면 새 감시를 건다.
   document.addEventListener('visibilitychange', () => {
-    if (nav && !navLeft && (navWiped() || (!document.hidden && navOld(navAt)))) endNav(); else if (document.hidden) keepNav();
+    if (nav && !navLeft && (navGone() || (!document.hidden && navOld(navAt)))) endNav(); else if (document.hidden) keepNav();
     if (document.hidden) {
       if (watchId != null) navigator.geolocation.clearWatch(watchId);
       watchId = null;
@@ -2073,7 +2098,8 @@ export async function render({ rest = [] } = {}) {
   // 다음 위치가 올 때까지 옛 지켜보기를 살려 두면, 그 사이에 새 지도에서 지운 길을 옛 지도가 다시 적는다.
   // 못 적은 점은 TRAIL_KEEP에 남아 다음 지도가 이어받는다. 지도를 떠나는 것이면 보던 날을 비운다(다시 열면 오늘부터).
   window.addEventListener('hashchange', () => {
-    if (nav && !navLeft && navWiped()) nav = null; else keepNav();
+    keepNav();
+    if (nav && !navLeft) navHeld = following ? 'on' : nav.off ? 'off' : '';
     navLeft = true;
     if (following || watchId != null) stopFollow(); else saveTrail();
     if (!/^#\/map(\/|$)/.test(location.hash)) TRAIL_KEEP.day = '';
@@ -2272,16 +2298,24 @@ export async function render({ rest = [] } = {}) {
   // 안내를 마지막으로 본 때. 화면을 끄거나 다른 화면으로 갈 때 적고, 돌아왔을 때 오래됐으면(NAV_KEEP) 끝낸다.
   let navAt = 0;
   let navLeft = false; // 이 지도를 떠났다: 떠난 지도는 남긴 칸을 다시 건드리지 않는다
-  const keepNav = () => { if (nav && !navLeft) { navAt = Date.now(); setNav(nav); } };
-  // 안내를 켠 뒤에 다른 창에서 이 폰의 내 자료를 지웠다: 남긴 칸이 없고, 걸은 길 칸에 지운 때(cleared)만 있다. 그러면 다시 적지 않고 안내도 끝낸다. 걸은 길만 지운 것이면 남긴 칸이 그대로라 이어진다.
-  const navWiped = () => { const at = load('trail.v1', null)?.cleared; return at > nav.since && at <= Date.now() && load('nav.v1', null) == null; };
+  // 창이 둘일 수 있다: 남긴 칸이 이 창이 적은 것(navMark) 그대로일 때만 다시 적는다. 다른 창에서 끝낸 안내를 되살리거나 새로 가는 곳을 덮지 않는다.
+  let navMark = '';
+  const navSlot = () => { const v = load('nav.v1', null); return v ? JSON.stringify(v) : ''; };
+  const navSame = () => { const v = load('nav.v1', null); return !!v && v.id === nav.id && v.key === nav.key; };
+  const writeNav = () => { navAt = Date.now(); navMark = setNav(nav) ? navSlot() : ''; };
+  const keepNav = () => { if (nav && !navLeft) { navAt = Date.now(); if (navSlot() === navMark) writeNav(); } };
+  const markNav = () => { if (navSlot() === navMark || navSame()) writeNav(); }; // 따라가기를 끄거나 켰다: 같은 곳이면 다른 창이 적은 칸에도 남긴다
+  // 다른 창에서 안내를 끝냈거나 이 폰의 내 자료를 지웠다: 적어 둔 칸이 없어졌다. 그러면 이 창의 안내도 끝낸다. 걸은 길만 지운 것이면 칸이 그대로라 이어진다. 처음부터 못 적은 폰에서는 끝내지 않는다.
+  const navGone = () => !!navMark && !navSlot();
+  // 위치 허락이 이미 난 것이 확실한가. 물어야 하거나 알 수 없으면 아니다.
+  const gpsGranted = async () => { try { return (await navigator.permissions.query({ name: 'geolocation' })).state === 'granted'; } catch { return false; } };
   // 다른 화면에 갔다 왔다: 남겨 둔 곳으로 안내를 잇는다. 다른 카드나 날을 짚어 온 주소면 그것을 덮지 않고 아래 띠에서만 잇는다(quiet).
   function resumeNav() {
     const kept = getNav();
     if (!kept || nav || !mapx.isConnected) return;
     const quiet = sheet.kind() !== 'menu' || rest.length > 0;
     const p = pins.find((q) => q.id === kept.id), t = p && placed(p) ? targetOf(p) : null;
-    if (t && (t.pin || t.key === kept.key)) startNavTo(t, { back: true, quiet }); else startNav(rows.get(kept.id), kept.key, { back: true, quiet });
+    if (t && (t.pin || t.key === kept.key)) startNavTo(t, { back: true, quiet, off: kept.off === true }); else startNav(rows.get(kept.id), kept.key, { back: true, quiet, off: kept.off === true });
   }
   // 안내하는 곳 다음 차례(같은 날, 아직 안 간 곳). 없으면 null.
   function afterNav() {
@@ -2290,16 +2324,18 @@ export async function render({ rest = [] } = {}) {
     const list = pins.filter((p) => p.day === now.day && placed(p));
     return list.slice(list.indexOf(now) + 1).find((p) => !p.seen) || null;
   }
-  async function startNavTo(target, { back = false, quiet = false } = {}) {
+  async function startNavTo(target, { back = false, quiet = false, off = false, cold = false } = {}) {
     if (navLeft) return; // 자료를 받는 사이에 이 지도를 떠났다
     if (!back) {
       sheet.close();
       // 카드나 길 안내 주소(#/map/at/… · #/map/go/…)로 와서 안내를 켰으면 주소를 지도로 바꿔 둔다: 다른 탭에 갔다가 「뒤로」 오면 그 카드가 다시 덮거나 처음 곳으로 안내가 새로 켜지지 않고, 하던 안내가 보인다.
       if (rest.length) history.replaceState(history.state, '', `${location.pathname}${location.search}#/map`);
     }
-    nav = { ...target, prev: target.prev || null, on: null, since: Date.now() };
-    navAt = Date.now();
-    setNav(nav);
+    // 사람이 끈 따라가기는 이을 때도 「다음」으로 넘어갈 때도 끈 채로 둔다. 새로 누른 「길 안내 시작」은 다시 켠다.
+    const quit = back ? !following && (off || navHeld === 'off') : !!(target.prev && nav?.off);
+    const goOn = back ? navHeld === 'on' : !cold;
+    nav = { ...target, prev: target.prev || null, on: null, since: Date.now(), off: quit };
+    writeNav();
     if (nav.prev) dropPicks();
     if (!quiet) {
       chosenBooth = spots.has(target.key) ? target.key : null;
@@ -2311,9 +2347,16 @@ export async function render({ rest = [] } = {}) {
     if (F) { mapx.dataset.nav = '1'; measure(); } // 안내 중에는 층 줄 아래의 설명과 날 띠를 접어 길이 보일 자리를 남긴다(app.css)
     three?.chooseBooth(chosenBooth);
     // 걸을 때 따라오게 위치를 받는다 (안내를 끝내면 같이 끈다).
-    if (!following && 'geolocation' in navigator) { navOwnsFollow = true; startFollow(); }
     // 내 자리를 아직 모르면 띠가 "받는 중"부터 말한다(첫 위치가 오면 바뀐다).
-    if (!myPoint(getWhere())) gpsNote = 'geolocation' in navigator ? '위치를 받는 중이다. 위치를 묻는 창이 뜨면 허락한다.' : NO_GPS;
+    // 앱을 새로 열어 잇는 때는 누른 것이 없다: 위치 허락이 이미 난 것이 확실할 때만 켜고, 아니면 띠가 위치 단추를 누르라고 말한다.
+    if (!('geolocation' in navigator)) { if (!myPoint(getWhere())) gpsNote = NO_GPS; }
+    else if (quit) gpsNote = OFF_GPS;
+    else if (!following && goOn) followNav();
+    else if (!following) {
+      gpsNote = ASK_GPS;
+      const mine = nav;
+      gpsGranted().then((ok) => { if (ok && nav === mine && !navLeft && !following && !nav.off && mapx.isConnected) { followNav(); paintNav(); } });
+    } else if (!myPoint(getWhere())) gpsNote = '위치를 받는 중이다. 위치를 묻는 창이 뜨면 허락한다.';
     navKey = '';
     drawMe();
     showWayFloors();
@@ -2330,8 +2373,9 @@ export async function render({ rest = [] } = {}) {
     if (turned) afterFloor();
   }
   function endNav() {
+    if (nav && (!navSlot() || navSame())) setNav(null); // 다른 창이 새로 가는 곳은 지우지 않는다
     nav = null;
-    setNav(null);
+    navHeld = '';
     routeTarget = null;
     chosenBooth = null;
     navKey = '';
@@ -2390,6 +2434,7 @@ export async function render({ rest = [] } = {}) {
     const ahead = kind === 'nav' && !est?.arrived ? (nav.steps || []).find((x) => !['go', 'rough'].includes(x.k) && x.s > nav.gone + 4) : null;
     const step = kind === 'nav' && wayNet && !nav.way ? '이 건물 안의 길은 모른다. 안내판을 본다' : !ahead ? '' : nav.kind === 'me' ? `${fmtDistance(ahead.s - nav.gone)} 앞 · ${ahead.text}` : `${nav.prev ? '앞 곳' : '입구'}에서 약 ${fmtDistance(nav.way.meters)} · ${loop ? '루프를 탄다. 걸으면' : '걸어서'} ${minutesOf(nav.way.meters, nav.way.floors)}분`;
     const guess = kind === 'nav' && !est?.arrived ? floorGuess() : '';
+    if (est && kind === 'nav' && gpsNote === ASK_GPS) sub = `${ASK_GPS} · ${sub}`; // 앞에 받은 자리로 잰 거리다. 이제 따라가지 않는다는 말이 먼저다
     const then = kind === 'nav' ? afterNav() : null;
     const key = [kind, target.id, sub, step, guess, then?.id].join('|');
     if (key === navKey && !navbar.hidden) return;
@@ -2722,7 +2767,7 @@ export async function render({ rest = [] } = {}) {
     // 다른 화면의 "지도" 단추로 왔으면 그 회사로 간다.
     if (rest[0] === 'at' && rest[1]) ensureFull().then(() => { const row = rows.get(rest[1]); const want = rest[2] ? decodeURIComponent(rest[2]) : null; openCompany(row, row && want && row[7].some((b) => boothKey(b) === want) ? want : undefined); }).catch(() => {});
     if (dayFocus != null) infoReady.then(() => (stopKeys().includes(dayFocus) ? openDay(dayFocus, rest[2]) : ensureFull().then(async () => { info ||= await getInfo().catch(() => null); const list = pins.filter((p) => p.day === dayFocus); paintDayBar(); drawPins(); if (list.length) goBox(pad(bbox(list.map((p) => [p.x, p.z])), 110)); }))).catch(() => {});
-    if (rest[0] === 'go' && rest[1]) ensureFull().then(() => { const row = rows.get(rest[1]); const b = row?.[7]?.[0]; if (row && b) startNav(row, boothKey(b)); }).catch(() => {});
+    if (rest[0] === 'go' && rest[1]) ensureFull().then(() => { const row = rows.get(rest[1]); const b = row?.[7]?.[0]; if (row && b) startNav(row, boothKey(b), { cold: navigator.userActivation?.hasBeenActive === false }); }).catch(() => {}); // cold: 아무것도 누르지 않고 주소로 바로 열었다
     else if (getNav()) ensureFull().catch(() => {}).then(resumeNav);
   });
   page.mapApi = {

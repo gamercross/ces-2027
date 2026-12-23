@@ -131,14 +131,16 @@ export const keepStops = savedStops;
 export const getStopsSeen = () => { const v = load('stopsSeen.v1', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
 export const setStopsSeen = (map) => save('stopsSeen.v1', map);
 
-// 길 안내 중인 곳(R45): { id, key, at } — 가던 곳 하나와 마지막으로 본 때(ms)만. 다른 화면에 갔다 와도 안내가 이어지게 이 폰에만 남긴다.
+// 길 안내 중인 곳(R45): { id, key, at } — 가던 곳 하나와 마지막으로 본 때(ms)만. 안내 중에 위치 따라가기를 껐으면 off: true가 붙는다(이을 때 다시 켜지 않는다). 다른 화면에 갔다 와도 안내가 이어지게 이 폰에만 남긴다.
 // 마지막으로 본 지 NAV_KEEP이 지났으면 없는 것으로 본다: 끝내기를 잊고 잔 다음 날 아침에 어제 안내가 뜨지 않는다. 「끝내기」 · 「다녀왔다」는 칸을 지운다(setNav(null)).
 export const NAV_KEEP = 3 * 60 * 60 * 1000;
-export const navOld = (at) => !(Date.now() - at >= 0 && Date.now() - at < NAV_KEEP);
+const NAV_SLIP = 5 * 60 * 1000; // 폰의 시계가 뒤로 맞춰져 본 때가 앞날이 된 것은 이만큼 봐준다
+export const navOld = (at) => !(Date.now() - at >= -NAV_SLIP && Date.now() - at < NAV_KEEP);
 export const getNav = () => { const v = load('nav.v1', null); return v && typeof v.id === 'string' && typeof v.key === 'string' && !navOld(v.at) ? v : null; };
+// 못 적었으면 옛 칸을 지운다: 앞에 가던 곳이 되살아나지 않는다.
 export function setNav(v) {
-  if (v) return save('nav.v1', { id: v.id, key: v.key, at: Date.now() });
-  try { localStorage.removeItem(`${PREFIX}nav.v1`); return true; } catch { return false; }
+  if (v && save('nav.v1', { id: v.id, key: v.key, at: Date.now(), ...(v.off ? { off: true } : {}) })) return true;
+  try { localStorage.removeItem(`${PREFIX}nav.v1`); return !v; } catch { return false; }
 }
 
 // 이 폰의 내 자료를 모두 지운다: 명함 · 관심 · 동선 · 일기 · 만난 사람 · 대화 · 주제 · 일정 · 설정 · 표시 · 이 탭에서 적어 둔 것(ces2027.로 시작하는 열쇠 전부).

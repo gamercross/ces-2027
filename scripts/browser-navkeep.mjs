@@ -1,7 +1,8 @@
 // 브라우저 시험: 길 안내가 끊기지 않는다(R45).
 //   1. 안내 중에 다른 탭(내 기록 · 일정 · 명함 · 통역)에 갔다 와도 이어진다. 폰에는 가던 곳만 남는다.   2. 「끝내기」 뒤에는 안 살아난다.   3. 오래된 것은 안 살아난다(다음 날 아침).
 //   4. 차례 카드의 「다녀왔다」는 안내 띠의 「다녀왔다」와 같은 일을 한다. 다른 곳을 다녀왔다고 하면 안내는 그대로다.
-//   5. 눕힌 폰 · 작은 폰 · 가장 큰 글자에서도 안내 단추와 카드의 「길 안내 시작」이 처음 선 높이에서 눌린다.
+//   3-1 ~ 3-3. 창 둘 · 끈 위치 따라가기는 저절로 켜지지 않고 누르지 않았는데 허락 창이 뜨지 않는다(R83, 지켜보기 수를 센다) · 막힌 저장 · 뒤로 간 시계.
+//   5. 작은 폰 · 가장 큰 글자에서도 안내 단추와 카드의 「길 안내 시작」이 처음 선 높이에서 눌린다. 눕힌 폰은 안내 단추만 본다: 카드의 단추는 눌리는지 보지 않고, 하나이고 차례가 맞는지만 본다.
 // 쓰는 법: node scripts/browser-navkeep.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]  (틀: scripts/lib-browser.mjs)
 
 import { run } from './lib-browser.mjs';
@@ -109,8 +110,117 @@ await run({ title: 'navkeep', timeout: 9000 }, async (t) => {
     check(!!trailOnly && goes && after === null && await quiet(page) && (await kept(page)) === null, '창 둘: 다른 창에서 내 자료를 지운 뒤 지도를 떠나도 남긴 칸이 다시 적히지 않고 안내도 끝난다(걸은 길만 지웠으면 이어진다)');
     await start(page);
     await wipe(true);
+    await page.waitForFunction((k) => localStorage.getItem(k) === null, KEY); // 다른 창이 지운 것이 이 창에 닿을 때까지
     const on = await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); return !!document.querySelector('#view > .page').mapApi.nav; });
     check(!on && (await kept(page)) === null, '창 둘: 지운 뒤 이 창으로 돌아오면 켜져 있던 안내가 끝난다');
+    await context.close();
+  }
+
+  // ---- 3-2. 위치 지켜보기의 수: 끈 따라가기는 저절로 켜지지 않고(R83), 누르지 않았는데 허락 창이 뜨지 않는다
+  {
+    // 꾸민 위치 장치. perm: 'granted' · 'prompt' · 'none'(물어볼 수 없는 브라우저) · 'hang'(대답이 안 온다)
+    const FAKE = (perm) => {
+      const live = new Map(); let n = 0;
+      window.__geo = { live, watch: 0, once: 0 };
+      Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition() { window.__geo.once += 1; }, watchPosition(ok) { window.__geo.watch += 1; live.set(++n, ok); return n; }, clearWatch(id) { live.delete(id); } } });
+      // 시험 틀의 page.evaluate도 사람이 누른 것으로 쳐서, 정말 누른 때만 켜지게 꾸민다.
+      let hasBeenActive = false;
+      window.addEventListener('pointerdown', (e) => { if (e.isTrusted) hasBeenActive = true; }, true);
+      Object.defineProperty(navigator, 'userActivation', { configurable: true, get: () => ({ hasBeenActive, isActive: false }) });
+      const query = async () => (perm === 'hang' ? new Promise(() => {}) : { state: perm });
+      Object.defineProperty(navigator, 'permissions', { configurable: true, value: perm === 'none' ? undefined : { query } });
+      try { localStorage.setItem('ces2027.profile.v1', JSON.stringify({ nick: '시험', tag: 'stu', line: '', github: '', discord: '' })); } catch { /* 빈 쪽에서는 저장소가 없다 */ }
+    };
+    const phone = (perm) => t.phone({ timezoneId: 'America/Los_Angeles', init: FAKE, initArg: perm });
+    const geo = (page) => page.evaluate(() => ({ live: window.__geo.live.size, asked: window.__geo.watch + window.__geo.once }));
+    const sub = (page) => page.evaluate(() => document.querySelector('.navbar:not([hidden]) .nav-sub')?.textContent || '');
+    const off = (page) => page.locator('.map-follow button', { hasText: '끄기' }).last().click();
+    const around = async (page) => { await tab(page, 'record'); await toMap(page); const on = await guiding(page); await page.waitForTimeout(400); return on; };
+    const reopen = async (page, hash = '#/map') => { await page.goto('about:blank'); await page.goto(`${t.url}${hash}`); await ready(page); const on = await guiding(page); await page.waitForTimeout(400); return on; };
+    const here = (page) => page.locator('.ctls [aria-label="내 위치"]').click();
+    {
+      const { page, context } = await phone('granted');
+      const goal = await start(page), on0 = await geo(page);
+      const kept1 = await around(page), on1 = await geo(page);
+      check(on0.live === 1 && kept1 && on1.live === 1, `끄지 않고 다른 탭에 갔다 오면 켜 둔 그대로 따라간다 (지켜보기 ${on1.live}개)`);
+      await off(page);
+      const cut = await geo(page), told = await sub(page);
+      const went = await around(page), back = await geo(page), told2 = await sub(page);
+      check(cut.live === 0 && went && (await bar(page)) === goal && back.live === 0 && back.asked === cut.asked, `안내 중에 「끄기」를 누르고 다른 탭에 갔다 와도 저절로 켜지지 않는다. 안내는 이어진다 (지켜보기 ${back.live}개)`);
+      check(/내 위치/.test(told) && /내 위치/.test(told2), `끈 동안 띠가 다시 켜는 단추를 말한다 (${told2})`);
+      const again = await reopen(page), cold = await geo(page);
+      check(again && cold.asked === 0, `끈 뒤에 앱을 새로 열어도 켜지지 않는다. 허락이 나 있어도 그렇다 (부른 수 ${cold.asked})`);
+      await page.reload(); await ready(page);
+      check(await guiding(page) && (await geo(page)).asked === 0, '끈 뒤에 새로 고쳐도 켜지지 않는다');
+      await page.locator('.navbar button', { hasText: '다음' }).evaluate((b) => b.click());
+      await page.waitForTimeout(300);
+      check((await bar(page)) !== goal && (await geo(page)).asked === 0, '끈 채로 「다음」을 눌러 다음 곳으로 넘어가도 끈 채다');
+      await here(page);
+      const press1 = await geo(page), went2 = await around(page), on2 = await geo(page);
+      check(press1.live === 1 && went2 && on2.live === 1, `「내 위치」를 누르면 다시 켜지고, 그 뒤로는 탭을 옮겨도 이어진다 (지켜보기 ${on2.live}개)`);
+      await off(page);
+      await start(page);
+      check((await geo(page)).live === 1 && !JSON.parse(await kept(page)).off, '끈 뒤에 「길 안내 시작」을 새로 누르면 다시 켜진다');
+      await context.close();
+    }
+    for (const [perm, want, name] of [['granted', 1, '이미 허락했으면 이어서 따라간다'], ['prompt', 0, '허락을 물어야 하면 켜지 않는다'], ['none', 0, '물어볼 수 없는 브라우저면 켜지 않는다'], ['hang', 0, '대답이 오지 않으면 켜지 않는다']]) {
+      const { page, context } = await phone(perm);
+      await start(page);
+      const on = await reopen(page), g = await geo(page), text = await sub(page);
+      check(on && g.live === want && g.asked === want && (want === 1 || /내 위치/.test(text)), `끄지 않고 앱을 새로 열었다: ${name} (지켜보기 ${g.live}개 · ${text})`);
+      if (perm === 'prompt') {
+        // 앞에 받은 자리가 남아 있어도 띠가 단추를 말한다.
+        await page.evaluate(() => { const m = document.querySelector('#view > .page').mapApi, s = m.nav.spot; localStorage.setItem('ces2027.where.v1', JSON.stringify({ by: 'gps', campus: m.nav.place.c, place: m.nav.place.k, x: s.x + 90, z: s.z + 90, at: Date.now(), inside: true })); });
+        await reopen(page);
+        const old = await sub(page);
+        await here(page);
+        const g2 = await geo(page), after = await sub(page);
+        check(/내 위치/.test(old) && g2.live === 1 && !/내 위치/.test(after), `앞에 받은 자리가 있어도 띠가 단추를 말하고, 누르면 켜지고 그 말이 사라진다 (${old} / ${after})`);
+        const co = await page.evaluate(() => [...document.querySelector('#view > .page').mapApi.rows.values()].find((x) => x[7].length === 1)[0]);
+        const byLink = await reopen(page, `#/map/go/${encodeURIComponent(co)}`);
+        check(byLink && (await geo(page)).asked === 0, '길 안내 주소로 바로 열어도 누르기 전에는 허락을 묻지 않는다');
+      }
+      await context.close();
+    }
+  }
+
+  // ---- 3-3. 창 둘 · 막힌 저장 · 뒤로 간 시계
+  {
+    const { page, context } = await t.phone(GEO);
+    const leave = async (p) => { await p.evaluate(() => { location.hash = '#/record'; }); await p.waitForFunction(() => !document.querySelector('.mapx')); await p.waitForTimeout(200); };
+    const goal = await start(page);
+    const other = await context.newPage();
+    await other.goto(`${t.url}#/map`); await ready(other);
+    if (!(await guiding(other))) throw new Error('둘째 창에서 안내가 이어지지 않았다');
+    await other.locator('.navbar button', { hasText: '끝내기' }).evaluate((b) => b.click());
+    const cut = await page.waitForFunction((k) => localStorage.getItem(k) === null, KEY).then(() => null, () => '남았다');
+    await leave(page);
+    check(cut === null && (await kept(page)) === null, '창 둘: 둘째 창에서 끝낸 안내를 첫 창이 떠나며 되살리지 않는다');
+    await start(page);
+    await start(other, second);
+    const want = JSON.parse(await kept(other));
+    await page.waitForFunction(([k, v]) => localStorage.getItem(k) === v, [KEY, JSON.stringify(want)]);
+    await leave(page);
+    const now = JSON.parse(await kept(page) || '{}');
+    check(now.id === want.id && now.id === `stop:${second}` && now.at === want.at, '창 둘: 옛 창이 떠나며 둘째 창에서 새로 가는 곳을 덮지 않는다');
+    await other.close();
+
+    await start(page);
+    // 저장이 막혔다: 새 곳으로 안내를 바꾼 뒤 옛 곳이 되살아나지 않는다.
+    await page.evaluate((k) => { const real = Storage.prototype.setItem; window.__open = () => { Storage.prototype.setItem = real; }; Storage.prototype.setItem = function (key, v) { if (key === k) throw new DOMException('막혔다', 'QuotaExceededError'); return real.call(this, key, v); }; }, KEY);
+    await page.locator('.navbar button', { hasText: '다음' }).evaluate((b) => b.click());
+    await page.waitForTimeout(300);
+    const moved = await bar(page), none = await kept(page);
+    await leave(page);
+    await page.evaluate(() => { location.hash = '#/map'; });
+    check(moved !== goal && moved.startsWith('→') && none === null && await quiet(page), '저장이 막힌 채 가던 곳을 바꾸면 그 화면의 안내는 되고, 옛 곳은 되살아나지 않는다');
+    await page.evaluate(() => window.__open());
+
+    await start(page);
+    await leave(page);
+    await page.evaluate((k) => { const v = JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify({ ...v, at: Date.now() + 4 * 60e3 })); }, KEY);
+    await page.evaluate(() => { location.hash = '#/map'; });
+    check(await guiding(page), '폰의 시계가 4분 뒤로 맞춰져도 안내가 이어진다');
     await context.close();
   }
 
@@ -152,7 +262,8 @@ await run({ title: 'navkeep', timeout: 9000 }, async (t) => {
       await page.waitForTimeout(500);
       const stop = await press(page, '.stop-card button', '길 안내 시작');
       const order = await page.evaluate(() => { const c = document.querySelector('.stop-card'), all = [...c.querySelectorAll('button, a')]; const y = all.map((b) => b.getBoundingClientRect().top); return { n: all.filter((b) => b.textContent === '길 안내 시작').length, first: all[0].textContent, down: y.every((v, i) => !i || v >= y[i - 1] - 1) }; });
-      if (!side) check(stop.ok, `${size}: 차례 카드의 「길 안내 시작」이 처음 선 높이에서 눌린다 (y ${stop.y})`);
+      if (side) t.info(`${size}: 차례 카드의 단추가 처음 선 높이에서 눌리는지는 보지 않는다`);
+      else check(stop.ok, `${size}: 차례 카드의 「길 안내 시작」이 처음 선 높이에서 눌린다 (y ${stop.y})`);
       check(order.n === 1 && order.first === '길 안내 시작' && order.down, `${size}: 「길 안내 시작」은 하나고, 읽는 차례(Tab)가 보이는 차례와 같다`);
       await page.evaluate(() => [...document.querySelectorAll('.stop-card button')].find((b) => b.textContent === '길 안내 시작').click());
       if (!(await guiding(page))) throw new Error('길 안내가 켜지지 않았다');
