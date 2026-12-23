@@ -154,6 +154,16 @@ await run({ title: 'map' }, async (t) => {
   await settle(1500);
   const nm = await labelsReport();
   check(nm.sample.length > 0 && nm.minPx >= 13 && nm.overlap === 0, `"내 갈 곳" 칩: 관심 회사 이름이 늘 보인다 (${nm.sample.slice(0, 2).join(' / ')})`);
+  // 8b-2. 브라우저가 빈 틈(requestIdleCallback)을 알려 주지 않아도 번호와 "다음 갈 곳"이 뜬다. 기한을 준 부름만 그 기한에 부르고, 기한이 없는 부름은 끝내 부르지 않는 폰으로 본다.
+  const busy = await t.phone({ route: false, init: (list) => {
+    localStorage.setItem('ces2027.interests.v1', JSON.stringify(list));
+    window.requestIdleCallback = (f, o) => (o?.timeout ? setTimeout(() => f({ didTimeout: true, timeRemaining: () => 0 }), o.timeout) : 0);
+  }, initArg: two.map((x) => ({ id: x.id, day: 1 })) });
+  await busy.page.goto(`${URL}#/map`);
+  await busy.page.locator('svg.map').waitFor();
+  const came = await busy.page.waitForFunction(() => document.querySelectorAll('g[data-pin]').length === 2 && /다음 갈 곳/.test(document.querySelector('.navbar:not([hidden])')?.innerText || ''), null, { timeout: 15000 }).then(() => true, () => false);
+  check(came, '브라우저가 빈 틈을 알려 주지 않아도 내 갈 곳의 번호와 "다음 갈 곳"이 뜬다');
+  await busy.context.close();
   // 8c. 다른 화면의 "지도" 링크(#/map/at/<회사>)로 오면 그 회사 카드가 열린다
   await page.goto('about:blank');
   await page.goto(`${URL}#/map/at/${encodeURIComponent(two[1].id)}`);
