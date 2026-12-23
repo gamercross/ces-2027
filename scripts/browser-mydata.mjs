@@ -193,7 +193,7 @@ await run({ title: 'mydata', timeout: 5000 }, async (t) => {
     await d.page.locator('.nc-kept').waitFor();
     const put = (await get(d.page, 'people.v1')).length;
     await d.page.waitForTimeout(400);
-    await d.page.locator('.nc-kept').scrollIntoViewIfNeeded();
+    await d.page.locator('.nc-kept').evaluate((n) => n.scrollIntoView({ block: 'center' }));
     await t.shot(d.page, 'card-undo');
     await d.page.getByRole('button', { name: '되돌리기' }).click();
     check(put === 5 && JSON.stringify(await get(d.page, 'people.v1')) === JSON.stringify(PEOPLE), '끊은 채 링크로 받은 명함은 바로 남고, 「되돌리기」 한 번으로 만난 사람이 앞과 글자까지 같다');
