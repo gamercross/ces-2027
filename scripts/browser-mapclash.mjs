@@ -4,20 +4,22 @@
 //   2) 내 자리 표시(점 · 고리)에 걸리는 이름은 숨거나 비킨다.
 //   3) 한 건물 안에서 같은 회사 이름은 한 번만 보인다(자료는 그대로).
 //   4) 홀 · 건물 이름은 번호 동그라미와 겹치지 않는다.
-// 쓰는 법: node scripts/browser-mapclash.mjs <지은 dist 폴더> [그림 폴더]
+// 쓰는 법: node scripts/browser-mapclash.mjs <지은 dist 폴더> [그림 폴더] [--browser=chromium|webkit]
+//   --browser=chromium|webkit 을 주면 그 엔진만 본다. WebKit만 보라고 했는데 없으면 본 것이 없으니 실패다.
 //   그림 폴더를 주면 길 안내 화면을 엔진 · 색마다 찍는다(<그림 폴더>/길안내-내자리-<엔진>-<색>.png).
 //   Playwright는 playwright-cli(전역)의 것을 쓴다. 다른 곳의 것을 쓰려면 PLAYWRIGHT_CORE=<playwright-core 폴더>.
 // 사람은 지어낸 것이다(물개).
 
-import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { mkdir, readFile, stat } from 'node:fs/promises';
 import { extname, join } from 'node:path';
+import { launchWebkit, NO_WEBKIT, pw } from './lib-browser.mjs';
 
-const need = createRequire(process.env.PLAYWRIGHT_CORE ? `${process.env.PLAYWRIGHT_CORE}/package.json` : '/opt/homebrew/lib/node_modules/@playwright/cli/package.json');
-const pw = need(process.env.PLAYWRIGHT_CORE ? '.' : 'playwright-core');
-const [dist, shots] = process.argv.slice(2);
-if (!dist) { console.error('쓰는 법: node scripts/browser-mapclash.mjs <지은 dist 폴더> [그림 폴더]'); process.exit(2); }
+const args = process.argv.slice(2);
+const [dist, shots] = args.filter((a) => !a.startsWith('--'));
+const ONLY = (args.find((a) => a.startsWith('--browser=')) || '').slice('--browser='.length);
+if (ONLY && !['chromium', 'webkit'].includes(ONLY)) { console.error(`모르는 브라우저: ${ONLY} (chromium이나 webkit)`); process.exit(2); }
+if (!dist) { console.error('쓰는 법: node scripts/browser-mapclash.mjs <지은 dist 폴더> [그림 폴더] [--browser=chromium|webkit]'); process.exit(2); }
 if (shots) await mkdir(shots, { recursive: true });
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8', '.gz': 'application/gzip' };
@@ -43,8 +45,9 @@ const from = rows[0], to = rows[1];
 const fromKey = from[7][0].split('@').reverse().join('|');
 
 let bad = 0, good = 0;
+const skipped = [];
 const ok = (cond, what, more = '') => { if (cond) good += 1; else bad += 1; console.log(`${cond ? '됨' : '!! 안 됨'} | ${what}${more !== '' ? ` · ${more}` : ''}`); };
-const launch = (engine) => (engine === 'chromium' ? pw.chromium.launch({ channel: 'chromium' }).catch(() => pw.chromium.launch({ channel: 'chrome' })) : pw.webkit.launch());
+const launch = (engine) => (engine === 'chromium' ? pw.chromium.launch({ channel: 'chromium' }).catch(() => pw.chromium.launch({ channel: 'chrome' })) : launchWebkit());
 
 // 화면의 지도 위 것들의 네모(px): 글자 · 번호 동그라미 · 끝 핀 · 내 자리.
 const MEASURE = () => {
@@ -65,10 +68,11 @@ const cut = (a, b, m = 0) => a[0] < b[2] - m && b[0] < a[2] - m && a[1] < b[3] -
 const area = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
 const inView = (r, v) => r[2] > v[0] && r[0] < v[2] && r[3] > v[1] && r[1] < v[3];
 
-for (const engine of ['chromium', 'webkit']) {
+for (const engine of ONLY ? [ONLY] : ['chromium', 'webkit']) {
   for (const theme of ['light', 'dark']) {
     const tag = `${engine === 'chromium' ? '크롬' : '사파리'} · ${theme === 'light' ? '밝게' : '어둡게'}`;
     const browser = await launch(engine);
+    if (!browser) { skipped.push(tag); console.log(`건너뜀 | ${tag} | ${NO_WEBKIT}`); continue; }
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: engine === 'chromium', colorScheme: theme, locale: 'ko-KR' });
     await ctx.addInitScript(([items, th]) => {
       if (location.protocol === 'about:' || sessionStorage.getItem('seeded')) return;
@@ -118,5 +122,6 @@ for (const engine of ['chromium', 'webkit']) {
   }
 }
 server.close();
-console.log(`\n됨 ${good} · 안 됨 ${bad}`);
+if (!good && !bad) { bad += 1; console.log('!! 안 됨 | 본 엔진이 하나도 없다'); }
+console.log(`\n됨 ${good} · 안 됨 ${bad} · 건너뜀 ${skipped.length}${skipped.length ? ` (${skipped.join(', ')})` : ''}`);
 process.exit(bad ? 1 : 0);
