@@ -1062,7 +1062,13 @@ export async function render({ rest = [] } = {}) {
   // ★ · 「다녀왔다」를 폰에 남기지 못했으면 누른 단추 줄 끝에 까닭을 한 줄로 말한다.
   function saveFail(acts) {
     acts.querySelector('.save-fail')?.remove();
-    acts.append(el('p', { class: 'note warn save-fail', role: 'alert', text: whyNotSaved() }));
+    const line = el('p', { class: 'note warn save-fail', role: 'alert', text: whyNotSaved() });
+    acts.append(line);
+    // 줄이 늘었으니 판 높이를 다시 잰다(안 재면 까닭이 아래 탭 줄에 가린다). 그래도 넘치면(작은 폰 · 큰 글자 · 반만 올라온 카드) 판을 한 단계 올리고, 남는 만큼은 속을 굴린다.
+    sheet.refit(); coverCache = null;
+    const over = () => line.getBoundingClientRect().bottom - sheet.node.getBoundingClientRect().top + 8 - sheet.height();
+    if (over() > 0) sheet.setState(sheet.kind() === 'menu' ? 'half' : 'full');
+    if (over() > 0) line.closest('.sheet-body')?.scrollBy(0, over());
   }
   function companyCard(row, bk, place) {
     const [id, name, , country, cats, award] = row;

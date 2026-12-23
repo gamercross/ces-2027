@@ -327,16 +327,8 @@ function form(entry, done) {
     const now = texts();
     if (!Object.values(now).some(Boolean) && !hasPhoto && !entry?.felt) { inputs.saw.setAttribute('aria-invalid', 'true'); fail('사진을 넣거나 한 칸은 적는다.'); inputs.saw.focus(); return; }
     const id = entry?.id || newId();
-    // 사진을 먼저 담는다. 못 담으면 글도 남기지 않고 까닭을 말한다(사진만 빼고 남길 수 있게).
-    let meta = photoGone ? null : entry?.photo || null;
-    if (photoNew) {
-      try {
-        await savePhoto(id, photoNew.blob);
-        meta = { bytes: photoNew.blob.size, w: photoNew.w, h: photoNew.h };
-      } catch (err) {
-        return fail(isFull(err) ? '저장 공간이 모자라 사진을 못 담았다. "사진 빼기"로 글만 남길 수 있다.' : '사진을 이 폰에 담지 못했다. "사진 빼기"로 글만 남길 수 있다.');
-      }
-    }
+    const meta = photoNew ? { bytes: photoNew.blob.size, w: photoNew.w, h: photoNew.h } : photoGone ? null : entry?.photo || null;
+    const before = getDiary();
     let next;
     if (entry) {
       const { draft: _draft, photo: _photo, sent: _sent, ...keep } = entry;
@@ -345,7 +337,15 @@ function form(entry, done) {
       next = { id, date: today(), exId: '', company: '', booth: '', ...now, felt: '', for: [], sent: null };
     }
     if (meta) next.photo = meta;
-    if (!setDiary([...getDiary().filter((x) => x.id !== id), next])) return fail(`${whyNotSaved()} 쓰던 글은 칸에 그대로 있다.`);
+    // 글을 먼저 남긴다. 글을 못 남기면 사진에는 손대지 않는다(주인 없는 사진이 쌓이거나 있던 사진이 바뀌지 않게).
+    if (!setDiary([...before.filter((x) => x.id !== id), next])) return fail(`${whyNotSaved()} 쓰던 글은 칸에 그대로 있다.`);
+    // 사진을 못 담으면 글도 앞의 것으로 되돌리고 까닭을 말한다(사진만 빼고 남길 수 있게).
+    if (photoNew) {
+      try { await savePhoto(id, photoNew.blob); } catch (err) {
+        setDiary(before);
+        return fail(isFull(err) ? '저장 공간이 모자라 사진을 못 담았다. "사진 빼기"로 글만 남길 수 있다.' : '사진을 이 폰에 담지 못했다. "사진 빼기"로 글만 남길 수 있다.');
+      }
+    }
     if (photoGone && entry?.photo) await dropPhoto(id).catch(() => {});
     if (!entry) setDraft(null);
     keepData();

@@ -37,8 +37,8 @@ export async function render() {
   try { incoming = sessionStorage.getItem(PICK_IN); sessionStorage.removeItem(PICK_IN); } catch { /* 막힌 폰 */ }
   if (incoming != null) {
     const r = mergePicks(getInterests(), parsePick(incoming), (id) => rows.has(id));
-    if (r.added) setInterests(r.list);
-    said.textContent = [`★ ${r.added}곳을 넣었다`, r.had ? `이미 있던 ${r.had}곳` : '', r.unknown ? `목록에 없는 ${r.unknown}곳은 뺐다` : ''].filter(Boolean).join(' · ');
+    const kept = !r.added || setInterests(r.list);
+    said.textContent = [kept ? `★ ${r.added}곳을 넣었다` : `★ ${r.added}곳을 넣지 못했다. ${whyNotSaved()}`, r.had ? `이미 있던 ${r.had}곳` : '', r.unknown ? `목록에 없는 ${r.unknown}곳은 뺐다` : ''].filter(Boolean).join(' · ');
   }
 
   const title = el('h1');

@@ -61,9 +61,10 @@ export function render() {
     el('section', { class: 'panel it-on' },
       el('h2', { text: '상대의 말' }),
       el('div', { class: 'toggles', role: 'group', 'aria-label': '상대의 말' }, segs),
+      // 단추가 시킬 말보다 위다: 작은 폰 · 큰 글자에서도 번역 앱 줄과 「클로드 열기」가 둘 다 첫 화면에 든다.
+      el('div', { class: 'actions' }, open),
       el('p', { class: 'label', text: '시킬 말' }),
       line,
-      el('div', { class: 'actions' }, open),
       status),
     el('section', { class: 'panel it-on' },
       el('h2', { text: '상대에게 먼저 알리기' }),

@@ -61,13 +61,26 @@ async function sumOf(buffer) {
 // 배포 직후 몇 초 동안은 서버가 옛 파일과 새 파일을 섞어 줄 수 있다. 섞인 것을 이 판 이름으로 담아 두면 다음 배포까지 그대로 쓰게 된다
 // (새 화면 조각이 옛 조각을 만나 "화면을 불러오지 못했다"가 되고, 다시 받아도 같은 담음에서 나와 못 고친다).
 // 그래서 파일마다 지문을 확인하고, 하나라도 이 판의 것이 아니면 담지 않고 실패로 끝낸다. 다음에 앱을 열 때(또는 새 판을 다시 알아볼 때) 처음부터 다시 받는다.
+// 받은 것이 있으면 화면에 "아직 받고 있다"를 알린다(2초에 한 번까지). 화면은 이것이 끊기면 "아직 담지 못했다"로 바꾼다(web/offline.js).
+const tell = async (ces) => { for (const page of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) page.postMessage({ ces }); };
+let told = 0;
+async function read(res) {
+  if (!res.body) return res.arrayBuffer();
+  const parts = [], reader = res.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return new Blob(parts).arrayBuffer();
+    parts.push(value);
+    if (Date.now() - told > 2000) { told = Date.now(); tell('got').catch(() => {}); }
+  }
+}
 async function fill() {
   const check = SUMS.length === FILES.length && !!self.crypto?.subtle;
   const got = await Promise.all(FILES.map(async (path, i) => {
     // 브라우저가 들고 있던 옛 것 말고 새로 받는다.
     const res = await fetch(new Request(path, { cache: 'reload' }));
     if (!res.ok) throw new Error(`못 받았다: ${path} (${res.status})`);
-    if (check && (await sumOf(await res.clone().arrayBuffer())) !== SUMS[i]) throw new Error(`이 판의 파일이 아니다: ${path}`);
+    if (check && (await sumOf(await read(res.clone()))) !== SUMS[i]) throw new Error(`이 판의 파일이 아니다: ${path}`);
     return [path, res];
   }));
   const cache = await caches.open(CACHE);
@@ -82,7 +95,7 @@ self.addEventListener('install', (event) => {
       // 못 담았다: 반쯤 담긴 것을 남기지 않는다(지금 쓰는 판의 담음이면 건드리지 않는다).
       if ((await readUse()) !== CACHE) await caches.delete(CACHE).catch(() => {});
       // 폰 공간이 모자란 탓이면 화면에 알린다(web/offline.js). "와이파이에서 다시 연다"로는 못 고친다.
-      if (e?.name === 'QuotaExceededError') for (const page of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) page.postMessage({ ces: 'full' });
+      if (e?.name === 'QuotaExceededError') await tell('full').catch(() => {});
       throw e;
     }
     await self.skipWaiting();

@@ -8,11 +8,18 @@ export const offline = { ready: false, version: null, install: null, update: fal
 const changed = () => window.dispatchEvent(new Event('ces-offline'));
 const LATE_MS = 30000;
 function late() { if (!offline.ready && !offline.late) { offline.late = true; changed(); } }
-// 30초가 지났다: 아직 받고 있으면 "느려서 아직 담는 중", 아니면 못 담은 것이다. 받다가 실패하면 아래 register의 redundant가 late로 바꾼다.
+// 30초가 지났다: 받는 양이 늘고 있으면 "느려서 아직 담는 중", 15초 동안 하나도 못 받았으면(와이파이는 잡혔는데 답이 없다) "아직 담지 못했다".
+// 담는 일이 끝날 때까지 5초마다 다시 본다: 멈췄다가 다시 받기 시작하면 말도 돌아온다. 받다가 실패하면 아래 register의 redundant가 late로 바꾼다.
+const STALL_MS = 15000;
+let gotAt = 0; // 서비스 워커가 마지막으로 "받고 있다"고 알린 때(web/sw.js의 read)
+let stalled = false; // late가 실패가 아니라 답이 없어서인가
 async function overdue() {
   const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
-  if (offline.ready || offline.late) return;
-  if (reg?.installing || reg?.waiting) { offline.slow = true; changed(); } else late();
+  if (offline.ready || (offline.late && !stalled)) return;
+  const going = !!reg?.waiting || (!!reg?.installing && Date.now() - gotAt < STALL_MS);
+  stalled = !going && !!reg?.installing;
+  if (going) { if (offline.late || !offline.slow) { offline.late = false; offline.slow = true; changed(); } } else late();
+  if (reg?.installing) setTimeout(overdue, 5000);
 }
 
 if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
@@ -20,7 +27,10 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   // 받아 둔 판이 쓰는 판과 다르면 "새 판이 있다 · 다시 열기"를 보인다. 누르기 전에는 앱을 껐다 켜도 쓰던 판 그대로다.
   // 서비스 워커가 바뀔 때(새 판을 다 받았을 때)와 앱을 열 때 본다.
   navigator.serviceWorker.addEventListener('controllerchange', look);
-  navigator.serviceWorker.addEventListener('message', (ev) => { if (ev.data?.ces === 'full') { offline.full = true; changed(); } });
+  navigator.serviceWorker.addEventListener('message', (ev) => {
+    if (ev.data?.ces === 'got') gotAt = Date.now();
+    if (ev.data?.ces === 'full') { offline.full = true; changed(); }
+  });
   // 현장에서 낡은 판에 갇히지 않게: 화면으로 돌아올 때 새 판이 있는지 묻는다 (10분에 한 번까지).
   let asked = Date.now();
   document.addEventListener('visibilitychange', () => {
