@@ -312,5 +312,14 @@ await run({ title: 'map' }, async (t) => {
   // R74(2026-12-05): 긴 글("… 정식 배치도가 열리면 바뀐다")은 처음 한 번만 위에 뜨고, 한 번 본 뒤로는 지도 아래 왼쪽에 짧게 "부스 자리는 대략"으로 남는다. 여기서는 앞에서 이미 봤다.
   check(campusBoxes === 0 && roughHidden && hallBoxes >= 100 && rough.shown && ['부스 자리는 대략 · 정식 배치도가 열리면 바뀐다', '부스 자리는 대략'].includes(rough.text) && rough.px >= 13,
     `부스 칸: 캠퍼스 단계 0개 · 웨스트 홀 단계 ${hallBoxes}개, 지도에 "${rough.text}" (${rough.px}px), 캠퍼스 단계에서는 이 줄이 없다`);
+  // 8b-5. 뒤로가 있는 지도의 로고: 누를 자리가 48px 이상이고, 뒤로와 겹치거나 옆으로 밀리지 않는다.
+  for (const width of [320, 390]) {
+    const p = await t.phone({ width, route: false });
+    await p.page.goto(`${URL}#/map/day/1`);
+    await p.page.locator('svg.map').waitFor();
+    const r = await p.page.evaluate(() => { const box = (s) => { const q = document.querySelector(s).getBoundingClientRect(); return { x: q.left, r: q.right, w: q.width, h: q.height }; }; return { brand: box('.brand'), back: box('#back'), wide: document.documentElement.scrollWidth - innerWidth }; });
+    check(r.brand.w >= 48 && r.brand.h >= 48 && r.brand.x >= r.back.r && r.wide <= 0, `${width}px 지도 위 로고: 누를 자리 ${r.brand.w} x ${r.brand.h}, 뒤로와 겹치지 않는다`);
+    await p.context.close();
+  }
   check((mineN === 0 || mineEdge.length >= 1) && mineEdge.every((c) => c === accent), `관심 · 갈 곳에 넣은 회사의 칸은 강조색 테를 두른다 (노스 홀 ${mineEdge.length}칸, 담은 회사 ${mineN}곳)`);
 });

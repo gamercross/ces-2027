@@ -75,7 +75,7 @@ h3 { font-size: var(--fs-body); }
 }
 .back svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .sub .brand-name { display: none; }
-.sub .brand { margin-right: auto; }
+.sub .brand { margin-right: auto; min-width: 48px; min-height: 48px; margin-block: -2px; } /* 그림만 남아 누를 자리가 24px이 되지 않게. 줄의 높이는 그대로 */
 .bar { flex-wrap: wrap; }
 /* 지도 탭: 머리를 줄이고 이름 · 비공식은 찾기 칸 안으로 합친다 */
 body[data-tab="map"]:not(.sub) .brand { display: none; }
