@@ -2413,7 +2413,7 @@ export async function render({ rest = [] } = {}) {
   // ---- 갈 곳 탭에서 온 날: 그 날의 번호만 진하게 보이고, 위에 한 줄로 알린다("1/6 갈 곳 5곳만 보는 중 · 모두 보기").
   const daybar = el('div', { class: 'daybar', hidden: true });
   // 사람 칩(R92): 고른 날의 동선에 「누구」가 적혀 있을 때만 날 줄 아래에 선다. 한 사람을 고르면 그 사람과 모두의 정류장만 진하다.
-  const whobar = el('div', { class: 'chips whobar', hidden: true, role: 'group', 'aria-label': '누구의 동선을 볼지' });
+  const whobar = el('div', { class: 'whobar', hidden: true, role: 'group', 'aria-label': '누구의 동선을 볼지' });
   function pickWho(id) {
     who = id;
     setStopsWho(id);
