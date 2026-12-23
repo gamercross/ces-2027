@@ -258,6 +258,34 @@ await run({ title: 'mydata', timeout: 5000 }, async (t) => {
   });
   await e.context.close();
 
+  // ---- 5-2. 다른 창이 자료 칸을 붙들고 지우기가 기다리는 동안 사진을 남긴다
+  const h = await t.phone({ map: 'auto' });
+  await part('붙들린 사진 칸', async () => {
+    await goto(h.page, '#/find');
+    await h.page.locator('.fc-page').waitFor();
+    await h.page.evaluate(async () => { window.__hold = await new Promise((ok, no) => { const q = indexedDB.open('ces2027', 3); q.onupgradeneeded = () => { for (const s of ['audio', 'photo', 'plan']) q.result.createObjectStore(s); }; q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); });
+    const other = await h.context.newPage();
+    await other.goto(url);
+    await other.evaluate(() => { indexedDB.deleteDatabase('ces2027'); });
+    const w = await h.context.newPage();
+    await record(w);
+    await w.getByText('기록 쓰기', { exact: true }).first().click();
+    await w.locator('.diary-form input[type="file"]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') });
+    await w.locator('.photo-pick.filled').waitFor();
+    await w.locator('.diary-form textarea').first().fill('붙들린 동안 쓴 글');
+    await w.getByRole('button', { name: '폰에 남기기' }).click();
+    await w.waitForTimeout(8000);
+    const said = await w.locator('#record-error').innerText().catch(() => ''), kept = await w.locator('.diary-form textarea').first().inputValue().catch(() => '');
+    const free = await w.getByRole('button', { name: '폰에 남기기' }).isEnabled().catch(() => false);
+    check(/다른 창이 열려 있으면 닫고/.test(said) && kept === '붙들린 동안 쓴 글' && free, `사진 칸이 대답하지 않으면 까닭을 말하고, 쓴 글은 칸에 그대로 있고 단추가 다시 눌린다 ("${said}")`);
+    await h.page.close();
+    await w.waitForTimeout(400);
+    if (free) await w.getByRole('button', { name: '폰에 남기기' }).click();
+    const shown = await w.locator('.record-page .av-photo').waitFor().then(() => true, () => false);
+    check(shown && (await get(w, 'diary.v1')).length === 1, '다른 창을 닫고 다시 누르면 기록 하나가 사진과 함께 남는다');
+  });
+  await h.context.close();
+
   // ---- 6 · 7. 인터넷을 끊고: 링크로 들어온 명함과 ★ 되돌리기, 만난 사람 · 파일 · 지우기
   const d = await t.phone({ map: 'auto', init: NO_SHARE, acceptDownloads: true });
   await goto(d.page, '#/find');

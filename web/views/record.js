@@ -10,7 +10,7 @@ import { bundle, fileName, talksFor } from '../diary.js';
 import { extras, extrasText, mineSections } from '../record-mine.js';
 import { handFile } from '../handoff.js';
 import { keepData } from '../offline.js';
-import { isFull, dropPhoto, loadPhoto, photosFor, savePhoto } from '../photo-store.js';
+import { isBusy, isFull, dropPhoto, loadPhoto, photosFor, savePhoto } from '../photo-store.js';
 import { getDiary, getFuture, getProfile, getTalks, load, save, setDiary, setFuture, whyNotSaved } from '../store.js';
 
 const DRAFT = 'recordDraft.v1';
@@ -418,7 +418,7 @@ function form(entry, done) {
       const ended = () => { if (storing.get(id) === tag) storing.delete(id); };
       try { await savePhoto(id, photoNew.blob); ended(); } catch (err) {
         ended();
-        const why = isFull(err) ? '저장 공간이 모자라 사진을 못 담았다.' : '사진을 이 폰에 담지 못했다.';
+        const why = isFull(err) ? '저장 공간이 모자라 사진을 못 담았다.' : isBusy(err) ? '사진 칸이 대답하지 않아 사진을 못 담았다. 앱의 다른 창이 열려 있으면 닫고 다시 한다.' : '사진을 이 폰에 담지 못했다.';
         const open = node.isConnected;
         const left = undoPhoto(next, was, tag, open);
         if (open && left !== 'text') {
