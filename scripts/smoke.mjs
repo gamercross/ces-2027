@@ -1904,6 +1904,8 @@ if (await exists('data/meta.json')) {
     check(!!O && O.savedState(sw, { ready: true }).line === '인터넷 없이도 열린다 · 다 담았다' && O.savedState(sw, { ready: true }).word === '다 담았다'
       && O.savedState(sw, { ready: false, late: false }).line === '인터넷 없이 열리게 담는 중이다' && O.savedState(sw, { ready: false, late: false }).word === '담는 중이다'
       && O.savedState(sw, { ready: false, late: true }).line === '아직 담지 못했다 · 와이파이에서 다시 연다' && O.savedState(sw, { ready: false, late: true }).kind === 'late'
+      && O.savedState(sw, { ready: false, slow: true }).kind === 'saving' && O.savedState(sw, { ready: false, slow: true }).line === '느려서 아직 담는 중이다 · 앱을 켜 둔다'
+      && O.savedState(sw, { ready: false, late: true, full: true }).kind === 'late' && O.savedState(sw, { ready: false, late: true, full: true }).line === '저장 공간이 모자라 담지 못했다 · 폰 공간을 비우고 다시 연다'
       && O.savedState({}, { ready: false }).kind === 'none' && O.savedState({}, { ready: false }).word === '이 브라우저는 안 된다'
       && ['ready', 'saving', 'late', 'none'].every((k, i) => { const st = O.savedState(i === 3 ? {} : sw, { ready: i === 0, late: i === 2 }); return st.kind === k && st.line.includes(st.word); })
       && /savedState\(\)\.word/.test(settingsSrc) && !/다 담았다|담는 중이다|아직 담지 못했다/.test(settingsSrc) && /savedState\(\)/.test(homeSrc) && !/다 담았다'|담는 중이다'/.test(homeSrc)

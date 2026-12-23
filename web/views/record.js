@@ -9,11 +9,17 @@ import { bundle, fileName, talksFor } from '../diary.js';
 import { handFile } from '../handoff.js';
 import { keepData } from '../offline.js';
 import { isFull, dropPhoto, loadPhoto, photosFor, savePhoto } from '../photo-store.js';
-import { getDiary, getFuture, getProfile, getTalks, load, save, setDiary, setFuture } from '../store.js';
+import { getDiary, getFuture, getProfile, getTalks, load, save, setDiary, setFuture, whyNotSaved } from '../store.js';
 
 const DRAFT = 'recordDraft.v1';
 const NOTE = 'ces2027.recordNote';
-const NO_SAVE = '이 폰에 저장하지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다.';
+// 저장 공간이 꽉 차 적던 글(DRAFT)을 폰에 못 남길 때만 여기에 맡긴다. 앱을 끄기 전까지는 남는다.
+const SPARE = 'ces2027.recordDraft';
+const spare = () => { try { return JSON.parse(sessionStorage.getItem(SPARE)); } catch { return null; } };
+const setDraft = (texts) => {
+  const ok = save(DRAFT, texts);
+  try { if (ok) sessionStorage.removeItem(SPARE); else sessionStorage.setItem(SPARE, JSON.stringify(texts)); } catch { /* 여기도 막혔으면 칸에만 있다 */ }
+};
 const FUTURE_ASK = '내 미래에 뭐가 달라지나';
 const WRITING = 10 * 60 * 1000; // 하루 한 줄을 치다가 이만큼 쉬면 그 글은 다 쓴 것으로 본다
 const FIELDS = [
@@ -66,7 +72,8 @@ function list(go) {
   const mineHead = el('h2', { id: 'record-future-h', text: `오늘, ${FUTURE_ASK}` });
   const mine = el('textarea', { rows: 2, maxlength: 600, 'aria-labelledby': 'record-future-h' });
   mine.value = getFuture()[day] || '';
-  const mineNote = el('p', { class: 'note', role: 'status' });
+  // 비어 있을 때도 한 줄 자리를 지킨다(app.css의 .record-said): 칸에서 손을 떼는 순간 줄이 생기면 아래 "기록 쓰기"가 밀려 첫 누름이 빗나간다.
+  const mineNote = el('p', { class: 'note record-said', role: 'status' });
 
   // 파일로 받기. 사진은 화면을 열 때 미리 꺼내 둔다: 누른 뒤에 오래 걸리면 아이폰이 공유 창을 막는다.
   let photos = null;
@@ -95,7 +102,7 @@ function list(go) {
   // 머리와 알림: 칸이 맡은 날이 오늘이 아니면 머리에 그 날짜를 적는다.
   const paintMine = (now = today()) => {
     mineHead.textContent = `${day === now ? '오늘' : dayName(day)}, ${FUTURE_ASK}`;
-    mineNote.textContent = unsaved ? (day === now ? NO_SAVE : `${NO_SAVE} 칸의 글은 ${dayName(day)}의 한 줄이다.`) : said;
+    mineNote.textContent = unsaved ? (day === now ? whyNotSaved() : `${whyNotSaved()} 칸의 글은 ${dayName(day)}의 한 줄이다.`) : said;
   };
   // 칸을 새 날 것으로 바꾼다. 칸의 글은 이미 제 날의 줄로 적혀 있다(못 적었으면 한 번 더 적어 보고, 그래도 안 되면 바꾸지 않는다).
   const roll = (now) => {
@@ -210,7 +217,7 @@ function list(go) {
 }
 
 function form(entry, done) {
-  const draft = entry ? null : load(DRAFT, null);
+  const draft = entry ? null : spare() || load(DRAFT, null);
   const inputs = Object.fromEntries(FIELDS.map(({ k, rows, max }) => {
     const box = el('textarea', { name: k, rows, maxlength: max });
     box.value = (entry || draft)?.[k] || '';
@@ -270,7 +277,7 @@ function form(entry, done) {
   drop.addEventListener('click', () => { photoNew = null; photoGone = true; showPhoto(null); photoNote.textContent = ''; });
 
   // 새 기록에 적던 글은 앱을 닫아도 돌아온다.
-  const keepDraft = () => { if (!entry) save(DRAFT, Object.values(texts()).some(Boolean) ? texts() : null); };
+  const keepDraft = () => { if (!entry) setDraft(Object.values(texts()).some(Boolean) ? texts() : null); };
   for (const box of Object.values(inputs)) box.addEventListener('input', () => { error.hidden = true; inputs.saw.removeAttribute('aria-invalid'); keepDraft(); });
 
   const submit = el('button', { class: 'btn', type: 'submit', text: '폰에 남기기' });
@@ -289,7 +296,7 @@ function form(entry, done) {
       setTimeout(() => { delete del.dataset.ask; del.textContent = '이 기록 지우기'; }, 4000);
       return;
     }
-    if (!setDiary(getDiary().filter((x) => x.id !== entry.id))) return fail(NO_SAVE);
+    if (!setDiary(getDiary().filter((x) => x.id !== entry.id))) return fail(whyNotSaved());
     if (entry.photo) await dropPhoto(entry.id).catch(() => {});
     if (entry.audio) await import('../audio-store.js').then(({ dropAudio }) => dropAudio(entry.id)).catch(() => {});
     done('기록을 지웠다.');
@@ -309,7 +316,7 @@ function form(entry, done) {
     error,
     el('div', { class: 'dock' },
       submit,
-      el('button', { class: 'btn ghost', type: 'button', text: '그만두기', onclick: () => { if (!entry) save(DRAFT, null); done(); } })),
+      el('button', { class: 'btn ghost', type: 'button', text: '그만두기', onclick: () => { if (!entry) setDraft(null); done(); } })),
     del);
 
   node.addEventListener('submit', async (ev) => {
@@ -338,9 +345,9 @@ function form(entry, done) {
       next = { id, date: today(), exId: '', company: '', booth: '', ...now, felt: '', for: [], sent: null };
     }
     if (meta) next.photo = meta;
-    if (!setDiary([...getDiary().filter((x) => x.id !== id), next])) return fail(NO_SAVE);
+    if (!setDiary([...getDiary().filter((x) => x.id !== id), next])) return fail(`${whyNotSaved()} 쓰던 글은 칸에 그대로 있다.`);
     if (photoGone && entry?.photo) await dropPhoto(id).catch(() => {});
-    if (!entry) save(DRAFT, null);
+    if (!entry) setDraft(null);
     keepData();
     done('기록을 폰에 남겼다.');
   });

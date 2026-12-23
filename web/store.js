@@ -26,6 +26,10 @@ export function save(name, value) {
 
 // 저장 공간을 읽을 수 있나. 못 읽으면 막혀 있는 것이다(쿠키를 막은 폰 등). 꽉 찬 것과 다르다: 비워도 적지 못한다.
 export const storeOpen = () => { try { return localStorage.length >= 0; } catch { return false; } };
+// 남기지 못했을 때 화면에 보이는 말. 꽉 찬 것과 막힌 것은 할 일이 다르다.
+export const whyNotSaved = () => (storeOpen()
+  ? '저장 공간이 모자라 남기지 못했다. 폰 공간을 비우고 다시 한다.'
+  : '이 폰에 저장하지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다.');
 
 // 화면 테마: 'auto'(폰 설정 따름) · 'light' · 'dark'. theme.js가 첫 그림 전에 읽는다.
 export const getTheme = () => { const v = load('theme.v1', 'auto'); return v === 'light' || v === 'dark' ? v : 'auto'; };
@@ -51,13 +55,12 @@ export const setProfile = (profile) => save('profile.v1', profile);
 export const getInterests = () => { const list = load('interests.v1', []); return Array.isArray(list) ? list.map((it) => (it?.day === 5 ? { ...it, day: 0 } : it)) : []; };
 export const setInterests = (list) => save('interests.v1', list);
 export const hasInterest = (id) => getInterests().some((it) => it.id === id);
-// 넣거나 뺀다. 넣었으면 true.
+// 넣거나 뺀다. 넣었으면 true, 뺐으면 false, 폰에 남기지 못했으면 null(고른 것은 그대로다).
 export function toggleInterest(id) {
   const list = getInterests();
   const at = list.findIndex((it) => it.id === id);
   if (at >= 0) list.splice(at, 1); else list.push({ id, day: 0 });
-  setInterests(list);
-  return at < 0;
+  return setInterests(list) ? at < 0 : null;
 }
 
 // 내 위치: { by: 'gps' | 'booth', campus, place?, code?, x?, z?, meters?, at } — 폰에만 남는다.

@@ -21,6 +21,7 @@ import { companyAt, introOf, stopIntro } from '../intros.js';
 import { boardText, partDash, partWidth, partsOf, rideNear, rideSpots, WAYS, wayLine, wayNames, wayOf, waySample } from '../ways.js';
 import { markLayer, placeMarks, rideLabel } from '../planmarks.js';
 import { attachImage } from '../company-image.js';
+import { whyNotSaved } from '../store.js';
 import { boothLines } from '../company-extra.js';
 import { farText, guideTo } from '../guide.js';
 import { HALL_GROUPS, shortName } from '../hallgroups.js';
@@ -1058,6 +1059,11 @@ export async function render({ rest = [] } = {}) {
   }
   // 자리가 어디서 온 것인지 한 낱말: 정식 배치도면 받은 날과 층, 배치도에 없는 번호면 모름, 그 밖은 짐작.
   const spotChip = (spot) => (!spot ? null : spot.lost ? el('span', { class: 'tag', text: '배치도에 없는 번호 · 자리는 모름' }) : !spot.official ? el('span', { class: 'tag', text: spotTag(spot) }) : spot.floor ? el('span', { class: 'tag mint', text: `${plan.floors.get(spot.floor).ko} · 정식 배치도 ${planDay}` }) : null);
+  // ★ · 「다녀왔다」를 폰에 남기지 못했으면 누른 단추 줄 끝에 까닭을 한 줄로 말한다.
+  function saveFail(acts) {
+    acts.querySelector('.save-fail')?.remove();
+    acts.append(el('p', { class: 'note warn save-fail', role: 'alert', text: whyNotSaved() }));
+  }
   function companyCard(row, bk, place) {
     const [id, name, , country, cats, award] = row;
     const bar = bk ? bk.indexOf('|') : -1;
@@ -1074,7 +1080,7 @@ export async function render({ rest = [] } = {}) {
       interestBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
       interestBtn.classList.toggle('ghost', on);
     };
-    interestBtn.addEventListener('click', () => { toggleInterest(id); afterInterests(); paint(); });
+    interestBtn.addEventListener('click', () => { if (toggleInterest(id) === null) { saveFail(interestBtn.parentElement); return; } afterInterests(); paint(); });
     const guide = bk ? guideBlock(bk, place, spot, row) : null;
     const logoBox = el('div', { class: 'card-logo' });
     attachImage(logoBox, id, name, meta);
@@ -1129,10 +1135,10 @@ export async function render({ rest = [] } = {}) {
   }
   const targetOf = (p) => { const b = splitBooth(p.booth); return { id: p.id, name: p.name, key: `${b.place}|${b.code}`, code: b.code, place: placeBy.get(b.place), spot: { x: p.x, z: p.z }, pin: p.stop ? p : null }; };
   function markSeen(target, on = true) {
-    if (!target.pin) { setInterests(getInterests().map((x) => (x.id === target.id ? { ...x, seen: on } : x))); return; }
+    if (!target.pin) return setInterests(getInterests().map((x) => (x.id === target.id ? { ...x, seen: on } : x)));
     const next = { ...getStopsSeen() };
     if (on) next[target.pin.stop.id] = true; else delete next[target.pin.stop.id];
-    setStopsSeen(next);
+    return setStopsSeen(next);
   }
   function openStop(p) {
     const s = p.stop, t = targetOf(p), has = spots.has(t.key);
@@ -1161,7 +1167,7 @@ export async function render({ rest = [] } = {}) {
         placed(p) ? el('button', { class: 'btn', type: 'button', text: '길 안내 시작', onclick: () => startNavTo(t) }) : null,
         maps ? out(maps, '구글맵 길찾기', 'btn ghost') : null,
         has ? el('button', { class: 'btn ghost', type: 'button', text: '이 부스의 회사', onclick: () => pickBooth(t.key) }) : null,
-        el('button', { class: 'btn ghost', type: 'button', text: p.seen ? '안 간 곳으로' : '다녀왔다', onclick: () => { markSeen(t, !p.seen); sheet.close(); afterInterests(); } }))), 'half');
+        el('button', { class: 'btn ghost', type: 'button', text: p.seen ? '안 간 곳으로' : '다녀왔다', onclick: (ev) => { if (!markSeen(t, !p.seen)) { saveFail(ev.currentTarget.parentElement); return; } sheet.close(); afterInterests(); } }))), 'half');
     if (placed(p)) { const r = s.부스 ? 80 : 180; if (in3d()) goBox([p.x - r, p.z - r, p.x + r, p.z + r]); else flyTo(p.x, p.z, r * 1.75); }
     drawBooths();
     drawMe();
@@ -2347,7 +2353,7 @@ export async function render({ rest = [] } = {}) {
     const key = [kind, target.id, sub, step, guess, then?.id].join('|');
     if (key === navKey && !navbar.hidden) return;
     navKey = key;
-    const seen = () => { dropPicks(); lastSeen = endOf(target); markSeen(target); endNav(); afterInterests(); };
+    const seen = () => { if (!markSeen(target)) { saveFail(navActs); return; } dropPicks(); lastSeen = endOf(target); endNav(); afterInterests(); };
     // 판 안에 다음에 누를 것(2026-11-24, 편의성 점검 6절 2 · 4번). 검정 단추는 판에 하나다.
     //   내 자리를 모를 때(위치를 못 쓰거나 아직 못 받았을 때): "가까운 부스 번호" 칸 + 맞추기
     //   다른 캠퍼스: "구글맵으로 가기" + 글자 단추 "셔틀 보기"

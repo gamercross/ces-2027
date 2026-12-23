@@ -81,6 +81,8 @@ self.addEventListener('install', (event) => {
     } catch (e) {
       // 못 담았다: 반쯤 담긴 것을 남기지 않는다(지금 쓰는 판의 담음이면 건드리지 않는다).
       if ((await readUse()) !== CACHE) await caches.delete(CACHE).catch(() => {});
+      // 폰 공간이 모자란 탓이면 화면에 알린다(web/offline.js). "와이파이에서 다시 연다"로는 못 고친다.
+      if (e?.name === 'QuotaExceededError') for (const page of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) page.postMessage({ ces: 'full' });
       throw e;
     }
     await self.skipWaiting();

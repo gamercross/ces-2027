@@ -8,6 +8,7 @@ import { run } from './lib-browser.mjs';
 const READY = '인터넷 없이도 열린다 · 다 담았다';
 const SAVING = '인터넷 없이 열리게 담는 중이다';
 const LATE = '아직 담지 못했다 · 와이파이에서 다시 연다';
+const FULL = '저장 공간이 모자라 담지 못했다 · 폰 공간을 비우고 다시 연다';
 const NONE = '인터넷 없이는 안 열린다 · 이 브라우저는 안 된다';
 
 await run({ title: 'hometip' }, async (t) => {
@@ -95,7 +96,7 @@ await run({ title: 'hometip' }, async (t) => {
     p = await phone({ theme, sw: 'full' });
     await until(p, 'late', 40000);
     v = await line(p);
-    check(v.text === LATE && loud(v), `저장 공간이 꽉 참 · ${ko}: "${v.text}" 굵은 경고색 (굵기 ${v.weight} · 대비 ${v.contrast})`);
+    check(v.text === FULL && loud(v), `저장 공간이 꽉 참 · ${ko}: "${v.text}" 굵은 경고색 (굵기 ${v.weight} · 대비 ${v.contrast})`);
     t.net.swap = null;
     await p.evaluate(() => window.dispatchEvent(new Event('online')));
     await until(p, 'ready', 90000);

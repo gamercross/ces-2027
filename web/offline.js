@@ -1,18 +1,26 @@
 // 오프라인: 서비스 워커가 화면 · 코어 · 자료를 폰에 담아 둔다. 담겼는지와 판 이름을 여기서 안다.
 
 // late: 담기를 시작한 지 30초가 넘었거나 담다가 실패했는데 아직 못 담았다. 설정의 "인터넷 없이" 줄이 "아직 담지 못했다"고 말한다.
+// slow: 30초가 넘었지만 아직 받는 중이다(느린 인터넷). full: 폰 저장 공간이 모자라 못 담았다.
 // update: 받아 둔 새 판이 있다(설정에 늘 보인다). band: 탭 위의 띠로도 보일까(그 판의 띠를 닫았으면 아니다). latest: 받아 둔 새 판의 이름.
 // checked: 담겼는지 한 번은 알아봤다(그 전에는 홈의 담김 줄이 비어 있다: 이미 담은 폰에서 "담는 중이다"가 잠깐 비치지 않게).
-export const offline = { ready: false, version: null, install: null, update: false, band: false, latest: null, late: false, checked: false };
+export const offline = { ready: false, version: null, install: null, update: false, band: false, latest: null, late: false, slow: false, full: false, checked: false };
 const changed = () => window.dispatchEvent(new Event('ces-offline'));
 const LATE_MS = 30000;
 function late() { if (!offline.ready && !offline.late) { offline.late = true; changed(); } }
+// 30초가 지났다: 아직 받고 있으면 "느려서 아직 담는 중", 아니면 못 담은 것이다. 받다가 실패하면 아래 register의 redundant가 late로 바꾼다.
+async function overdue() {
+  const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
+  if (offline.ready || offline.late) return;
+  if (reg?.installing || reg?.waiting) { offline.slow = true; changed(); } else late();
+}
 
 if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   // 새 판: 서비스 워커는 새 판을 받아만 두고, 화면에는 쓰던 판을 그대로 준다(web/sw.js의 "쓰는 판").
   // 받아 둔 판이 쓰는 판과 다르면 "새 판이 있다 · 다시 열기"를 보인다. 누르기 전에는 앱을 껐다 켜도 쓰던 판 그대로다.
   // 서비스 워커가 바뀔 때(새 판을 다 받았을 때)와 앱을 열 때 본다.
   navigator.serviceWorker.addEventListener('controllerchange', look);
+  navigator.serviceWorker.addEventListener('message', (ev) => { if (ev.data?.ces === 'full') { offline.full = true; changed(); } });
   // 현장에서 낡은 판에 갇히지 않게: 화면으로 돌아올 때 새 판이 있는지 묻는다 (10분에 한 번까지).
   let asked = Date.now();
   document.addEventListener('visibilitychange', () => {
@@ -28,7 +36,7 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
         offline.ready = await caches.has(`ces2027-${offline.version}`);
       }
     } catch { /* 판 이름이 없으면 그대로 둔다 */ }
-    if (offline.ready) offline.late = false;
+    if (offline.ready) offline.late = offline.full = false;
     offline.checked = true;
     changed();
     look();
@@ -44,7 +52,9 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
 export function savedState(nav = navigator, state = offline) {
   if (state.ready) return { kind: 'ready', word: '다 담았다', line: '인터넷 없이도 열린다 · 다 담았다' };
   if (!('serviceWorker' in nav)) return { kind: 'none', word: '이 브라우저는 안 된다', line: '인터넷 없이는 안 열린다 · 이 브라우저는 안 된다' };
+  if (state.late && state.full) return { kind: 'late', word: '저장 공간이 모자라 담지 못했다 · 폰 공간을 비우고 다시 연다', line: '저장 공간이 모자라 담지 못했다 · 폰 공간을 비우고 다시 연다' };
   if (state.late) return { kind: 'late', word: '아직 담지 못했다 · 와이파이에서 다시 연다', line: '아직 담지 못했다 · 와이파이에서 다시 연다' };
+  if (state.slow) return { kind: 'saving', word: '느려서 아직 담는 중이다', line: '느려서 아직 담는 중이다 · 앱을 켜 둔다' };
   return { kind: 'saving', word: '담는 중이다', line: '인터넷 없이 열리게 담는 중이다' };
 }
 
@@ -81,6 +91,7 @@ export function closeBand() {
 let started = false;
 // 담기는 "전부 아니면 하나도 아니다"라서, 받다가 끊기면 서비스 워커가 깔리지 않고 버려진다(redundant). 그때 바로 "아직 담지 못했다"로 바꾼다.
 async function register() {
+  offline.full = false;
   try {
     const reg = await navigator.serviceWorker.register('sw.js');
     const worker = reg.installing;
@@ -91,7 +102,7 @@ export function startOffline() {
   if (started || !('serviceWorker' in navigator)) return;
   started = true;
   if ('requestIdleCallback' in window) requestIdleCallback(register, { timeout: 3000 }); else setTimeout(register, 1200);
-  setTimeout(late, LATE_MS);
+  setTimeout(overdue, LATE_MS);
 }
 
 // 폰에 남긴 것(명함 · 갈 곳 · 일기 · 사진)을 저절로 지우지 말아 달라고 폰에 부탁한다. 들어줄지는 폰이 정한다(화면은 바뀌지 않는다).
