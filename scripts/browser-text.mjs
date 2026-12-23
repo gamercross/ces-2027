@@ -10,6 +10,11 @@ const RATIO = [1, 1.15, 1.3, 1.5];
 await run({ title: 'text', timeout: 45000 }, async (t) => {
   const check = t.check;
   const { page } = await t.phone({ width: 360, height: 740 });
+  // 판이 다 올라와 멈춘 뒤에 잰다: 글자마다 자리를 재는 동안 판이 미끄러지면 같은 줄의 글자도 다른 줄로 보인다.
+  const landed = async () => {
+    await page.waitForTimeout(150);
+    await page.waitForFunction(() => new Promise((done) => { const top = () => document.querySelector('.sheet').getBoundingClientRect().top; const a = top(); setTimeout(() => done(top() === a), 120); }), null, { timeout: 5000 }).catch(() => {});
+  };
   const settle = (ms = 600) => page.waitForTimeout(ms);
   const cold = async (hash) => { await page.goto('about:blank'); await page.goto(`${t.url}${hash}`); };
 
@@ -150,7 +155,7 @@ await run({ title: 'text', timeout: 45000 }, async (t) => {
         document.documentElement.setAttribute('data-offline', '');
         document.querySelector('#view > .page').mapApi.menu('full');
       });
-      await settle(150);
+      await landed();
       const cutMenu = await page.evaluate(SPLIT_WORDS, '.mapx');
       let over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       const bad = new Set(cutMenu.bad);
@@ -162,7 +167,7 @@ await run({ title: 'text', timeout: 45000 }, async (t) => {
           await m.openCompany(m.rows.get(exId));
           m.sheet.setState('full');
         }, id);
-        await settle(150);
+        await landed();
         const cutCard = await page.evaluate(SPLIT_WORDS, '.mapx');
         const overCard = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         cutCard.bad.forEach((b) => bad.add(b));

@@ -162,7 +162,7 @@ await run({ title: 'trip', timeout: 15000 }, async (t) => {
 
   // ---- 5 · 7. 안 넣은 폰 · 전에 넣어 둔 내 일정
   for (const [width, height] of [[375, 812], [430, 932]]) {
-    const { page, context } = await t.phone({ width, height, timezoneId: TZ, hasTouch: true });
+    const { page, context } = await t.phone({ width, height, timezoneId: TZ, hasTouch: true, route: false }); // 앱에 든 차례(R93)까지 비운 폰: 빈 화면의 말을 본다;
     await first(page);
     if (!check(await tab(page).count() === 1, `${width}px 빈 폰: 아래 줄에 「일정·준비」가 있다`)) { await context.close(); continue; }
     await tab(page).click();

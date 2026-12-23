@@ -45,7 +45,7 @@ export async function render() {
       r.kind === 'stop' && seen[r.id] ? el('span', { class: 'tag', text: '다녀옴' }) : null,
     ].filter(Boolean);
     const inside = [
-      el('span', { class: 'prep-ftime', text: r.때 || '' }),
+      el('span', { class: 'prep-ftime', text: r.때 || (d.order?.length && r.no ? String(r.no) : '') }),
       el('span', { class: 'prep-ftext' },
         el('span', { class: 'prep-fmain' }, tie(r.글)),
         sub ? el('span', { class: 'prep-more' }, tie(sub)) : null,
@@ -66,11 +66,12 @@ export async function render() {
   function paintDay() {
     said = signature();
     const d = days.find((x) => x.날 === day);
-    chips.replaceChildren(...days.map((x) => el('button', { class: 'seg', type: 'button', 'data-day': x.날, 'aria-pressed': x.날 === day ? 'true' : 'false', 'aria-label': `${dayLabel(x.날)}${x.날 === today ? ' 오늘' : ''}${x.rows.length ? ` ${x.rows.length}줄` : x.title ? '' : ' 비었다'}`, text: chipText(x.날), onclick: () => { day = x.날; picked = true; paintDay(); chips.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true }); } })));
+    chips.replaceChildren(...days.map((x) => el('button', { class: 'seg', type: 'button', 'data-day': x.날, 'aria-pressed': x.날 === day ? 'true' : 'false', 'aria-label': `${dayLabel(x.날)}${x.날 === today ? ' 오늘' : ''}${x.rows.length + x.order.length ? ` ${x.rows.length + x.order.length}줄` : x.title ? '' : ' 비었다'}`, text: chipText(x.날), onclick: () => { day = x.날; picked = true; paintDay(); chips.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true }); } })));
     showChip();
     dayBox.dataset.day = day;
     if (!d) { dayBox.replaceChildren(el('p', { class: 'note', text: '일정을 읽지 못했다.' })); return; }
     const { now, next } = marksNow(d);
+    const goal = d.order.find((r) => !seen[r.id]) || null; // 때가 없는 차례(앱에 든 것, R93): 다녀오지 않은 첫 곳이 다음이다
     const key = info ? dayKeyOf(info, d.날) : null;
     // 공식 전시 날짜 줄: 전시 시간은 CES 공식 자료다. 내가 넣은 것과 섞이지 않게 머리에만 적는다.
     const official = d.show ? (d.show.open ? `CES 전시 ${d.show.hours}` : d.show.hours) : '';
@@ -81,7 +82,9 @@ export async function render() {
         d.line ? el('p', { class: 'prep-fold-line' }, tie(d.line)) : null,
         official ? el('p', { class: 'trip-official' }, el('span', { class: 'tag mint', text: '공식' }), el('span', {}, tie(official))) : null),
       now || next ? el('div', { class: 'trip-now', role: 'status' }, now ? bit('지금', now) : null, next ? bit('다음', next) : null) : null,
-      d.rows.length ? el('ol', { class: 'trip-rows' }, d.rows.map((r) => rowNode(r, d, r === now ? '지금' : r === next ? '다음' : ''))) : d.title ? null : el('p', { class: 'note trip-empty', text: '이 날은 넣은 일정이 없다.' }),
+      d.rows.length ? el('ol', { class: 'trip-rows' }, d.rows.map((r) => rowNode(r, d, r === now ? '지금' : r === next ? '다음' : ''))) : d.title || d.order.length ? null : el('p', { class: 'note trip-empty', text: '이 날은 넣은 일정이 없다.' }),
+      d.order.length ? el('h4', { class: 'trip-order-h', text: `볼 곳 ${d.order.length}곳 · 차례대로` }) : null,
+      d.order.length ? el('ol', { class: 'trip-rows trip-order' }, d.order.map((r) => rowNode(r, d, r === goal ? '다음 갈 곳' : ''))) : null,
       d.notes.length ? el('details', { class: 'more trip-notes' }, el('summary', { text: `적어 둔 일정 ${d.notes.length}줄` }), el('ol', { class: 'trip-rows' }, d.notes.map((r) => rowNode(r, d, '')))) : null,
       d.stops && key ? el('a', { class: 'prep-picks trip-map', href: `#/map/day/${key}` }, el('span', { text: '이 날 동선을 지도에서 보기' }), chevron()) : null,
     ].filter(Boolean));

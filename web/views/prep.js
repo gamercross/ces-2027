@@ -8,7 +8,7 @@
 import { chevron, el, out } from '../dom.js';
 import { forgetPlan, getInfo, getPlan } from '../data.js';
 import { MAX_PLAN_BYTES, dropPlanDoc, looksLikePlan, parsePlan, savePlanDoc } from '../floorplan.js';
-import { getInterests, getPrepDone, getPrepExtra, getPrepList, getStops, setPrepDone, setPrepExtra, setPrepList, setStops } from '../store.js';
+import { getInterests, getPrepDone, getPrepExtra, getPrepList, getMyStops, getStops, keepStops, setPrepDone, setPrepExtra, setPrepList, setStops } from '../store.js';
 import { watchDayTurn } from '../dayturn.js';
 import { dayKeyOf } from '../days.js';
 import { prepRow, tie } from './prep-rows.js';
@@ -288,7 +288,7 @@ export async function render({ rest = [] } = {}) {
       return;
     }
     // 동선만 든 파일은 챙길 것 목록을 건드리지 않는다. 동선이 없는 파일은 넣어 둔 동선을 건드리지 않는다. 같은 파일을 또 넣으면 같은 것으로 바뀔 뿐 늘지 않는다.
-    const before = getStops();
+    const before = keepStops();
     const ok = (!res.stops || setStops(res.stops)) && (!res.doc || setPrepList(res.doc));
     if (!ok && res.stops) setStops(before); // 저장이 꽉 차 목록을 못 적었으면 동선도 앞의 것으로 둔다
     sayBlocked(ok);
@@ -300,7 +300,7 @@ export async function render({ rest = [] } = {}) {
     pasteInput.value = '';
     showImportError('');
     toggleImport(false);
-    importStatus.textContent = [res.doc ? `내 목록(${res.count}개)으로 바꿨다.` : '', res.stops ? (res.stops.length ? `동선 ${res.stops.map((d) => `${dayLabel(d.날)} ${d.줄.length}곳`).join(' · ')}을 넣었다.` : '동선을 비웠다.') : ''].filter(Boolean).join(' ');
+    importStatus.textContent = [res.doc ? `내 목록(${res.count}개)으로 바꿨다.` : '', res.stops ? (res.stops.length ? `동선 ${res.stops.map((d) => `${dayLabel(d.날)} ${d.줄.length}곳`).join(' · ')}을 넣었다.` : '동선을 비웠다. 앱에 든 차례도 보이지 않는다.') : ''].filter(Boolean).join(' ');
     importLinks.replaceChildren(...(res.stops ? stopLinks() : []));
     paint();
   }
@@ -367,13 +367,13 @@ export async function render({ rest = [] } = {}) {
   });
 
   resetBtn.addEventListener('click', () => {
-    const had = getStops().length;
-    const ok = setPrepList(null) && (!had || setStops([]));
+    const had = keepStops() != null; // 넣은 동선이 있거나 비워 두었나
+    const ok = setPrepList(null) && (!had || setStops(null));
     sayBlocked(ok);
     if (!ok) return;
     custom = null;
     showImportError('');
-    importStatus.textContent = had ? '기본 목록으로 되돌렸다. 넣은 동선도 뺐다.' : '기본 목록으로 되돌렸다.';
+    importStatus.textContent = had ? '기본 목록으로 되돌렸다. 넣은 동선도 뺐다. 지도에는 앱에 든 차례가 나온다.' : '기본 목록으로 되돌렸다.';
     importLinks.replaceChildren();
     paint();
   });
@@ -387,7 +387,7 @@ export async function render({ rest = [] } = {}) {
 
   function paintList() {
     const { doc: d, mine } = activePrep(custom);
-    resetBtn.hidden = !mine && !getStops().length;
+    resetBtn.hidden = !mine && keepStops() == null;
     countLine = el('p', { class: 'prep-count', role: 'status', 'aria-live': 'polite', text: countText() });
     const sections = d.묶음.map((g) => el('section', { class: 'prep-group', 'aria-labelledby': `prep-g-${g.id}` },
       el('h3', { id: `prep-g-${g.id}` }, tie(g.제목)),

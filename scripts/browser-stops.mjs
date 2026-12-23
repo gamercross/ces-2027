@@ -75,15 +75,15 @@ await run({ title: 'stops', timeout: 15000 }, async (t) => {
 
   // ---- 1. 빈 폰(새 저장소)에 파일 하나 → 지도
   for (const [width, height] of [[375, 812], [430, 932]]) {
-    const { page, context } = await t.phone({ width, height, timezoneId: TZ, hasTouch: true });
+    const { page, context } = await t.phone({ width, height, timezoneId: TZ, hasTouch: true, route: false });
     await cold(page, '#/map');
     await page.locator('.map-frame .map').first().waitFor();
     await page.waitForTimeout(500);
-    const before = await page.evaluate(() => [document.querySelectorAll('.chip-go[data-day]').length, document.querySelector('.stops-part')?.hidden ?? true, Object.keys(localStorage).filter((k) => /stops/.test(k)).length]);
+    const before = await page.evaluate(() => [document.querySelectorAll('.chip-go[data-day]').length, document.querySelector('.stops-part')?.hidden ?? true, localStorage.getItem('ces2027.stops.v1')]);
     const said = await put(page, PLAN);
     const links = await page.locator('.prep-stop-links a').evaluateAll((a) => a.map((x) => [x.textContent.trim(), x.getAttribute('href')]));
     const listName = await page.evaluate(() => JSON.parse(localStorage.getItem('ces2027.prepList.v1') || 'null'));
-    check(before[0] === 0 && before[1] && before[2] === 0 && /동선/.test(said) && links.length === 2 && /7곳/.test(links[0]?.[0]) && links[0]?.[1] === '#/map/day/1' && links[1]?.[1] === '#/map/day/2' && listName === null,
+    check(before[0] === 0 && before[1] && before[2] === '{"비움":true}' && /동선/.test(said) && links.length === 2 && /7곳/.test(links[0]?.[0]) && links[0]?.[1] === '#/map/day/1' && links[1]?.[1] === '#/map/day/2' && listName === null,
       `${width}px 빈 폰: 파일 하나를 넣으면 날마다 "지도에서 보기"가 생긴다. 동선만 든 파일은 챙길 것 목록을 바꾸지 않는다 ("${said}" · ${links.map((l) => l.join(' → ')).join(' / ')})`);
     if (!links.length) { await context.close(); continue; } // 앞 판: 동선을 모른다
     await page.locator('.prep-stop-links a').first().click();

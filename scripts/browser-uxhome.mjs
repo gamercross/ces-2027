@@ -30,7 +30,7 @@ await run({ title: 'uxhome' }, async (t) => {
 
   // 폰 하나를 열고 명함 · 고른 회사를 넣는다. bare: 안전하지 않은 주소에서 없는 것들을 없앤다.
   async function open(theme, { bare = false } = {}) {
-    const { page, context } = await t.phone({ hasTouch: true, colorScheme: theme });
+    const { page, context } = await t.phone({ hasTouch: true, colorScheme: theme, route: false });
     if (bare) {
       await context.addInitScript(() => {
         delete Navigator.prototype.serviceWorker;

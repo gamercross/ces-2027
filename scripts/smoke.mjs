@@ -698,7 +698,7 @@ check(!!version && sw.includes(JSON.stringify(version.v)) && !sw.includes('__VER
   check(good.failed === '' && good.held === 'a.js,b.js' && /이 판의 파일이 아니다: b\.js/.test(mixed.failed) && mixed.held === null && /못 받았다: b\.js/.test(missing.failed) && missing.held === null && inUse.failed !== '' && inUse.held === 'old',
     `서비스 워커: 받은 파일이 모두 이 판의 것일 때만 담는다. 하나라도 옛 파일이 섞였거나 못 받았으면 하나도 담지 않고 실패로 끝내고(다음에 다시 담는다), 쓰고 있는 담음은 건드리지 않는다 (섞임 "${mixed.failed}")`);
 }
-const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'tokens.js', 'frame.js', 'core.js', 'core.wasm', 'qr.js', 'route.js', 'prep.js', 'views/prep.js', 'map3d.js', 'views/card.js', 'views/got.js', 'views/record.js', 'photo.js', 'photo-store.js', 'idb.js', 'handoff.js', 'cardcode.js', 'cardface.js', 'cardfile.js', 'cardstage.js', 'cardkeep.js', 'card.css', 'views/plan.js', 'plancard.js', 'people-ui.js', 'views/rec.js', 'views/map.js', 'mapfind.js', 'views/list.js', 'exlist.js', 'halfday.js', 'hallgroups.js', 'bands.js', 'views/settings.js', 'views/diary.js', 'views/days.js', 'views/listen.js', 'views/talk.js', 'talk.js', 'speech.js', 'talk-ui.js', 'audio-store.js', 'share.js', 'colors.js', 'days.js', 'recommend.js', 'guide.js', 'alerts.js', 'notify.js', 'diary.js', 'locate.js', 'maps.js', 'data/places.json', 'data/booth-spots.json', 'data/info.json', 'version.json', 'manifest.webmanifest', 'icon/icon-192.png'];
+const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'tokens.js', 'frame.js', 'core.js', 'core.wasm', 'qr.js', 'route.js', 'prep.js', 'views/prep.js', 'map3d.js', 'views/card.js', 'views/got.js', 'views/record.js', 'photo.js', 'photo-store.js', 'idb.js', 'handoff.js', 'views/interpret.js', 'cardcode.js', 'cardface.js', 'cardfile.js', 'cardstage.js', 'cardkeep.js', 'card.css', 'views/plan.js', 'plancard.js', 'people-ui.js', 'views/rec.js', 'views/map.js', 'mapfind.js', 'views/list.js', 'exlist.js', 'halfday.js', 'hallgroups.js', 'bands.js', 'views/settings.js', 'views/diary.js', 'views/days.js', 'views/listen.js', 'views/talk.js', 'talk.js', 'speech.js', 'talk-ui.js', 'audio-store.js', 'share.js', 'colors.js', 'days.js', 'recommend.js', 'guide.js', 'alerts.js', 'notify.js', 'diary.js', 'locate.js', 'maps.js', 'data/places.json', 'data/booth-spots.json', 'data/info.json', 'version.json', 'manifest.webmanifest', 'icon/icon-192.png'];
 // 디자인 토큰: tokens.css가 값의 원본이고, 지도 코드가 쓰는 tokens.js의 기본값이 한 글자도 다르지 않아야 한다.
 // 화면 파일(app.css · views · 지도 코드)이 색을 직접 적지 않는 것도 본다 (design.md).
 {
@@ -722,13 +722,13 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   {
     const views = [...app.matchAll(/^  (\w+): \(\) => import\('\.\/views\/(\w+)\.js'\),$/gm)].map((m) => m[1]);
     const tabOf = Object.fromEntries([...(app.match(/const TAB_OF = \{([^}]*)\}/)?.[1] || '').matchAll(/(\w+): '(\w+)'/g)].map((m) => [m[1], m[2]]));
-    const want = { find: 'map', prep: 'map', map: 'map', record: 'record', trip: 'trip', card: 'card', got: 'card' };
+    const want = { find: 'map', prep: 'map', map: 'map', record: 'record', interpret: 'record', trip: 'trip', card: 'card', got: 'card' };
     const gone = ['views/topics.js', 'views/askall.js', 'views/apply.js', 'views/onsite.js', 'views/info.js', 'askall.js', 'onsite.js', 'separate.js', 'topics.js', 'data/separate.json', 'data/onsite.json', 'data/topics.json', 'data/faq.json'];
     const stillThere = [];
     for (const f of gone) if (await exists(f)) stillThere.push(f);
     check(Object.entries(want).every(([k, v]) => tabOf[k] === v) && views.length === Object.keys(want).length && /replaceTo\('#\/find'\)/.test(app) && /new Set\(\['find', 'map', 'trip', 'record', 'card'\]\)/.test(app) && html.includes('<a class="brand" href="#/find">') && /<a href="#\/find" data-tab="map">[\s\S]*?<a href="#\/record" data-tab="record">[\s\S]*?<a href="#\/card" data-tab="card">/.test(html)
       && !/views\/(home|plan|diary|settings|listen|talk|people|collect|rec|days|sessions|list|transit)\.js/.test(app) && stillThere.length === 0,
-      `탭 틀(앱 줄이기): 아래 탭은 지도 · 일정·준비 · 내 기록 · 명함 넷(일정·준비는 12/20, R87). 앱을 열면 지도 탭의 "내가 고른 회사"이고 머리의 앱 이름도 그리로 간다. 화면은 ${views.length}개(고른 회사 · 가기 전 준비 · 홀 지도 · 일정과 챙길 것 · 내 기록 · 명함 · 받은 명함)뿐이고 홈 · 갈 곳 · 옛 일기 화면 · 설정으로 가는 길이 없다. 옛 회사 · 주제 판 · 알아둘 것 · 따로 신청 · 현장 안내 · 물어보기의 코드와 자료는 지은 것에 없다 (남은 것 ${stillThere.join(' ') || '없음'})`);
+      `탭 틀(앱 줄이기): 아래 탭은 지도 · 일정·준비 · 내 기록 · 명함 넷(일정·준비는 12/20, R87). 앱을 열면 지도 탭의 "내가 고른 회사"이고 머리의 앱 이름도 그리로 간다. 화면은 ${views.length}개(고른 회사 · 가기 전 준비 · 홀 지도 · 일정과 챙길 것 · 내 기록 · 통역 · 명함 · 받은 명함)뿐이고 홈 · 갈 곳 · 옛 일기 화면 · 설정으로 가는 길이 없다. 옛 회사 · 주제 판 · 알아둘 것 · 따로 신청 · 현장 안내 · 물어보기의 코드와 자료는 지은 것에 없다 (남은 것 ${stillThere.join(' ') || '없음'})`);
     const planV = await readFile(join(dist, 'views/plan.js'), 'utf8');
     const diaryV = await readFile(join(dist, 'views/diary.js'), 'utf8');
     const transitV = await readFile(join(dist, 'views/transit.js'), 'utf8');
@@ -2179,6 +2179,38 @@ if (await exists('data/meta.json')) {
     check(te.at[0] > 480 && te.at.join() === link.from.at.join() && osm.stations.some((x) => x[0] === '루프 웨스트 홀역') && osm.counts.stations === osm.stations.length, `타는 곳: LVCC의 Tech Express(${te.at.join(', ')})는 패러다이스 길 동쪽이고 셔틀 선과 같은 자리다. 루프 역이 둘 다 있다`);
     const stopsS = await readFile(join(dist, 'stops.js'), 'utf8');
     check(!/fetch\(|localStorage|innerHTML|sendBeacon/.test(stopsS), '날마다의 동선(R85): 셈 모듈은 보내지도 저장하지도 HTML로 그리지도 않는다');
+  }
+  // 앱에 든 차례(R93): 저장소와 앱은 누구나 본다. 날 · 회사 · 부스 · 차례 밖의 것(때 · 모이는 곳 · 식사 · 숙소 · 차)은 칸도 낱말도 없다.
+  {
+    const { OUR_ROUTE } = await import('../web/ourroute.js');
+    const ST = await import('../web/stops.js');
+    const IN = await import('../web/intros.js');
+    const TL = await import('../web/timeline.js');
+    const all = OUR_ROUTE.flatMap((d) => d.줄);
+    const words = /\d{1,2}:\d\d|\d시|오전|오후|아침|점심|저녁|석식|모임|모이|집결|숙소|호텔|셔틀|택시|우버로|차로|타는 곳|연수|인솔|선생|쌤|님/;
+    const odd = all.filter((r) => Object.keys(r).join() !== 'id,글,부스' || words.test(r.글));
+    const again = ST.parseStops(OUR_ROUTE);
+    check(OUR_ROUTE.map((d) => d.날).join() === '2027-01-06,2027-01-07,2027-01-08' && OUR_ROUTE.every((d) => Object.keys(d).join() === '날,줄' && d.줄.length) && odd.length === 0 && again.ok && JSON.stringify(again.days) === JSON.stringify(OUR_ROUTE),
+      `앱에 든 차례(R93): 날마다 ${OUR_ROUTE.map((d) => d.줄.length).join(' · ')}곳, 칸은 id · 글 · 부스뿐이고 때 · 모이는 곳 같은 낱말이 없다 (${odd.map((r) => r.글).join(', ') || '없음'})`);
+    const doc = JSON.parse(await readFile(join(dist, 'data/exhibitors.json'), 'utf8').catch(() => 'null'));
+    if (doc) {
+      const ids = new Set(doc.ex.map((r) => r[0])), booths = new Set(doc.ex.flatMap((r) => r[7]));
+      const gone = IN.introIds().filter((id) => !ids.has(id));
+      const lost = all.filter((r) => !booths.has(r.부스)).map((r) => r.부스);
+      const n = [doc.ex.filter((r) => IN.introOf(r[0])).length, doc.ex.filter((r) => !IN.introOf(r[0]) && r[4]).length, doc.ex.filter((r) => !IN.introOf(r[0]) && !r[4]).length];
+      check(gone.length === 0 && IN.introIds().every((id) => IN.introOf(id).length <= 50), `한 줄 소개(R93): 열쇠가 모두 전시사 자료에 있다 (소개 ${n[0]} · 분야만 ${n[1]} · 갈래도 없음 ${n[2]})`);
+      // 차례의 한 줄 소개: 이름으로 찾는 줄은 차례에 그 이름 그대로 있고, 여럿이 같이 쓰는 부스에서 어느 회사인지 모르면 비어 있다.
+      const at = (b) => doc.ex.filter((r) => r[7].includes(b));
+      const told = all.filter((r) => IN.stopIntro(r.글, at(r.부스))), names = IN.introNames();
+      const guess = all.filter((r) => at(r.부스).length > 1 && !IN.companyAt(r.글, at(r.부스)) && IN.stopIntro(r.글, at(r.부스)));
+      check(names.every((n) => all.some((r) => r.글 === n) && IN.stopIntro(n, []).length <= 35 && IN.stopIntro(n, []).length > 0) && guess.length === 0 && IN.stopIntro('없는 이름', []) === '' && IN.stopIntro('constructor', []) === '',
+        `차례의 한 줄 소개(R93): ${all.length}곳 가운데 ${told.length}곳. 어느 회사인지 모르는 부스는 비운다`);
+      lines.push(`앱에 든 차례 | 자료에 없는 부스 번호 ${lost.length}개: ${lost.join(' · ') || '없음'} (화면이 「자리는 짐작」이라고 말한다)`);
+    }
+    const share = [['1', 'Alpha Inc.'], ['2', 'Beta'], ['3', 'Alpha Two']];
+    check(IN.companyAt('Beta 한 번 더', share)?.[0] === '2' && IN.companyAt('Alpha', share) === null && IN.companyAt('무엇', [share[0]])?.[0] === '1' && IN.companyAt('Beta', []) === null && IN.introOf('없는 id') === '', '한 줄 소개(R93): 여럿이 같이 쓰는 부스는 이름이 딱 하나 맞을 때만 그 회사로 본다');
+    const [d] = TL.tripDays({ info: null, stops: [{ 날: '2027-01-06', 줄: [{ id: 'a', 글: '가' }, { id: 'b', 글: '나' }] }], folds: [{ id: 'f', 날: '2027-01-06', 제목: '제목', 줄: [{ 때: '08:00', 글: '라' }] }] });
+    check(d.order.map((r) => r.no + r.id).join() === '1a,2b' && d.rows.map((r) => r.글).join() === '라' && d.notes.length === 0, '일정 한 줄기(R93): 때가 없는 차례는 따로 서고, 그 날 적어 둔 일정은 접히지 않고 때 차례로 선다');
   }
   // 가기 전 준비(#/prep): 기본 목록 22줄 · 내 목록 검사 · HTML 미사용 · 밖으로 보내는 코드 없음.
   {

@@ -5,7 +5,7 @@
 import { run } from './lib-browser.mjs';
 
 await run({ title: 'map3d' }, async (t) => {
-  const { page } = await t.phone();
+  const { page } = await t.phone({ route: false }); // 고른 회사 다섯의 번호 · 길만 본다
   const URL = t.url;
   const check = t.check;
   const shot = (name) => t.shot(page, name.replace(/\.png$/, ''));
@@ -298,7 +298,7 @@ await run({ title: 'map3d' }, async (t) => {
 
   // ---- 10. 처음 담기(R68): 3D를 한 번도 누르지 않고 인터넷을 끊어도 3D가 열린다 (3D 조각 · 지도 손질본 · 장소 · 부스 자리 · 홀 자료가 처음 담을 때 함께 담긴다)
   // 아무것도 없는 새 브라우저(새 폰과 같다)에서 첫 화면만 열어 두고 기다린 뒤 끊는다.
-  const { context: fresh, page: p2 } = await t.phone({ width: 390, height: 780 });
+  const { context: fresh, page: p2 } = await t.phone({ width: 390, height: 780, route: false });
   p2.on('pageerror', (e) => { if (p2.url().startsWith(URL) && !t.left(String(e))) errors.push(String(e)); });
   try {
     await p2.goto(URL);

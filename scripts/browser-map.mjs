@@ -4,7 +4,7 @@
 import { run } from './lib-browser.mjs';
 
 await run({ title: 'map' }, async (t) => {
-  const { page } = await t.phone();
+  const { page } = await t.phone({ route: false }); // 갈 곳이 아직 없는 폰: 홀로 가까이 가야 그 홀 자료를 받는다
   const URL = t.url;
   const info = [];
   const check = t.check;
@@ -147,6 +147,7 @@ await run({ title: 'map' }, async (t) => {
   await page.goto(`${URL}#/map`);
   await page.locator('svg.map').waitFor();
   await page.waitForFunction(() => document.querySelectorAll('g[data-pin]').length === 2, null, { timeout: 15000 });
+  await page.waitForFunction(() => document.querySelector('svg.map polyline[stroke-linecap="round"]'), null, { timeout: 3000 }).catch(() => {}); // 선은 번호보다 조금(0.1초 안) 늦게 그려질 수 있다
   const lines2 = await page.evaluate(() => ({ pins: [...document.querySelectorAll('g[data-pin] text')].map((x) => x.textContent), lines: document.querySelectorAll('svg.map polyline[stroke-linecap="round"]').length, chip: [...document.querySelectorAll('.chip-go')].some((c) => c.textContent === '내 갈 곳') }));
   check(lines2.pins.join() === '1,2' && lines2.lines >= 1 && lines2.chip, `내 갈 곳: 번호 점 ${lines2.pins.join('·')}과 선 ${lines2.lines}줄, 칩에 "내 갈 곳"이 생긴다`);
   await page.getByRole('button', { name: '내 갈 곳', exact: true }).click();
