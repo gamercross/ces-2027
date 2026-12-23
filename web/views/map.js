@@ -9,7 +9,7 @@
 import { el, out } from '../dom.js';
 import { getCategories, getExhibitors, getHall, getIndoorPaths, getInfo, getOfficialSpots, getOsm, getPlaces, getPlan, forgetPlan, planLate } from '../data.js';
 import { boothColorer, boothGrouper, groupName, legend, MODES } from '../colors.js';
-import { dropWhere, getInterests, getMyStops, getStops, getStopsSeen, getWhere, hasInterest, load, save, setInterests, setStopsSeen, setWhere, storeOpen, toggleInterest } from '../store.js';
+import { getInterests, getMyStops, getStops, getStopsSeen, getWhere, hasInterest, load, save, setInterests, setStopsSeen, setWhere, storeOpen, toggleInterest } from '../store.js';
 import { bbox, inside, layout, xzOf } from '../geo.js';
 import { boothSpots, spotOf } from '../spots.js';
 import { mapsLink } from '../maps.js';
@@ -26,7 +26,7 @@ import { farText, guideTo } from '../guide.js';
 import { HALL_GROUPS, shortName } from '../hallgroups.js';
 import { insideNote, otherFloors, placeTag, roomPoly, spotTag } from '../floors.js';
 import { getMarks } from '../notify.js';
-import { getEvents } from '../store.js';
+import { dropWhere, getEvents } from '../store.js';
 import { entranceOf, findWay, floorAt, makeWorld } from '../wayfind.js';
 import { cutAt, floorOn, minutesOf, progress, rideOf, stepsOf, toward } from '../wayview.js';
 import { ROUTE_CASE, roadGraph, roadPath, routeWidth } from '../routepath.js';
