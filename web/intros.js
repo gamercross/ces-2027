@@ -59,21 +59,22 @@ const INTROS = {
   '001Pp00000It00EIAR': '커튼 · 문 잠금 · 스위치를 움직이는 집 안 기기 회사', // SwitchBot. Inc.
 };
 
-// 앱에 든 차례(web/ourroute.js)에 있지만 CES 자료에는 그 부스 번호가 없는 회사. 회사 id로 찾을 수 없어 차례에 적힌 이름 그대로를 열쇠로 쓴다(위와 같은 날 · 같은 방법으로 쓴 줄).
-const BY_NAME = {
-  IonQ: '양자컴퓨터를 만드는 회사',
-  'Multiverse Computing': INTROS['001Pp00000fAaSWIA0'],
-  Teradar: '날씨가 나빠도 앞을 보는 자동차용 감지기를 만드는 회사',
-  충남대학교: '대전에 있는 종합대학교',
-  FANUC: '공장 로봇과 공장 기계의 제어 장치를 만드는 일본 회사',
-  'Naqi Logix': '얼굴의 작은 움직임으로 기기를 다루는 이어폰 회사',
+// 들를 곳이지만 CES 자료에는 그 부스 번호가 없는 회사. 회사 id로 찾을 수 없어 부스 번호로 찾는다(위와 같은 날 · 같은 방법으로 쓴 줄).
+// 이름으로 찾지 않는다: 폰에 넣은 동선(R85)은 같은 회사를 다른 말로 적을 수 있다(「IonQ」 · 「IonQ 연습」). 부스 번호는 앱에 든 차례와 같다.
+const BY_BOOTH = {
+  'FT-04@FONT': '양자컴퓨터를 만드는 회사', // IonQ
+  'FL-11@FONT': INTROS['001Pp00000fAaSWIA0'], // Multiverse Computing
+  'FL-14@FONT': '날씨가 나빠도 앞을 보는 자동차용 감지기를 만드는 회사', // Teradar
+  '35335@LVCC_S2': '대전에 있는 종합대학교', // 충남대학교
+  '40008l@LVCC_S3': '공장 로봇과 공장 기계의 제어 장치를 만드는 일본 회사', // FANUC
+  '54123r@VEN_AD': '얼굴의 작은 움직임으로 기기를 다루는 이어폰 회사', // Naqi Logix
 };
 
 // 낱말에 붙은 괄호 앞에서 줄이 갈리지 않게 한다: 좁은 화면 · 큰 글자에서 「칩 / (반도체)을」이 되지 않는다(보이지 않는 이음 글자).
 const held = (line) => (line || '').replace(/(\S)\(/g, '$1\u2060(');
 export const introOf = (id) => held(INTROS[id]);
 export const introIds = () => Object.keys(INTROS);
-export const introNames = () => Object.keys(BY_NAME);
+export const introBooths = () => Object.keys(BY_BOOTH);
 
 // 정류장(동선의 한 줄)이 어느 회사인가: 그 부스에 회사가 하나면 그 회사, 여럿이 같이 쓰면 이름의 첫 낱말이 든 회사가 딱 하나일 때만. 아니면 null(짐작하지 않는다).
 // list는 그 부스의 전시사 줄들([id, 이름, …]).
@@ -84,8 +85,8 @@ export function companyAt(name, list) {
   return hit.length === 1 ? hit[0] : null;
 }
 
-// 정류장의 한 줄 소개. 회사를 알면 그 회사의 줄, 그 부스가 자료에 아예 없으면 이름으로 찾은 줄. 여럿이 같이 쓰는 부스라 어느 회사인지 모르면 비운다.
-export function stopIntro(name, list) {
+// 정류장의 한 줄 소개. 회사를 알면 그 회사의 줄, 그 부스가 자료에 아예 없으면 부스 번호로 찾은 줄. 여럿이 같이 쓰는 부스라 어느 회사인지 모르면 비운다.
+export function stopIntro(name, list, booth) {
   const firm = companyAt(name, list);
-  return firm ? introOf(firm[0]) : list?.length ? '' : held(Object.hasOwn(BY_NAME, name) ? BY_NAME[name] : '');
+  return firm ? introOf(firm[0]) : list?.length ? '' : held(Object.hasOwn(BY_BOOTH, booth) ? BY_BOOTH[booth] : '');
 }

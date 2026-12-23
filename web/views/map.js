@@ -709,12 +709,12 @@ export async function render({ rest = [] } = {}) {
     rebuildChips();
   }
   // 넣은 동선이 있는 날을 골랐으면 그 날 것만 보인다(정류장이 많아 다른 날 번호 · 선이 겹치면 길이 안 읽힌다). 아니면 다른 날은 흐리게 둔다.
-  // 앱에 든 차례만 있는 폰(R93)은 날을 안 골랐을 때 하루치 차례(오늘이나 다가오는 날)만 보인다: 누구나 이 화면으로 시작하는데 사흘 번호 70여 개가 겹치면 하나도 못 읽는다. "모두 보기"를 누르면 다 보인다. 내가 고른 회사는 늘 보인다.
+  // 앱에 든 차례만 있는 폰(R93)은 날을 안 골랐을 때 하루치 차례(오늘이나 다가오는 날)만 보인다: 누구나 이 화면으로 시작하는데 사흘 번호 70여 개가 겹치면 하나도 못 읽는다. "모두 보기"나 「전체」를 누르면 다 보인다. 내가 고른 회사는 늘 보인다.
+  const autoDay = () => (dayFocus != null || stopsMine || everyDay || !stopList.length ? null : stopsDay()); // 고르지 않았는데 하루치만 보이는 그 날
   const shownPins = () => {
     if (stopList.some((p) => p.day === dayFocus)) return pins.filter((p) => p.day === dayFocus);
-    if (dayFocus != null || stopsMine || everyDay || !stopList.length) return pins;
-    const day = stopsDay();
-    return pins.filter((p) => !p.stop || p.day === day);
+    const day = autoDay();
+    return day == null ? pins : pins.filter((p) => !p.stop || p.day === day);
   };
   function drawPins() {
     pinLayer.replaceChildren(...shownPins().map((pin) => {
@@ -1144,7 +1144,7 @@ export async function render({ rest = [] } = {}) {
     three?.chooseBooth(chosenBooth);
     const maps = stopMaps(p);
     const firm = companyAt(s.글, boothEx.get(t.key)); // 여럿이 같이 쓰는 부스에서 어느 회사인지 모르면 없다
-    const what = stopIntro(s.글, boothEx.get(t.key));
+    const what = stopIntro(s.글, boothEx.get(t.key), s.부스);
     sheet.open(el('div', { class: 'card stop-card' },
       el('div', { class: 'card-head' }, el('h2', { text: `${p.no} · ${s.글}` }),
         what ? el('p', { class: 'card-what' }, tie(what)) : firm ? fieldLine([firm], t.key) : null,
@@ -1186,7 +1186,7 @@ export async function render({ rest = [] } = {}) {
     // 다음 한 곳이 가장 먼저 읽히게(R93): 그 줄만 크게, 한 줄 소개와 함께. 다녀온 곳은 아래에 접는다(번호는 그대로).
     const goal = list.find((p) => !p.seen && placed(p)) || list.find((p) => !p.seen);
     const row = (p) => {
-      const what = p === goal ? stopIntro(p.stop.글, boothEx.get(targetOf(p).key)) : '';
+      const what = p === goal ? stopIntro(p.stop.글, boothEx.get(targetOf(p).key), p.stop.부스) : '';
       return el('button', { class: 'pick-row stop-row', type: 'button', 'data-stop': p.stop.id, 'aria-current': p === goal ? 'true' : null, onclick: () => openStop(p) },
         el('b', {}, tie([p.no, p.stop.때, p.stop.글].filter(Boolean).join(' · '))),
         what ? el('span', { class: 'stop-what' }, tie(what)) : null,
@@ -1532,6 +1532,8 @@ export async function render({ rest = [] } = {}) {
   });
   const chips = el('div', { class: 'chips', role: 'group', 'aria-label': '홀 바로 가기' });
   const chipBoxes = [];
+  // 지금 번호가 보이는 날의 칩: 고른 날, 안 골랐어도 하루치만 보이면 그 날(「전체」가 눌린 채면 사흘 다 보이는 것으로 읽힌다).
+  const dayOn = (c) => !!c.day && c.day === (dayFocus ?? autoDay());
   function paintChips() {
     // 보이는 칸(위 찾기 칸 아래 ~ 아래 카드 위)의 가운데. 칩 칸이 겹치면 그 점이 장소 모양 안에 드는 칩, 그다음 칸 가운데가 가까운 칩.
     const unit = unitNow();
@@ -1540,7 +1542,7 @@ export async function render({ rest = [] } = {}) {
     const hits = widthOf(view) < 1300 ? chipBoxes.filter((c) => c.box && mx >= c.box[0] && mx <= c.box[2] && mz >= c.box[1] && mz <= c.box[3]) : [];
     const gap = (c) => Math.hypot((c.box[0] + c.box[2]) / 2 - mx, (c.box[1] + c.box[3]) / 2 - mz);
     const cur = hits.find((c) => c.list?.some((p) => inside([mx, mz], p.world))) || hits.sort((a, b) => gap(a) - gap(b))[0];
-    for (const c of chipBoxes) c.node.setAttribute('aria-pressed', (c.day ? c.day === dayFocus : c === cur || (c.all && widthOf(view) >= 1300 && !cur && !stopKeys().includes(dayFocus))) ? 'true' : 'false');
+    for (const c of chipBoxes) c.node.setAttribute('aria-pressed', (c.day ? dayOn(c) : c === cur || (c.all && widthOf(view) >= 1300 && !cur && !chipBoxes.some(dayOn))) ? 'true' : 'false');
   }
   function buildChips() {
     chipBoxes.length = 0;
@@ -1550,7 +1552,7 @@ export async function render({ rest = [] } = {}) {
     // 넣은 동선이 있는 날마다 칩 하나(R85). "전체" 바로 뒤에 서서 폰 폭에서 밀지 않아도 보인다.
     defs.splice(1, 0, ...stopKeys().map((day) => ({ ko: `${dayName(day)} 동선`, day })));
     for (const d of defs) {
-      d.node = el('button', { class: 'chip-go', type: 'button', text: d.ko, 'aria-pressed': 'false', 'data-day': d.day || null, onclick: () => { if (d.day) { pickDay(d.day); return; } if (d.list) showPlaceFloor(d.list[0].k); sheet.close(); finder.clear(); goBox(d.box || all); if (in3d()) for (const c of chipBoxes) c.node.setAttribute('aria-pressed', c === d || (c.day && c.day === dayFocus) ? 'true' : 'false'); } });
+      d.node = el('button', { class: 'chip-go', type: 'button', text: d.ko, 'aria-pressed': 'false', 'data-day': d.day || null, onclick: () => { if (d.day) { pickDay(d.day); return; } if (d.all && autoDay() != null) { everyDay = true; drawPins(); drawMe(); paintChips(); } if (d.list) showPlaceFloor(d.list[0].k); sheet.close(); finder.clear(); goBox(d.box || all); if (in3d()) for (const c of chipBoxes) c.node.setAttribute('aria-pressed', c === d || dayOn(c) ? 'true' : 'false'); } });
       chipBoxes.push(d);
     }
     // 맨 앞: 전시사 목록(공식 앱의 전시사 A–Z 목록 + 거르기). 홀 칩이 아니라 다른 화면으로 가는 칩이다.
