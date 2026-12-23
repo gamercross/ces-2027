@@ -2289,8 +2289,8 @@ export async function render({ rest = [] } = {}) {
     const loop = target.pin && rideOf(target.pin.stop.탈것) === 'under' && !est?.arrived && !(at && wayNet && target.place && wayNet.floorsOf.get(target.place.k)?.some((id) => wayNet.surfaces.get(id).group === wayNet.surfaces.get(wayNet.groundAt(at))?.group));
     if (loop && est) sub = `루프를 탄다. 걸으면 ${est.minutes}분 · ${fmtDistance(est.meters)}${est.sameCampus ? ` · ${est.word}` : ''}`;
     // 길 안내인데 남은 길에 그을 줄이 없다: 곧은 거리나 「도착」을 말하면 아는 길로 읽힌다
-    const blind = kind === 'nav' && !!wayNet && !loop && !est?.arrived && (!nav.way || noLine(nav.way, nav.gone));
-    if (blind && est) sub = ''; // 곧은 거리 · 분 · 방향을 지운다. 까닭은 아래 굵은 한 줄(step)이 말한다
+    const blind = kind === 'nav' && !!wayNet && !est?.arrived && (!nav.way || noLine(nav.way, nav.gone));
+    if (blind && est) sub = loop ? '루프를 탄다' : ''; // 곧은 거리 · 분 · 방향을 지운다(루프를 탄다는 말은 남긴다). 까닭은 아래 굵은 한 줄(step)이 말한다
     if (kind === 'next' && stepLost) sub = `길을 모른다. 안내판을 본다${sub ? ` · ${sub}` : ''}`; // 줄이 없는 까닭을 말없이 비워 두지 않는다. 좁은 폰에서 줄 끝이 잘리니 앞에 둔다
     if (target.pin?.stop.때) sub = [target.pin.stop.때, sub].filter(Boolean).join(' · ');
     // 바로 다음에 할 걸음 하나: 「120m 앞에서 왼쪽으로」. 내 자리를 모르면 떠나는 곳부터의 첫 걸음.

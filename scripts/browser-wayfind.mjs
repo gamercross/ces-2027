@@ -22,7 +22,7 @@ await run({ title: 'wayfind', timeout: 20000 }, async (t) => {
     { 날: '2027-01-06', 줄: STOPS.map((s, i) => ({ id: `w${i + 1}`, 때: `${String(9 + i).padStart(2, '0')}:00`, 글: `연습 회사 ${i + 1}`, 부스: s.booth, ...(i ? { 탈것: i === 5 ? '셔틀' : '걸어서' } : {}) })) },
     { 날: '2027-01-07', 줄: [pick('LVCC_S1', 0.3), pick('LVCC_S1', 0.7), pick('LVCC_W', 0.5), { booth: `${[...boxes.keys()].find((k) => k.startsWith('FONT|')).split('|')[1]}@FONT` }].map((s, i) => ({ id: `v${i + 1}`, 때: `1${i}:00`, 글: `연습 둘째 날 ${i + 1}`, 부스: s.booth })) },
     // 셋째 날: 방만 그린 건물(윈 회의장)에서 떠나고, 길을 모르는 건물(앙코르 회의장)을 들르고, 자료에 없는 부스에 파일이 자리를 준다
-    { 날: '2027-01-08', 줄: [{ 장소: 'WYNN_C' }, { 부스: STOPS[4].booth }, { 장소: 'WYNN_E' }, { 부스: '99998@LVCC_N', 위치: [36.1326, -115.1521] }, { 부스: '99999@LVCC_N' }, { 장소: 'LVCC_W', 탈것: '루프' }, { 장소: 'LVCC_N_MTG' }].map((s, i) => ({ id: `x${i + 1}`, 때: `1${i}:00`, 글: `연습 셋째 날 ${i + 1}`, ...s })) }] };
+    { 날: '2027-01-08', 줄: [{ 장소: 'WYNN_C' }, { 부스: STOPS[4].booth }, { 장소: 'WYNN_E' }, { 부스: '99998@LVCC_N', 위치: [36.1326, -115.1521] }, { 부스: '99999@LVCC_N' }, { 장소: 'LVCC_W', 탈것: '루프' }, { 장소: 'LVCC_N_MTG' }, { 장소: 'WYNN_E', 탈것: '루프' }].map((s, i) => ({ id: `x${i + 1}`, 때: `1${i}:00`, 글: `연습 셋째 날 ${i + 1}`, ...s })) }] };
   const floorY = (k) => places.places.find((p) => p.k === k).floorY ?? 0;
   const building = (k) => places.gpsAreas.find((a) => a.places.includes(k))?.ko || k;
 
@@ -157,6 +157,21 @@ await run({ title: 'wayfind', timeout: 20000 }, async (t) => {
     const say = await nextSub(), drawn = (await linesOf(page, '.route-nav polyline')).length, list = await page.evaluate(() => document.querySelector('.way-part')?.textContent || '');
     check(!drawn && LOST.test(say) && await whole() && !/도착|\d(m|km)|걸어서/.test(say + list), `길 안내, 길을 모르는 곳(${from ? '내 자리를 안다' : '모른다'}): 줄 · 거리 · 「도착」 없이 모른다고 말한다 (줄 ${drawn} · 「${say}」 · 가는 길 「${list}」)`);
     if (from) await t.shot(page, 'wayfind-nav-lost');
+  }
+  // 루프를 타고 가는 걸음도 같다: 길을 모르면 거리 · 분 없이 까닭 한 줄(내 자리를 알 때 · 모를 때 · 「다음」으로 앞 곳에서 떠날 때). 길을 아는 루프 걸음은 「루프를 탄다. 걸으면 …」 그대로다
+  for (const [how, from, n] of [['내 자리를 안다', STOPS[4], 8], ['모른다', null, 8], ['앞 곳에서', null, 7], ['길을 아는 곳', STOPS[0], 6]]) {
+    await page.evaluate((k) => { localStorage.setItem('ces2027.stopsSeen.v1', JSON.stringify(Object.fromEntries(Array.from({ length: k }, (_, j) => [`x${j + 1}`, true])))); localStorage.removeItem('ces2027.where.v1'); }, n - 1);
+    if (from) await standAt(from);
+    await cold('#/map/day/3');
+    await page.locator('.navbar button', { hasText: '길 안내' }).click();
+    if (n === 7) await page.locator('.navbar button', { hasText: /^다음$/ }).click();
+    await page.waitForFunction((k) => { const s = document.querySelector('.navbar').innerText; return /끝내기/.test(s) && s.includes(`연습 셋째 날 ${k}`); }, n === 7 ? 8 : n);
+    await page.waitForTimeout(600);
+    const say = await nextSub(), drawn = (await linesOf(page, '.route-nav polyline')).length, list = await page.evaluate(() => document.querySelector('.way-part')?.textContent || '');
+    const good = n === 6 ? drawn > 0 && !LOST.test(say) && /루프를 탄다\. 걸으면 \d+분 · [\d.]+(m|km)/.test(say)
+      : !drawn && say.split('길을 모른다').length === 2 && await whole() && !/도착|\d(m|km)|\d분|걸어서|걸으면/.test(say + list) && (!from || /루프를 탄다/.test(say));
+    check(good, `길 안내, 루프를 타는 걸음(${how}): ${n === 6 ? '줄과 걷는 거리를 그대로 말한다' : '거리 · 분 없이 모른다고 한 번 말한다'} (줄 ${drawn} · 「${say}」 · 가는 길 「${list}」)`);
+    if (n === 8 && from) await t.shot(page, 'wayfind-nav-lost-loop');
   }
   // 끝만 모르는 길(웨스트에서 노스 회의실까지): 아는 데까지 줄을 긋고, 차례의 끝은 「도착」이 아니라 모른다는 말이다
   {
