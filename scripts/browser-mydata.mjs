@@ -89,6 +89,15 @@ await run({ title: 'mydata', timeout: 5000 }, async (t) => {
     check(same(data.people, PEOPLE) && same(data.interests, INTERESTS) && same(data.stops, STOPS) && same(data.stopsSeen, { s1: true }), '받은 파일에 만난 사람 · 고른 회사 · 동선 · 다녀온 표시가 폰에 적힌 그대로 든다');
     check(/만난 사람 4명 · 고른 회사 2곳 · 동선 1일 치 · 다녀온 표시 2개/.test(await a.page.locator('.record-page').innerText()), '무엇이 몇 개 들었는지 말한다');
   });
+  await part('동선의 사람 이름', async () => {
+    const mates = [{ id: 'ga', 이름: '연습 가' }, { id: 'na', 이름: '연습 나' }];
+    await a.page.evaluate((v) => localStorage.setItem('ces2027.stopsPeople.v1', JSON.stringify(v)), mates);
+    const [dl] = await Promise.all([a.page.waitForEvent('download'), a.page.getByRole('button', { name: '파일로 받기' }).click()]);
+    const data = JSON.parse(await readFile(await dl.path(), 'utf8'));
+    await a.page.waitForTimeout(200);
+    check(JSON.stringify(data.stopsPeople) === JSON.stringify(mates) && /동선 1일 치\(같이 다니는 사람 2명\)/.test(await a.page.locator('.record-page').innerText()), '동선을 같이 쓰는 사람의 이름도 받은 파일에 들고, 들었다고 말한다');
+    await a.page.evaluate(() => localStorage.removeItem('ces2027.stopsPeople.v1'));
+  });
   await part('연락처 알림', async () => check(await a.page.getByText('만난 사람의 연락처도 든다').isVisible(), '만난 사람의 연락처가 든다는 말이 단추 곁에 있다'));
   await part('만난 사람', async () => {
     const rows = a.page.locator('#mine-people .stop');
