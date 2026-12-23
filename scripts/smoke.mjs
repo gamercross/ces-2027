@@ -1067,7 +1067,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       check(/startNav\(/.test(mapSrc) && /길 안내 시작/.test(mapSrc) && /function endNav/.test(mapSrc) && /navFollow/.test(mapSrc) && /map\/go|rest\[0\] === 'go'/.test(mapSrc) && /estimate\(/.test(mapSrc) && /\/\/ ---- 길 안내/.test(mapSrc),
         '길 안내: 카드의 "길 안내 시작" · 아래 띠(남은 거리 · 걷는 시간 · 방향 · 끝내기) · 걸으면 지도가 따라오고 손으로 끌면 멈춘다 · 다음 갈 곳에서도 시작한다(#/map/go/<회사>)');
       // 길 판 안에 다음에 누를 것 (편의성 점검 6절 2 · 4번): 위치를 못 쓰면 부스 번호 칸 + 맞추기, 다른 캠퍼스면 구글맵으로 가기 + 셔틀 보기. 같은 칸 · 같은 구글맵 단추는 한 곳에만
-      check(mapSrc.includes("const NO_GPS = '위치를 못 쓴다. 가까운 부스 번호를 적는다.'") && !mapSrc.includes('위치 권한을 거부했다') && mapSrc.includes("class: 'inline nav-form'") && mapSrc.includes('function fitBooth(') && mapSrc.includes('boothForm.hidden = needBooth') && mapSrc.includes("'구글맵으로 가기'") && !mapSrc.includes('#/transit') && mapSrc.includes('navMaps !== next.id') && !/api[_-]?key|maps\.googleapis/i.test(mapSrc),
+      check(mapSrc.includes("const NO_GPS = '위치를 못 쓴다. 부스 번호 적기'") && !mapSrc.includes('위치 권한을 거부했다') && mapSrc.includes("class: 'inline nav-form'") && mapSrc.includes('function fitBooth(') && mapSrc.includes('boothForm.hidden = needBooth') && mapSrc.includes("'구글맵으로 가기'") && !mapSrc.includes('#/transit') && mapSrc.includes('navMaps !== next.id') && !/api[_-]?key|maps\.googleapis/i.test(mapSrc),
         '길 판: 위치를 못 쓰면 한 줄 말 + 판 안의 "가까운 부스 번호" 칸 · 맞추기, 다른 캠퍼스면 "구글맵으로 가기"(링크만, 키 없음, 셔틀 화면은 뺐다). 아래 묶음의 같은 칸 · 같은 구글맵 단추와 겹치지 않는다');
       // R74(2026-12-05): 손짓 모듈 하나(mapfeel.js)를 2D와 3D가 같이 쓴다. 한 손가락은 옮기기(3D도), 떼면 미끄러지고, 두 손가락은 벌리기 · 돌리기 · 기울이기.
       const m3Feel = await readFile(join(dist, 'map3d.js'), 'utf8');

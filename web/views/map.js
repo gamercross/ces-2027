@@ -1743,7 +1743,7 @@ export async function render({ rest = [] } = {}) {
     return true;
   }
   // 위치를 못 쓸 때(허락하지 않았거나 브라우저가 위치를 주지 않을 때)의 한 줄. 길 안내 판은 이때 부스 번호 칸을 바로 보인다.
-  const NO_GPS = '위치를 못 쓴다. 가까운 부스 번호를 적는다.';
+  const NO_GPS = '위치를 못 쓴다. 부스 번호 적기';
   const noGps = () => { gpsSay(NO_GPS); };
   const gpsError = (error) => {
     if (error?.code === 1) refuseGps();

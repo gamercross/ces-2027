@@ -279,7 +279,12 @@ await run({ title: 'navkeep', timeout: 9000 }, async (t) => {
       await look('off-far', ['위치를 껐다']);
       await page.evaluate(() => localStorage.removeItem('ces2027.where.v1')); await reopen(page);
       await look('off', ['위치를 껐다', '「내 위치」로 켠다']);
-      check(!bad.length, `${size}: 누르라는 말과 껐다는 말이 잘리지 않고 「다음」 · 「끝내기」 · 「내 위치」가 눌린다 ${bad.join(' / ')}`);
+      // 거절한 뒤 탭을 옮겼다. 눕힌 폰에서는 한 줄이어야 단추가 탭 줄에 가리지 않는다.
+      await page.evaluate(() => window.__permit('denied')); await reopen(page); await around(page);
+      await look('no', ['위치를 못 쓴다', '부스 번호 적기']);
+      const rows = await page.evaluate(() => { const e = document.querySelector('.nav-sub'), r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size; });
+      if (width === 844 && rows !== 1) bad.push(`no: 못 쓴다는 말이 ${rows}줄이다`);
+      check(!bad.length, `${size}: 누르라는 말 · 껐다는 말 · 못 쓴다는 말이 잘리지 않고 「다음」 · 「끝내기」 · 「내 위치」가 눌린다 ${bad.join(' / ')}`);
       await context.close();
     }
   }
