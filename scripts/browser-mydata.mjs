@@ -292,6 +292,25 @@ await run({ title: 'mydata', timeout: 5000 }, async (t) => {
     check(first && kept && !(await undo.isVisible()), '처음 보는 사람도 「다음」을 적은 뒤에는 「되돌리기」가 숨어, 적은 글이 말없이 사라지지 않는다');
     await d.page.evaluate((v) => localStorage.setItem('ces2027.people.v1', JSON.stringify(v)), PEOPLE);
   });
+  await part('창 둘에서 되돌리기', async () => {
+    // 앞 창이 명함을 남긴 뒤, 뒤 창이 같은 명함을 연다. 뒤 창이 글을 적었으면 앞 창의 되돌리기는 그 글을 지우지 않는다.
+    const both = async (write) => {
+      await d.page.evaluate((v) => { localStorage.setItem('ces2027.people.v1', JSON.stringify(v)); sessionStorage.clear(); }, PEOPLE);
+      await goto(d.page, `#card=${noted}`);
+      await d.page.locator('.nc-kept').waitFor();
+      const two = await d.context.newPage();
+      await goto(two, `#card=${noted}`);
+      await two.locator('.nc-kept').waitFor();
+      if (write) { await two.locator('.nc-kept input[name="next"]').fill('둘째 창의 약속'); await two.locator('.nc-kept').getByRole('button', { name: '적기' }).click(); await two.waitForTimeout(200); }
+      await two.close();
+      await d.page.locator('.nc-kept').getByRole('button', { name: '되돌리기' }).click();
+      return { people: await get(d.page, 'people.v1'), text: await d.page.locator('.nc-kept').innerText() };
+    };
+    const w = await both(true), n = await both(false);
+    check(w.people.length === 5 && w.people.some((p) => /둘째 창의 약속/.test(p.note)) && /적은 글은 그대로 있다/.test(w.text), `다른 창에서 적은 글이 있으면 되돌리지 않고 까닭을 말한다 (${w.people.length}명)`);
+    check(JSON.stringify(n.people) === JSON.stringify(PEOPLE), '다른 창에서 열기만 했으면 전처럼 되돌려진다');
+    await d.page.evaluate((v) => localStorage.setItem('ces2027.people.v1', JSON.stringify(v)), PEOPLE);
+  });
   await part('합쳐진 사람 되돌리기', async () => {
     await goto(d.page, `#card=${again}`);
     await d.page.locator('.nc-kept').waitFor();

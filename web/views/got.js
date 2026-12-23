@@ -81,7 +81,9 @@ export async function render({ rest = [] }) {
       form.addEventListener('submit', (ev) => { ev.preventDefault(); if (!next.value.trim()) { next.focus(); return; } if (K.addNext(person.id, next.value)) { undo.hidden = true; line.textContent = '만난 사람의 메모에 날짜와 함께 적었다.'; next.value = ''; next.blur(); } });
       // 열면 바로 남기는 것은 정한 것이다(R75). 되돌리기 하나를 둔다. 이미 있던 사람은 이번에 바뀐 것이 있을 때만 보인다. 「다음」을 적은 뒤에는 새 사람이든 있던 사람이든 뺀다(적은 글이 같이 사라지지 않게).
       const undo = el('button', { class: 'btn ghost', type: 'button', text: '되돌리기', hidden: !K.changedBy(r), onclick: () => {
-        if (!K.undoKeep(r)) { line.textContent = '이 폰에 저장하지 못해 되돌리지 못했다.'; return; }
+        const back = K.undoKeep(r);
+        if (back === null) { undo.hidden = true; line.textContent = '그 사이에 이 사람에게 적은 것이 있어 되돌리지 않았다. 적은 글은 그대로 있다.'; return; }
+        if (!back) { line.textContent = '이 폰에 저장하지 못해 되돌리지 못했다.'; return; }
         person = null;
         nextTap.hidden = true;
         try { sessionStorage.setItem(skip, '1'); } catch { /* 막힌 폰 */ }
