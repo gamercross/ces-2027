@@ -1,6 +1,7 @@
 // 브라우저 시험(scripts/browser-*.mjs)이 같이 쓰는 틀. 지은 dist를 127.0.0.1에서 열고 크롬과 사파리 엔진(WebKit)에서 차례로 돌린다.
 // 쓰는 법: node scripts/browser-<이름>.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<그림 폴더>]
 //   dist는 자료가 든 것(전시사 자료 · core.wasm, scripts/stamp.mjs까지 돈 것). Playwright는 playwright-cli(전역)의 것을 쓰고, 다른 곳의 것은 PLAYWRIGHT_CORE=<폴더>.
+// WebKit이 이 컴퓨터에 없으면 멈추지 않고 "건너뜀"이라고 말하고 크롬 결과로 끝난다. WebKit만 보라고 했는데(--browser=webkit) 없으면 본 것이 없으니 실패다.
 // 실패로 끝나는 것: 검사 하나라도 안 됨 · 시험이 중간에 멈춤 · 검사가 하나도 없음 · 자바스크립트 오류 · 보안 머리글(CSP) 위반.
 // t.known(ok, what)은 앱에 남아 있는 것으로 확인한 흠이다: 안 되면 "알려진 것"으로 알리되 실패로 치지 않는다(고쳐지면 check로 바꾼다).
 // 그림은 --shots를 줄 때만 남긴다(레포에 저절로 쓰지 않는다). 시험에 나오는 사람 · 주소는 지어낸 것이다.
@@ -15,6 +16,10 @@ export const pw = need(process.env.PLAYWRIGHT_CORE ? '.' : 'playwright-core');
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' };
 const ENGINES = { chromium: '크롬', webkit: 'WebKit' };
+
+// WebKit 켜기. 이 컴퓨터에 깔려 있지 않을 때만 null(부르는 쪽이 "건너뜀"이라고 말한다). 깔려 있는데 못 켜는 것은 그대로 오류다.
+export const launchWebkit = () => pw.webkit.launch().catch((e) => { if (/Executable doesn't exist/.test(String(e.message))) return null; throw e; });
+export const NO_WEBKIT = '이 컴퓨터에 WebKit이 없어 사파리 엔진에서는 보지 않았다';
 
 // 낱말 가운데서 줄이 바뀐 곳(화면 안에서 도는 함수: page.evaluate(SPLIT_WORDS, '.fc-page')). 글자마다 Range 사각형을 재서, 아래 줄로 내려간 글자의 앞이 띄어쓰기가 아니면 센다.
 // 칸보다 긴 낱말 하나(긴 영어 이름 · 주소)는 끊기는 것이 맞아서 세지 않는다. 안 보이는 글(sr-only) · 그림 안의 글은 뺀다. n은 본 글 덩이 수다(0이면 아무것도 못 본 것).
@@ -86,12 +91,14 @@ export async function run({ title, timeout = 20000, prepare }, body) {
   if (shots) await mkdir(shots, { recursive: true });
   const made = prepare ? await prepare(dist) : null;
   const root = made?.dist || dist;
-  let failed = 0;
+  let failed = 0, seen = 0;
 
   for (const engine of engines) {
     const label = ENGINES[engine];
+    const browser = engine === 'chromium' ? await pw.chromium.launch({ channel: 'chrome' }) : await launchWebkit();
+    if (!browser) { console.log(`건너뜀 | ${label} | ${NO_WEBKIT}`); continue; }
+    seen += 1;
     const site = await serve(root);
-    const browser = await pw[engine].launch(engine === 'chromium' ? { channel: 'chrome' } : {});
     const results = [];
     const errors = [];
     const outside = [];
@@ -192,5 +199,6 @@ export async function run({ title, timeout = 20000, prepare }, body) {
     failed += bad;
   }
   await made?.cleanup?.();
-  process.exit(failed ? 1 : 0);
+  if (!seen) console.log(`${title}: 본 엔진이 하나도 없다`);
+  process.exit(failed || !seen ? 1 : 0);
 }

@@ -41,11 +41,12 @@ await run({ title: 'names', timeout: 15000 }, async (t) => {
     await until(page, () => page.evaluate(() => !!localStorage.getItem('ces2027.stops.v1')), 4000);
   };
   const open = async (page, hash = '#/map') => { await page.goto('about:blank'); await page.goto(`${t.url}${hash}`); await page.locator('.map-frame .map, .map-frame canvas').first().waitFor(); };
+  // 3D 바닥의 번호 대 이름("10000번대", 자리가 좁으면 "10000")은 부스 번호가 아니다. 글이 진짜 부스 번호와 같을 수 있어 글이 아니라 표시의 갈래(z:)로 뺀다.
   const look = (page) => page.evaluate(() => {
     const p = document.querySelector('#view > .page'), m = p.mapApi;
     const r = document.querySelector('.map-frame').getBoundingClientRect();
     const in3d = document.querySelector('.mapx').dataset.mode === '3d' && !!document.querySelector('.map-frame canvas');
-    const texts = in3d ? [...p.three.labelsOnScreen().labels.map((l) => l.text), p.three.labelsOnScreen().next].filter(Boolean)
+    const texts = in3d ? [...p.three.labelsOnScreen().labels.filter((l) => !/^z:/.test(l.id)).map((l) => l.text), p.three.labelsOnScreen().next].filter(Boolean)
       : [...m.board.querySelectorAll('g[pointer-events="none"] text')].filter((n) => !n.closest('[data-pin]')).filter((n) => { const b = n.getBoundingClientRect(); return b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom; }).map((n) => n.textContent);
     const key = document.querySelector('.map-key');
     const cam = m.camera();

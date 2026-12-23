@@ -9,13 +9,11 @@
 //   Playwright는 playwright-cli(전역)의 것을 쓴다. 다른 곳의 것을 쓰려면 PLAYWRIGHT_CORE=<playwright-core 폴더>.
 // 사람은 지어낸 것이다(물개).
 
-import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { mkdir, readFile, stat } from 'node:fs/promises';
 import { extname, join } from 'node:path';
+import { launchWebkit, NO_WEBKIT, pw } from './lib-browser.mjs';
 
-const need = createRequire(process.env.PLAYWRIGHT_CORE ? `${process.env.PLAYWRIGHT_CORE}/package.json` : '/opt/homebrew/lib/node_modules/@playwright/cli/package.json');
-const pw = need(process.env.PLAYWRIGHT_CORE ? '.' : 'playwright-core');
 const [dist, shots] = process.argv.slice(2);
 if (!dist) { console.error('쓰는 법: node scripts/browser-mapclash.mjs <지은 dist 폴더> [그림 폴더]'); process.exit(2); }
 if (shots) await mkdir(shots, { recursive: true });
@@ -44,7 +42,7 @@ const fromKey = from[7][0].split('@').reverse().join('|');
 
 let bad = 0, good = 0;
 const ok = (cond, what, more = '') => { if (cond) good += 1; else bad += 1; console.log(`${cond ? '됨' : '!! 안 됨'} | ${what}${more !== '' ? ` · ${more}` : ''}`); };
-const launch = (engine) => (engine === 'chromium' ? pw.chromium.launch({ channel: 'chromium' }).catch(() => pw.chromium.launch({ channel: 'chrome' })) : pw.webkit.launch());
+const launch = (engine) => (engine === 'chromium' ? pw.chromium.launch({ channel: 'chromium' }).catch(() => pw.chromium.launch({ channel: 'chrome' })) : launchWebkit());
 
 // 화면의 지도 위 것들의 네모(px): 글자 · 번호 동그라미 · 끝 핀 · 내 자리.
 const MEASURE = () => {
@@ -69,6 +67,7 @@ for (const engine of ['chromium', 'webkit']) {
   for (const theme of ['light', 'dark']) {
     const tag = `${engine === 'chromium' ? '크롬' : '사파리'} · ${theme === 'light' ? '밝게' : '어둡게'}`;
     const browser = await launch(engine);
+    if (!browser) { console.log(`건너뜀 | ${tag} | ${NO_WEBKIT}`); continue; }
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: engine === 'chromium', colorScheme: theme, locale: 'ko-KR' });
     await ctx.addInitScript(([items, th]) => {
       if (location.protocol === 'about:' || sessionStorage.getItem('seeded')) return;

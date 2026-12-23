@@ -6,7 +6,7 @@
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { pw, serve } from './lib-browser.mjs';
+import { launchWebkit, NO_WEBKIT, pw, serve } from './lib-browser.mjs';
 
 const args = process.argv.slice(2);
 const WHERE = args.find((a) => !a.startsWith('--')) || 'dist';
@@ -113,7 +113,8 @@ async function run(name, browser) {
     const texts = (v, lang) => { const c = C.cleanCard({ ...v, lang }); return [...F.face(c, 'front', lang), ...F.face(c, 'back', lang, F.qrOf(c, 'card'))].filter((o) => o.t === 'text').map((o) => o.text); };
     const out = [];
     for (const [k, v] of Object.entries(cases)) for (const lang of ['ko', 'en']) {
-      const t = texts(v, lang), all = t.join('|');
+      // 글자가 넓은 글꼴에서는 긴 주소를 점 · 빗금에서 두 줄로 나눈다(cardface.js). 줄을 이어서도 찾는다: …로 잘리거나 글자가 빠지면 이어도 안 나온다.
+      const t = texts(v, lang), all = `${t.join('|')}|${t.join('')}`;
       const need = [v.nick, v.nameEn, v.site, v.linkedin, v.github, v.mail].filter((x) => x && !all.includes(x));
       if (t.some((x) => x.includes('…')) || need.length) out.push(`${k} ${lang}: ${t.filter((x) => x.includes('…')).join(' ')} ${need.join(' ')}`);
     }
@@ -553,7 +554,13 @@ async function run(name, browser) {
 
 // QR을 되읽는 데에 크롬이 늘 필요하다. 한 엔진만 시험할 때도 크롬은 띄운다.
 if (ONLY !== 'webkit') await run('크롬', chrome);
-if (ONLY !== 'chromium') { const wk = await pw.webkit.launch(); await run('사파리 엔진', wk); await wk.close(); }
+if (ONLY !== 'chromium') {
+  const wk = await launchWebkit();
+  if (wk) { await run('사파리 엔진', wk); await wk.close(); } else {
+    console.log(`건너뜀 | 사파리 엔진 | ${NO_WEBKIT}`);
+    if (ONLY === 'webkit') { bad += 1; console.log('!! 안 됨 | 본 엔진이 하나도 없다'); }
+  }
+}
 await chrome.close();
 site?.close();
 console.log(`\n됨 ${good} · 안 됨 ${bad}`);
