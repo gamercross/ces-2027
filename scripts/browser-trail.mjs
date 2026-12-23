@@ -261,7 +261,7 @@ await run({ title: 'trail', timeout: 25000 }, async (t) => {
   await f.context.close();
 
   // ---- 5. 홀 자료를 받기 전에 적은 부스 번호: 자료를 받고 나서 찾는다
-  const g = await t.phone({ map: 'auto', init: GEO });
+  const g = await t.phone({ map: 'auto', init: GEO, route: false }); // 차례가 있으면 전시사 자료를 미리 받는다
   watch(g.page);
   await open(g.page);
   const had = await api(g.page, (th, m) => m.spots.has('LVCC_N|14731'));

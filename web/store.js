@@ -1,3 +1,5 @@
+import { OUR_ROUTE } from './ourroute.js';
+
 // 폰에만 남기는 것: 명함 · 관심 · 동선 · 일기. 밖으로 보내지 않는다.
 // 판 번호(v1)를 열쇠에 넣어, 꼴이 바뀌면 옛 것을 건드리지 않고 새로 쓴다.
 
@@ -118,8 +120,14 @@ export const getPrepExtra = () => {
 export const setPrepExtra = (list) => save('prepExtra.v1', list);
 
 // 날마다의 동선(R85): 내 목록 파일의 「동선」([{ 날, 줄: [정류장] }], web/stops.js) · 다녀온 정류장({ [id]: true }). 챙길 것 목록과 따로 적어, 동선만 든 파일을 넣어도 목록이 그대로다. 이 폰에만 남는다.
-export const getStops = () => { const v = load('stops.v1', []); return Array.isArray(v) ? v.filter((d) => d && typeof d.날 === 'string' && Array.isArray(d.줄)) : []; };
-export const setStops = (days) => save('stops.v1', days);
+// 폰에 넣은 것이 없으면 앱에 든 차례(web/ourroute.js, R93)가 나온다. 넣은 것이 있으면 언제나 그것이 이긴다.
+// 비운 것({ 비움: true }, "동선": []만 든 파일)은 아무 차례도 보이지 않는다. 앞 판의 "기본 목록으로"가 남긴 빈 배열은 넣은 적 없는 것으로 본다.
+const savedStops = () => load('stops.v1', null);
+export const getMyStops = () => { const v = savedStops(); return Array.isArray(v) ? v.filter((d) => d && typeof d.날 === 'string' && Array.isArray(d.줄)) : []; };
+export const getStops = () => { const mine = getMyStops(); return mine.length || savedStops()?.비움 === true ? mine : OUR_ROUTE; };
+// null이면 넣은 것을 뺀다(앱에 든 차례로 돌아간다). 빈 배열이면 비운다. keepStops()가 준 것을 그대로 넣으면 앞의 꼴로 돌아간다.
+export const setStops = (days) => save('stops.v1', Array.isArray(days) && !days.length ? { 비움: true } : days);
+export const keepStops = savedStops;
 export const getStopsSeen = () => { const v = load('stopsSeen.v1', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
 export const setStopsSeen = (map) => save('stopsSeen.v1', map);
 // 동선을 같이 쓰는 사람들(R92, [{ id, 이름 }])과 지도에서 고른 한 사람(id, 없으면 ''). 동선과 같이 들어오고 같이 지워진다.

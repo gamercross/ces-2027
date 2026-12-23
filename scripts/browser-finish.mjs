@@ -15,7 +15,7 @@ await run({ title: 'finish' }, async (t) => {
   if (!abbott || abbott[7].length !== 2 || !big || one.length < 4) throw new Error('시험에 쓸 회사(부스 둘 · 많은 곳 · 하나)를 자료에서 못 찾았다.');
   const interests = [abbott, one[0], one[1], one[2]].map((r, i) => ({ id: r[0], day: [1, 1, 2, 0][i] }));
 
-  const { page } = await t.phone({ width: W, height: 740, hasTouch: true });
+  const { page } = await t.phone({ width: W, height: 740, hasTouch: true, route: false });
   const open = async (hash, text = 0) => {
     await page.goto('about:blank');
     await page.goto(`${t.url}#/card`);

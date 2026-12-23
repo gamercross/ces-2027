@@ -1,6 +1,6 @@
 // 날마다의 동선(R85): 내 목록 파일의 「동선」 칸. 때 · 곳 · 탈것을 차례로 적은 정류장이고, 회사가 아닌 곳(셔틀 타는 곳 · 점심 · 호텔)도 든다.
 // 여기는 셈만 있다: 파일 살피기 · 차례 세우기 · 지도의 번호 점으로 바꾸기. 그리는 것은 지도(views/map.js)가 이미 있는 번호 · 차례 선 · 다음 갈 곳으로 한다.
-// 정류장은 폰에만 남는다. 이 저장소는 공개라 진짜 동선을 코드 · 시험 · 문서에 적지 않는다(꼴은 docs/내_목록_꼴.md).
+// 넣은 정류장은 폰에만 남는다. 이 저장소는 공개라 때 · 모이는 곳이 든 진짜 동선을 코드 · 시험 · 문서에 적지 않는다(꼴은 docs/내_목록_꼴.md). 앱에 든 차례(날 · 회사 · 부스)는 web/ourroute.js에 따로 있다.
 
 import { dayKeyOf, toHHMM, toMin } from './days.js';
 import { xzOf } from './geo.js';
@@ -93,7 +93,7 @@ export function parseStops(list, people = []) {
 
 // 저장해 둔 동선 → 지도의 점. 번호는 그 날의 차례다. 자리를 모르는 줄(부스 · 장소 · 위치가 없다)도 번호를 받지만 x · z가 없다(목록에만 보인다).
 //   spotOf(부스) → { x, z, w, d } | null(아직 자료를 못 받았다) · placeOf(장소 기호) → { center: [x, z] } | undefined
-//   rough: 부스를 못 찾아 홀 가운데에 찍었다
+//   rough: 부스를 못 찾아 홀 가운데에 찍었다 · given: 부스를 못 찾았지만 파일이 준 위치에 찍었다
 export function stopPins(days, { info, places, spotOf, placeOf, seen = {} }) {
   if (!info) return [];
   return (days || []).flatMap((d) => {
@@ -103,11 +103,11 @@ export function stopPins(days, { info, places, spotOf, placeOf, seen = {} }) {
       const k = s.부스 ? splitBooth(s.부스).place : s.장소 || '';
       const spot = s.부스 ? spotOf(s.부스) : null;
       const at = spot ? [spot.x, spot.z] : s.위치 ? xzOf(places, ...s.위치) : placeOf(k)?.center;
-      return { ...(spot || {}), x: at?.[0], z: at?.[1], id: `stop:${s.id}`, stop: s, no: i + 1, day, name: s.글, booth: s.부스 || (k ? `@${k}` : ''), seen: !!seen[s.id], rough: !!s.부스 && !spot };
+      return { ...(spot || {}), x: at?.[0], z: at?.[1], id: `stop:${s.id}`, stop: s, no: i + 1, day, name: s.글, booth: s.부스 || (k ? `@${k}` : ''), seen: !!seen[s.id], rough: !!s.부스 && !spot && !s.위치, given: !!s.부스 && !spot && !!s.위치 };
     });
   });
 }
 export const placed = (pin) => Number.isFinite(pin.x) && Number.isFinite(pin.z);
 
-// 루프는 땅속 길이라 길 자료에 없다: 실제 길을 따라 그리지 않고 짐작 점선으로 곧게 잇는다.
+// 루프는 땅속 길이라 길 자료에 없다: 지도에 선을 긋지 않는다(R89).
 export const underground = (stop) => /루프/.test(stop?.탈것 || '');

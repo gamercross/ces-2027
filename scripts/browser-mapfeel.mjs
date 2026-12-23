@@ -5,7 +5,7 @@
 import { run } from './lib-browser.mjs';
 
 await run({ title: 'mapfeel' }, async (t) => {
-  const { page } = await t.phone({ hasTouch: true });
+  const { page } = await t.phone({ hasTouch: true, route: false }); // 손짓만 잰다: 앱에 든 차례의 번호가 홀을 가리지 않게
   const URL = t.url;
   const W = 390, H = 664;
   const round = (n, d = 1) => (Number.isFinite(n) ? Math.round(n * 10 ** d) / 10 ** d : n);

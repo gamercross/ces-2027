@@ -7,6 +7,7 @@
 // 쓰는 법: node scripts/browser-who.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]
 
 import { run } from './lib-browser.mjs';
+import { OUR_ROUTE } from '../web/ourroute.js';
 
 await run({ title: 'who', timeout: 15000 }, async (t) => {
   const { check } = t;
@@ -73,6 +74,8 @@ await run({ title: 'who', timeout: 15000 }, async (t) => {
     const next = await page.evaluate(() => [...document.querySelectorAll('h3')].map((h) => h.textContent).find((x) => x.startsWith('다음 갈 곳')) || '');
     check(w2?.join('|') === '모두|연습 가*|연습 나' && p2 === 'a1 a2- a3 a4', `${width}px 다시 열어도 고른 사람이 남는다 (${w2?.join(' ')} · ${p2})`);
     check(!next || /연습 회사 나/.test(next), `${width}px 다음 갈 곳은 고른 사람의 것이다 ("${next}")`);
+    const goal = await page.evaluate(() => [...document.querySelectorAll('.stops-part .stop-row[aria-current="true"]')].map((b) => b.dataset.stop).join());
+    check(goal === 'a3', `${width}px 차례에서 크게 서는 다음 한 곳(R93)도 고른 사람의 것이다 (${goal})`);
 
     await page.locator('[data-pin="stop:a4"]').dispatchEvent('click');
     await until(page, () => page.evaluate(() => !!document.querySelector('.stop-card')));
@@ -92,6 +95,17 @@ await run({ title: 'who', timeout: 15000 }, async (t) => {
     const w4 = await who(page);
     check(/사람/.test(bad) && s2[0] === '"ga"' && s2[1] === 3 && /동선/.test(plain) && s3[0] === '""' && s3[1] === 0 && w4 === null,
       `${width}px 틀린 「누구」는 한 줄로 거절하고 그대로 둔다. 「사람」이 없는 새 동선을 넣으면 고른 사람이 풀리고 칩이 사라진다 ("${bad}")`);
+
+    // 「기본 목록으로」: 넣은 동선과 사람이 함께 빠지고 앱에 든 차례(R93)로 돌아간다. 비운 채로 남지 않는다.
+    await put(page, PLAN);
+    await page.evaluate(() => localStorage.setItem('ces2027.stopsWho.v1', '"ga"'));
+    await cold(page, '#/prep/list');
+    await page.getByRole('button', { name: '기본 목록으로' }).click();
+    const s4 = await saved(page);
+    await open(page, 1);
+    await until(page, async () => (await list(page)).rows.split(' ').length === OUR_ROUTE[0].줄.length);
+    const l4 = await list(page);
+    check(s4[0] === '""' && s4[1] === 0 && await who(page) === null && l4.rows === OUR_ROUTE[0].줄.map((r) => r.id).join(' '), `${width}px 「기본 목록으로」: 사람과 동선이 빠지고 앱에 든 차례 ${l4.rows.split(' ').length}곳이 선다`);
     await context.close();
   }
 

@@ -8,6 +8,7 @@
 //   6. 내 기록의 「하루 한 줄」: 자정 전에 적어 둔 줄 → 아침에 새로 씀 · 쓰는 중에 자정 · 같은 날 고쳐 쓰기. 어제 줄은 한 글자도 안 바뀌고 새 글은 새 날에 들어간다.
 //      옮겨 갈 날에 이미 줄이 있을 때(있음 · 없음 × 날짜가 앞으로 · 뒤로 × 쉰 것 9분 · 12분 × 돌아온 신호 있음 · 없음)와 600자 상한에서도 적힌 글자가 사라지지 않는다.
 //   7. 가기 전 준비의 남은 날 · 「오늘 일정」 · 「오늘」 꼬리표, 8. 지도의 굵은 동선과 「다음 갈 곳」도 날을 따라온다(쓰던 글 · 쪽 자리 · 지도는 그대로).
+//      걷는 모습이 도는 중에 날이 바뀌어도 끌어 둔 지도는 그 자리이고, 준비 일정의 묶음은 저절로 펴지거나 접히지 않는다(누르지 않은 이동 0).
 //   9. 밖으로 나가는 요청이 없고, 앱 주소로 가는 요청에도 좌표가 없다.
 // 위치와 날짜는 꾸며서 넣는다(scripts/browser-traildays.mjs와 같은 장치). 시험의 길은 지어낸 것이다.
 // 쓰는 법: node scripts/browser-night.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<그림 폴더>]  (틀: scripts/lib-browser.mjs)
@@ -109,7 +110,8 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
   const NIGHT = 10 * HOUR; // 자고 일어나면 1/8 아침 7시
 
   // ---- 1. 따라가기를 켠 채 걷다가 잠든다 → 다음 날 아침 화면으로 돌아온다(움직이지 않는다)
-  const a = await t.phone({ map: '2d', init: GEO, timezoneId: TZ });
+  // 걸은 길만 본다. 앱에 든 차례(R93)는 자정에 줄 수가 달라져 판의 굴린 값도 달라진다 — 그때 보던 글이 제자리인지는 browser-ourroute가 본다.
+  const a = await t.phone({ map: '2d', init: GEO, timezoneId: TZ, route: false });
   await a.context.addInitScript(SHIFT);
   watch(a);
   await open(a.page);
@@ -165,7 +167,7 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
   await a.context.close();
 
   // ---- 2. 화면을 켜 둔 채 자정을 넘긴다: 돌아오는 일도 움직임도 없다 (3D 지도)
-  const b = await t.phone({ map: 'auto', init: GEO, timezoneId: TZ });
+  const b = await t.phone({ map: 'auto', init: GEO, timezoneId: TZ, route: false });
   await b.context.addInitScript(SHIFT);
   watch(b);
   await open(b.page);
@@ -476,11 +478,36 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
     await c.context.close();
   }
 
+  // 6-자. 「기록 쓰기」를 켠 채 자정을 넘긴다: 머리의 날짜는 저장될 날짜다. 고치기 화면의 날짜는 그 기록의 것이라 그대로다.
+  const formHead = (page) => page.locator('.diary-form p.note').first().innerText();
+  const savedDates = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('ces2027.diary.v1') || '[]').filter((e) => e.saw.startsWith('지어낸 새 기록')).map((e) => e.date));
+  const s7 = await plain('2027-01-06T23:59:40-08:00', REC);
+  await openAt(s7.page, '#/record/new', '.diary-form');
+  const f0 = await formHead(s7.page);
+  await s7.page.locator('.diary-form textarea').first().fill('지어낸 새 기록');
+  const f1ok = await until(s7.page, async () => (await formHead(s7.page)).startsWith('2027-01-07'), 40000); // 신호 없이 자정의 시계
+  const f1 = await formHead(s7.page);
+  await night(s7.page, 24 * HOUR); // 1/8 아침에 돌아온다
+  await until(s7.page, async () => (await formHead(s7.page)).startsWith('2027-01-08'), 3000);
+  const f2 = await formHead(s7.page);
+  const kept = await s7.page.locator('.diary-form textarea').first().inputValue();
+  await s7.page.getByRole('button', { name: '폰에 남기기' }).click();
+  await s7.page.waitForTimeout(600);
+  const saved = await savedDates(s7.page);
+  check(f0.startsWith('2027-01-06') && f1ok && f2.startsWith('2027-01-08') && kept === '지어낸 새 기록' && saved.join() === '2027-01-08',
+    `기록 쓰기: 켠 채 자정을 넘기면 머리 날짜가 새 날로 바뀌고 그 날짜로 저장되며 쓰던 글은 그대로다 ("${f0.slice(0, 10)}" → "${f1.slice(0, 10)}" → "${f2.slice(0, 10)}" · 저장 ${saved.join() || '없음'})`);
+  await openAt(s7.page, '#/record/edit/d0', '.diary-form');
+  await night(s7.page, 24 * HOUR);
+  await s7.page.waitForTimeout(400);
+  const e1 = await formHead(s7.page);
+  check(e1.startsWith('2027-01-05'), `기록 고치기: 머리는 그 기록의 날짜 그대로다 ("${e1.slice(0, 10)}")`);
+  await s7.context.close();
+
   // ---- 7. 가기 전 준비: 남은 날 · 「오늘 일정」 · 「오늘」 꼬리표가 날을 따라온다. 쓰던 글 · 쪽 자리 · 칩 줄은 그대로다.
   const prep = (page) => page.evaluate(() => ({
     big: document.querySelector('.prep-dday-big')?.textContent || '',
     label: document.querySelector('.prep-next-label')?.textContent || '',
-    tags: [...document.querySelectorAll('.prep-fold .tag')].map((n) => `${n.closest('.prep-fold').querySelector('.prep-fold-day')?.textContent}=${n.textContent}`).join(' '),
+    tags: [...document.querySelectorAll('.prep-fold .tag:not(.tag-slot)')].map((n) => `${n.closest('.prep-fold').querySelector('.prep-fold-day')?.textContent}=${n.textContent}`).join(' '),
     y: Math.round(window.scrollY),
     chips: Math.round(document.querySelector('.prep-tabs')?.scrollLeft || 0),
     tab: document.querySelector('.prep-tabs [aria-pressed="true"]')?.textContent || '',
@@ -528,7 +555,7 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
   const ME = { nick: '시험', tag: 'stu', line: '', github: '', discord: '' };
   const names1 = FIRMS.slice(0, 3).map((row) => row[1]), names2 = FIRMS.slice(3).map((row) => row[1]);
   for (const kind of ['2d', 'auto']) {
-    const mp = await plain('2027-01-06T21:00:00-08:00', { 'profile.v1': ME, 'interests.v1': PICKS, 'mapHint.v1': 1, 'mapRough.v1': 1 }, { map: kind, init: GEO });
+    const mp = await plain('2027-01-06T21:00:00-08:00', { 'profile.v1': ME, 'interests.v1': PICKS, 'mapHint.v1': 1, 'mapRough.v1': 1 }, { route: false, map: kind, init: GEO });
     await openAt(mp.page, '#/map', '.map-frame .map, .map-frame canvas');
     const band = (page) => page.evaluate(() => { const n = document.querySelector('.nav-head'); return n && !n.closest('[hidden]') ? n.textContent : ''; });
     const bold = (page) => page.evaluate(() => [...document.querySelectorAll('.map polyline[data-today="1"]')].map((n) => n.getAttribute('points')).join('|'));
@@ -546,7 +573,37 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
     await mp.context.close();
   }
 
-  // 새 날에 갈 곳이 없으면 아래 띠가 사라지고, 어제 갈 곳이 없었으면 새로 생긴다. 사람이 누른 것이 아니니 그때도 지도는 화면에서 그 자리다.
+  // 날이 바뀐 뒤 돌아온 신호보다 위치가 먼저 온다: 위치가 올 때마다 걸은 길의 글은 새 날로 다시 적힌다.
+  // 그래도 그 뒤의 신호에, 「오늘 동선」(R85)을 골라 둔 지도는 새 날의 동선 · 칩 · 띠로 넘어가야 한다. 동선은 지어낸 것이다.
+  {
+    const stop = (id, row) => ({ id, 글: `연습 ${id}`, 부스: row[7][0] });
+    const PLAN = [{ 날: '2027-01-06', 줄: [stop('a1', FIRMS[0]), stop('a2', FIRMS[1])] }, { 날: '2027-01-07', 줄: [stop('b1', FIRMS[3]), stop('b2', FIRMS[4])] }];
+    const shift = shiftTo('2027-01-06T21:00:00-08:00');
+    const gp = await plain('2027-01-06T21:00:00-08:00', { 'profile.v1': ME, 'stops.v1': PLAN, 'mapHint.v1': 1, 'mapRough.v1': 1 }, { map: '2d', init: GEO });
+    await openAt(gp.page, '#/map', '.chip-go[data-day]');
+    const seen = () => gp.page.evaluate(() => ({
+      chips: [...document.querySelectorAll('.chip-go[data-day]')].map((c) => `${c.textContent}${c.getAttribute('aria-pressed') === 'true' ? '*' : ''}`).join(' '),
+      rows: [...document.querySelectorAll('.stops-part .stop-row')].map((b) => b.dataset.stop).join(' '),
+      band: document.querySelector('.nav-head')?.textContent || '',
+    }));
+    await startFollow(gp.page);
+    let at = await move(gp.page, [C1[0] + 60, C1[1] + 520], [1, 0], 1.4, 6, shift);
+    await gp.page.locator('.chip-go', { hasText: '오늘 동선' }).click();
+    await gp.page.waitForTimeout(1500);
+    const before = await seen();
+    await sleep(gp.page, 10 * HOUR); // 날짜만 넘어간다(신호 없음)
+    clock += 120 * 1000;
+    at = await move(gp.page, at, [1, 0], 1.4, 4, shift + 10 * HOUR);
+    await gp.page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    // 아래 띠는 걷는 모습이 도는 중이면 그것이 끝난 뒤에 새 날 것으로 그려진다(지도를 붙든 채, #148). 줄과 띠를 다 기다린다.
+    await until(gp.page, async () => { const s = await seen(); return s.rows !== before.rows && /연습 b1/.test(s.band); }, 5000);
+    const after = await seen();
+    check(before.rows === 'a1 a2' && after.rows === 'b1 b2' && /오늘 동선\*/.test(after.chips) && /연습 b1/.test(after.band),
+      `지도(2D): 날이 바뀐 직후 돌아온 신호보다 위치가 먼저 와도 「오늘 동선」이 새 날 것이 된다 (줄 ${before.rows} → ${after.rows} · 칩 ${before.chips} → ${after.chips} · 띠 "${after.band.slice(0, 30)}")`);
+    await gp.context.close();
+  }
+
+  // 새 날에 갈 곳이 없으면 아래 띠가 사라지고,어제 갈 곳이 없었으면 새로 생긴다. 사람이 누른 것이 아니니 그때도 지도는 화면에서 그 자리다.
   //   2D는 보는 네모가 같은지, 3D는 땅의 한 점이 화면의 같은 자리에 있는지 본다(3D의 카메라 값은 보이는 자리의 가운데를 따라 바뀐다).
   const bandOf = (page) => page.evaluate(() => { const n = document.querySelector('.nav-head'); return n && !n.closest('[hidden]') ? n.textContent : ''; });
   const placeOf = (page, at) => page.evaluate(async (pt) => {
@@ -559,7 +616,7 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
   }, at);
   for (const [word, day] of [['사라질', 1], ['생길', 2]]) {
     for (const kind of ['2d', 'auto']) {
-      const mp = await plain('2027-01-06T21:00:00-08:00', { 'profile.v1': ME, 'interests.v1': FIRMS.slice(0, 3).map((row) => ({ id: row[0], day })), 'mapHint.v1': 1, 'mapRough.v1': 1 }, { map: kind, init: GEO });
+      const mp = await plain('2027-01-06T21:00:00-08:00', { 'profile.v1': ME, 'interests.v1': FIRMS.slice(0, 3).map((row) => ({ id: row[0], day })), 'mapHint.v1': 1, 'mapRough.v1': 1 }, { route: false, map: kind, init: GEO });
       await openAt(mp.page, '#/map', '.map-frame .map, .map-frame canvas');
       await mp.page.waitForTimeout(2500); // 지도가 다 서고 띠가 선다
       const b0 = await bandOf(mp.page), g0 = await placeOf(mp.page, null);
@@ -571,6 +628,89 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
       check(turned && g1.screen === g0.screen,
         `지도(${kind === '2d' ? '2D' : '3D'}): 날이 바뀌어 아래 띠가 ${word} 때에도 지도는 화면에서 그 자리다 (띠 "${b0.slice(0, 16)}" → "${b1.slice(0, 16)}" · ${kind === '2d' ? '보는 네모' : '땅의 한 점이 화면에 놓인 자리'} ${g0.screen} → ${g1.screen})`);
       await mp.context.close();
+    }
+  }
+
+  // 걷는 모습이 도는 중에 날이 바뀌어 아래 띠가 사라진다(띠는 걷는 모습이 끝날 때 다시 그려진다). 손으로 끌어 둔 지도는 그때도 화면에서 그 자리다.
+  for (const kind of ['2d', 'auto']) {
+    const mp = await plain('2027-01-06T21:00:00-08:00', { 'profile.v1': ME, 'interests.v1': FIRMS.slice(0, 3).map((row) => ({ id: row[0], day: 1 })), 'mapHint.v1': 1, 'mapRough.v1': 1 }, { route: false, map: kind, init: GEO });
+    await openAt(mp.page, '#/map', '.map-frame .map, .map-frame canvas');
+    const shift = shiftTo('2027-01-06T21:00:00-08:00');
+    await startFollow(mp.page);
+    let at = await move(mp.page, [C1[0] + 60, C1[1] + 520], [1, 0], 1.4, 4, shift);
+    await mp.page.waitForTimeout(2800);
+    const fbox = await mp.page.locator('.map-frame').boundingBox();
+    await mp.page.mouse.move(fbox.x + 200, fbox.y + 300);
+    await mp.page.mouse.down();
+    await mp.page.mouse.move(fbox.x + 160, fbox.y + 340, { steps: 5 });
+    await mp.page.mouse.up();
+    await mp.page.waitForTimeout(2800); // 끈 뒤의 움직임 · 걷는 모습이 다 선다
+    const b0 = await bandOf(mp.page), g0 = await placeOf(mp.page, null);
+    const walked0 = await mp.page.evaluate(() => Number(document.querySelector('[data-walked]')?.dataset.walked) || 0);
+    at = await move(mp.page, at, [1, 0], 1.4, 1, shift); // 걷는 모습이 2.5초 돈다
+    await sleep(mp.page, 10 * HOUR);
+    await mp.page.evaluate(() => window.dispatchEvent(new Event('focus'))); // 걷는 중에 날이 바뀐 것을 안다
+    const bMid = await bandOf(mp.page);
+    await until(mp.page, async () => (await bandOf(mp.page)) === '', 5000);
+    await mp.page.waitForTimeout(900);
+    const b1 = await bandOf(mp.page), g1 = await placeOf(mp.page, g0.at);
+    const walked1 = await mp.page.evaluate(() => Number(document.querySelector('[data-walked]')?.dataset.walked) || 0);
+    check(/다음 갈 곳/.test(b0) && /다음 갈 곳/.test(bMid) && b1 === '' && walked1 > walked0 && g1.screen === g0.screen,
+      `지도(${kind === '2d' ? '2D' : '3D'}): 걷는 모습이 도는 중에 날이 바뀌어 아래 띠가 사라져도 끌어 둔 지도는 화면에서 그 자리다 (걷는 중 띠 ${bMid ? '있음' : '없음'} → 끝난 뒤 ${b1 ? '있음' : '없음'} · 걸음 ${walked0} → ${walked1} · ${kind === '2d' ? '보는 네모' : '땅의 한 점이 화면에 놓인 자리'} ${g0.screen} → ${g1.screen})`);
+    t.info(`자정 · 걷는 중(${kind === '2d' ? '2D' : '3D'}): ${g0.screen} → ${g1.screen}`);
+    await mp.context.close();
+  }
+
+  // 가기 전 준비 · 일정: 켠 채 날이 바뀌어도 묶음이 저절로 펴지거나 접히지 않는다(사람이 누르지 않은 이동 0). 「오늘」 꼬리표만 옮긴다.
+  {
+    const folds = (page) => page.evaluate(() => [...document.querySelectorAll('.prep-folds > .prep-fold')].map((li) => {
+      const d = li.querySelector('details');
+      return { day: li.querySelector('.prep-fold-day')?.textContent || '', open: d ? d.open : null, top: Math.round(li.getBoundingClientRect().top), tag: li.querySelector('.tag:not(.tag-slot)')?.textContent || '' };
+    }));
+    // 지어낸 내 목록: 날마다 줄이 든 일정(접히는 묶음). 실제 일정이 아니다.
+    const day = (d, n) => ({ id: `s-${d}`, 날: `2027-01-0${d}`, 제목: `연습 날 ${d}`, 줄: Array.from({ length: n }, (_, i) => ({ 때: `${9 + i}:00`, 글: `연습 줄 ${i + 1}` })) });
+    const LIST = { 묶음: [{ id: 'g', 제목: '연습 묶음', 줄: [{ id: 'r', 글: '연습 줄' }] }], 일정: [day(5, 3), day(6, 5), day(7, 5), day(8, 5)] };
+    const sp = await plain('2027-01-06T21:00:00-08:00', { 'prepList.v1': LIST });
+    await openAt(sp.page, '#/prep/sched', '.prep-folds');
+    await sp.page.locator('.prep-fold[data-id="s-5"] summary').click(); // 사람이 어제 묶음을 펴 둔다
+    await sp.page.waitForTimeout(200);
+    const f0 = await folds(sp.page);
+    await night(sp.page, 10 * HOUR); // 1/7 아침
+    await until(sp.page, async () => (await folds(sp.page)).map((f) => f.tag).join() !== f0.map((f) => f.tag).join(), 3000);
+    const f1 = await folds(sp.page);
+    const tagged = (list) => list.find((f) => f.tag)?.day || '없음';
+    const same = f0.length > 2 && f1.length === f0.length && f0.every((f, i) => f.open === f1[i].open && f.top === f1[i].top);
+    const moved = f0.map((f, i) => `${f.day} ${f.open ? '펴짐' : '접힘'}→${f1[i]?.open ? '펴짐' : '접힘'} ${f1[i] ? f1[i].top - f.top : '?'}px`).join(' · ');
+    check(same && tagged(f0) !== tagged(f1) && tagged(f1) !== '없음',
+      `가기 전 준비 · 일정: 켠 채 날이 바뀌어도 묶음이 저절로 펴지거나 접히지 않고 줄이 밀리지 않는다 (「오늘」 ${tagged(f0)} → ${tagged(f1)} · ${moved})`);
+    t.info(`자정 · 준비 일정: ${moved}`);
+    await sp.context.close();
+
+    // 긴 제목: 「오늘」 꼬리표가 붙고 떨어질 때 묶음 머리의 줄 수가 바뀌면 아래 줄이 움직인다. 제목 길이를 6 ~ 34자로 바꿔 가며 여러 밤을 넘긴다.
+    //   제목은 지어낸 낱말이다. 폭은 360 · 390px.
+    const WORD = '연습 일정 묶음 제목 낱말 하나 둘 셋 넷 다섯 여섯 일곱 여덟 아홉';
+    const title = (n) => WORD.slice(0, n).trim();
+    const LENS = [6, 9, 12, 14, 15, 16, 18, 20, 23, 26, 30, 34];
+    const longDay = (i) => ({ id: `l-${i}`, 날: `2027-01-${String(4 + i).padStart(2, '0')}`, 제목: title(LENS[i]), 줄: [{ 때: '09:00', 글: '연습 줄' }] });
+    const LONG = { 묶음: [{ id: 'g', 제목: '연습 묶음', 줄: [{ id: 'r', 글: '연습 줄' }] }], 일정: LENS.map((_, i) => longDay(i)) };
+    for (const width of [390, 360]) {
+      const lp = await plain('2027-01-03T21:00:00-08:00', { 'prepList.v1': LONG }, { width });
+      await openAt(lp.page, '#/prep/sched', '.prep-folds');
+      const bad = [];
+      let prev = await folds(lp.page), nights = 0;
+      for (let k = 0; k < LENS.length - 1; k += 1) {
+        await night(lp.page, 24 * HOUR);
+        await until(lp.page, async () => (await folds(lp.page)).map((f) => f.tag).join() !== prev.map((f) => f.tag).join(), 3000);
+        await lp.page.waitForTimeout(150);
+        const now = await folds(lp.page);
+        if (now.map((f) => f.tag).join() !== prev.map((f) => f.tag).join()) nights += 1;
+        const off = now.map((f, i) => f.top - prev[i].top).filter((d) => d !== 0);
+        if (off.length || now.some((f, i) => f.open !== prev[i].open)) bad.push(`${tagged(now)} ${off.join('/') || '펴짐 바뀜'}px`);
+        prev = now;
+      }
+      check(nights === LENS.length - 1 && bad.length === 0,
+        `가기 전 준비 · 일정 (${width}px, 제목 ${LENS[0]} ~ ${LENS.at(-1)}자): 「오늘」 꼬리표가 옮겨 가도 묶음 머리 높이가 그대로라 아래 줄이 움직이지 않는다 (넘긴 자정 ${nights} · 움직인 자정 ${bad.length}${bad.length ? `: ${bad.join(', ')}` : ''})`);
+      await lp.context.close();
     }
   }
 

@@ -4,7 +4,7 @@
 // 옛 일기와 같은 자리(diary.v1)를 쓴다: 옛 기록이 여기 그대로 보이고, 옛 칸(회사 · 느낀 점 · 푸는 문제 …)은 고쳐도 남는다. 옛 "이게 뭐였나"가 "본 것"(saw) 칸이다.
 
 import { watchDayTurn } from '../dayturn.js';
-import { el } from '../dom.js';
+import { chevron, el } from '../dom.js';
 import { bundle, fileName, talksFor } from '../diary.js';
 import { handFile } from '../handoff.js';
 import { keepData } from '../offline.js';
@@ -189,6 +189,8 @@ function list(go) {
 
   const page = el('div', { class: 'page listpage record-page' },
     el('section', { class: 'head' },
+      // 통역 판(#/interpret, R84). 아래 탭 "내 기록"에서 한 번이라 어디서든 두 번 안에 닿는다.
+      el('a', { class: 'fc-prep', href: '#/interpret' }, el('span', { text: '통역 · 말로 이야기하기' }), chevron()),
       el('h1', { text: '내 기록' }),
       el('p', { class: 'note', text: '이 폰에만 남는다. 인터넷 없이 써진다.' }),
       message ? el('p', { class: 'note', role: 'status', text: message }) : null),
@@ -293,9 +295,14 @@ function form(entry, done) {
     done('기록을 지웠다.');
   });
 
+  // 머리의 날짜는 저장될 날짜다: 새 기록은 남기는 날로 저장되니, 쓰는 중에 날이 바뀌면 머리만 새 날로 다시 적는다.
+  const when = el('p', { class: 'note' });
+  const paintWhen = () => { when.textContent = `${entry?.date || today()} · 이 폰에만 남는다`; };
+  paintWhen();
+
   const node = el('form', { class: 'panel form diary-form', novalidate: true },
     el('h1', { text: entry ? '기록 고치기' : '기록 쓰기' }),
-    el('p', { class: 'note', text: `${entry?.date || today()} · 이 폰에만 남는다` }),
+    when,
     el('div', { class: 'field photo-field', role: 'group', 'aria-label': '사진' }, pick, file, el('div', { class: 'row-actions' }, drop), photoNote),
     ...FIELDS.map(({ k, label, hint }) => el('label', { class: 'field' }, el('span', { class: 'label', text: label }), inputs[k], hint ? el('span', { class: 'hint', text: hint }) : null)),
     old.length ? el('div', {}, old.map(([label, v]) => el('p', { class: 'note' }, el('span', { class: 'label', text: label }), ` ${v}`))) : null,
@@ -336,6 +343,11 @@ function form(entry, done) {
     if (!entry) save(DRAFT, null);
     keepData();
     done('기록을 폰에 남겼다.');
+  });
+  if (!entry) watchDayTurn('record-form', () => {
+    if (!node.isConnected) return false;
+    paintWhen();
+    return true;
   });
   return node;
 }
