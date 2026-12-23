@@ -1,6 +1,7 @@
 // 일기 사진 한 장을 폰 안(IndexedDB)에 둔다. 일기 id가 열쇠다. 일기 글(localStorage)과 따로 둬서 글이 사진 때문에 못 남는 일이 없게 한다.
 // 사진은 폰 밖으로 가지 않는다 — 일기를 "파일로" 내려받을 때만 그 파일 안에 들어간다(web/diary.js).
-import { run } from './idb.js';
+import { isBusy, run } from './idb.js';
+export { isBusy };
 
 export const savePhoto = (id, blob) => run('photo', 'readwrite', (s) => s.put(blob, id));
 export const loadPhoto = (id) => run('photo', 'readonly', (s) => s.get(id));
@@ -18,7 +19,7 @@ export async function photosFor(entries) {
     try {
       const blob = await loadPhoto(e.id);
       if (blob) out[e.id] = await toDataUrl(blob);
-    } catch { /* 못 꺼내면 글만 간다 */ }
+    } catch (e) { if (isBusy(e)) break; /* 칸이 대답하지 않으면 한 장마다 또 기다리지 않는다 · 못 꺼내면 글만 간다 */ }
   }
   return out;
 }
