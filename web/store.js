@@ -26,6 +26,18 @@ export function save(name, value) {
 
 // 저장 공간을 읽을 수 있나. 못 읽으면 막혀 있는 것이다(쿠키를 막은 폰 등). 꽉 찬 것과 다르다: 비워도 적지 못한다.
 export const storeOpen = () => { try { return localStorage.length >= 0; } catch { return false; } };
+// 남기지 못했을 때 화면에 보이는 말. 할 일이 달라 가른다.
+//   읽지도 못한다 = 저장이 막혔다. 앱이 적은 글이 이미 200만 글자를 넘는다 = 앱의 저장 칸이 찼다(칸은 폰마다 260만 ~ 520만 글자쯤이라 폰 공간을 비워도 안 늘어난다).
+//   그 밖에는 폰 공간이 모자란 것인지 쓰기만 막힌 것인지 앱이 알 수 없다: 둘 다 말한다.
+const APP_FULL = 2e6;
+export function whyNotSaved() {
+  if (!storeOpen()) return '이 폰에 저장하지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다.';
+  let used = 0;
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); used += k.length + (localStorage.getItem(k) || '').length; } } catch { /* 못 세면 그 밖의 말 */ }
+  return used > APP_FULL
+    ? '앱의 저장 칸이 꽉 차 남기지 못했다. 내 기록에서 「파일로 받기」를 한 뒤 옛 기록을 지운다.'
+    : '이 폰에 남기지 못했다. 폰 공간이 모자란지 보고, 사생활 보호 창이면 보통 창으로 다시 연다.';
+}
 
 // 화면 테마: 'auto'(폰 설정 따름) · 'light' · 'dark'. theme.js가 첫 그림 전에 읽는다.
 export const getTheme = () => { const v = load('theme.v1', 'auto'); return v === 'light' || v === 'dark' ? v : 'auto'; };
@@ -51,13 +63,12 @@ export const setProfile = (profile) => save('profile.v1', profile);
 export const getInterests = () => { const list = load('interests.v1', []); return Array.isArray(list) ? list.map((it) => (it?.day === 5 ? { ...it, day: 0 } : it)) : []; };
 export const setInterests = (list) => save('interests.v1', list);
 export const hasInterest = (id) => getInterests().some((it) => it.id === id);
-// 넣거나 뺀다. 넣었으면 true.
+// 넣거나 뺀다. 넣었으면 true, 뺐으면 false, 폰에 남기지 못했으면 null(고른 것은 그대로다).
 export function toggleInterest(id) {
   const list = getInterests();
   const at = list.findIndex((it) => it.id === id);
   if (at >= 0) list.splice(at, 1); else list.push({ id, day: 0 });
-  setInterests(list);
-  return at < 0;
+  return setInterests(list) ? at < 0 : null;
 }
 
 // 내 위치: { by: 'gps' | 'booth', campus, place?, code?, x?, z?, meters?, at } — 폰에만 남는다.

@@ -403,7 +403,7 @@ await step('내 기록', '끊은 채 "기록 쓰기": 사진 · 본 것 · 배�
   let told = true;
   if (!canPhoto) {
     await page.waitForFunction(() => /사진을 이 폰에 담지 못했다/.test(document.querySelector('.diary-form .error')?.textContent || ''), null, { timeout: 8000 });
-    told = (await store('diary.v1')) === null;
+    told = !((await store('diary.v1')) || []).length;
     await page.getByRole('button', { name: '사진 빼기' }).click();
     await page.getByRole('button', { name: '폰에 남기기' }).click();
   }
