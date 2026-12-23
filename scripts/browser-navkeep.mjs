@@ -1,7 +1,7 @@
 // 브라우저 시험: 길 안내가 끊기지 않는다(R45).
 //   1. 안내 중에 다른 탭(내 기록 · 일정 · 명함 · 통역)에 갔다 와도 이어진다. 폰에는 가던 곳만 남는다.   2. 「끝내기」 뒤에는 안 살아난다.   3. 오래된 것은 안 살아난다(다음 날 아침).
 //   4. 차례 카드의 「다녀왔다」는 안내 띠의 「다녀왔다」와 같은 일을 한다. 다른 곳을 다녀왔다고 하면 안내는 그대로다.
-//   3-1 ~ 3-3. 창 둘 · 끈 위치 따라가기는 저절로 켜지지 않고 누르지 않았는데 허락 창이 뜨지 않는다(R83, 지켜보기 수를 센다) · 막힌 저장 · 뒤로 간 시계.
+//   3-1 ~ 3-3. 창 둘 · 띠의 말(단추와 같은 그림 · 껐다 · 거절했다) · 끈 위치 따라가기는 저절로 켜지지 않고 누르지 않았는데 허락 창이 뜨지 않는다(R83, 지켜보기 수를 센다) · 막힌 저장 · 뒤로 간 시계.
 //   5. 작은 폰 · 가장 큰 글자에서도 안내 단추와 카드의 「길 안내 시작」이 처음 선 높이에서 눌린다. 눕힌 폰은 안내 단추만 본다: 카드의 단추는 눌리는지 보지 않고, 하나이고 차례가 맞는지만 본다.
 // 쓰는 법: node scripts/browser-navkeep.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]  (틀: scripts/lib-browser.mjs)
 
@@ -180,6 +180,106 @@ await run({ title: 'navkeep', timeout: 9000 }, async (t) => {
         const byLink = await reopen(page, `#/map/go/${encodeURIComponent(co)}`);
         check(byLink && (await geo(page)).asked === 0, '길 안내 주소로 바로 열어도 누르기 전에는 허락을 묻지 않는다');
       }
+      await context.close();
+    }
+  }
+
+  // ---- 3-2-1. 띠의 말: 단추와 같은 그림 · 껐다는 말 · 거절했다는 말
+  {
+    // 상태를 바꿀 수 있는 꾸민 폰. perm: 처음 상태. window.__permit(상태)로 바꾸면 브라우저처럼 change를 알린다. blind면 거절해도 'prompt'라고만 답한다.
+    const FAKE = ({ perm, text, blind }) => {
+      let state = sessionStorage.getItem('perm') || perm; const live = new Map(); let n = 0; const asked = [];
+      window.__geo = { live };
+      window.__permit = (s) => { state = s; sessionStorage.setItem('perm', s); if (!blind) for (const q of asked) q.dispatchEvent(new Event('change')); };
+      const refuse = (bad) => setTimeout(() => bad?.({ code: 1 }), 0);
+      Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition(_ok, bad) { if (state === 'denied') refuse(bad); }, watchPosition(ok, bad) { live.set(++n, ok); if (state === 'denied') refuse(bad); return n; }, clearWatch(id) { live.delete(id); } } });
+      Object.defineProperty(navigator, 'permissions', { configurable: true, value: { query: async () => { const q = new EventTarget(); Object.defineProperty(q, 'state', { get: () => (blind ? 'prompt' : state) }); asked.push(q); return q; } } });
+      try { localStorage.setItem('ces2027.text.v1', String(text || 1)); localStorage.setItem('ces2027.profile.v1', JSON.stringify({ nick: '시험', tag: 'stu', line: '', github: '', discord: '' })); } catch { /* 빈 쪽에서는 저장소가 없다 */ }
+    };
+    const phone = (arg, rest = {}) => t.phone({ timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce', init: FAKE, initArg: arg, ...rest });
+    const sub = (page) => page.evaluate(() => document.querySelector('.navbar:not([hidden]) .nav-sub')?.textContent || '');
+    const live = (page) => page.evaluate(() => window.__geo.live.size);
+    const reopen = async (page) => { await page.goto('about:blank'); await page.goto(`${t.url}#/map`); await ready(page); await guiding(page); await page.waitForTimeout(500); };
+    const around = async (page) => { await tab(page, 'record'); await toMap(page); await guiding(page); await page.waitForTimeout(400); };
+    // 앞에 받은 자리를 넣는다(가던 곳에서 100m 남짓).
+    const been = (page) => page.evaluate(() => { const m = document.querySelector('#view > .page').mapApi, s = m.nav.spot; localStorage.setItem('ces2027.where.v1', JSON.stringify({ by: 'gps', campus: m.nav.place.c, place: m.nav.place.k, x: s.x + 90, z: s.z + 90, at: Date.now(), inside: true })); });
+    const off = (page) => page.locator('.map-follow button', { hasText: '끄기' }).last().click();
+    {
+      const { page, context } = await phone({ perm: 'prompt' });
+      await start(page);
+      await reopen(page);
+      const icon = await page.evaluate(() => { const a = document.querySelector('.nav-sub svg'), b = document.querySelector('.ctls [aria-label="내 위치"] svg'); return { same: !!a && a.innerHTML === b.innerHTML, next: a?.nextSibling?.textContent || '', hide: a?.getAttribute('aria-hidden'), n: document.querySelectorAll('.nav-sub svg').length, btn: document.querySelectorAll('.nav-sub button').length }; });
+      check(icon.same && icon.next === '「내 위치」' && icon.hide === 'true' && icon.n === 1 && icon.btn === 0, `띠의 「내 위치」 바로 앞에 지도 위 단추와 같은 그림이 있고 읽어 주지는 않는다 (${JSON.stringify(icon)})`);
+      await start(page);
+      await been(page);
+      await off(page);
+      await page.waitForTimeout(200);
+      const now = await sub(page);
+      await reopen(page);
+      const cold = await sub(page);
+      check([now, cold].every((x) => /위치를 껐다 · .*\d+m/.test(x)) && await live(page) === 0, `끈 뒤에 앞서 받은 자리가 있으면 껐다는 말이 거리 앞에 선다 (${now} / ${cold})`);
+      await context.close();
+    }
+    for (const blind of [false, true]) {
+      const { page, context } = await phone({ perm: 'denied', blind });
+      await start(page);
+      await page.waitForTimeout(300);
+      const first1 = await sub(page);
+      await around(page);
+      const moved = await sub(page);
+      check(/위치를 못 쓴다/.test(first1) && /위치를 못 쓴다/.test(moved) && !/내 위치/.test(moved) && await live(page) === 0, `위치를 거절한 사람이 탭을 옮겨도 띠가 못 쓴다고 말한다${blind ? '(거절해도 물어야 한다고만 답하는 브라우저)' : ''} (${moved})`);
+      if (!blind) {
+        await page.evaluate(() => window.__permit('granted'));
+        await page.waitForTimeout(200);
+        const free = await sub(page), still = await live(page);
+        await page.evaluate(() => window.__permit('denied'));
+        await page.waitForTimeout(200);
+        const again = await sub(page);
+        await page.evaluate(() => window.__permit('prompt'));
+        await page.waitForTimeout(200);
+        const ask = await sub(page);
+        check(/「내 위치」를 누르면 따라간다/.test(free) && still === 0 && /못 쓴다/.test(again) && /「내 위치」를 누르면 따라간다/.test(ask), `허락이 바뀌면 띠의 말도 바뀌고, 저절로 켜지지는 않는다 (${free} / ${again} / ${ask})`);
+      }
+      await page.evaluate(() => window.__permit('granted'));
+      await page.locator('.ctls [aria-label="내 위치"]').click();
+      await page.waitForTimeout(200);
+      check(await live(page) === 1 && !/못 쓴다/.test(await sub(page)), `허락한 뒤 단추를 누르면 켜지고 못 쓴다는 말이 사라진다${blind ? '(위와 같은 브라우저)' : ''} (${await sub(page)})`);
+      await context.close();
+    }
+    // 네 크기 · 두 글자에서 누르라는 말과 껐다는 말이 잘리지 않고 단추 셋이 눌린다.
+    const hit = (page, sel, name) => page.locator(sel, name ? { hasText: name } : {}).first().evaluate((e) => { const b = e.getBoundingClientRect(); return [b.top + 6, b.top + b.height / 2, b.bottom - 6].every((y) => e.contains(document.elementFromPoint(b.left + b.width / 2, y))); });
+    // 말의 글자마다 네모를 재서 줄 안 · 화면 안에 있고 다른 것에 덮이지 않았는지 본다.
+    const seen = (page, words) => page.evaluate((w) => {
+      const line = document.querySelector('.nav-sub'), box = line.getBoundingClientRect(), walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT), spots = [];
+      while (walk.nextNode()) for (let i = 0; i < walk.currentNode.length; i += 1) { const r = document.createRange(); r.setStart(walk.currentNode, i); r.setEnd(walk.currentNode, i + 1); spots.push([walk.currentNode.data[i], r.getBoundingClientRect()]); }
+      const at = line.textContent.indexOf(w);
+      return at >= 0 && spots.slice(at, at + w.length).every(([c, r]) => !c.trim() || (r.top >= box.top - 2 && r.bottom <= box.bottom + 2 && r.right <= box.right + 1 && line.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))));
+    }, words);
+    for (const [width, height] of [[390, 844], [360, 640], [320, 568], [844, 390]]) for (const text of [1, 4]) {
+      const { page, context } = await phone({ perm: 'prompt', text }, { width, height, hasTouch: true, isMobile: t.engine !== 'webkit' });
+      const bad = [], size = `${width}x${height} 글자 ${text === 4 ? '가장 크게' : '보통'}`;
+      const look = async (name, words) => {
+        await page.waitForTimeout(300);
+        const cut = [];
+        for (const w of words) if (!(await seen(page, w))) cut.push(w);
+        const press = [];
+        for (const [sel, n] of [['.nav-actions button', '다음'], ['.nav-actions button', '끝내기'], ['.ctls [aria-label="내 위치"]', '']]) if (!(await hit(page, sel, n))) press.push(n || '내 위치');
+        if (cut.length || press.length) bad.push(`${name}: 잘림 ${cut.join(' · ') || '없음'} · 안 눌림 ${press.join(' · ') || '없음'} (${await sub(page)})`);
+        await t.shot(page, `navword-${width}x${height}-${text}-${name}`);
+      };
+      await card(page, first);
+      await page.evaluate(() => [...document.querySelectorAll('.stop-card button')].find((b) => b.textContent === '길 안내 시작').click());
+      await guiding(page);
+      await reopen(page);
+      await look('ask', ['「내 위치」를 누르면 따라간다']);
+      await been(page); await reopen(page);
+      await look('ask-far', ['「내 위치」를 누르면 따라간다']);
+      await page.locator('.ctls [aria-label="내 위치"]').click();
+      await off(page);
+      await look('off-far', ['위치를 껐다']);
+      await page.evaluate(() => localStorage.removeItem('ces2027.where.v1')); await reopen(page);
+      await look('off', ['위치를 껐다', '「내 위치」로 켠다']);
+      check(!bad.length, `${size}: 누르라는 말과 껐다는 말이 잘리지 않고 「다음」 · 「끝내기」 · 「내 위치」가 눌린다 ${bad.join(' / ')}`);
       await context.close();
     }
   }

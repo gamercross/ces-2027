@@ -44,6 +44,9 @@ const NS = 'http://www.w3.org/2000/svg';
 const FILL = { hall: T.hall, room: T.room, out: T.out, hotel: T.hotel };
 // 안내 중에 지도를 떠날 때 위치 따라가기가 켜져 있었나('on') · 사람이 껐나('off'). 앱을 새로 열면 빈다: 탭만 옮긴 것과 새로 연 것을 가른다.
 let navHeld = '';
+// 위치를 거절했나 · 브라우저가 마지막으로 알려 준 허락 상태. 탭을 옮겨 지도가 다시 서도 띠가 맞는 말을 하게 앱에 하나만 둔다.
+let gpsRefused = false;
+let gpsLast = '';
 
 function svg(tag, attrs, ...kids) {
   const node = document.createElementNS(NS, tag);
@@ -1682,8 +1685,8 @@ export async function render({ rest = [] } = {}) {
   let acceptedFix = null;
   // 위치를 받는 일의 지금 상태(받는 중 · 거부 · 못 받음 · 흔들림). 길 안내 띠에도 같은 말을 보인다.
   let gpsNote = '';
-  const ASK_GPS = '「내 위치」 단추를 누르면 따라간다';
-  const OFF_GPS = '따라가기를 껐다. 「내 위치」 단추를 누르면 다시 켠다';
+  const ASK_GPS = '「내 위치」를 누르면 따라간다'; // 눕힌 폰의 가장 큰 글자에서 한 줄에 서는 길이다. 두 줄이 되면 아래 단추가 탭 줄에 가린다
+  const OFF_GPS = '위치를 껐다. 「내 위치」로 켠다';
   const gpsSay = (text) => { whereNote.textContent = text; gpsNote = text; if (nav) paintNav(); };
   // walk: 따라가기에서 온 위치({ seconds: 옮겨 가는 시간, first: 켜고 처음, road: 길을 따라 }). 튄 값 · 나쁜 정확도는 가르기(tracker)가 이미 걸렀다.
   function useFix(lat, lng, accuracy, following, walk = null) {
@@ -1743,6 +1746,7 @@ export async function render({ rest = [] } = {}) {
   const NO_GPS = '위치를 못 쓴다. 가까운 부스 번호를 적는다.';
   const noGps = () => { gpsSay(NO_GPS); };
   const gpsError = (error) => {
+    if (error?.code === 1) refuseGps();
     gpsSay(error?.code === 1 ? NO_GPS : '위치를 받지 못했다. 다시 누르거나 부스 번호로 맞춘다.');
   };
   // 내 위치를 한 번 받는다. 판 속의 "GPS로 찾기"와 오른쪽 아래 "내 위치" 단추가 같이 쓴다(판 속 단추는 판이 접혀 있으면 잠겨 있다).
@@ -1751,7 +1755,7 @@ export async function render({ rest = [] } = {}) {
     if (!('geolocation' in navigator)) return noGps();
     if (nav && !following) return followNav(true);
     gpsSay('위치를 받는 중이다. 위치를 묻는 창이 뜨면 허락한다.');
-    navigator.geolocation.getCurrentPosition((pos) => useFix(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, false),
+    navigator.geolocation.getCurrentPosition((pos) => { gpsRefused = false; useFix(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, false); },
       gpsError, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
   }
   const gpsButton = el('button', { class: 'btn', type: 'button', text: 'GPS로 찾기', onclick: findMe });
@@ -2039,10 +2043,11 @@ export async function render({ rest = [] } = {}) {
       // 지도를 떠났으면 멈춘다.
       if (!frame.isConnected) { stopFollow(); return; }
       if (document.hidden || !following) return; // 끈 뒤에 늦게 온 위치는 받지 않는다
+      gpsRefused = false;
       followFix(pos);
     }, (error) => {
       // 권한을 거부했을 때만 끈다. 잠깐 못 받은 것(실내 · 터널)은 계속 기다린다.
-      if (error?.code === 1) { stopFollow(); gpsSay(NO_GPS); }
+      if (error?.code === 1) { stopFollow(); refuseGps(); gpsSay(NO_GPS); }
       else gpsSay('위치를 잠깐 받지 못했다. 계속 기다린다. 급하면 부스 번호로 맞춘다.');
     }, { enableHighAccuracy: true, maximumAge: FOLLOW_EVERY, timeout: 60000 });
   }
@@ -2091,7 +2096,7 @@ export async function render({ rest = [] } = {}) {
     } else if (following) {
       whereNote.textContent = '돌아왔다. 다시 따라간다. 뒤에 있던 동안의 길은 모른다.';
       watchFollow();
-    }
+    } else if (nav && !navLeft) askGps(); // 폰 설정에서 허락을 바꾸고 돌아왔을 수 있다: 띠의 말만 맞춘다
   });
   window.addEventListener('pagehide', saveTrail);
   // 주소가 바뀌면 이 지도는 떠나거나 다시 그려진다(앱은 주소가 바뀔 때마다 화면을 새로 그린다). 어느 쪽이든 바로 멈추고 걸은 길을 적는다:
@@ -2307,8 +2312,25 @@ export async function render({ rest = [] } = {}) {
   const markNav = () => { if (navSlot() === navMark || navSame()) writeNav(); }; // 따라가기를 끄거나 켰다: 같은 곳이면 다른 창이 적은 칸에도 남긴다
   // 다른 창에서 안내를 끝냈거나 이 폰의 내 자료를 지웠다: 적어 둔 칸이 없어졌다. 그러면 이 창의 안내도 끝낸다. 걸은 길만 지운 것이면 칸이 그대로라 이어진다. 처음부터 못 적은 폰에서는 끝내지 않는다.
   const navGone = () => !!navMark && !navSlot();
-  // 위치 허락이 이미 난 것이 확실한가. 물어야 하거나 알 수 없으면 아니다.
-  const gpsGranted = async () => { try { return (await navigator.permissions.query({ name: 'geolocation' })).state === 'granted'; } catch { return false; } };
+  // 따라가지 않는 동안 띠가 할 말: 거절했으면 못 쓴다는 말, 껐으면 껐다는 말, 아니면 단추를 누르라는 말.
+  const gpsWord = () => (gpsRefused ? NO_GPS : nav.off ? OFF_GPS : ASK_GPS);
+  // 위치 허락의 상태('granted' · 'prompt' · 'denied', 알 수 없으면 '')를 묻고, 바뀌면 띠의 말을 맞춘다. 여기서 따라가기를 켜지는 않는다.
+  let gpsPermit = null;
+  async function askGps() {
+    try {
+      const status = await navigator.permissions.query({ name: 'geolocation' });
+      if (!gpsPermit) { gpsPermit = status; status.addEventListener?.('change', () => hearGps(status.state)); }
+      return hearGps(status.state);
+    } catch { return ''; }
+  }
+  // 거절이 풀렸다고 보는 것은 상태가 달라졌을 때뿐이다: 폰 전체의 위치가 꺼져 있으면 허락한 채로도 거절이 온다.
+  function hearGps(state) {
+    if (state === 'denied') gpsRefused = true; else if (gpsLast && state !== gpsLast) gpsRefused = false;
+    gpsLast = state;
+    if (nav && !navLeft && !following && [ASK_GPS, OFF_GPS, NO_GPS].includes(gpsNote) && gpsNote !== gpsWord()) { gpsNote = gpsWord(); paintNav(); }
+    return state;
+  }
+  const refuseGps = () => { gpsRefused = true; askGps(); };
   // 다른 화면에 갔다 왔다: 남겨 둔 곳으로 안내를 잇는다. 다른 카드나 날을 짚어 온 주소면 그것을 덮지 않고 아래 띠에서만 잇는다(quiet).
   function resumeNav() {
     const kept = getNav();
@@ -2350,12 +2372,12 @@ export async function render({ rest = [] } = {}) {
     // 내 자리를 아직 모르면 띠가 "받는 중"부터 말한다(첫 위치가 오면 바뀐다).
     // 앱을 새로 열어 잇는 때는 누른 것이 없다: 위치 허락이 이미 난 것이 확실할 때만 켜고, 아니면 띠가 위치 단추를 누르라고 말한다.
     if (!('geolocation' in navigator)) { if (!myPoint(getWhere())) gpsNote = NO_GPS; }
-    else if (quit) gpsNote = OFF_GPS;
+    else if (quit) { gpsNote = gpsWord(); askGps(); }
     else if (!following && goOn) followNav();
     else if (!following) {
-      gpsNote = ASK_GPS;
+      gpsNote = gpsWord();
       const mine = nav;
-      gpsGranted().then((ok) => { if (ok && nav === mine && !navLeft && !following && !nav.off && mapx.isConnected) { followNav(); paintNav(); } });
+      askGps().then((state) => { if (state === 'granted' && nav === mine && !navLeft && !following && !nav.off && mapx.isConnected) { followNav(); paintNav(); } });
     } else if (!myPoint(getWhere())) gpsNote = '위치를 받는 중이다. 위치를 묻는 창이 뜨면 허락한다.';
     navKey = '';
     drawMe();
@@ -2402,6 +2424,12 @@ export async function render({ rest = [] } = {}) {
   let navKey = '';
   let navShown = null; // 아래 띠가 이미 말하고 있는 것: 「갈래:곳」(안내 중 · 다음 갈 곳)
   let navMaps = null; // 판에 구글맵 단추가 서 있는 회사(없으면 null)
+  // 띠의 글 줄. 「내 위치」 앞에 지도 위 단추의 그림을 그대로 세운다: 그 단추에는 글자가 없다. 그림은 읽어 주지 않는다(aria-hidden).
+  function subLine(text) {
+    const name = '「내 위치」', [before, after] = text.split(name);
+    if (after == null) return el('span', { class: 'nav-sub', text });
+    return el('span', { class: 'nav-sub' }, before, el('span', { class: 'nav-aim' }, locate.querySelector('svg').cloneNode(true), name), after);
+  }
   function paintNav() {
     // 카드가 올라와 있으면 판의 머리 줄(다음 갈 곳 · 길 안내)은 쉰다.
     if (sheet.kind() !== 'menu') { navKey = ''; navMaps = null; boothForm.hidden = false; return; }
@@ -2434,7 +2462,9 @@ export async function render({ rest = [] } = {}) {
     const ahead = kind === 'nav' && !est?.arrived ? (nav.steps || []).find((x) => !['go', 'rough'].includes(x.k) && x.s > nav.gone + 4) : null;
     const step = kind === 'nav' && wayNet && !nav.way ? '이 건물 안의 길은 모른다. 안내판을 본다' : !ahead ? '' : nav.kind === 'me' ? `${fmtDistance(ahead.s - nav.gone)} 앞 · ${ahead.text}` : `${nav.prev ? '앞 곳' : '입구'}에서 약 ${fmtDistance(nav.way.meters)} · ${loop ? '루프를 탄다. 걸으면' : '걸어서'} ${minutesOf(nav.way.meters, nav.way.floors)}분`;
     const guess = kind === 'nav' && !est?.arrived ? floorGuess() : '';
-    if (est && kind === 'nav' && gpsNote === ASK_GPS) sub = `${ASK_GPS} · ${sub}`; // 앞에 받은 자리로 잰 거리다. 이제 따라가지 않는다는 말이 먼저다
+    // 앞에 받은 자리로 잰 거리다. 이제 따라가지 않는다는 말이 먼저다
+    const lead = est && kind === 'nav' ? { [ASK_GPS]: ASK_GPS, [OFF_GPS]: '위치를 껐다', [NO_GPS]: '위치를 못 쓴다' }[gpsNote] : '';
+    if (lead) sub = `${lead} · ${sub}`;
     const then = kind === 'nav' ? afterNav() : null;
     const key = [kind, target.id, sub, step, guess, then?.id].join('|');
     if (key === navKey && !navbar.hidden) return;
@@ -2445,7 +2475,7 @@ export async function render({ rest = [] } = {}) {
     const needBooth = kind === 'nav' && !est && !outside;
     const far = kind === 'nav' && !!est && !est.arrived && !est.sameCampus;
     const farRoute = kind === 'nav' && (outside || far) ? (target.pin ? stopMaps(target.pin) : target.place ? mapsLink(places, target.place, 'directions') : null) : null;
-    navHead.replaceChildren(el('b', { text: kind === 'nav' ? `→ ${target.name}` : `다음 갈 곳 · ${target.name}` }), el('span', { class: 'nav-sub', text: sub }), ...(step ? [el('span', { class: 'nav-step', text: step })] : []), ...(guess ? [el('span', { class: 'nav-floor', text: guess })] : []));
+    navHead.replaceChildren(el('b', { text: kind === 'nav' ? `→ ${target.name}` : `다음 갈 곳 · ${target.name}` }), subLine(sub), ...(step ? [el('span', { class: 'nav-step', text: step })] : []), ...(guess ? [el('span', { class: 'nav-floor', text: guess })] : []));
     navForm.hidden = !needBooth;
     // 같은 칸을 두 곳에 두지 않는다: 판에 칸이 있는 동안 아래 "내 위치" 묶음의 칸은 숨긴다. 판의 구글맵도 아래 묶음의 것과 겹치지 않게 한다(drawMe).
     boothForm.hidden = needBooth;
