@@ -63,10 +63,10 @@ const DAYS = [
     ['d7-qci-n', 'Quantum Computing Inc.', '13512@LVCC_N'],
     ['d7-deepx', 'DEEPX', '13719@LVCC_N'],
     ['d7-thales', 'Thales', '14338@LVCC_N'],
-    ['d7-finite', 'Finite State', '14938@LVCC_N'],
     ['d7-adi', 'Analog Devices', '15503@LVCC_N'],
   ]],
   ['2027-01-08', [
+    ['d7-finite', 'Finite State', '14938@LVCC_N'],
     ['d6-lg', 'LG전자', '21108@LVCC_C'],
     ['d8-shokz', 'Shokz', '21129@LVCC_C'],
     ['d8-mediatek', 'MediaTek', '23017@LVCC_C'],
