@@ -154,6 +154,22 @@ await run({ title: 'map' }, async (t) => {
   await settle(1500);
   const nm = await labelsReport();
   check(nm.sample.length > 0 && nm.minPx >= 13 && nm.overlap === 0, `"내 갈 곳" 칩: 관심 회사 이름이 늘 보인다 (${nm.sample.slice(0, 2).join(' / ')})`);
+  // 8b-4. 지도를 연 바로 뒤 다른 화면으로 갔다: 떠난 지도는 전시사 자료를 받지도 셈하지도 않는다. 받는 도중에 떠나도 같다.
+  for (const [ko, during] of [['열자마자', false], ['받는 도중에', true]]) {
+    const p = await t.phone({ route: false, serviceWorkers: 'block', init: (list) => { localStorage.setItem('ces2027.interests.v1', JSON.stringify(list)); window.requestIdleCallback = (f) => setTimeout(() => f({ didTimeout: true, timeRemaining: () => 0 }), 600); }, initArg: two.map((x) => ({ id: x.id, day: 1 })) });
+    let asked = 0;
+    await p.page.route('**/data/exhibitors.json', async (r) => { asked += 1; await new Promise((ok) => { setTimeout(ok, 1500); }); await r.continue().catch(() => {}); });
+    await p.page.goto(`${URL}#/map`);
+    await p.page.waitForFunction(() => { window.__left = document.querySelector('#view > .page')?.mapApi; return !!window.__left; });
+    if (during) { const end = Date.now() + 8000; while (!asked && Date.now() < end) await p.page.waitForTimeout(50); }
+    const before = asked;
+    await p.page.evaluate(() => { location.hash = '#/record'; });
+    await p.page.locator('.record-page').waitFor();
+    await p.page.waitForTimeout(3500);
+    const n = await p.page.evaluate(() => window.__left.rows.size);
+    check(n === 0 && asked === before && before === (during ? 1 : 0), `${ko} 다른 화면으로 가면 떠난 지도가 전시사 자료를 셈하지 않는다 (물은 수 ${asked} · 셈한 회사 ${n})`);
+    await p.context.close();
+  }
   // 8b-2. 브라우저가 빈 틈(requestIdleCallback)을 알려 주지 않아도 번호와 "다음 갈 곳"이 뜬다. 기한을 준 부름만 그 기한에 부르고, 기한이 없는 부름은 끝내 부르지 않는 폰으로 본다.
   const busy = await t.phone({ route: false, init: (list) => {
     localStorage.setItem('ces2027.interests.v1', JSON.stringify(list));
