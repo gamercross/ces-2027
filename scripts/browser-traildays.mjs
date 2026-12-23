@@ -423,7 +423,7 @@ await run({ title: 'traildays', timeout: 25000 }, async (t) => {
   const view = (page) => api(page, (th, m) => [...m.view]);
   const same = (a, b) => !!a && !!b && a.every((n, i) => Math.abs(n - b[i]) < 0.5);
   const DAYMS = 86400000;
-  const y = await t.phone({ map: '2d', init: GEO, timezoneId: 'Asia/Seoul' });
+  const y = await t.phone({ map: '2d', init: GEO, timezoneId: 'Asia/Seoul', route: false });
   await y.context.addInitScript(SHIFT);
   watch(y.page);
   await open(y.page);

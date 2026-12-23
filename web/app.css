@@ -584,6 +584,15 @@ a.pick-row { text-decoration: none; }
 .card-sessions[hidden] { display: none; }
 .card-booths .label, .card-sessions .label { margin: 0; }
 .pick-row span { font-size: var(--fs-small); color: var(--ink-2); }
+/* 이름 속의 붙여 둔 낱말(D-Wave · Q-STAR)은 이름과 같은 글자다 */
+.pick-row b span { font-size: inherit; color: inherit; }
+/* 차례에서 다음 갈 곳 한 줄만 크게(R93) */
+.stop-row[aria-current="true"] { padding: var(--s4) var(--s3); gap: 4px; }
+.stop-row[aria-current="true"] b { font-size: calc(24px * var(--scale-head)); line-height: 1.25; }
+.stop-row[aria-current="true"] span { color: var(--ink); }
+.stop-row .stop-what { font-size: var(--fs-body); }
+.stops-done { margin-top: var(--s2); }
+.stops-from { margin-top: var(--s3); }
 .legend { display: flex; flex-wrap: wrap; gap: 6px var(--s3); font-size: var(--fs-note); color: var(--ink-2); }
 .swatch { display: inline-flex; align-items: center; gap: 6px; }
 .swatch i { width: 14px; height: 14px; border-radius: 4px; flex: none; }
@@ -991,6 +1000,7 @@ body.scan-open { overflow: hidden; }
 .trip-now-line .tag { flex: none; }
 .trip-page .trip-mark { background: var(--accent); color: var(--on-accent); }
 .trip-rows { list-style: none; margin: 0; padding: 0; display: grid; }
+.trip-order-h { margin: var(--s2) 0 0; font-size: var(--fs-body); font-weight: 800; }
 .trip-row + .trip-row { border-top: 1px solid var(--line); }
 .trip-go { display: grid; grid-template-columns: 3.4em minmax(0, 1fr) 18px; align-items: start; gap: var(--s2); min-height: var(--tap); padding: var(--s3) 0; text-decoration: none; }
 .trip-go > svg { width: 18px; height: 18px; margin-top: 4px; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

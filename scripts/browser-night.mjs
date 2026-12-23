@@ -110,7 +110,8 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
   const NIGHT = 10 * HOUR; // 자고 일어나면 1/8 아침 7시
 
   // ---- 1. 따라가기를 켠 채 걷다가 잠든다 → 다음 날 아침 화면으로 돌아온다(움직이지 않는다)
-  const a = await t.phone({ map: '2d', init: GEO, timezoneId: TZ });
+  // 걸은 길만 본다. 앱에 든 차례(R93)는 자정에 줄 수가 달라져 판의 굴린 값도 달라진다 — 그때 보던 글이 제자리인지는 browser-ourroute가 본다.
+  const a = await t.phone({ map: '2d', init: GEO, timezoneId: TZ, route: false });
   await a.context.addInitScript(SHIFT);
   watch(a);
   await open(a.page);
@@ -166,7 +167,7 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
   await a.context.close();
 
   // ---- 2. 화면을 켜 둔 채 자정을 넘긴다: 돌아오는 일도 움직임도 없다 (3D 지도)
-  const b = await t.phone({ map: 'auto', init: GEO, timezoneId: TZ });
+  const b = await t.phone({ map: 'auto', init: GEO, timezoneId: TZ, route: false });
   await b.context.addInitScript(SHIFT);
   watch(b);
   await open(b.page);
@@ -554,7 +555,7 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
   const ME = { nick: '시험', tag: 'stu', line: '', github: '', discord: '' };
   const names1 = FIRMS.slice(0, 3).map((row) => row[1]), names2 = FIRMS.slice(3).map((row) => row[1]);
   for (const kind of ['2d', 'auto']) {
-    const mp = await plain('2027-01-06T21:00:00-08:00', { 'profile.v1': ME, 'interests.v1': PICKS, 'mapHint.v1': 1, 'mapRough.v1': 1 }, { map: kind, init: GEO });
+    const mp = await plain('2027-01-06T21:00:00-08:00', { 'profile.v1': ME, 'interests.v1': PICKS, 'mapHint.v1': 1, 'mapRough.v1': 1 }, { route: false, map: kind, init: GEO });
     await openAt(mp.page, '#/map', '.map-frame .map, .map-frame canvas');
     const band = (page) => page.evaluate(() => { const n = document.querySelector('.nav-head'); return n && !n.closest('[hidden]') ? n.textContent : ''; });
     const bold = (page) => page.evaluate(() => [...document.querySelectorAll('.map polyline[data-today="1"]')].map((n) => n.getAttribute('points')).join('|'));
@@ -615,7 +616,7 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
   }, at);
   for (const [word, day] of [['사라질', 1], ['생길', 2]]) {
     for (const kind of ['2d', 'auto']) {
-      const mp = await plain('2027-01-06T21:00:00-08:00', { 'profile.v1': ME, 'interests.v1': FIRMS.slice(0, 3).map((row) => ({ id: row[0], day })), 'mapHint.v1': 1, 'mapRough.v1': 1 }, { map: kind, init: GEO });
+      const mp = await plain('2027-01-06T21:00:00-08:00', { 'profile.v1': ME, 'interests.v1': FIRMS.slice(0, 3).map((row) => ({ id: row[0], day })), 'mapHint.v1': 1, 'mapRough.v1': 1 }, { route: false, map: kind, init: GEO });
       await openAt(mp.page, '#/map', '.map-frame .map, .map-frame canvas');
       await mp.page.waitForTimeout(2500); // 지도가 다 서고 띠가 선다
       const b0 = await bandOf(mp.page), g0 = await placeOf(mp.page, null);
@@ -632,7 +633,7 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
 
   // 걷는 모습이 도는 중에 날이 바뀌어 아래 띠가 사라진다(띠는 걷는 모습이 끝날 때 다시 그려진다). 손으로 끌어 둔 지도는 그때도 화면에서 그 자리다.
   for (const kind of ['2d', 'auto']) {
-    const mp = await plain('2027-01-06T21:00:00-08:00', { 'profile.v1': ME, 'interests.v1': FIRMS.slice(0, 3).map((row) => ({ id: row[0], day: 1 })), 'mapHint.v1': 1, 'mapRough.v1': 1 }, { map: kind, init: GEO });
+    const mp = await plain('2027-01-06T21:00:00-08:00', { 'profile.v1': ME, 'interests.v1': FIRMS.slice(0, 3).map((row) => ({ id: row[0], day: 1 })), 'mapHint.v1': 1, 'mapRough.v1': 1 }, { route: false, map: kind, init: GEO });
     await openAt(mp.page, '#/map', '.map-frame .map, .map-frame canvas');
     const shift = shiftTo('2027-01-06T21:00:00-08:00');
     await startFollow(mp.page);

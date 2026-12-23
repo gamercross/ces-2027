@@ -77,6 +77,7 @@ for (const engine of ['chromium', 'webkit']) {
       put('theme.v1', th);
       put('profile.v1', { nick: '물개', tag: 'stu', line: '바다에서 온 개발자' });
       put('interests.v1', items);
+      put('stops.v1', { 비움: true }); // 고른 회사들의 번호만 본다(앱에 든 차례는 browser-ourroute · browser-map3dfirst가 본다)
       put('hometip.v1', { closed: true });
       put('mapHint.v1', 1); put('mapRough.v1', 1);
       // 이 시험은 2D 지도의 글자 겹침을 본다. 지도는 3D로 먼저 열리므로(R82) "2D를 골라 둔 폰"으로 둔다.

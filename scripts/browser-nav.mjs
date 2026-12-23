@@ -4,7 +4,7 @@
 import { run } from './lib-browser.mjs';
 
 await run({ title: 'nav' }, async (t) => {
-  let { page } = await t.phone();
+  let { page } = await t.phone({ route: false }); // 갈 곳은 시험이 고른 한 곳뿐이다
   const URL = t.url;
   const check = t.check;
   const api = (fn, arg) => page.evaluate(([src, a]) => { const m = document.querySelector('#view > .page').mapApi; return new Function('m', 'a', `return (${src})(m, a)`)(m, a); }, [fn.toString(), arg]);
@@ -101,7 +101,7 @@ await run({ title: 'nav' }, async (t) => {
   // 6. 폰이 라스베이거스 밖이면(서울) 띠가 그 까닭과 거리를 말하고 구글맵을 준다. 카드에는 "다른 캠퍼스"가 아니라 "전시장 밖" (폰 확인 2차 C · D)
   // 새 창에서 본다: 앱은 30초 안에 잡은 위치를 다시 쓰는데(maximumAge), 흉내 낸 WebKit은 앞의 라스베이거스 위치를 계속 돌려준다.
   await page.context().close();
-  ({ page } = await t.phone());
+  ({ page } = await t.phone({ route: false }));
   await prepare();
   await page.context().setGeolocation({ latitude: 37.5665, longitude: 126.978, accuracy: 30 });
   await page.goto('about:blank');
