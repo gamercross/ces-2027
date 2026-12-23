@@ -16,7 +16,7 @@ import { mapsLink } from '../maps.js';
 import { findBooth, fixProblem, nearBooth, nearestArea, nearestCampus } from '../locate.js';
 import { nextStop, splitBooth } from '../route.js';
 import { dayByKey, dayKeyOf, dayList, dayRank } from '../days.js';
-import { forWho, peopleIn, placed, stopPins } from '../stops.js';
+import { beforeFor, forWho, peopleIn, placed, stopPins, whoText } from '../stops.js';
 import { companyAt, introOf, stopIntro } from '../intros.js';
 import { boardText, partDash, partWidth, partsOf, rideNear, rideSpots, WAYS, wayLine, wayNames, wayOf, waySample } from '../ways.js';
 import { markLayer, placeMarks, rideLabel } from '../planmarks.js';
@@ -781,8 +781,8 @@ export async function render({ rest = [] } = {}) {
     if (skipped) return { surface: floorOn(prev.way, prev.gone) };
     return e.floor ? e : end ? { surface: end } : e;
   };
-  // 안내를 새로 켰을 때의 앞 곳: 그 날 바로 앞 차례를 다녀왔으면 거기에 있던 것으로 본다
-  const seenBefore = (id) => { const now = pins.find((p) => p.id === id), list = now ? pins.filter((p) => p.day === now.day && placed(p)) : [], p = list[list.indexOf(now) - 1]; return p?.seen ? endOf(p) : null; };
+  // 안내를 새로 켰을 때의 앞 곳: 그 날 바로 앞 차례를 다녀왔으면 거기에 있던 것으로 본다. 앞 차례는 고른 사람(R92)의 것에서 찾는다(beforeFor)
+  const seenBefore = (id) => { const now = pins.find((p) => p.id === id), list = now ? pins.filter((p) => p.day === now.day && placed(p)) : [], p = beforeFor(list, now, who); return p?.seen ? endOf(p) : null; };
   let lastSeen = null; // 이 화면에서 마지막으로 「다녀왔다」를 누른 곳: 건너뛴 앞 차례로 되돌아갈 때도 떠나는 층은 여기다
   const navWas = (at) => (nav.on ? { surface: nav.on } : nav.prev ? leftOf(nav.prev, at) : lastSeen || seenBefore(nav.id));
   const myEnd = (where, at, to, was = null) => (where?.by === 'booth' ? endAt(where.place, where.code, at)
@@ -814,7 +814,7 @@ export async function render({ rest = [] } = {}) {
     let lines = [], lost = false;
     if (pin && ways()) {
       const to = endOf(pin), at = nowEnd(to, lastSeen || seenBefore(pin.id));
-      const list = pins.filter((p) => p.day === pin.day), prev = list[list.indexOf(pin) - 1];
+      const prev = beforeFor(pins.filter((p) => p.day === pin.day), pin, who);
       const ride = !at && prev ? rideOf(pin.stop?.탈것) : '';
       const got = ride === 'under' ? null : wayTo('step', at, () => (prev ? endOf(prev) : entranceOf(wayNet, to)), to);
       if (got) lines = cutAt(got.way, got.gone).rest.map((l) => ({ ...l, color: T.accent, today: true, rk: ride ? 0.6 : 1, cased: !ride && !offFloor(l.surface), style: ride ? 'dash' : l.style, alpha: offFloor(l.surface) ? 0.3 : ride ? 0.55 : 0.95, k: placeOfFloor(l.surface) }));
@@ -893,7 +893,7 @@ export async function render({ rest = [] } = {}) {
     let day = dayFocus;
     if (day == null) { try { const saved = sessionStorage.getItem('ces2027.planDay'); if (saved !== null && Number.isFinite(Number(saved))) day = Number(saved); } catch { /* 저장이 막혀도 지도는 된다 */ } }
     if (day == null) { const d = new Date(); day = info ? dayKeyOf(info, `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`) : null; }
-    if (day == null) day = [...stopList.filter(placed), ...list].filter((it) => !it.seen).map((it) => it.day || 0).sort((a, b) => dayRank(a) - dayRank(b))[0] ?? null;
+    if (day == null) day = [...stopList.filter((p) => placed(p) && mine(p)), ...list].filter((it) => !it.seen).map((it) => it.day || 0).sort((a, b) => dayRank(a) - dayRank(b))[0] ?? null;
     return day == null ? null : stopList.find((p) => p.day === day && !p.seen && placed(p) && mine(p)) || nextStop(list, day);
   }
   const nowDay = () => (info ? dayKeyOf(info, dayKey(Date.now())) : null); // 폰의 오늘이 전시 날이면 그 번호
@@ -1115,7 +1115,7 @@ export async function render({ rest = [] } = {}) {
   function stopExtra(p) {
     const lines = [];
     if (F && p.floor) {
-      const f = plan.floors.get(p.floor), list = stopList.filter((q) => q.day === p.day), prev = list[list.indexOf(list.find((q) => q.id === p.id)) - 1];
+      const f = plan.floors.get(p.floor), list = stopList.filter((q) => q.day === p.day), prev = beforeFor(list, list.find((q) => q.id === p.id), who);
       const before = prev?.floor && plan.floors.get(prev.floor).b === f.b ? prev.floor : null;
       const door = plan.buildingOf.get(f.b).levels.find((l) => l.lv === 1)?.floors[0];
       lines.push((before ? pv.climbText(plan, before, p.floor, [prev.x, prev.z]) : f.lv !== 1 && door ? pv.climbText(plan, door, p.floor, null) : '') || f.ko);
@@ -1137,7 +1137,7 @@ export async function render({ rest = [] } = {}) {
     if (on) next[target.pin.stop.id] = true; else delete next[target.pin.stop.id];
     setStopsSeen(next);
   }
-  const whoNames = (s) => { const people = getStopsPeople(); return (s.누구 || []).map((id) => people.find((x) => x.id === id)?.이름).filter(Boolean).join(' · '); };
+  const whoNames = (s) => whoText(s, getStopsPeople());
   function openStop(p) {
     const s = p.stop, t = targetOf(p), has = spots.has(t.key);
     if (t.place && coveredFloors.has(t.place.k)) choosePlace(null); // 덮어 둔 층의 정류장을 열면 층을 다시 다 보인다
@@ -2253,12 +2253,12 @@ export async function render({ rest = [] } = {}) {
     const bar = key.indexOf('|');
     await startNavTo({ id: row[0], name: row[1], key, code: key.slice(bar + 1), place: placeBy.get(key.slice(0, bar)), spot });
   }
-  // 안내하는 곳 다음 차례(같은 날, 아직 안 간 곳). 없으면 null.
+  // 안내하는 곳 다음 차례(같은 날, 아직 안 간 곳, 고른 사람이 있으면 그 사람의 것에서). 없으면 null.
   function afterNav() {
     const now = nav && pins.find((p) => p.id === nav.id);
     if (!now) return null;
     const list = pins.filter((p) => p.day === now.day && placed(p));
-    return list.slice(list.indexOf(now) + 1).find((p) => !p.seen) || null;
+    return list.slice(list.indexOf(now) + 1).find((p) => !p.seen && mine(p)) || null;
   }
   async function startNavTo(target) {
     sheet.close();
@@ -2412,7 +2412,9 @@ export async function render({ rest = [] } = {}) {
 
   // ---- 갈 곳 탭에서 온 날: 그 날의 번호만 진하게 보이고, 위에 한 줄로 알린다("1/6 갈 곳 5곳만 보는 중 · 모두 보기").
   const daybar = el('div', { class: 'daybar', hidden: true });
-  // 사람 칩(R92): 고른 날의 동선에 「누구」가 적혀 있을 때만 날 줄 아래에 선다. 한 사람을 고르면 그 사람과 모두의 정류장만 진하다.
+  // 사람 칩(R92): 고른 날의 동선에 「누구」가 적혀 있으면 날 줄 아래에 선다. 한 사람을 고르면 그 사람과 모두의 정류장만 진하다.
+  // 한 사람을 골라 둔 폰은 날을 안 골라도 선다: 번호가 왜 옅은지 보이고 그 자리에서 풀 수 있다. 이 화면에서 「모두」로 풀어도 줄은 그대로 있다(누른 단추가 사라지지 않게).
+  let whoOpen = false;
   const whobar = el('div', { class: 'whobar', hidden: true, role: 'group', 'aria-label': '누구의 동선을 볼지' });
   function pickWho(id) {
     who = id;
@@ -2420,13 +2422,17 @@ export async function render({ rest = [] } = {}) {
     paintDayBar(); drawPins(); drawBooths(); relayout(); drawMe(); paintStops();
   }
   function paintWho() {
-    const people = dayFocus == null ? [] : peopleIn(getStops().filter((d) => info && dayKeyOf(info, d.날) === dayFocus), getStopsPeople());
+    if (who) whoOpen = true;
+    const all = getStopsPeople();
+    const used = peopleIn(dayFocus != null ? getStops().filter((d) => info && dayKeyOf(info, d.날) === dayFocus) : whoOpen ? getStops() : [], all);
+    const people = used.length ? all.filter((x) => used.includes(x) || x.id === who) : used; // 고른 사람은 그 날 맡은 곳이 없어도 선다(눌린 칩이 늘 하나)
     whobar.hidden = !people.length;
     whobar.replaceChildren(...(people.length ? [{ id: '', 이름: '모두' }, ...people] : []).map((x) => el('button', { class: 'chip-go chip-who', type: 'button', text: x.이름, 'data-who': x.id, 'aria-pressed': x.id === who ? 'true' : 'false', onclick: () => pickWho(x.id) })));
   }
   function paintDayBar() {
+    const was = whobar.hidden;
     paintWho();
-    if (dayFocus == null) { if (!daybar.hidden) { daybar.hidden = true; measure(); } return; }
+    if (dayFocus == null) { if (!daybar.hidden || was !== whobar.hidden) { daybar.hidden = true; measure(); } return; }
     const n = stopList.filter((p) => p.day === dayFocus && !placed(p) && mine(p)).length + pins.filter((p) => p.day === dayFocus && mine(p)).length;
     const route = stopKeys().includes(dayFocus);
     const ko = dayFocus ? `${((info ? dayByKey(info, dayFocus)?.ko : '') || '').split(' ')[0]} 갈 곳` : '날짜 없는 곳';
@@ -2470,7 +2476,7 @@ export async function render({ rest = [] } = {}) {
     if (!F) return;
     let turned = false;
     const done = new Set();
-    for (const p of pins.filter((q) => q.day === day && q.floor && !q.seen)) { const f = plan.floors.get(p.floor); if (done.has(f.b)) continue; done.add(f.b); turned = F.showFloor(p.floor) || turned; }
+    for (const p of pins.filter((q) => q.day === day && q.floor && !q.seen && mine(q))) { const f = plan.floors.get(p.floor); if (done.has(f.b)) continue; done.add(f.b); turned = F.showFloor(p.floor) || turned; }
     if (turned) afterFloor();
   }
   const panel = pv ? pv.planPanel({ plan, state: F, hooks: {
@@ -2594,6 +2600,7 @@ export async function render({ rest = [] } = {}) {
     if (rough.hidden !== hide) { rough.hidden = hide; if (rough.parentElement === topBar) requestAnimationFrame(() => { if (mapx.isConnected) measure(); }); }
     roughOnce();
   };
+  if (dayFocus == null) paintWho(); // 사람을 골라 둔 폰: 처음부터 칩이 선다(날을 골라 왔으면 그 날을 열 때 선다)
   topBar = el('div', { class: 'mapx-top' }, finder.node, chips, panel?.node, daybar, whobar, roughSeen ? null : rough);
   // 처음 한 번만: 숨은 손짓을 알려 준다. 지도를 한 번 만지거나 8초가 지나면 사라지고 다시 뜨지 않는다.
   const hint = load('mapHint.v1', 0) ? null : el('p', { class: 'map-hint', role: 'status', text: '두 손가락으로 돌린다 · 3D는 기울인다' });

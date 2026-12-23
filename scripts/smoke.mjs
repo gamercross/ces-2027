@@ -2192,6 +2192,10 @@ if (await exists('data/meta.json')) {
         `사람별 동선(R92): 「사람」과 「누구」를 받고(같은 id는 한 번, 빈 「누구」는 모두의 것), 틀린 꼴 ${badWho.length}가지는 한 줄로 거절한다. 「사람」이 없는 동선은 그대로 받는다`);
       check(r.map((x) => ST.forWho(x, 'A')).join() === 'true,true,true,true' && r.map((x) => ST.forWho(x, 'B')).join() === 'true,false,true,true' && r.every((x) => ST.forWho(x, '')) && ST.peopleIn(ok.stops, ok.people).map((p) => p.id).join() === 'A,B' && ST.peopleIn(good.stops, []).length === 0,
         '사람별 동선(R92): 한 사람을 고르면 그 사람과 모두의 정류장만 그 사람 것이고, 칩은 동선에 나오는 사람만 선다');
+      const { nowNext } = await import('../web/timeline.js');
+      const timed = r.map((x, i) => ({ ...x, min: [545, 590, 665, 740][i] })), ids = (m, w) => { const n = nowNext(timed, m, w); return [n.now?.id, n.next?.id].join(); };
+      check(ids(560, '') === 'w1,w2' && ids(560, 'B') === 'w1,w3' && ids(600, 'B') === 'w1,w3' && ids(600, 'A') === 'w2,w3' && ST.beforeFor(r, r[2], '')?.id === 'w2' && ST.beforeFor(r, r[2], 'B')?.id === 'w1' && ST.beforeFor(r, r[0], 'B') === null && ST.beforeFor(r, {}, 'B') === null && ST.whoText(r[2], ok.people) === '연습 가 · 연습 나' && ST.whoText(r[0], ok.people) === '',
+        '사람별 동선(R92): 지금 · 다음과 바로 앞 곳은 다른 사람만의 정류장을 건너뛴다');
     }
   }
   // 앱에 든 차례(R93): 저장소와 앱은 누구나 본다. 날 · 회사 · 부스 · 차례 밖의 것(때 · 모이는 곳 · 식사 · 숙소 · 차)은 칸도 낱말도 없다.

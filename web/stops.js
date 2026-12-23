@@ -35,6 +35,10 @@ export function parsePeople(list) {
 }
 // 이 정류장이 그 사람의 것인가. 「누구」가 없는 줄은 모두의 것이다. 고른 사람이 없으면 모두 본다.
 export const forWho = (stop, who) => !who || !stop?.누구?.length || stop.누구.includes(who);
+// 차례(list)에서 p의 바로 앞 곳: 고른 사람이 있으면 다른 사람만의 정류장은 건너뛴다(그 사람은 거기에 없었다). 없으면 null. 지도의 번호({ stop })도 정류장도 받는다.
+export const beforeFor = (list, p, who) => list.slice(0, Math.max(0, list.indexOf(p))).filter((q) => forWho(q.stop || q, who)).at(-1) || null;
+// 그 정류장이 누구의 것인지 글로: 「연습 가 · 연습 나」. 모두의 것이면 빈 글.
+export const whoText = (stop, people) => (stop?.누구 || []).map((id) => people.find((p) => p.id === id)?.이름).filter(Boolean).join(' · ');
 // 넣어 둔 사람 가운데 동선에 실제로 나오는 사람만(칩으로 보일 사람).
 export const peopleIn = (days, people) => { const used = new Set((days || []).flatMap((d) => d.줄.flatMap((s) => s.누구 || []))); return (people || []).filter((p) => used.has(p.id)); };
 

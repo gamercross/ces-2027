@@ -490,7 +490,7 @@ a.chip-go { display: inline-flex; align-items: center; gap: 6px; text-decoration
 .daybar .pick { white-space: nowrap; }
 /* 사람 칩(R92): 날 줄 아래 한 줄. 다른 사람만의 정류장은 차례에서 옅다 */
 .whobar[hidden] { display: none; }
-.stop-row[data-other] { opacity: 0.55; }
+.stop-row[data-other], .trip-row[data-other] { opacity: 0.55; }
 /* 정식 배치도를 넣은 폰: 홀을 가까이 보면 위에 층 고르기 · 그 층의 한 줄 · 가까운 곳 칩이 한 묶음으로 선다. */
 .plan-bar { display: grid; gap: var(--s1); padding: var(--s2) var(--s2) var(--s1) var(--s3); border-radius: var(--radius-ctl); background: var(--panel); min-width: 0; }
 .plan-bar[hidden] { display: none; }

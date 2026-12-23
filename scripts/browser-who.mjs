@@ -3,6 +3,8 @@
 //   2. 한 사람을 고르면 그 사람과 모두의 정류장만 진하고, 다른 사람만의 정류장은 지도와 차례에서 옅다. 다음 갈 곳도 그 사람 것이다.
 //   3. 고른 사람은 다시 열어도 남는다. 카드에 "누구"가 글로 보인다.  4. 「누구」가 없는 날에는 칩이 없다.
 //   5. 「사람」이 없는 새 동선을 넣으면 고른 사람이 풀린다. 틀린 「누구」는 아무것도 바꾸지 않는다.  6. 3D에서도 같다.
+//   7. 「일정·준비」(#/trip)의 「지금 · 다음」도 고른 사람의 것이고, 줄마다 누구의 것인지 보인다. 8. 지도의 길은 그 사람의 앞 정류장에서 떠나고, 길 안내의 「다음」도 그 사람의 것으로 간다.
+//   9. 사람을 골라 둔 폰은 날을 안 골라도 칩이 선다. 고른 사람이 그 날 맡은 곳이 없어도 그 칩은 눌린 채 선다.
 // 동선과 이름은 모두 지어낸 것이다(이 저장소는 공개다). 부스는 받은 자료에서 아무 것이나 고른다.
 // 쓰는 법: node scripts/browser-who.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]
 
@@ -106,6 +108,88 @@ await run({ title: 'who', timeout: 15000 }, async (t) => {
     await until(page, async () => (await list(page)).rows.split(' ').length === OUR_ROUTE[0].줄.length);
     const l4 = await list(page);
     check(s4[0] === '""' && s4[1] === 0 && await who(page) === null && l4.rows === OUR_ROUTE[0].줄.map((r) => r.id).join(' '), `${width}px 「기본 목록으로」: 사람과 동선이 빠지고 앱에 든 차례 ${l4.rows.split(' ').length}곳이 선다`);
+    await context.close();
+  }
+
+  // 두 화면이 같은 곳을 가리킨다 · 길은 그 사람이 있던 곳에서 떠난다. 전시 날(1/6 아침, 라스베이거스 시각)로 옮긴 폰.
+  {
+    const hall = rows.flatMap((r) => (r[7] || []).filter((b) => /^\d+@LVCC_C$/.test(b))).sort(), pick = (f) => hall[Math.floor(hall.length * f)];
+    const DAY = {
+      사람: [{ id: 'ga', 이름: '연습 가' }, { id: 'na', 이름: '연습 나' }],
+      동선: [
+        { 날: '2027-01-06', 줄: [
+          { id: 'e1', 때: '09:05', 글: '연습 첫 자리', 부스: pick(0.05) },
+          { id: 'e2', 때: '09:50', 글: '연습 회사 가', 부스: pick(0.95), 누구: ['na'] },
+          { id: 'e3', 때: '11:05', 글: '연습 회사 나', 부스: pick(0.5), 누구: ['ga'] },
+          { id: 'e4', 때: '12:20', 글: '연습 회사 다', 부스: pick(0.7), 누구: ['na'] },
+          { id: 'e5', 때: '13:25', 글: '연습 회사 라', 부스: pick(0.3) },
+        ] },
+        { 날: '2027-01-07', 줄: [{ id: 'f1', 때: '09:50', 글: '연습 회사 마', 부스: pick(0.2) }, { id: 'f2', 때: '11:05', 글: '연습 회사 바', 부스: pick(0.6), 누구: ['na'] }] },
+      ],
+    };
+    const NOW = (ms) => { const Real = Date, off = ms - Real.now(); window.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(Real.now() + off); } static now() { return Real.now() + off; } }; };
+    const { page, context } = await t.phone({ width: 390, height: 844, hasTouch: true, timezoneId: 'America/Los_Angeles', init: NOW, initArg: Date.UTC(2027, 0, 6, 17, 20) });
+    await cold(page, '#/map');
+    await page.locator('.map-frame .map').first().waitFor();
+    await put(page, DAY);
+    const set = (w, seen) => page.evaluate(([a, b]) => { localStorage.setItem('ces2027.stopsWho.v1', JSON.stringify(a)); localStorage.setItem('ces2027.stopsSeen.v1', JSON.stringify(Object.fromEntries(b.map((id) => [id, true])))); }, [w, seen]);
+    const trip = async () => {
+      await cold(page, '#/trip');
+      await page.locator('.trip-row').first().waitFor();
+      return page.evaluate(() => ({ now: [...document.querySelectorAll('.trip-now-line')].map((x) => `${x.dataset.now} ${x.lastElementChild.textContent}`).join(' / '), marks: [...document.querySelectorAll('.trip-row[data-mark]')].map((x) => `${x.dataset.row}:${x.dataset.mark}`).join(' '), rows: [...document.querySelectorAll('.trip-row')].map((x) => x.dataset.row + (x.dataset.other ? '-' : '')).join(' '), who: document.querySelector('.trip-who')?.textContent || '', sub: [...document.querySelectorAll('.trip-row')].map((x) => x.querySelector('.prep-more')?.textContent || '') }));
+    };
+    await set('', ['e1']);
+    const a0 = await trip();
+    check(a0.marks === 'e1:지금 e2:다음' && /연습 회사 가 · 연습 나/.test(a0.now) && !a0.rows.includes('-') && a0.who === '' && a0.sub[1].startsWith('연습 나') && !/연습/.test(a0.sub[0]),
+      `일정·준비, 모두: 차례대로 다음이 서고 누구의 것인지 글로 보인다 ("${a0.now}")`);
+    await set('ga', ['e1']);
+    const a1 = await trip();
+    check(a1.marks === 'e1:지금 e3:다음' && /연습 회사 나 · 연습 가/.test(a1.now) && a1.rows === 'e1 e2- e3 e4- e5' && /연습 가 · 3곳 \(모두 5곳\)/.test(a1.who),
+      `일정·준비, 한 사람: 다음은 고른 사람의 것이고 다른 사람만의 줄은 옅다 (${a1.marks} · ${a1.rows} · "${a1.who}")`);
+    await t.shot(page, '390-who-일정준비');
+
+    // 길: 바로 앞 번호(e2)는 다른 사람만의 것이다. 길은 e1에서 떠나 e3에 닿는다.
+    const line = () => page.evaluate(() => {
+      const at = (id) => { const c = document.querySelector(`[data-pin="stop:${id}"] circle`); return [Number(c.getAttribute('cx')), Number(c.getAttribute('cy'))]; };
+      const pts = [...document.querySelectorAll('.route-order polyline')].flatMap((p) => p.getAttribute('points').trim().split(/\s+/).map((x) => x.split(',').map(Number)));
+      const near = (p) => ['e1', 'e2', 'e3', 'e4', 'e5'].map((id) => [id, Math.hypot(p[0] - at(id)[0], p[1] - at(id)[1])]).sort((a, b) => a[1] - b[1])[0];
+      return pts.length ? [near(pts[0]), near(pts.at(-1))].map(([id, m]) => `${id} ${Math.round(m)}m`) : [];
+    });
+    const goal = () => page.evaluate(() => [...document.querySelectorAll('.stops-part .stop-row[aria-current="true"]')].map((b) => b.dataset.stop).join());
+    await open(page, 1);
+    await until(page, async () => (await line()).length === 2);
+    const l1 = await line(), g1 = await goal();
+    check(g1 === 'e3' && /^e1 /.test(l1[0]) && /^e3 /.test(l1[1]), `지도의 길: 고른 사람의 앞 정류장에서 떠나 그 사람의 다음에 닿는다 (${l1.join(' → ')}, 다음 ${g1})`);
+    await page.locator('.chip-who', { hasText: '모두' }).click();
+    await until(page, async () => /^e2 /.test((await line())[1] || ''));
+    const l0 = await line();
+    check(/^e1 /.test(l0[0]) && /^e2 /.test(l0[1]), `지도의 길, 모두: 있던 대로 바로 앞 차례에서 떠난다 (${l0.join(' → ')})`);
+
+    // 길 안내 중의 「다음」: e3 다음 번호(e4)는 다른 사람만의 것이라 e5로 간다.
+    await page.locator('.chip-who', { hasText: '연습 가' }).click();
+    await page.getByRole('button', { name: '길 안내', exact: true }).first().click();
+    const then = page.getByRole('button', { name: /^다음 곳으로:/ });
+    await then.waitFor();
+    const to = await then.getAttribute('aria-label');
+    check(/연습 회사 라/.test(to), `길 안내의 「다음」도 고른 사람의 것이다 ("${to}")`);
+
+    await open(page, 2);
+    const w5 = await who(page), p5 = await page.evaluate(() => Number(document.querySelector('[data-pin="stop:f2"] circle').getAttribute('opacity')) < 0.5);
+    check(w5?.join('|') === '모두|연습 가*|연습 나' && p5, `고른 사람이 맡은 곳이 없는 날: 그 칩이 눌린 채 선다 (${w5?.join(' ')})`);
+
+    await cold(page, '#/map');
+    await until(page, async () => !!(await who(page)) && /e1/.test(await pins(page)));
+    const w6 = await who(page), p6 = await pins(page);
+    check(w6?.join('|') === '모두|연습 가*|연습 나' && /e2-/.test(p6), `날을 안 골라도: 번호가 옅으면 까닭을 말하는 사람 칩이 선다 (${w6?.join(' ')} · ${p6})`);
+    await t.shot(page, '390-who-날안고름');
+    await page.locator('.chip-who', { hasText: '모두' }).click();
+    await page.waitForTimeout(300);
+    const w7 = await who(page), p7 = await pins(page);
+    check(w7?.join('|') === '모두*|연습 가|연습 나' && !p7.includes('-'), `그 자리에서 「모두」로 풀린다 (${w7?.join(' ')} · ${p7})`);
+    await set('', []);
+    await cold(page, '#/map');
+    await until(page, async () => /e1/.test(await pins(page)));
+    check(await who(page) === null, '고른 사람이 없고 날도 안 골랐으면 칩이 없다(전과 같다)');
     await context.close();
   }
 
