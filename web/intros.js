@@ -72,8 +72,8 @@ const BY_BOOTH = {
   'CP-1035a@LVCC_CP': INTROS['0013000000FTWxJAAX'], // NXP(CP136과 다른 자리)
 };
 
-// 낱말에 붙은 괄호 앞에서 줄이 갈리지 않게 한다: 좁은 화면 · 큰 글자에서 「칩 / (반도체)을」이 되지 않는다(보이지 않는 이음 글자).
-const held = (line) => (line || '').replace(/(\S)\(/g, '$1\u2060(');
+// 낱말에 붙은 괄호 앞뒤에서 줄이 갈리지 않게 한다: 좁은 화면 · 큰 글자에서 「칩 / (반도체)을」이나 「칩(반도체) / 을」이 되지 않는다(보이지 않는 이음 글자).
+const held = (line) => (line || '').replace(/(\S)\(/g, '$1\u2060(').replace(/\)(?=\S)/g, ')\u2060');
 export const introOf = (id) => held(INTROS[id]);
 export const introIds = () => Object.keys(INTROS);
 export const introBooths = () => Object.keys(BY_BOOTH);
