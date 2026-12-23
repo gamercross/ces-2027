@@ -1681,6 +1681,7 @@ export async function render({ rest = [] } = {}) {
     const where = { by: 'gps', lat, lng, accuracy: Math.round(accuracy), campus: area ? area.c : near.k, inside: near.inside, meters: Math.round(near.meters), area: area ? { ko: area.ko, places: area.places, meters: Math.round(area.meters) } : null, at: Date.now(), ...(walk ? { follow: true } : {}) };
     const before = meShown;
     setWhere(where);
+    paintClear();
     acceptedFix = { lat, lng, accuracy, at: now };
     whereNote.textContent = !near.inside ? '캠퍼스 밖이다. 현장에 가면 다시 누른다.'
       : area ? 'GPS로 본 홀 · 건물은 짐작이다 (자리가 어림값이고 실내에서는 GPS가 흔들린다). 홀 안에서는 가까운 부스 번호를 적는다.'
@@ -1916,6 +1917,8 @@ export async function render({ rest = [] } = {}) {
   }
   let clearArmed = 0;
   let clearDays = 0; // 길이 남은 날 수(지우기 단추와 묻는 글에 적는다)
+  // 길이 없어도 마지막 위치가 남아 있으면 지울 것이 있다.
+  function paintClear() { trailClear.hidden = !Object.keys(trail.days).length && !getWhere(); }
   function paintTrail() {
     const { key, keys, now, today, list } = trailDay();
     const sum = trailSummary(list);
@@ -1929,7 +1932,7 @@ export async function render({ rest = [] } = {}) {
     trailButton.hidden = sum.n < 2;
     trailButton.textContent = `${today || !key ? '오늘 걸은 길' : `${day} 걸은 길`} ${showTrail ? '숨기기' : '보기'}`;
     trailButton.setAttribute('aria-pressed', showTrail ? 'true' : 'false');
-    trailClear.hidden = !Object.keys(trail.days).length;
+    paintClear();
     // 지우기는 고른 날만이 아니라 남은 날을 모두 지운다. 날이 둘 넘으면 단추가 며칠 치인지 말한다(날을 골라 보는 중에 그 하루만 지우는 줄 알고 누르지 않게).
     clearDays = keys.length;
     if (!clearArmed) trailClear.textContent = clearDays > 1 ? `걸은 길 지우기 · ${clearDays}일 치 모두` : '걸은 길 지우기';
@@ -1950,6 +1953,7 @@ export async function render({ rest = [] } = {}) {
     }
     clearTimeout(clearArmed);
     clearArmed = 0;
+    const walked = clearDays > 0;
     trail = { days: {}, cleared: Date.now() }; // 지운 때를 남긴다: 다른 지도가 그 전에 받아 둔 점을 뒤늦게 적지 못한다
     trailNew.length = 0;
     TRAIL_KEEP.held = 0;
@@ -1959,9 +1963,10 @@ export async function render({ rest = [] } = {}) {
     // 마지막 위치도 같이 지운다. 옮겨 가던 「나」도 멈춘다(안 멈추면 지운 자리가 화면에 남는다).
     if (meMove) { cancelAnimationFrame(meMove.raf); meMove = null; three?.moveMe(null); }
     acceptedFix = null;
-    if (dropWhere()) whereNote.textContent = following ? '마지막 위치도 지웠다. 따라가기가 켜져 있어 새 위치는 다시 남는다.' : '마지막 위치도 지웠다.';
+    if (dropWhere()) whereNote.textContent = `마지막 위치${walked ? '도' : '를'} 지웠다.${following ? ' 따라가기가 켜져 있어 새 위치는 다시 남는다.' : ''}`;
+    paintClear();
     drawMe();
-    trailText.textContent = '걸은 길을 지웠다.';
+    if (walked) trailText.textContent = '걸은 길을 지웠다.';
   });
   function stopFollow(note) {
     if (watchId != null) navigator.geolocation.clearWatch(watchId);
@@ -2072,6 +2077,7 @@ export async function render({ rest = [] } = {}) {
     if (!hit) return { hit: null, note: '그 부스를 찾지 못했다. 번호를 다시 본다.' };
     const from = meShown || myPoint(getWhere());
     setWhere({ by: 'booth', campus: placeBy.get(hit.place)?.c, place: hit.place, code: hit.code, x: hit.x, z: hit.z, at: Date.now() });
+    paintClear();
     return { hit, from, note: exact.length > 1 ? `같은 이름의 부스가 ${exact.length}곳 있어 첫 곳으로 맞췄다.` : exact.length ? (hit.official ? '부스 번호로 맞췄다. 자리는 정식 배치도의 것이다.' : '부스 번호로 맞췄다. 자리는 짐작이다.') : `그 번호는 자료에 없어 가장 가까운 ${hit.code}로 맞췄다.` };
   }
   // 숫자 부스 번호가 어느 홀의 것인가(공식 번호 범위). 범위 밖이거나 숫자가 아니면 null.

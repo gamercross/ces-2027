@@ -1356,8 +1356,10 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   const trailUse = mapSrc83.split('\n').filter((l) => /trail/i.test(l) && sends.test(l));
   const others = [];
   for (const f of swFiles.filter((x) => x.endsWith('.js') && !['views/map.js', 'motion.js', 'sw.js'].includes(x))) { const src = await readFile(join(dist, f), 'utf8').catch(() => ''); if (/trail\.v1/.test(src)) others.push(f); }
-  check(!/^import /m.test(moSrc) && !sends.test(moSrc) && !/localStorage|navigator\.|document\.|window\./.test(moSrc) && trailUse.length === 0 && mapSrc83.includes("save('trail.v1', trail)") && mapSrc83.includes("load('trail.v1', null)") && others.length === 0,
-    `위치 · 걸은 길을 밖으로 보내지 않는다: 셈 모듈(motion.js)은 불러오는 것도 보내는 것도 없고, 걸은 길은 폰 저장소(trail.v1)에만 적으며 다른 파일은 그것을 읽지 않는다 (${others.join(' ') || '없음'})`);
+  const storeTrail = (await readFile(join(dist, 'store.js'), 'utf8')).split('\n').filter((x) => /trail\.v1/.test(x)); // 있는지 묻기 · 전부 지운 때 남기기, 두 줄뿐
+  check(!/^import /m.test(moSrc) && !sends.test(moSrc) && !/localStorage|navigator\.|document\.|window\./.test(moSrc) && trailUse.length === 0 && mapSrc83.includes("save('trail.v1', trail)") && mapSrc83.includes("load('trail.v1', null)") && others.join() === 'store.js'
+    && storeTrail.length === 2 && storeTrail[0] === "export const hasTrail = () => Object.keys(load('trail.v1', null)?.days || {}).length > 0;" && storeTrail[1].trim() === "save('trail.v1', { days: {}, cleared: Date.now() });",
+    `위치 · 걸은 길을 밖으로 보내지 않는다: 셈 모듈(motion.js)은 불러오는 것도 보내는 것도 없고, 걸은 길은 폰 저장소(trail.v1)에만 적으며 다른 파일은 그것을 읽지 않는다 (store.js가 있는지 묻기와 전부 지운 때 남기기 두 줄만)`);
   // 누르기 전에는 위치를 묻지 않는다: 지켜보기를 거는 곳은 하나, 그것을 켜는 곳은 따라가기 단추와 길 안내 시작뿐.
   const asks = (mapSrc83.match(/watchPosition\(/g) || []).length, starts = (mapSrc83.match(/startFollow\(\)/g) || []).length;
   let askers = 0;
@@ -1520,6 +1522,9 @@ check(cats.groups.length === 7 && ['stu', 'job', 'ret', 'mid'].every((k) => cats
   Object.defineProperty(globalThis, 'sessionStorage', { value: ss, configurable: true });
   const { clearMine } = await import('../web/store.js');
   const cleared = clearMine();
+  // 걸은 길 칸에는 지운 때 하나만 남는다(다른 창이 앞의 점을 다시 적지 못하게). 아래에서는 그 칸을 빼고 센다.
+  check(/^\{"days":\{\},"cleared":\d+\}$/.test(ls.getItem('ces2027.trail.v1')), '이 폰의 내 자료 지우기: 걸은 길 칸에 지운 때 하나만 남고 길과 위치는 없다');
+  ls.removeItem('ces2027.trail.v1');
   const settingsJs2 = await readFile(join(dist, 'views/settings.js'), 'utf8');
   const mineFn = settingsJs2.slice(settingsJs2.indexOf('function mineRow'), settingsJs2.indexOf('// 후기(R65)'));
   const storageFn = settingsJs2.slice(settingsJs2.indexOf('function storageRow'), settingsJs2.indexOf('// 일기 전부와 폰에 있는 대화를'));
