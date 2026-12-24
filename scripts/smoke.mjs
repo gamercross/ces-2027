@@ -2295,13 +2295,13 @@ if (await exists('data/meta.json')) {
       const lost = all.filter((r) => !booths.has(r.부스)).map((r) => r.부스);
       const n = [doc.ex.filter((r) => IN.introOf(r[0])).length, doc.ex.filter((r) => !IN.introOf(r[0]) && r[4]).length, doc.ex.filter((r) => !IN.introOf(r[0]) && !r[4]).length];
       check(gone.length === 0 && IN.introIds().every((id) => IN.introOf(id).length <= 50), `한 줄 소개(R93): 열쇠가 모두 전시사 자료에 있다 (소개 ${n[0]} · 분야만 ${n[1]} · 갈래도 없음 ${n[2]})`);
-      // 차례의 한 줄 소개: 부스 번호로 찾는 줄은 차례에 있고 자료에 없는 부스이며, 여럿이 같이 쓰는 부스에서 어느 회사인지 모르면 비어 있다.
+      // 차례의 한 줄 소개: 부스 번호로 찾는 줄은 모두 자료에 없는 부스이고, 차례에서 자료에 없는 부스는 모두 그 줄이 있다. 여럿이 같이 쓰는 부스에서 어느 회사인지 모르면 비어 있다.
       const at = (b) => doc.ex.filter((r) => r[7].includes(b));
       const told = all.filter((r) => IN.stopIntro(r.글, at(r.부스), r.부스)), extra = IN.introBooths();
       // 폰에 넣은 동선은 같은 부스를 다른 이름으로 적을 수 있다: 이름 뒤에 말을 붙여도 소개 수가 같다.
       const renamed = all.filter((r) => IN.stopIntro(`${r.글} 연습`, at(r.부스), r.부스));
       const guess = all.filter((r) => at(r.부스).length > 1 && !IN.companyAt(r.글, at(r.부스)) && IN.stopIntro(r.글, at(r.부스), r.부스));
-      check(extra.every((b) => all.some((r) => r.부스 === b) && IN.stopIntro('', [], b).length <= 35 && IN.stopIntro('', [], b).length > 0) && guess.length === 0 && renamed.length === told.length && IN.stopIntro('IonQ', [], '없는 부스') === '' && IN.stopIntro('IonQ', []) === '' && IN.stopIntro('', [], 'constructor') === '',
+      check(lost.every((b) => extra.includes(b)) && extra.every((b) => !booths.has(b) && IN.stopIntro('', [], b).length <= 35 && IN.stopIntro('', [], b).length > 0) && guess.length === 0 && renamed.length === told.length && IN.stopIntro('IonQ', [], '없는 부스') === '' && IN.stopIntro('IonQ', []) === '' && IN.stopIntro('', [], 'constructor') === '',
         `차례의 한 줄 소개(R93): ${all.length}곳 가운데 ${told.length}곳, 이름을 달리 적은 동선도 ${renamed.length}곳. 어느 회사인지 모르는 부스는 비운다`);
       lines.push(`앱에 든 차례 | 자료에 없는 부스 번호 ${lost.length}개: ${lost.join(' · ') || '없음'} (화면이 「자리는 짐작」이라고 말한다)`);
     }
@@ -2310,7 +2310,7 @@ if (await exists('data/meta.json')) {
     const [d] = TL.tripDays({ info: null, stops: [{ 날: '2027-01-06', 줄: [{ id: 'a', 글: '가' }, { id: 'b', 글: '나' }] }], folds: [{ id: 'f', 날: '2027-01-06', 제목: '제목', 줄: [{ 때: '08:00', 글: '라' }] }] });
     check(d.order.map((r) => r.no + r.id).join() === '1a,2b' && d.rows.map((r) => r.글).join() === '라' && d.notes.length === 0, '일정 한 줄기(R93): 때가 없는 차례는 따로 서고, 그 날 적어 둔 일정은 접히지 않고 때 차례로 선다');
   }
-  // 가기 전 준비(#/prep): 기본 목록 22줄 · 내 목록 검사 · HTML 미사용 · 밖으로 보내는 코드 없음.
+  // 가기 전 준비(#/prep): 기본 목록 24줄 · 내 목록 검사 · HTML 미사용 · 밖으로 보내는 코드 없음.
   {
     const PR = await import('../web/prep.js');
     const c0 = PR.prepCounts(PR.DEFAULT_PREP, [], {});
@@ -2324,12 +2324,12 @@ if (await exists('data/meta.json')) {
       PR.parsePrepList('{"이름":"시험","묶음":[{"id":"g","제목":"묶음","줄":[{"id":"a","글":"' + '가'.repeat(40000) + '"}]}]}'),
       PR.parsePrepList(JSON.stringify({ 이름: '많음', 묶음: [{ id: 'g', 제목: '묶음', 줄: Array.from({ length: 201 }, (_, i) => ({ id: `r${i}`, 글: '줄' })) }] })),
     ];
-    check(PR.DEFAULT_PREP.묶음.length === 3 && c0.total === 22 && c0.left === 22 && c5.total === 23 && c5.done === 3 && c5.left === 20
+    check(PR.DEFAULT_PREP.묶음.length === 3 && c0.total === 24 && c0.left === 24 && c5.total === 25 && c5.done === 3 && c5.left === 22
       && good.ok && good.count === 1 && !('비공개' in good.doc) && !('만든_이' in good.doc) && !('출처' in good.doc.묶음[0].줄[0])
       && bads.every((r) => !r.ok && typeof r.error === 'string' && r.error.length > 0 && !r.error.includes('\n'))
       && !/innerHTML|outerHTML|insertAdjacentHTML|fetch\(|XMLHttpRequest|sendBeacon|WebSocket/.test(prepS + prepViewS)
       && swFiles.includes('prep.js') && swFiles.includes('views/prep.js'),
-      '가기 전 준비(챙길 것): 기본 목록 3묶음 22줄 · 모르는 칸 무시 · 틀린 꼴(빈 칸 · JSON 아님 · 묶음 없음 · 글 없음 · 100KB 넘음 · 200줄 넘음) 한 줄 거절 · HTML로 그리지 않고 밖으로 보내지 않으며 오프라인 목록에 담긴다');
+      '가기 전 준비(챙길 것): 기본 목록 3묶음 24줄 · 모르는 칸 무시 · 틀린 꼴(빈 칸 · JSON 아님 · 묶음 없음 · 글 없음 · 100KB 넘음 · 200줄 넘음) 한 줄 거절 · HTML로 그리지 않고 밖으로 보내지 않으며 오프라인 목록에 담긴다');
 
     // 남은 날 · 다음 할 것 셋 · 접는 갈래(일정 · 말하기 · 참관 · 정해진것) · 공식 날짜로 만든 기본 일정.
     const groups = [{ id: 'g', 제목: '묶음', 줄: [
