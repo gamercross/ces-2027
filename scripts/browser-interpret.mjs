@@ -11,7 +11,7 @@ const WANT = {
   프랑스어: '프랑스어로 말하는 사람과 이야기하게 실시간 통역을 열어 줘. 나는 한국어로 말하고, 상대는 프랑스어로 말해.',
   '다른 말': '다른 말을 쓰는 사람과 이야기하게 실시간 통역을 열어 줘. 나는 한국어로 말해. 상대의 말은 카드에서 내가 고를게.',
 };
-const WEAK = '신호가 약해 안 되면 아이폰 「번역」 앱 → 대화를 쓴다.';
+const WEAK = '인터넷이 안 되면 아이폰 「번역」 앱 → 대화를 쓴다.';
 const NOT_OPEN = '앱이 안 열리거나 글 칸이 비면 클로드 앱을 직접 열어 새 채팅에 붙여 넣는다.';
 
 await run({ title: 'interpret' }, async (t) => {
@@ -70,19 +70,19 @@ await run({ title: 'interpret' }, async (t) => {
 
   check((await page.locator('.interpret-page .head .note').textContent()).startsWith('클로드를 열어 실시간 통역을 시작한다.'), '머리 글은 본 만큼만 말한다("클로드를 열어 … 시작한다")');
 
-  // 2-1. 약한 신호에 쓸 "번역 앱" 줄: 상태 줄 바로 아래에 하나만, 누르기 전후 모두 첫 화면에 (사파리의 위아래 막대가 있는 390x664에서도)
+  // 2-1. 인터넷이 안 될 때 쓸 "번역 앱" 줄: "클로드 열기"보다 위에 하나만, 누르기 전후 모두 첫 화면에 (사파리의 위아래 막대가 있는 390x664에서도)
   const first = () => page.evaluate((weak) => {
     const lines = [...document.querySelectorAll('.interpret-page p')].filter((n) => n.textContent === weak);
     const tabs = document.querySelector('.tabs').getBoundingClientRect().top;
     const status = document.querySelector('.interpret-page [role="status"]');
     const bottom = (n) => (n ? Math.round(n.getBoundingClientRect().bottom) : null);
-    return { count: lines.length, under: !!lines[0] && status.nextElementSibling === lines[0], line: bottom(lines[0]), status: bottom(status), open: bottom(document.querySelector('.interpret-page a')), tabs: Math.round(tabs), said: status.textContent };
+    return { count: lines.length, above: !!lines[0] && bottom(lines[0]) <= document.querySelector('.interpret-page a').getBoundingClientRect().top, line: bottom(lines[0]), status: bottom(status), open: bottom(document.querySelector('.interpret-page a')), tabs: Math.round(tabs), said: status.textContent };
   }, WEAK);
-  const fitsFirst = (v) => v.count === 1 && v.under && v.line <= v.tabs && v.open <= v.tabs;
+  const fitsFirst = (v) => v.count === 1 && v.above && v.line <= v.tabs && v.open <= v.tabs;
   for (const height of [844, 664]) {
     await page.setViewportSize({ width: 390, height });
     const v = await first();
-    check(fitsFirst(v), `390x${height} 누르기 전: "번역 앱" 줄이 상태 줄 바로 아래 하나만, 첫 화면에 있다 (${JSON.stringify({ ...v, said: undefined })})`);
+    check(fitsFirst(v), `390x${height} 누르기 전: "번역 앱" 줄이 "클로드 열기" 위에 하나만, 첫 화면에 있다 (${JSON.stringify({ ...v, said: undefined })})`);
   }
   // 2-2. 누른 뒤: 앱이 안 열릴 때 할 일이 누른 자리에 보인다
   await tap(ctx);

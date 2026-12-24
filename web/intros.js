@@ -20,7 +20,7 @@ const INTROS = {
   '001Pp00001NY3PpIAL': '신발에 감지 장치를 넣는 한국 회사', // Shoealls Co., Ltd
   '0014V00003Tg90QQAR': '누워서 쓰는 온열 · 마사지 기기로 알려진 한국 회사', // Ceragem
   '001Pp00000R9bglIAB': '강아지 모양 돌봄 로봇을 만드는 미국 회사', // Tombot, Inc.
-  // 아래는 12/23에 회사 공식 누리집을 열어 읽고 쓴 줄이다(35자 안쪽). 읽지 못했거나 어느 회사인지 헷갈린 곳은 넣지 않았다.
+  // 아래는 12/23에 회사 공식 누리집을 열어 읽고 쓴 줄이다(35자 안쪽. NXP만 누리집이 열리지 않아 미국 증권거래위원회 회사 등록 정보로 썼다). 읽지 못했거나 어느 회사인지 헷갈린 곳은 넣지 않았다.
   '001Pp00001TRnBZIA1': '빛을 써서 상온에서 도는 양자 장비를 만드는 회사', // Quantum Computing Inc.
   '001Pp00002ImyGIIAZ': '빛으로 계산하는 양자컴퓨터를 개발하는 일본 회사', // OptQC Corp.
   '001Pp00002REbYfIAL': '양자 기술을 산업에 쓰이게 하려는 일본의 단체', // Q-STAR
@@ -57,23 +57,26 @@ const INTROS = {
   '001Pp00002JbT3wIAF': '로봇과 로봇을 움직이는 AI를 만드는 중국 회사', // Simplexity Robotics
   '00130000008RshUAAS': '블루투스 같은 무선 통신 칩을 만드는 노르웨이 회사', // Nordic Semiconductor
   '001Pp00000It00EIAR': '커튼 · 문 잠금 · 스위치를 움직이는 집 안 기기 회사', // SwitchBot. Inc.
+  '0013000000FTWxJAAX': '반도체 칩을 만드는 네덜란드 회사', // NXP Semiconductors. 누리집이 열리지 않아 미국 증권거래위원회에 올라온 회사 등록 정보로 확인했다
 };
 
-// 앱에 든 차례(web/ourroute.js)에 있지만 CES 자료에는 그 부스 번호가 없는 회사. 회사 id로 찾을 수 없어 차례에 적힌 이름 그대로를 열쇠로 쓴다(위와 같은 날 · 같은 방법으로 쓴 줄).
-const BY_NAME = {
-  IonQ: '양자컴퓨터를 만드는 회사',
-  'Multiverse Computing': INTROS['001Pp00000fAaSWIA0'],
-  Teradar: '날씨가 나빠도 앞을 보는 자동차용 감지기를 만드는 회사',
-  충남대학교: '대전에 있는 종합대학교',
-  FANUC: '공장 로봇과 공장 기계의 제어 장치를 만드는 일본 회사',
-  'Naqi Logix': '얼굴의 작은 움직임으로 기기를 다루는 이어폰 회사',
+// 들를 곳이지만 CES 자료에는 그 부스 번호가 없는 회사. 회사 id로 찾을 수 없어 부스 번호로 찾는다(위와 같은 날 · 같은 방법으로 쓴 줄).
+// 이름으로 찾지 않는다: 폰에 넣은 동선(R85)은 같은 회사를 다른 말로 적을 수 있다(「IonQ」 · 「IonQ 연습」). 부스 번호는 앱에 든 차례와 같다.
+const BY_BOOTH = {
+  'FT-04@FONT': '양자컴퓨터를 만드는 회사', // IonQ
+  'FL-11@FONT': INTROS['001Pp00000fAaSWIA0'], // Multiverse Computing
+  'FL-14@FONT': '날씨가 나빠도 앞을 보는 자동차용 감지기를 만드는 회사', // Teradar
+  '35335@LVCC_S2': '대전에 있는 종합대학교', // 충남대학교
+  '40008l@LVCC_S3': '공장 로봇과 공장 기계의 제어 장치를 만드는 일본 회사', // FANUC
+  '54123r@VEN_AD': '얼굴의 작은 움직임으로 기기를 다루는 이어폰 회사', // Naqi Logix
+  'CP-1035a@LVCC_CP': INTROS['0013000000FTWxJAAX'], // NXP(CP136과 다른 자리)
 };
 
-// 낱말에 붙은 괄호 앞에서 줄이 갈리지 않게 한다: 좁은 화면 · 큰 글자에서 「칩 / (반도체)을」이 되지 않는다(보이지 않는 이음 글자).
-const held = (line) => (line || '').replace(/(\S)\(/g, '$1\u2060(');
+// 낱말에 붙은 괄호 앞뒤에서 줄이 갈리지 않게 한다: 좁은 화면 · 큰 글자에서 「칩 / (반도체)을」이나 「칩(반도체) / 을」이 되지 않는다(보이지 않는 이음 글자).
+const held = (line) => (line || '').replace(/(\S)\(/g, '$1\u2060(').replace(/\)(?=\S)/g, ')\u2060');
 export const introOf = (id) => held(INTROS[id]);
 export const introIds = () => Object.keys(INTROS);
-export const introNames = () => Object.keys(BY_NAME);
+export const introBooths = () => Object.keys(BY_BOOTH);
 
 // 정류장(동선의 한 줄)이 어느 회사인가: 그 부스에 회사가 하나면 그 회사, 여럿이 같이 쓰면 이름의 첫 낱말이 든 회사가 딱 하나일 때만. 아니면 null(짐작하지 않는다).
 // list는 그 부스의 전시사 줄들([id, 이름, …]).
@@ -84,8 +87,8 @@ export function companyAt(name, list) {
   return hit.length === 1 ? hit[0] : null;
 }
 
-// 정류장의 한 줄 소개. 회사를 알면 그 회사의 줄, 그 부스가 자료에 아예 없으면 이름으로 찾은 줄. 여럿이 같이 쓰는 부스라 어느 회사인지 모르면 비운다.
-export function stopIntro(name, list) {
+// 정류장의 한 줄 소개. 회사를 알면 그 회사의 줄, 그 부스가 자료에 아예 없으면 부스 번호로 찾은 줄. 여럿이 같이 쓰는 부스라 어느 회사인지 모르면 비운다.
+export function stopIntro(name, list, booth) {
   const firm = companyAt(name, list);
-  return firm ? introOf(firm[0]) : list?.length ? '' : held(Object.hasOwn(BY_NAME, name) ? BY_NAME[name] : '');
+  return firm ? introOf(firm[0]) : list?.length ? '' : held(Object.hasOwn(BY_BOOTH, booth) ? BY_BOOTH[booth] : '');
 }

@@ -91,6 +91,8 @@ export function floorOn(way, s) {
   for (const l of way?.legs || []) { if (l.kind === 'rise' || l.kind === 'door') continue; run += metersOf(l.pts); if (l.surface && run > s) return l.surface; }
   return [...(way?.legs || [])].reverse().find((l) => l.surface)?.surface || null;
 }
+// 남은 길에 그을 줄이 하나도 없고 모르는 사이만 남았나: 그러면 거리도 「도착」도 말할 것이 없다(R89). 다 온 끝(10m 안)은 뺀다.
+export const noLine = (way, gone = 0) => !!way && way.legs.some((l) => l.kind === 'gap') && way.meters - gone >= 10 && !cutAt(way, gone).rest.length;
 // 온 만큼(s)에서 줄을 둘로: { past: [줄], rest: [줄] }
 export function cutAt(way, s) {
   const past = [], rest = [];

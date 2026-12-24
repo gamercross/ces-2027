@@ -200,7 +200,7 @@ check(fixProblem(null, { lat: 36.1324, lng: -115.1523, accuracy: 80, at: 1000 })
   `홀 입구 짐작 자료: 공식 지도 출처 ${paths.read}, 홀 ${Object.keys(paths.halls).length}곳`);
   // 걸어가는 길(R89): 지어낸 부스(홀마다 가로 6m · 세로 3m 칸을 통로 3m로 늘어놓은 것)로 본다. 잣대는 따로 짠 scripts/wayfind-lib.mjs.
   const { findWay, floorAt, makeWorld } = await import('../web/wayfind.js');
-  const { cutAt, floorOn, linesOf, progress, rideOf, stepsOf } = await import('../web/wayview.js');
+  const { cutAt, floorOn, linesOf, noLine, progress, rideOf, stepsOf } = await import('../web/wayview.js');
   const { cross, judgeOf, sum } = await import('./wayfind-lib.mjs');
   const { inside, layout } = await import('../web/geo.js');
   const osm = await json('data/osm-map.json'), L = layout(placesAll), boxes = new Map();
@@ -257,6 +257,11 @@ check(fixProblem(null, { lat: 36.1324, lng: -115.1523, accuracy: 80, at: 1000 })
     const bad = trips.filter(({ to, way }) => { const holes = way.legs.filter((l) => l.kind === 'gap'); return !way.legs.some((l) => l.kind === 'road' && l.known) || holes.length !== 1 || long(holes[0]) > 40 || !doors.some((d) => far(d, holes[0].pts.at(-1)) < 1) || way.meters > 3 * far(way.legs[0].pts[0], to.at); });
     const climb = findWay(world, mid('WYNN_L'), mid('WYNN_C'));
     check(!bad.length && climb.legs.some((l) => l.kind === 'rise') && climb.legs.every((l) => l.kind !== 'road'), `윈 회의장에서 나가는 길: 적힌 문으로 나가 바깥 길로 이어진다(${trips.map(({ way }) => `${Math.round(way.meters)}m`).join(' · ')}). 방에서 문까지는 모르는 사이로 남기고, 두 층은 건물 안에서 오르내린다`);
+  }
+  {
+    const gapLeg = { kind: 'gap', pts: [[0, 0], [0, 800]], known: false }, walkLeg = { kind: 'walk', pts: [[0, 0], [0, 100]], known: true };
+    const only = { legs: [gapLeg], meters: 800 }, tail = { legs: [walkLeg, { ...gapLeg, pts: [[0, 100], [0, 400]] }], meters: 400 };
+    check(noLine(only) && !noLine(only, 795) && !noLine(tail) && noLine(tail, 100) && !noLine({ legs: [walkLeg], meters: 100 }, 100) && !noLine(null), '길 안내: 남은 길에 그을 줄이 없고 모르는 사이만 남으면 거리 · 「도착」을 말하지 않는다(끝이 모르는 사이인 길은 그 사이에 들어선 뒤부터)');
   }
   // 루프(테슬라가 다니는 굴)는 걷는 길도 문의 근거도 아니다: 걷는 길 자료에 한 토막도 없고, 굴이 건물 둘레 밑을 지나는 자리에 문이 서지 않는다.
   {
@@ -698,7 +703,7 @@ check(!!version && sw.includes(JSON.stringify(version.v)) && !sw.includes('__VER
   check(good.failed === '' && good.held === 'a.js,b.js' && /이 판의 파일이 아니다: b\.js/.test(mixed.failed) && mixed.held === null && /못 받았다: b\.js/.test(missing.failed) && missing.held === null && inUse.failed !== '' && inUse.held === 'old',
     `서비스 워커: 받은 파일이 모두 이 판의 것일 때만 담는다. 하나라도 옛 파일이 섞였거나 못 받았으면 하나도 담지 않고 실패로 끝내고(다음에 다시 담는다), 쓰고 있는 담음은 건드리지 않는다 (섞임 "${mixed.failed}")`);
 }
-const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'tokens.js', 'frame.js', 'core.js', 'core.wasm', 'qr.js', 'route.js', 'prep.js', 'views/prep.js', 'map3d.js', 'views/card.js', 'views/got.js', 'views/record.js', 'photo.js', 'photo-store.js', 'idb.js', 'handoff.js', 'views/interpret.js', 'cardcode.js', 'cardface.js', 'cardfile.js', 'cardstage.js', 'cardkeep.js', 'card.css', 'views/plan.js', 'plancard.js', 'people-ui.js', 'views/rec.js', 'views/map.js', 'mapfind.js', 'views/list.js', 'exlist.js', 'halfday.js', 'hallgroups.js', 'bands.js', 'views/settings.js', 'views/diary.js', 'views/days.js', 'views/listen.js', 'views/talk.js', 'talk.js', 'speech.js', 'talk-ui.js', 'audio-store.js', 'share.js', 'colors.js', 'days.js', 'recommend.js', 'guide.js', 'alerts.js', 'notify.js', 'diary.js', 'locate.js', 'maps.js', 'data/places.json', 'data/booth-spots.json', 'data/info.json', 'version.json', 'manifest.webmanifest', 'icon/icon-192.png'];
+const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'tokens.js', 'frame.js', 'core.js', 'core.wasm', 'qr.js', 'route.js', 'prep.js', 'views/prep.js', 'map3d.js', 'views/card.js', 'views/got.js', 'views/record.js', 'record-mine.js', 'photo.js', 'photo-store.js', 'idb.js', 'handoff.js', 'views/interpret.js', 'cardcode.js', 'cardface.js', 'cardfile.js', 'cardstage.js', 'cardkeep.js', 'card.css', 'views/plan.js', 'plancard.js', 'people-ui.js', 'views/rec.js', 'views/map.js', 'mapfind.js', 'views/list.js', 'exlist.js', 'halfday.js', 'hallgroups.js', 'bands.js', 'views/settings.js', 'views/diary.js', 'views/days.js', 'views/listen.js', 'views/talk.js', 'talk.js', 'speech.js', 'talk-ui.js', 'audio-store.js', 'share.js', 'colors.js', 'days.js', 'recommend.js', 'guide.js', 'alerts.js', 'notify.js', 'diary.js', 'locate.js', 'maps.js', 'data/places.json', 'data/booth-spots.json', 'data/info.json', 'version.json', 'manifest.webmanifest', 'icon/icon-192.png'];
 // 디자인 토큰: tokens.css가 값의 원본이고, 지도 코드가 쓰는 tokens.js의 기본값이 한 글자도 다르지 않아야 한다.
 // 화면 파일(app.css · views · 지도 코드)이 색을 직접 적지 않는 것도 본다 (design.md).
 {
@@ -1356,8 +1361,10 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   const trailUse = mapSrc83.split('\n').filter((l) => /trail/i.test(l) && sends.test(l));
   const others = [];
   for (const f of swFiles.filter((x) => x.endsWith('.js') && !['views/map.js', 'motion.js', 'sw.js'].includes(x))) { const src = await readFile(join(dist, f), 'utf8').catch(() => ''); if (/trail\.v1/.test(src)) others.push(f); }
-  check(!/^import /m.test(moSrc) && !sends.test(moSrc) && !/localStorage|navigator\.|document\.|window\./.test(moSrc) && trailUse.length === 0 && mapSrc83.includes("save('trail.v1', trail)") && mapSrc83.includes("load('trail.v1', null)") && others.length === 0,
-    `위치 · 걸은 길을 밖으로 보내지 않는다: 셈 모듈(motion.js)은 불러오는 것도 보내는 것도 없고, 걸은 길은 폰 저장소(trail.v1)에만 적으며 다른 파일은 그것을 읽지 않는다 (${others.join(' ') || '없음'})`);
+  const storeTrail = (await readFile(join(dist, 'store.js'), 'utf8')).split('\n').filter((x) => /trail\.v1/.test(x)); // 있는지 묻기 · 전부 지운 때 남기기, 두 줄뿐
+  check(!/^import /m.test(moSrc) && !sends.test(moSrc) && !/localStorage|navigator\.|document\.|window\./.test(moSrc) && trailUse.length === 0 && mapSrc83.includes("save('trail.v1', trail)") && mapSrc83.includes("load('trail.v1', null)") && others.join() === 'store.js'
+    && storeTrail.length === 2 && storeTrail[0] === "export const hasTrail = () => Object.keys(load('trail.v1', null)?.days || {}).length > 0;" && storeTrail[1].trim() === "save('trail.v1', { days: {}, cleared: Date.now() });",
+    `위치 · 걸은 길을 밖으로 보내지 않는다: 셈 모듈(motion.js)은 불러오는 것도 보내는 것도 없고, 걸은 길은 폰 저장소(trail.v1)에만 적으며 다른 파일은 그것을 읽지 않는다 (store.js가 있는지 묻기와 전부 지운 때 남기기 두 줄만)`);
   // 누르기 전에는 위치를 묻지 않는다: 지켜보기를 거는 곳은 하나, 그것을 켜는 곳은 따라가기 단추와 길 안내 시작뿐.
   const asks = (mapSrc83.match(/watchPosition\(/g) || []).length, starts = (mapSrc83.match(/startFollow\(\)/g) || []).length;
   let askers = 0;
@@ -1394,12 +1401,16 @@ check(missing.length === 0 && gone.length === 0, `서비스 워커가 담아 둘
   const frontWords = ['날마다 쓸 시간', '내 일정', '추천', '길 안내', '이벤트 부스', '명함 알림', '듣기', '녹음 알림', '대화 칸'];
   check(wantNos.every((no) => reqNos.includes(no)) && !reqNos.includes('R25') && !reqNos.includes('R39') && frontWords.every((w) => frontText.includes(w)) && Object.keys(BD.objectMap.objects).length >= 20 && BD.usecases.length >= 7 && BD.usecases.every((u) => !u.prop), `보드에 깊게 4 ~ 7이 보인다: 앞면 두 장에 낱말 ${frontWords.length}개, 뒷면에 요구 ${reqNos.length}개(R18 ~ R31(R25 · R29 ~ R31 제외) · R40 · R41, 지운 요구는 없다) · 객체 ${Object.keys(BD.objectMap.objects).length}개 · 순서도 ${BD.usecases.length}개`);
   const guide = await readFile(join(dist, 'testers/index.html'), 'utf8').catch(() => '');
-  const guideWords = ['홈 화면에 추가', '비행기 모드', '켜기', '폰 안에서만', '폰의 음성 인식 서비스', '명함 QR', '기본 카메라', '첫 화면', '안드로이드 크롬', '아이폰 사파리', '이름과 연락처는 적지 않는다', '일정은 바뀔 수 있', 'data-copy'];
-  check(guideWords.every((w) => guide.includes(w)) && !/<input|<form|type="email"|type="tel"/.test(guide) && guide.includes('href="../app.css"'), `테스터 안내가 /testers/에 있다: 확인할 것 여덟 · 폰 둘 · 복사할 글, 이름과 연락처를 받는 칸이 없다`);
+  const guideWords = ['홈 화면에 추가', '비행기 모드', '내 기록', '만난 사람', '이 폰의 내 자료 지우기', '되돌리기', '명함 QR', '기본 카메라', '첫 화면', '안드로이드 크롬', '아이폰 사파리', '이름과 연락처는 적지 않는다', '일정은 바뀔 수 있', 'data-copy'];
+  check(guideWords.every((w) => guide.includes(w)) && !/<input|<form|type="email"|type="tel"/.test(guide) && guide.includes('href="../app.css"') && !/설정 탭의|일기 탭|갈 곳 탭|홈의/.test(guide), `테스터 안내가 /testers/에 있다: 확인할 것 열 · 폰 둘 · 복사할 글, 이름과 연락처를 받는 칸이 없고 뺀 화면(설정 · 일기 · 갈 곳 탭 · 홈)을 가리키지 않는다`);
   // 안내에 적은 단추 · 글귀가 앱에 그대로 있는지 (앱의 글이 바뀌면 안내도 고친다).
-  const appText = (await Promise.all(['views/settings.js', 'setrows.js', 'views/card.js', 'cardstage.js', 'views/map.js', 'views/listen.js', 'views/diary.js', 'views/talk.js', 'talk-ui.js', 'app.js', 'offline.js', 'index.html'].map((f) => readFile(join(dist, f), 'utf8')))).join('\n');
-  const labels = ['명함부터 만든다', '명함 만들기', '명함 고치기 끝', '지도로', '보여 주기', 'QR만 크게', '내려받기', '명함 고치기', '인터넷 없이', '다 담았다', '켜기', '켜져 있다', '가까운 부스 번호', '맞추기', '크게 띄우기', '읽어 주기', '이 폰에서 되는 것', '이 폰에서는 안 됨', '받아쓰기를 어디서 하나', '알겠다 · 이 길로 한다', '그만둔다', '상대에게 알렸다 · 듣기 시작', '알렸다 · 듣기 시작', '손으로 적기', '줄 넣기', '멈추고 일기 초안 만들기', '적은 것으로 초안 만들기', '일기 초안 다듬기', '나누기', '말한 사람 바꾸기', '초안 만들기', '폰에 남기기', '녹음 듣기', '새 판이 있다'];
+  const appText = (await Promise.all(['setrows.js', 'views/card.js', 'cardstage.js', 'views/map.js', 'views/find.js', 'views/record.js', 'views/got.js', 'views/interpret.js', 'record-mine.js', 'people-ui.js', 'cardkeep.js', 'offline.js', 'index.html'].map((f) => readFile(join(dist, f), 'utf8')))).join('\n');
+  const labels = ['명함 만들기', '명함 고치기 끝', '지도로', '보여 주기', 'QR만 크게', '내려받기', '명함 고치기', '다 담았다', '새 판이 있다', '전체 지도 보기', '내가 고른 회사', '갈 회사 고르기', '더 보기', '구글맵으로 길 찾기', '되돌리기', '☆ 고르기', '★ 고름 · 빼기', '길 안내 시작', '차례', '맞추기', '따라가기 켜기', '걸은 길 지우기', '기록 쓰기', '폰에 남기기', '이 기록 지우기', '사진을 넣거나 한 칸은 적는다.', '기록 옮기기', '파일로 받기', '만난 사람', '이 폰의 내 자료 지우기', '한 번 더 누르면 모두 지운다', '연락처에 저장', '글자 크기', '클로드 열기', '통역 · 말로 이야기하기'];
   const missingLabels = labels.filter((l) => !appText.includes(l) || !guide.includes(l.replace(/&/g, '&amp;')));
+  // 내 기록 맨 아래(지우기 · 만난 사람): 보내기 묶음에는 만난 사람이 안 들고, "파일로 받기"에만 든다. 지우면 켜 둔 지도도 들고 있던 길을 버린다.
+  const mineSrc = await readFile(join(dist, 'record-mine.js'), 'utf8'), storeSrc = await readFile(join(dist, 'store.js'), 'utf8'), mapSrc2 = await readFile(join(dist, 'views/map.js'), 'utf8'), bundleSrc = await readFile(join(dist, 'diary.js'), 'utf8');
+  check(/dropAllAudio\(/.test(mineSrc) && /clearMine\(/.test(mineSrc) && /people: getPeople\(\)/.test(mineSrc) && !/people/i.test(bundleSrc) && !/fetch\(|sendBeacon|innerHTML/.test(mineSrc) && /ces-wiped/.test(storeSrc) && /ces-wiped/.test(mapSrc2) && /dropWhere\(\)/.test(mapSrc2),
+    '내 기록 맨 아래: 만난 사람은 "파일로 받기"에만 들고 보내기 묶음에는 없다. 지우면 녹음 · 사진 칸과 폰의 내 자료를 같이 비우고 켜 둔 지도에도 알린다');
   check(missingLabels.length === 0, `테스터 안내에 적은 단추와 글귀 ${labels.length}개가 앱과 안내에 그대로 있다 (없는 것: ${missingLabels.join(' / ') || '없음'})`);
   const daysJs = await readFile(join(dist, 'views/days.js'), 'utf8');
   const planJs = await readFile(join(dist, 'views/plan.js'), 'utf8');
@@ -1542,6 +1553,9 @@ check(cats.groups.length === 7 && ['stu', 'job', 'ret', 'mid'].every((k) => cats
     setNav({ id: 'stop:x', key: 'LVCC_N|1' }); // 아래에서 "내 자료 지우기"가 같이 지우는지 본다
   }
   const cleared = clearMine();
+  // 걸은 길 칸에는 지운 때 하나만 남는다(다른 창이 앞의 점을 다시 적지 못하게). 아래에서는 그 칸을 빼고 센다.
+  check(/^\{"days":\{\},"cleared":\d+\}$/.test(ls.getItem('ces2027.trail.v1')), '이 폰의 내 자료 지우기: 걸은 길 칸에 지운 때 하나만 남고 길과 위치는 없다');
+  ls.removeItem('ces2027.trail.v1');
   const settingsJs2 = await readFile(join(dist, 'views/settings.js'), 'utf8');
   const mineFn = settingsJs2.slice(settingsJs2.indexOf('function mineRow'), settingsJs2.indexOf('// 후기(R65)'));
   const storageFn = settingsJs2.slice(settingsJs2.indexOf('function storageRow'), settingsJs2.indexOf('// 일기 전부와 폰에 있는 대화를'));
@@ -1930,6 +1944,9 @@ if (await exists('data/meta.json')) {
     check(!!O && O.savedState(sw, { ready: true }).line === '인터넷 없이도 열린다 · 다 담았다' && O.savedState(sw, { ready: true }).word === '다 담았다'
       && O.savedState(sw, { ready: false, late: false }).line === '인터넷 없이 열리게 담는 중이다' && O.savedState(sw, { ready: false, late: false }).word === '담는 중이다'
       && O.savedState(sw, { ready: false, late: true }).line === '아직 담지 못했다 · 와이파이에서 다시 연다' && O.savedState(sw, { ready: false, late: true }).kind === 'late'
+      && O.savedState(sw, { ready: false, slow: true }).kind === 'saving' && O.savedState(sw, { ready: false, slow: true }).line === '느려서 아직 담는 중이다 · 앱을 켜 둔다'
+      && O.savedState(sw, { ready: false, late: true, full: true }).kind === 'late' && O.savedState(sw, { ready: false, late: true, full: true }).line === '저장 공간이 모자라 담지 못했다 · 폰 공간을 비우고 다시 연다'
+      && O.savedState(sw, { ready: false, late: true, paused: true }).kind === 'late' && O.savedState(sw, { ready: false, late: true, paused: true }).line === '아직 담지 못했다 · 받다가 멈췄다 · 앱을 켜 둔다'
       && O.savedState({}, { ready: false }).kind === 'none' && O.savedState({}, { ready: false }).word === '이 브라우저는 안 된다'
       && ['ready', 'saving', 'late', 'none'].every((k, i) => { const st = O.savedState(i === 3 ? {} : sw, { ready: i === 0, late: i === 2 }); return st.kind === k && st.line.includes(st.word); })
       && /savedState\(\)\.word/.test(settingsSrc) && !/다 담았다|담는 중이다|아직 담지 못했다/.test(settingsSrc) && /savedState\(\)/.test(homeSrc) && !/다 담았다'|담는 중이다'/.test(homeSrc)
@@ -2205,6 +2222,24 @@ if (await exists('data/meta.json')) {
     check(te.at[0] > 480 && te.at.join() === link.from.at.join() && osm.stations.some((x) => x[0] === '루프 웨스트 홀역') && osm.counts.stations === osm.stations.length, `타는 곳: LVCC의 Tech Express(${te.at.join(', ')})는 패러다이스 길 동쪽이고 셔틀 선과 같은 자리다. 루프 역이 둘 다 있다`);
     const stopsS = await readFile(join(dist, 'stops.js'), 'utf8');
     check(!/fetch\(|localStorage|innerHTML|sendBeacon/.test(stopsS), '날마다의 동선(R85): 셈 모듈은 보내지도 저장하지도 HTML로 그리지도 않는다');
+    // 사람별 동선(R92): 「사람」과 정류장의 「누구」. 이름은 지어낸 것이다.
+    {
+      const who = { 사람: [{ id: 'A', 이름: '연습 가' }, { id: 'B', 이름: '연습 나' }, { id: 'C', 이름: '연습 다' }], 동선: [{ 날: '2027-01-06', 줄: [{ id: 'w1', 글: '모두', 때: '09:05' }, { id: 'w2', 글: '가', 때: '09:50', 누구: ['A'] }, { id: 'w3', 글: '가와 나', 때: '11:05', 누구: ['A', 'B', 'A'] }, { id: 'w4', 글: '빈 누구', 때: '12:20', 누구: [] }] }] };
+      const ok = PR.parsePrepList(JSON.stringify(who));
+      const r = ok.stops?.[0]?.줄 || [];
+      const person = (p) => ({ ...who, 사람: [p] , 동선: [{ 날: '2027-01-06', 줄: [{ 글: '연습' }] }] });
+      const badWho = [{ ...who, 사람: {} }, person({ id: 'a b', 이름: '연습' }), person({ id: 'A' }), person({ id: 'A', 이름: '가'.repeat(21) }), { ...who, 사람: [{ id: 'A', 이름: '가' }, { id: 'A', 이름: '나' }] }, { ...who, 사람: Array.from({ length: ST.MAX_PEOPLE + 1 }, (_, i) => ({ id: `p${i}`, 이름: '연습' })) },
+        { ...who, 사람: [{ id: 'A', 이름: '가' }] }, { 동선: [{ 날: '2027-01-06', 줄: [{ 글: '연습', 누구: 'A' }] }] }, { 동선: [{ 날: '2027-01-06', 줄: [{ 글: '연습', 누구: ['A'] }] }] }].map((d) => PR.parsePrepList(JSON.stringify(d)));
+      check(ok.ok && ok.people.length === 3 && !('누구' in r[0]) && r[1].누구.join() === 'A' && r[2].누구.join() === 'A,B' && !('누구' in r[3]) && good.ok && good.people.length === 0 && listOnly.people == null
+        && badWho.every((x) => !x.ok && typeof x.error === 'string' && x.error && !x.error.includes('\n')),
+        `사람별 동선(R92): 「사람」과 「누구」를 받고(같은 id는 한 번, 빈 「누구」는 모두의 것), 틀린 꼴 ${badWho.length}가지는 한 줄로 거절한다. 「사람」이 없는 동선은 그대로 받는다`);
+      check(r.map((x) => ST.forWho(x, 'A')).join() === 'true,true,true,true' && r.map((x) => ST.forWho(x, 'B')).join() === 'true,false,true,true' && r.every((x) => ST.forWho(x, '')) && ST.peopleIn(ok.stops, ok.people).map((p) => p.id).join() === 'A,B' && ST.peopleIn(good.stops, []).length === 0,
+        '사람별 동선(R92): 한 사람을 고르면 그 사람과 모두의 정류장만 그 사람 것이고, 칩은 동선에 나오는 사람만 선다');
+      const { nowNext } = await import('../web/timeline.js');
+      const timed = r.map((x, i) => ({ ...x, min: [545, 590, 665, 740][i] })), ids = (m, w) => { const n = nowNext(timed, m, w); return [n.now?.id, n.next?.id].join(); };
+      check(ids(560, '') === 'w1,w2' && ids(560, 'B') === 'w1,w3' && ids(600, 'B') === 'w1,w3' && ids(600, 'A') === 'w2,w3' && ST.beforeFor(r, r[2], '')?.id === 'w2' && ST.beforeFor(r, r[2], 'B')?.id === 'w1' && ST.beforeFor(r, r[0], 'B') === null && ST.beforeFor(r, {}, 'B') === null && ST.whoText(r[2], ok.people) === '연습 가 · 연습 나' && ST.whoText(r[0], ok.people) === '',
+        '사람별 동선(R92): 지금 · 다음과 바로 앞 곳은 다른 사람만의 정류장을 건너뛴다');
+    }
   }
   // 앱에 든 차례(R93): 저장소와 앱은 누구나 본다. 날 · 회사 · 부스 · 차례 밖의 것(때 · 모이는 곳 · 식사 · 숙소 · 차)은 칸도 낱말도 없다.
   {
@@ -2225,12 +2260,14 @@ if (await exists('data/meta.json')) {
       const lost = all.filter((r) => !booths.has(r.부스)).map((r) => r.부스);
       const n = [doc.ex.filter((r) => IN.introOf(r[0])).length, doc.ex.filter((r) => !IN.introOf(r[0]) && r[4]).length, doc.ex.filter((r) => !IN.introOf(r[0]) && !r[4]).length];
       check(gone.length === 0 && IN.introIds().every((id) => IN.introOf(id).length <= 50), `한 줄 소개(R93): 열쇠가 모두 전시사 자료에 있다 (소개 ${n[0]} · 분야만 ${n[1]} · 갈래도 없음 ${n[2]})`);
-      // 차례의 한 줄 소개: 이름으로 찾는 줄은 차례에 그 이름 그대로 있고, 여럿이 같이 쓰는 부스에서 어느 회사인지 모르면 비어 있다.
+      // 차례의 한 줄 소개: 부스 번호로 찾는 줄은 차례에 있고 자료에 없는 부스이며, 여럿이 같이 쓰는 부스에서 어느 회사인지 모르면 비어 있다.
       const at = (b) => doc.ex.filter((r) => r[7].includes(b));
-      const told = all.filter((r) => IN.stopIntro(r.글, at(r.부스))), names = IN.introNames();
-      const guess = all.filter((r) => at(r.부스).length > 1 && !IN.companyAt(r.글, at(r.부스)) && IN.stopIntro(r.글, at(r.부스)));
-      check(names.every((n) => all.some((r) => r.글 === n) && IN.stopIntro(n, []).length <= 35 && IN.stopIntro(n, []).length > 0) && guess.length === 0 && IN.stopIntro('없는 이름', []) === '' && IN.stopIntro('constructor', []) === '',
-        `차례의 한 줄 소개(R93): ${all.length}곳 가운데 ${told.length}곳. 어느 회사인지 모르는 부스는 비운다`);
+      const told = all.filter((r) => IN.stopIntro(r.글, at(r.부스), r.부스)), extra = IN.introBooths();
+      // 폰에 넣은 동선은 같은 부스를 다른 이름으로 적을 수 있다: 이름 뒤에 말을 붙여도 소개 수가 같다.
+      const renamed = all.filter((r) => IN.stopIntro(`${r.글} 연습`, at(r.부스), r.부스));
+      const guess = all.filter((r) => at(r.부스).length > 1 && !IN.companyAt(r.글, at(r.부스)) && IN.stopIntro(r.글, at(r.부스), r.부스));
+      check(extra.every((b) => all.some((r) => r.부스 === b) && IN.stopIntro('', [], b).length <= 35 && IN.stopIntro('', [], b).length > 0) && guess.length === 0 && renamed.length === told.length && IN.stopIntro('IonQ', [], '없는 부스') === '' && IN.stopIntro('IonQ', []) === '' && IN.stopIntro('', [], 'constructor') === '',
+        `차례의 한 줄 소개(R93): ${all.length}곳 가운데 ${told.length}곳, 이름을 달리 적은 동선도 ${renamed.length}곳. 어느 회사인지 모르는 부스는 비운다`);
       lines.push(`앱에 든 차례 | 자료에 없는 부스 번호 ${lost.length}개: ${lost.join(' · ') || '없음'} (화면이 「자리는 짐작」이라고 말한다)`);
     }
     const share = [['1', 'Alpha Inc.'], ['2', 'Beta'], ['3', 'Alpha Two']];

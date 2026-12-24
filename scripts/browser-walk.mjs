@@ -244,7 +244,8 @@ await run({ title: 'walk', timeout: 25000 }, async (t) => {
   const gone = await trail(page);
   check(Object.keys(gone?.days || {}).length === 0 && /걸은 길을 지웠다/.test(await page.locator('.sheet').innerText()), '한 번 더 누르면 걸은 길이 모두 지워진다');
   const keys1 = await page.evaluate(() => Object.keys(localStorage).filter((k) => k !== 'ces2027.trail.v1').sort().map((k) => `${k}=${localStorage.getItem(k).length}`));
-  check(JSON.stringify(keys0) === JSON.stringify(keys1), `걸은 길을 지워도 다른 기록(${keys0.length}가지)은 그대로다`);
+  const others = keys0.filter((k) => !k.startsWith('ces2027.where.v1='));
+  check(others.length === keys0.length - 1 && JSON.stringify(others) === JSON.stringify(keys1), `걸은 길을 지우면 마지막 위치도 같이 지워지고, 다른 기록(${others.length}가지)은 그대로다`);
   await menu(page, 'closed');
   check(sent.length === 0 && t.outside.length === 0, `위치 · 걸은 길을 밖으로 보내지 않는다 (GET이 아닌 요청 · 위치가 든 주소 ${sent.length} · 밖으로 나간 요청 ${t.outside.length})`);
 

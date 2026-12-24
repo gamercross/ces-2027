@@ -25,7 +25,8 @@ await run({ title: 'update' }, async (t) => {
     return (await nextOf(turn)).body(path, body);
   };
   const state = () => page.evaluate(async () => ({
-    fail: !!document.querySelector('#view [role="alert"]'),
+    // 보이는 알림만 센다: 저장하지 못했을 때를 위해 숨겨 둔 빈 알림 칸은 고장이 아니다.
+    fail: [...document.querySelectorAll('#view [role="alert"]')].some((n) => n.checkVisibility()),
     text: (document.querySelector('#view')?.innerText || '').slice(0, 24).replace(/\n/g, ' / '),
     band: !document.getElementById('update').hidden,
     v: await fetch('version.json').then((r) => r.json()).then((j) => j.v).catch(() => ''),
