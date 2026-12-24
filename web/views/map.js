@@ -795,6 +795,7 @@ export async function render({ rest = [] } = {}) {
   const placeOfFloor = (id) => wayNet?.surfaces.get(id)?.places[0];
   const floorName = (id) => (id?.startsWith('f:') ? plan.buildingOf.get(plan.floors.get(id.slice(2)).b).ko : placeBy.get(placeOfFloor(id))?.ko || '');
   // 정식 배치도를 넣은 폰에서 지금 켜지 않은 층의 길인가. 켠 층의 부스 · 벽 위에 다른 층의 길이 진하게 겹치면 막힌 곳을 지나는 듯 보여서 옅게만 둔다.
+  const planFloor = (surface) => (surface?.startsWith('f:') ? surface.slice(2) : null);
   const offFloor = (surface) => !!F && !!surface?.startsWith('f:') && !F.on(surface.slice(2));
   // 길의 끝점: 번호 점 · 안내 목적지(둘 다 x · z나 spot을 가진다) · 내 자리
   const endAt = (place, code, at) => { const b = spots.get(`${place}|${code}`) || plan?.booths.get(`${place}|${code}`); return { at, place: placeBy.has(place) ? place : undefined, code: code || '', floor: b?.floor, lost: !!b?.lost }; };
@@ -846,7 +847,7 @@ export async function render({ rest = [] } = {}) {
       const prev = beforeFor(pins.filter((p) => p.day === pin.day), pin, who);
       const ride = !at && prev ? rideOf(pin.stop?.탈것) : '';
       const got = ride === 'under' ? null : wayTo('step', at, () => (prev ? endOf(prev) : entranceOf(wayNet, to)), to);
-      if (got) lines = cutAt(got.way, got.gone).rest.map((l) => ({ ...l, color: T.accent, today: true, rk: ride ? 0.6 : 1, cased: !ride && !offFloor(l.surface), style: ride ? 'dash' : l.style, alpha: offFloor(l.surface) ? 0.3 : ride ? 0.55 : 0.95, k: placeOfFloor(l.surface) }));
+      if (got) lines = cutAt(got.way, got.gone).rest.map((l) => ({ ...l, color: T.accent, today: true, rk: ride ? 0.6 : 1, cased: !ride && !offFloor(l.surface), style: ride ? 'dash' : l.style, alpha: offFloor(l.surface) ? 0.3 : ride ? 0.55 : 0.95, k: placeOfFloor(l.surface), fl: planFloor(l.surface) }));
       lost = !lines.length && ride !== 'under' && !(got && got.way.meters - got.gone < 10); // 루프는 타는 것이고, 다 왔으면 그을 줄이 없다
     }
     if (lost !== stepLost) { stepLost = lost; if (!hide) paintNav(); }
@@ -864,7 +865,7 @@ export async function render({ rest = [] } = {}) {
   function tagWay(list) {
     const back = rot ? ` rotate(${(-rot * 180 / Math.PI).toFixed(2)})` : '';
     for (const x of [...list].sort((a, b) => (a.k === 'gap') - (b.k === 'gap'))) { // 「여기부터 모름」은 맨 위에: 다른 글에 가리면 모르는 길을 아는 길로 읽는다
-      over.tags.push({ x: x.at[0], z: x.at[1], text: x.tag });
+      over.tags.push({ x: x.at[0], z: x.at[1], text: x.tag, fl: planFloor(x.surface) });
       const w = Math.max(22, textWidth(x.tag, LABEL) + 12);
       const g = svg('g', { class: 'way-tag', transform: `translate(${x.at[0]} ${x.at[1]})${back} scale(${unitNow().toFixed(4)})` },
         svg('rect', { x: 8, y: -26, width: w.toFixed(1), height: 20, rx: 10, fill: T.accent, stroke: T.panel, 'stroke-width': 1.5 }), svg('circle', { r: 3.5, fill: T.accent, stroke: T.panel, 'stroke-width': 1.5 }));
@@ -883,7 +884,7 @@ export async function render({ rest = [] } = {}) {
   const drawWay = (list, full = 1) => {
     for (const { pts: points, style, surface } of list) {
       const alpha = offFloor(surface) ? 0.3 : full;
-      const l = { pts: points, rk: NAV_K, style, alpha, nav: true, k: placeOfFloor(surface) };
+      const l = { pts: points, rk: NAV_K, style, alpha, nav: true, k: placeOfFloor(surface), fl: planFloor(surface) };
       const band = alpha === 1 && style === 'dots'; // 대략(점선)도 어디로 가는지 한눈에 보이게 흰 테와 옅은 띠를 깐다
       if (alpha === 1) over.lines.push({ ...l, color: T.panel, add: ROUTE_CASE, case: true, ...(band ? { style: 'solid' } : {}) });
       if (band) over.lines.push({ ...l, color: NAV_BAND, style: 'solid', case: true });
@@ -897,12 +898,12 @@ export async function render({ rest = [] } = {}) {
     const next = nextOfDay();
     const pin = next ? pins.find((p) => p.id === next.id && !p.seen && isNamed(p)) : null;
     three.set({
-      pins: shownPins().map((p) => { const b = splitBooth(p.booth); return { id: p.id, key: `${b.place}|${b.code}`, x: p.x, z: p.z, k: b.place, no: p.no, day: p.day, name: p.name, alpha: (dayFocus != null && p.day !== dayFocus) || !mine(p) ? 0.25 : p.seen || (floorTag(p) && !p.lost) ? 0.5 : 1, named: isNamed(p), tag: floorTag(p), lost: !!p.lost }; }),
+      pins: shownPins().map((p) => { const b = splitBooth(p.booth); return { id: p.id, key: `${b.place}|${b.code}`, x: p.x, z: p.z, k: b.place, no: p.no, day: p.day, name: p.name, alpha: (dayFocus != null && p.day !== dayFocus) || !mine(p) ? 0.25 : p.seen ? 0.5 : 1, off: !!floorTag(p) && !p.lost, fl: p.floor, named: isNamed(p), tag: floorTag(p), lost: !!p.lost }; }),
       lines: [...over.routes, ...over.lines],
       dots: over.dots,
       tags: over.tags,
       // 다음에 갈 곳: 길 안내 중이면 가는 곳, 아니면 그 날의 다음 곳.
-      next: nav ? { id: nav.id, name: nav.name, x: nav.spot.x, z: nav.spot.z, k: nav.place?.k } : pin ? { id: pin.id, name: pin.name, x: pin.x, z: pin.z, k: splitBooth(pin.booth).place } : null,
+      next: nav ? { id: nav.id, name: nav.name, x: nav.spot.x, z: nav.spot.z, k: nav.place?.k, fl: endOf(nav).floor } : pin ? { id: pin.id, name: pin.name, x: pin.x, z: pin.z, k: splitBooth(pin.booth).place, fl: pin.floor } : null,
       quiet: !!nav,
       route: shownPins() !== pins,
       fill: colorMode === 'plain' ? T.accent : null, // 한 색으로 볼 때만 내 갈 곳의 칸을 강조색으로 채운다
@@ -1419,6 +1420,7 @@ export async function render({ rest = [] } = {}) {
         el('p', { class: 'note', text: insideNote(inside, places.inside.read) })) : null,
       listBox), 'half');
     goBox(wrapBox([p]));
+    fitStack();
     await ensureHall(p.k).catch(() => {});
     const mineRows = [...rows.values()].filter((r) => r[7].some((b) => splitBooth(b).place === p.k)).sort((a, b) => a[1].localeCompare(b[1], 'en'));
     listBox.replaceChildren(el('h3', { text: `이 홀의 회사 ${mineRows.length}곳` }), mineRows.length ? companyButtons(mineRows, null) : el('p', { class: 'note', text: '받은 자료에는 이 홀의 회사가 없어요.' }));
@@ -1507,6 +1509,7 @@ export async function render({ rest = [] } = {}) {
     solid.textContent = is3d ? '2D' : '3D';
     solid.setAttribute('aria-label', is3d ? '2D 지도로 보기' : '3D 지도로 보기');
     mapx.dataset.mode = is3d ? '3d' : '2d';
+    panel?.paint();
     if (!first) slowNote.hidden = true;
     if (!is3d) {
       // 3D에서 보던 곳 · 크기 · 방향 그대로 2D로(기울기만 없어진다).
@@ -1527,7 +1530,7 @@ export async function render({ rest = [] } = {}) {
       // 둘레 건물 · 길 · 모노레일(오픈스트리트맵). 2D가 이미 받은 것이라 새로 받지 않는다. 못 받았으면 장소만 세운다.
       const osm = await getOsm().catch(() => null);
       if (!can3d()) throw new Error('no canvas');
-      three ??= (await load3d()).create(L, places, { osm, rides, onSpot: openSpot, chosenSpot: () => chosenSpot, bounds: pad(L.box, 120), onMoveEnd: () => { paintCompass?.(); loadVisible3d(); keyLater(); planFocus(); }, plan: F ? { plan, state: F, view: pv, only: () => panel.only } : null, onLevel: (lv) => { if (in3d() && mapx.dataset.level !== lv) mapx.dataset.level = lv; }, onOpen: (keys) => { paintRough?.(); keyLater(); for (const k of keys || []) if (placeBy.get(k)?.kind === 'hall') ensureHall(k).catch(() => {}); }, onPlace: (p) => pickPlace(p), onCampus: (c) => pickCampus(c), onBooth: (key) => pickBooth(key), onPin: openPin, booths: F ? boothList.filter((b) => !b.lost) : boothList, colorOf: (key) => (colorOf ||= makeColorer())(key), isMarked: (key) => !!getMarks()[key], chosenLabel: () => chosenLabel(), roomNamed, scale: LABEL / MIN_FONT, inset: () => inset3d() });
+      three ??= (await load3d()).create(L, places, { osm, rides, onSpot: openSpot, chosenSpot: () => chosenSpot, bounds: pad(L.box, 120), onMoveEnd: () => { paintCompass?.(); loadVisible3d(); keyLater(); planFocus(); }, onFloor: (b, lv) => panel.turn(b, lv), plan: F ? { plan, state: F, view: pv, only: () => panel.only, stacked: stackedNow } : null, onLevel: (lv) => { if (in3d() && mapx.dataset.level !== lv) mapx.dataset.level = lv; }, onOpen: (keys) => { paintRough?.(); keyLater(); for (const k of keys || []) if (placeBy.get(k)?.kind === 'hall') ensureHall(k).catch(() => {}); }, onPlace: (p) => pickPlace(p), onCampus: (c) => pickCampus(c), onBooth: (key) => pickBooth(key), onPin: openPin, booths: F ? boothList.filter((b) => !b.lost) : boothList, colorOf: (key) => (colorOf ||= makeColorer())(key), isMarked: (key) => !!getMarks()[key], chosenLabel: () => chosenLabel(), roomNamed, scale: LABEL / MIN_FONT, inset: () => inset3d() });
       page.three = three;
       three.setMe(following ? meLook : null); // 2D에서 따라가기를 켠 뒤 3D로 바꿔도 「나」가 걷는 사람으로 선다
       // 2D에서 보던 곳 · 크기 · 방향 그대로 3D로 들어가, 위에서 본 모습에서 부드럽게 기울어진다.
@@ -1571,6 +1574,7 @@ export async function render({ rest = [] } = {}) {
       solid.textContent = '3D';
       solid.setAttribute('aria-label', '3D 지도로 보기');
       mapx.dataset.mode = '2d';
+      panel?.paint();
       // 저절로 3D로 열다 못 열었으면 말없이 2D로 연다(지금의 2D 그대로). 단추로 켜다 못 열었을 때만 알린다.
       if (!first) frame.prepend(el('p', { class: 'note map-wait', role: 'status', text: '3D를 불러오지 못했어요. 2D로 봐요.' }));
       requestAnimationFrame(() => { if (mapx.isConnected) { draw(); settle(); } });
@@ -1632,7 +1636,7 @@ export async function render({ rest = [] } = {}) {
     // 넣은 동선이 있는 날마다 칩 하나(R85). "전체" 바로 뒤에 서서 폰 폭에서 밀지 않아도 보인다.
     defs.splice(1, 0, ...stopKeys().map((day) => ({ ko: `${dayName(day)} 동선`, day })));
     for (const d of defs) {
-      d.node = el('button', { class: 'chip-go', type: 'button', text: d.ko, 'aria-pressed': 'false', 'data-day': d.day || null, onclick: () => { if (d.day) { pickDay(d.day); return; } if (d.all && autoDay() != null) { everyDay = true; drawPins(); drawMe(); paintChips(); } if (d.list) showPlaceFloor(d.list[0].k); sheet.close(); finder.clear(); goBox(d.box || all); if (in3d()) for (const c of chipBoxes) c.node.setAttribute('aria-pressed', c === d || dayOn(c) ? 'true' : 'false'); } });
+      d.node = el('button', { class: 'chip-go', type: 'button', text: d.ko, 'aria-pressed': 'false', 'data-day': d.day || null, onclick: () => { if (d.day) { pickDay(d.day); return; } if (d.all && autoDay() != null) { everyDay = true; drawPins(); drawMe(); paintChips(); } if (d.list) showPlaceFloor(d.list[0].k); sheet.close(); finder.clear(); goBox(d.box || all); if (d.list) fitStack(); if (in3d()) for (const c of chipBoxes) c.node.setAttribute('aria-pressed', c === d || dayOn(c) ? 'true' : 'false'); } });
       chipBoxes.push(d);
     }
     // 맨 앞: 전시사 목록(공식 앱의 전시사 A–Z 목록 + 거르기). 홀 칩이 아니라 다른 화면으로 가는 칩이다.
@@ -2331,7 +2335,7 @@ export async function render({ rest = [] } = {}) {
     const turn = ahead.find((x) => x.k === 'turn' || x.k === 'rise');
     tagWay(ahead.filter((x) => x.tag && (x.k !== 'turn' || x === turn)));
     // 끝: 작은 핀 하나(끝이 부스 자리를 짚는다). 지도를 돌려도 바로 선다(sizeMarks).
-    over.dots.push({ x: nav.spot.x, z: nav.spot.z, pin: true, fill: T.accent, stroke: T.panel });
+    over.dots.push({ x: nav.spot.x, z: nav.spot.z, pin: true, fill: T.accent, stroke: T.panel, fl: endOf(nav).floor });
     const pin = svg('g', { 'pointer-events': 'none', 'aria-hidden': 'true' },
       svg('path', { d: 'M0 0C-2.4-5.6-7.5-8.8-7.5-14.5a7.5 7.5 0 1 1 15 0C7.5-8.8 2.4-5.6 0 0Z', ...(endOf(nav).lost ? { fill: T.panel, stroke: T.accent, 'stroke-dasharray': '3 2' } : { fill: T.accent, stroke: T.panel }), 'stroke-width': 1.5 }),
       svg('circle', { cx: 0, cy: -14.5, r: 2.8, fill: endOf(nav).lost ? T.accent : T.panel }));
@@ -2664,7 +2668,24 @@ export async function render({ rest = [] } = {}) {
     for (const p of pins.filter((q) => q.day === day && q.floor && !q.seen && mine(q))) { const f = plan.floors.get(p.floor); if (done.has(f.b)) continue; done.add(f.b); turned = F.showFloor(p.floor) || turned; }
     if (turned) afterFloor();
   }
+  // 3D에서 층을 위아래로 벌려 보는 건물(층 줄이 말하는 그 건물). 2D이거나 벌리지 않았으면 null.
+  const stackedNow = () => (F?.stack() && in3d() ? panel?.cur || null : null);
+  // 벌린 층이 다 들어오게 본다(벌리지 않았으면 그대로). 거의 위에서 보고 있었으면 기울인다
+  const fitStack = () => { const box = stackedNow() && three?.stackBox(); if (box) { const c = three.getCam(); if (c.tilt < 0.6) three.setCam({ ...c, tilt: three.tiltHome }); three.look(box, inset3d()); planFocus(); } };
+  // 「층 벌려 보기」: 3D에서만 된다. 2D에서 누르면 3D로 바꾸고 벌린다. 켜면 그 건물의 층이 다 보이게 맞춘다.
+  async function turnStack() {
+    const yes = !stackedNow();
+    F.setStack(yes);
+    if (yes && !in3d()) { await mode(true); if (!in3d()) { F.setStack(false); panel.paint(); return; } }
+    panel.paint();
+    if (yes) { sheet.close(); measure(); fitStack(); }
+    drawPins();
+    three?.setFloors();
+    keyLater();
+  }
   const panel = pv ? pv.planPanel({ plan, state: F, hooks: {
+    stacked: () => !!F.stack() && in3d(),
+    onStack: () => turnStack(),
     onFloor: () => { pressed += 1; afterFloor(); if (sheet.node.querySelector('.plan-near') && panel.only) panel.openNear(panel.only); },
     onOnly: () => { nearFrom = null; relayout(); three?.redraw(); },
     openCard: (card) => { sheet.open(card, 'half'); },
@@ -2742,6 +2763,7 @@ export async function render({ rest = [] } = {}) {
   }
   // 위의 층 줄: 보이는 자리의 가운데에 있는 건물의 것. 배치도를 그리는 거리(PLAN_W)에서만 보인다: 하루 동선처럼 넓게 볼 때 엉뚱한 건물의 층을 말하지 않게. 줄이 생기거나 사라져도 지도는 화면에서 그 자리다(사람이 누르지 않은 움직임을 만들지 않는다).
   const planAt = (c) => {
+    if (panel.cur && F.stack() && in3d() && boardSize().width / c.k < pv.PLAN_W && three?.onStack()) return panel.cur; // 벌린 위층을 보는 동안에는 그 건물 그대로다
     // 배치도의 층이 앱이 아는 건물 자리와 떨어져 있으면(아리아) 보고 있는 장소로 찾는다.
     const inPlace = () => { const p = L.list.find((q) => plan.places.has(q.k) && pv.inRing(c.x, c.z, q.world)); return p ? plan.floors.get(plan.places.get(p.k)[0]).b : null; };
     return boardSize().width / c.k < pv.PLAN_W ? pv.buildingAt(plan, F, c.x, c.z) || inPlace() : null;

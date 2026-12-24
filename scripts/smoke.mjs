@@ -2192,6 +2192,9 @@ if (await exists('data/meta.json')) {
     const up = FP.climbText(plan, 'T1', 'T2', null), near = FP.nearest(plan, 'wc', 'west', 2, [0, 0]), none = FP.nearest(plan, 'wc', 'north', 1, [0, 0]);
     check(up === '2층으로 · 에스컬레이터' && FP.climbText(plan, 'T1', 'T1') === '' && near.length === 4 && near[0].same && near.slice(1).every((v) => !v.same && v.climb === '1층으로 · 에스컬레이터') && none.length === 0 && FP.spotText(plan, T1.spots.find((s) => s.k === 'lift')) === '승강기 · 2층으로(짐작)',
       '정식 배치도(R90): 다른 층은 오르내리는 곳과 함께 말하고, 가까운 곳은 같은 층부터이며, 글 없이 읽은 승강기의 층은 짐작이라고 말한다');
+    const pile = [1, 2].map((lv) => FP.stackOf(plan, 'west', lv, 0.9)), far = pile[0].get('T2') * 0.9, [f1, f2] = [plan.floors.get('T1').box, plan.floors.get('T2').box];
+    check(pile[0].get('T1') === 0 && pile[1].get('T2') === 0 && pile[0].get('T2') >= FP.STACK_MIN && Math.abs(pile[0].get('T2') + pile[1].get('T1')) < 1e-9 && f2[3] - far <= f1[1] + (f1[3] - f1[1]) * 0.3 + 1e-6 && FP.stackOf(plan, 'north', 1, 0.9).size === 1,
+      '정식 배치도(R96): 층을 벌리면 고른 층은 땅 높이에 있고, 위층은 아래층의 뒤쪽 3할 너머로만 겹친다');
     const PM = await import('../web/planmarks.js');
     const put = (list) => PM.arrange(list.map(([k, sx, sy, text], i) => ({ id: String(i), k, sx, sy, text })));
     const wc = put([['wcw', 50, 50], ['wcm', 52, 50], ['wca', 50, 53], ['esc', 55, 52], ['door', 50, 50, 'W1']]);

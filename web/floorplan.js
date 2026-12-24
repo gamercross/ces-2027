@@ -155,6 +155,21 @@ export function levelSpots(plan, b, lv, group) {
   return (level?.floors || []).flatMap((id) => plan.floors.get(id).spots.filter((s) => kinds.includes(s.k)));
 }
 
+// 층을 벌려 쌓을 때의 높이: 층 기호 → 고른 층(lv)에서 위아래로 몇 미터(고른 층은 0). 진짜 층 높이가 아니라, 위층이 아래층을 거의 가리지 않을 만큼(뒤쪽 3할까지만) 벌린 것이다.
+// slope: 화면에서 높이 1m가 땅 몇 미터만큼 위로 보이나(보는 기울기의 cos ÷ sin).
+export const STACK_MIN = 55;
+export function stackOf(plan, b, lv, slope) {
+  const levels = plan.buildingOf.get(b)?.levels || [];
+  const span = levels.map((l) => { const list = l.floors.map((id) => plan.floors.get(id).box); return [Math.min(...list.map((q) => q[1])), Math.max(...list.map((q) => q[3]))]; });
+  const at = [0];
+  for (let i = 1; i < levels.length; i += 1) {
+    const [z0, z1] = span[i - 1];
+    at.push(at[i - 1] + Math.max(STACK_MIN, (span[i][1] - (z0 + (z1 - z0) * 0.3)) / slope));
+  }
+  const base = at[levels.findIndex((l) => l.lv === lv)] || 0;
+  return new Map(levels.flatMap((l, i) => l.floors.map((id) => [id, at[i] - base])));
+}
+
 const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 // 한 건물의 이 층에서 저 층으로: 걸음이 가장 적은 차례, 같으면 지금 자리에서 덜 걷는 차례. 못 찾으면 null.
 // 돌려주는 것: [{ k(탈것), from(층 기호), at: [x, z], to(층 기호), land: [x, z], guess }] (다른 건물로 건너가는 다리도 센다)
