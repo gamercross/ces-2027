@@ -42,11 +42,11 @@ function audioBox(e, onDrop) {
     try {
       const { loadAudio } = await import('../audio-store.js');
       const blob = await loadAudio(e.id);
-      if (!blob) { note.textContent = '녹음이 이 폰에 없다.'; return; }
+      if (!blob) { note.textContent = '녹음이 이 폰에 없어요.'; return; }
       const player = el('audio', { controls: true, src: URL.createObjectURL(blob) });
       play.replaceWith(player);
       player.play().catch(() => {});
-    } catch { note.textContent = '녹음을 꺼내지 못했다.'; }
+    } catch { note.textContent = '녹음을 꺼내지 못했어요.'; }
   } });
   const drop = el('button', { class: 'linkish', type: 'button', text: '녹음 지우기', onclick: async () => {
     try { const { dropAudio } = await import('../audio-store.js'); await dropAudio(e.id); } catch { /* 없으면 지울 것도 없다 */ }
@@ -60,18 +60,18 @@ function audioBox(e, onDrop) {
 function photoBox(e) {
   if (!e.photo) return null;
   const box = el('div', { class: 'photo-box' });
-  const note = el('p', { class: 'note', text: '사진 한 장 · 이 폰에만. 파일로 내보낼 때만 같이 간다.' });
+  const note = el('p', { class: 'note', text: '사진 한 장 · 이 폰에만. 파일로 내보낼 때만 같이 가요.' });
   box.append(note);
   (async () => {
     try {
       const { loadPhoto } = await import('../photo-store.js');
       const blob = await loadPhoto(e.id);
-      if (!blob) { note.textContent = '사진이 이 폰에 없다.'; return; }
+      if (!blob) { note.textContent = '사진이 이 폰에 없어요.'; return; }
       const url = URL.createObjectURL(blob);
       const img = el('img', { class: 'photo', src: url, alt: `${e.company || '회사'} 일기에 넣은 사진`, width: e.photo.w || undefined, height: e.photo.h || undefined });
       img.addEventListener('load', () => URL.revokeObjectURL(url), { once: true });
       box.prepend(img);
-    } catch { note.textContent = '사진을 꺼내지 못했다.'; }
+    } catch { note.textContent = '사진을 꺼내지 못했어요.'; }
   })();
   return box;
 }
@@ -125,17 +125,17 @@ function form(entry, preset, companies, done) {
   showPhoto(null);
   if (entry?.photo) {
     hasPhoto = true; // 꺼내는 동안에도 사진이 있는 일기다
-    photoNote.textContent = '사진을 꺼내는 중이다.';
+    photoNote.textContent = '사진을 꺼내는 중이에요.';
     import('../photo-store.js').then(({ loadPhoto }) => loadPhoto(entry.id)).then((blob) => {
       if (photoNew || photoGone) return;
-      if (blob) { showPhoto(blob, entry.photo.w, entry.photo.h); photoNote.textContent = ''; } else { hasPhoto = false; photoNote.textContent = '사진이 이 폰에 없다.'; }
-    }).catch(() => { photoNote.textContent = '사진을 꺼내지 못했다.'; });
+      if (blob) { showPhoto(blob, entry.photo.w, entry.photo.h); photoNote.textContent = ''; } else { hasPhoto = false; photoNote.textContent = '사진이 이 폰에 없어요.'; }
+    }).catch(() => { photoNote.textContent = '사진을 꺼내지 못했어요.'; });
   }
   photoFile.addEventListener('change', async () => {
     const file = photoFile.files?.[0];
     photoFile.value = '';
     if (!file) return;
-    photoNote.textContent = '사진을 줄이는 중이다.';
+    photoNote.textContent = '사진을 줄이는 중이에요.';
     try {
       const { shrink } = await import('../photo.js');
       const r = await shrink(file);
@@ -144,8 +144,8 @@ function form(entry, preset, companies, done) {
       showPhoto(r.blob, r.w, r.h);
       error.hidden = true;
       what.removeAttribute('aria-invalid');
-      photoNote.textContent = `${r.w} × ${r.h} · ${Math.max(1, Math.round(r.blob.size / 1024))}KB로 줄였다. 이 폰에만 남는다.`;
-    } catch { photoNote.textContent = '이 사진을 읽지 못했다. 다른 사진을 고른다.'; }
+      photoNote.textContent = `${r.w} × ${r.h} · ${Math.max(1, Math.round(r.blob.size / 1024))}KB로 줄였어요. 이 폰에만 남아요.`;
+    } catch { photoNote.textContent = '이 사진을 읽지 못했어요. 다른 사진을 골라요.'; }
   });
   photoDrop.addEventListener('click', () => { photoNew = null; photoGone = true; showPhoto(null); photoNote.textContent = ''; });
 
@@ -159,7 +159,7 @@ function form(entry, preset, companies, done) {
     el('h1', { text: entry?.draft ? '일기 초안 다듬기' : entry ? '일기 고치기' : '일기 쓰기' }),
     // 어느 회사 일기인지: 묻지 않고 채운 것을 제목 아래 한 줄로 보인다(회사가 없으면 줄도 없다).
     company ? el('p', { class: 'note diary-who', text: company }) : null,
-    entry?.draft ? el('p', { class: 'note', text: '초안이다. 다듬어 남기기 전에는 보내지 않는다.' }) : null,
+    entry?.draft ? el('p', { class: 'note', text: '초안이에요. 다듬어 남기기 전에는 보내지 않아요.' }) : null,
     el('div', { class: 'field photo-field', role: 'group', 'aria-labelledby': 'diary-photo-label' }, el('span', { class: 'sr-only', id: 'diary-photo-label', text: '사진' }), photoPick, photoFile, el('div', { class: 'row-actions' }, photoDrop), photoNote),
     el('label', { class: 'field' }, el('span', { class: 'label', text: '이게 뭐였나' }), what),
     error,
@@ -173,7 +173,7 @@ function form(entry, preset, companies, done) {
     const fail = (msg, input) => { lock(false); error.textContent = msg; error.hidden = false; if (input) { input.setAttribute('aria-invalid', 'true'); input.focus(); } };
     lock(true);
     // 사진만 있어도, 글만 있어도 남는다. 둘 다 없을 때만 막는다(옛 일기는 느낀 점만 있어도 된다).
-    if (!what.value.trim() && !hasPhoto && !entry?.felt) return fail('사진을 넣거나 한 줄 적는다.', what);
+    if (!what.value.trim() && !hasPhoto && !entry?.felt) return fail('사진을 넣거나 한 줄 적어요.', what);
     const id = entry?.id || newId();
     // 사진: 새로 고른 것은 이 폰에 먼저 담는다. 저장 공간이 모자라면 글도 남기지 않고 까닭을 말한다(사진만 빼고 남길 수 있게).
     let photoMeta = photoGone ? null : entry?.photo || null;
@@ -184,7 +184,7 @@ function form(entry, preset, companies, done) {
         photoMeta = { bytes: photoNew.blob.size, w: photoNew.w, h: photoNew.h };
       } catch (err) {
         const { isFull } = await import('../photo-store.js');
-        return fail(isFull(err) ? '저장 공간이 모자라 사진을 못 담았다. "사진 빼기"로 글만 남기거나, 설정의 받아 둔 모델을 비우고 다시 누른다.' : '사진을 이 폰에 담지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다. "사진 빼기"로 글만 남길 수 있다.');
+        return fail(isFull(err) ? '저장 공간이 모자라 사진을 못 담았어요. "사진 빼기"로 글만 남기거나, 설정의 받아 둔 모델을 비우고 다시 눌러요.' : '사진을 이 폰에 담지 못했어요. 사생활 보호 창이면 보통 창으로 다시 열어요. "사진 빼기"로 글만 남길 수 있어요.');
       }
     }
     // 새 일기의 "누구에게"는 묻지 않고 채운다: 마지막에 고른 것(옛 판에서) → 내 명함의 "나". 모은 일기 한 장이 이 칸으로 나눈다.
@@ -206,10 +206,10 @@ function form(entry, preset, companies, done) {
       };
     const list = getDiary().filter((x) => x.id !== next.id);
     list.push(next);
-    if (!setDiary(list)) return fail('이 폰에 저장하지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다.');
+    if (!setDiary(list)) return fail('이 폰에 저장하지 못했어요. 사생활 보호 창이면 보통 창으로 다시 열어요.');
     if (photoGone && entry?.photo) { try { const { dropPhoto } = await import('../photo-store.js'); await dropPhoto(id); } catch { /* 없으면 지울 것도 없다 */ } }
     if (fresh) save(DRAFT, null);
-    done('일기를 폰에 남겼다.');
+    done('일기를 폰에 남겼어요.');
   });
   return node;
 }
@@ -219,11 +219,11 @@ function form(entry, preset, companies, done) {
 // 12/8(항목 137)에 설정에서 일기 탭 아래 줄로 옮겼다: 연수 날짜를 다루는 것이고, 띠가 여는 "모은 일기"가 바로 위 줄에 있다.
 function reviewRow(shell, showTo) {
   let li = null;
-  const span = (last) => { const w = reviewWindow(last || showTo); return w ? `${shortDay(w.from)} ~ ${shortDay(w.to)}에 알린다` : ''; };
+  const span = (last) => { const w = reviewWindow(last || showTo); return w ? `${shortDay(w.from)} ~ ${shortDay(w.to)}에 알려요` : ''; };
   const paint = () => { li.state.textContent = span(getReview().last); };
   const open = (ev) => {
     const day = el('input', { name: 'review-last', type: 'date', value: getReview().last || '', 'aria-describedby': 'review-bad' });
-    const bad = el('p', { class: 'field-error', id: 'review-bad', role: 'status', hidden: true, text: '날짜를 고른다.' });
+    const bad = el('p', { class: 'field-error', id: 'review-bad', role: 'status', hidden: true, text: '날짜를 골라요.' });
     const when = el('p', { class: 'note', role: 'status' });
     const show = () => { const r = readReviewDay(day.value); when.textContent = r.bad ? '' : span(r.value); };
     day.addEventListener('input', () => { bad.hidden = true; day.removeAttribute('aria-invalid'); show(); });
@@ -283,11 +283,11 @@ export async function render({ rest, go }) {
       if (e.audio) { try { const { dropAudio } = await import('../audio-store.js'); await dropAudio(e.id); } catch { /* 없으면 지울 것도 없다 */ } }
       if (e.photo) { try { const { dropPhoto } = await import('../photo-store.js'); await dropPhoto(e.id); } catch { /* 없으면 지울 것도 없다 */ } }
       shell.close();
-      show('일기를 지웠다.');
+      show('일기를 지웠어요.');
     });
     return [
       el('div', { class: 'pcard-top' },
-        el('span', { class: 'pcard-sub', text: `${e.date} · ${e.draft ? '초안 · 다듬어야 보낸다' : e.sent ? `보냄 ${new Date(e.sent).toLocaleDateString('ko-KR')}` : '아직 보내지 않음'}` }),
+        el('span', { class: 'pcard-sub', text: `${e.date} · ${e.draft ? '초안 · 다듬어야 보내요' : e.sent ? `보냄 ${new Date(e.sent).toLocaleDateString('ko-KR')}` : '아직 보내지 않음'}` }),
         el('button', { class: 'btn ghost pcard-close', type: 'button', text: '닫기', onclick: () => shell.close() })),
       el('h2', { class: 'pcard-name', text: titleOf(e) }),
       (e.for || []).length ? el('p', { class: 'card-tags' }, ...(e.for || []).map((k) => el('span', { class: 'tag mint', text: tagKo(k) }))) : null,
@@ -298,7 +298,7 @@ export async function render({ rest, go }) {
       n ? el('p', { class: 'note' }, `이 회사에서 만난 사람 ${n}명 · `, el('a', { href: '#/people', text: '보기' })) : null,
       heardBox(e),
       photoBox(e),
-      audioBox(e, () => { setDiary(getDiary().map((x) => { if (x.id !== e.id) return x; const { audio, ...restOf } = x; return restOf; })); shell.close(); show('녹음을 지웠다. 글은 그대로다.'); }),
+      audioBox(e, () => { setDiary(getDiary().map((x) => { if (x.id !== e.id) return x; const { audio, ...restOf } = x; return restOf; })); shell.close(); show('녹음을 지웠어요. 글은 그대로예요.'); }),
       el('div', { class: 'actions' },
         el('a', { class: 'btn', href: `#/diary/edit/${e.id}`, text: e.draft ? '다듬기' : '고치기' }),
         e.exId ? el('a', { class: 'btn ghost', href: `#/talk/${encodeURIComponent(e.exId)}`, text: '대화' }) : null),
@@ -322,9 +322,9 @@ export async function render({ rest, go }) {
           // 모으는 곳(설정의 collectorUrl)으로 보낸다. 답은 읽을 수 없어 도착은 모으는 곳에서 확인한다.
           await fetch(sendTo, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
           markSent(unsent.map((e) => e.id));
-          show(`${unsent.length}개를 모으는 곳으로 보냈다.`);
+          show(`${unsent.length}개를 모으는 곳으로 보냈어요.`);
         } catch {
-          status.textContent = '보내지 못했다. 인터넷을 확인하고 다시 누른다. 일기는 폰에 그대로 있다.';
+          status.textContent = '보내지 못했어요. 인터넷을 확인하고 다시 눌러요. 일기는 폰에 그대로 있어요.';
         }
         return;
       }
@@ -332,14 +332,14 @@ export async function render({ rest, go }) {
       const photos = unsent.some((e) => e.photo) ? await (await import('../photo-store.js')).photosFor(unsent) : null;
       // 폰의 공유 창을 쓸 수 있으면 그것으로 건넨다(AirDrop · 파일에 저장 · 메신저가 한 번에 보인다). 아니면 내려받는다.
       const how = await handFile(fileName(getProfile()), JSON.stringify(bundle(unsent, getProfile(), new Date(), talksFor(unsent, getTalks()), photos), null, 2));
-      if (how === 'cancel') { status.textContent = '보내지 않았다. 일기는 폰에 그대로 있다.'; return; }
+      if (how === 'cancel') { status.textContent = '보내지 않았어요. 일기는 폰에 그대로 있어요.'; return; }
       markSent(unsent.map((e) => e.id));
       const n = Object.keys(photos || {}).length;
       const with_ = n ? ` (사진 ${n}장 포함)` : '';
-      show(how === 'shared' ? `${unsent.length}개를 건넸다${with_}.` : `${unsent.length}개를 파일로 내보냈다${with_}. 이 파일을 정리하는 사람에게 건넨다.`);
+      show(how === 'shared' ? `${unsent.length}개를 건넸다${with_}.` : `${unsent.length}개를 파일로 내보냈다${with_}. 이 파일을 정리하는 사람에게 건네요.`);
     } });
     const copy = el('button', { class: 'pick', type: 'button', text: '글로 복사', disabled: ready.length === 0, onclick: async () => {
-      try { await navigator.clipboard.writeText(asText(ready, getProfile(), tagKo)); status.textContent = '글로 복사했다. 단톡방에 붙여 넣을 수 있다.'; } catch { status.textContent = '복사하지 못했다.'; }
+      try { await navigator.clipboard.writeText(asText(ready, getProfile(), tagKo)); status.textContent = '글로 복사했어요. 단톡방에 붙여 넣을 수 있어요.'; } catch { status.textContent = '복사하지 못했어요.'; }
     } });
 
     // 만난 사람: 최근 세 명
@@ -351,9 +351,9 @@ export async function render({ rest, go }) {
         el('a', { class: 'pick', href: '#/people/new', text: '명함 받기' })),
       people.length
         ? el('ul', { class: 'stops' }, people.slice(0, 3).map((p) => personRow(p, (q, from) => shell.open(personCard(q, ctx), from))))
-        : el('p', { class: 'note', text: '아직 없다. 남의 명함을 받으면 여기 맨 위에 남는다.' }),
+        : el('p', { class: 'note', text: '아직 없어요. 남의 명함을 받으면 여기 맨 위에 남아요.' }),
       people.length > 3 ? el('a', { class: 'pick more', href: '#/people', text: `전체 ${people.length}명 ›` }) : null,
-      el('p', { class: 'note', text: '이 폰에만 남는다. 일기와 함께 가지 않는다.' }));
+      el('p', { class: 'note', text: '이 폰에만 남아요. 일기와 함께 가지 않아요.' }));
 
     // 날짜별 일기
     const days = [];
@@ -386,9 +386,9 @@ export async function render({ rest, go }) {
     // 보내기: 한 줄 띠
     const sendBand = all.length ? el('section', { class: 'panel band' },
       el('div', { class: 'band-line' },
-        el('h2', { text: unsent.length ? `보내지 않은 일기 ${unsent.length}개` : '보낼 일기가 없다' }),
+        el('h2', { text: unsent.length ? `보내지 않은 일기 ${unsent.length}개` : '보낼 일기가 없어요' }),
         el('div', { class: 'actions' }, send, copy)),
-      drafts.length ? el('p', { class: 'note', text: `초안 ${drafts.length}개는 다듬어 남겨야 보낼 수 있다. 녹음은 안 간다.` }) : null,
+      drafts.length ? el('p', { class: 'note', text: `초안 ${drafts.length}개는 다듬어 남겨야 보낼 수 있어요. 녹음은 안 가요.` }) : null,
       status) : el('section', { class: 'panel', hidden: !message }, status);
 
     holder.replaceChildren(el('div', { class: 'page listpage' },

@@ -18,32 +18,32 @@ export function guideTo(where, target, placeOf) {
   const to = placeOf(target.place);
   const toName = to ? to.ko : '장소 모름';
   if (!where) {
-    return { kind: 'unknown', maps: true, lines: [`내 자리를 모른다. 가까운 부스 번호를 넣으면 여기서부터의 안내가 나온다.`, `${toName}까지는 구글맵 길찾기로 간다.`] };
+    return { kind: 'unknown', maps: true, lines: [`내 자리를 몰라요. 가까운 부스 번호를 넣으면 여기서부터의 안내가 나와요.`, `${toName}까지는 구글맵 길찾기로 가요.`] };
   }
   // GPS로 받았는데 어느 전시장 안도 아니다(라스베이거스 밖이거나 전시장 사이). "다른 캠퍼스"가 아니라 "전시장 밖"이다.
   if (where.by === 'gps' && where.inside === false) {
     const far = Number.isFinite(where.meters) ? ` (가장 가까운 전시장까지 약 ${farText(where.meters)})` : '';
-    return { kind: 'outside', maps: true, lines: [`전시장 밖이다${far}.`, `${toName}까지는 구글맵 길찾기로 간다. 전시장에 들어가면 여기서부터의 안내가 나온다.`, `도착하면 찾을 부스: ${target.code}.`] };
+    return { kind: 'outside', maps: true, lines: [`전시장 밖이다${far}.`, `${toName}까지는 구글맵 길찾기로 가요. 전시장에 들어가면 여기서부터의 안내가 나와요.`, `도착하면 찾을 부스: ${target.code}.`] };
   }
   const myPlaces = where.by === 'booth' ? [where.place] : (where.area?.places || []);
   const myCampus = where.campus || null;
   const guessed = where.by !== 'booth';
   if (myPlaces.includes(target.place)) {
-    const lines = [`같은 곳에 있다: ${toName}${guessed ? ' (내 자리는 GPS로 본 짐작)' : ''}.`];
+    const lines = [`같은 곳에 있어요: ${toName}${guessed ? ' (내 자리는 GPS로 본 짐작)' : ''}.`];
     const a = where.by === 'booth' ? numberOf(where.code) : null, b = numberOf(target.code);
     if (a != null && b != null) {
       const aisleA = Math.floor(a / 100), aisleB = Math.floor(b / 100);
       if (aisleA === aisleB) lines.push(`같은 통로다(${aisleB}번대). 부스 번호가 ${b > a ? '커지는' : '작아지는'} 쪽으로 ${a} → ${b}.`);
-      else lines.push(`부스 번호가 ${b > a ? '커지는' : '작아지는'} 쪽으로 간다: ${aisleA}번대 통로 → ${aisleB}번대 통로 (통로 ${Math.abs(aisleB - aisleA)}개쯤). 찾을 부스: ${target.code}.`);
+      else lines.push(`부스 번호가 ${b > a ? '커지는' : '작아지는'} 쪽으로 가요: ${aisleA}번대 통로 → ${aisleB}번대 통로 (통로 ${Math.abs(aisleB - aisleA)}개쯤). 찾을 부스: ${target.code}.`);
     } else {
-      lines.push(`찾을 부스: ${target.code}. 지도에 그은 줄을 따라간다.`);
+      lines.push(`찾을 부스: ${target.code}. 지도에 그은 줄을 따라가요.`);
     }
-    lines.push('통로와 자리는 부스 번호로 짐작한 것이다. 홀 안의 안내판을 같이 본다.');
+    lines.push('통로와 자리는 부스 번호로 짐작한 것이에요. 홀 안의 안내판을 같이 봐요.');
     return { kind: 'same-place', maps: false, lines };
   }
   if (to && myCampus && to.c === myCampus) {
     const from = myPlaces.map((k) => placeOf(k)?.ko).filter(Boolean)[0];
-    return { kind: 'same-campus', maps: true, lines: [`같은 캠퍼스의 다른 곳이다: ${from ? `${from} → ` : ''}${toName}.`, '지도에 그은 줄 쪽으로 걸어가거나, 구글맵 길찾기를 쓴다.', `도착하면 찾을 부스: ${target.code}.`] };
+    return { kind: 'same-campus', maps: true, lines: [`같은 캠퍼스의 다른 곳이에요: ${from ? `${from} → ` : ''}${toName}.`, '지도에 그은 줄 쪽으로 걸어가거나, 구글맵 길찾기를 써요.', `도착하면 찾을 부스: ${target.code}.`] };
   }
-  return { kind: 'other-campus', maps: true, lines: [`가는 곳이 다른 캠퍼스다: ${toName}.`, '걸어가기에는 멀다. 구글맵 길찾기를 쓰거나 "셔틀"을 본다.', `도착하면 찾을 부스: ${target.code}.`] };
+  return { kind: 'other-campus', maps: true, lines: [`가는 곳이 다른 캠퍼스다: ${toName}.`, '걸어가기에는 멀어요. 구글맵 길찾기를 쓰거나 "셔틀"을 봐요.', `도착하면 찾을 부스: ${target.code}.`] };
 }

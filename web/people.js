@@ -13,12 +13,12 @@ const hostIs = (host, root) => host === root || host.endsWith(`.${root}`);
 // 돌려주는 것: { ok: true, link: { kind, url, label, key } } 또는 { ok: false, why }
 export function parseScan(input, hint = 'github') {
   const s = String(input ?? '').trim();
-  if (!s) return { ok: false, why: '비어 있다. 주소나 아이디를 적는다.' };
-  if (/[\s<>"]/.test(s) && !/^https?:\/\//i.test(s)) return { ok: false, why: '주소나 아이디로 읽을 수 없다.' };
-  if (/^http:\/\//i.test(s)) return { ok: false, why: 'https가 아닌 주소(http)는 받지 않는다.' };
+  if (!s) return { ok: false, why: '비어 있어요. 주소나 아이디를 적어요.' };
+  if (/[\s<>"]/.test(s) && !/^https?:\/\//i.test(s)) return { ok: false, why: '주소나 아이디로 읽을 수 없어요.' };
+  if (/^http:\/\//i.test(s)) return { ok: false, why: 'https가 아닌 주소(http)는 받지 않아요.' };
   if (/^https:\/\//i.test(s)) return fromUrl(s);
   // 다른 꼴의 글(mailto: · tel: · BEGIN:VCARD · wifi 같은 것)은 연락처를 담고 있을 수 있어 받지 않는다.
-  if (/^[a-z][a-z0-9+.-]*:/i.test(s) && !/^[a-z0-9.-]+\.[a-z]{2,}(?::\d+)?\//i.test(s)) return { ok: false, why: 'https 주소가 아닌 QR이라 받지 않는다.' };
+  if (/^[a-z][a-z0-9+.-]*:/i.test(s) && !/^[a-z0-9.-]+\.[a-z]{2,}(?::\d+)?\//i.test(s)) return { ok: false, why: 'https 주소가 아닌 QR이라 받지 않아요.' };
   // 주소 앞부분을 뺀 글: github.com/아이디 · discord.gg/코드 · linkedin.com/in/아이디 · 일반 도메인
   if (/^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?(?:[/?#]|$)/i.test(s) && !/^@/.test(s)) {
     // "seal.bot" 같은 디스코드 아이디와 구분: 경로가 있거나 알려진 주소일 때만 주소로 본다.
@@ -36,17 +36,17 @@ export function parseScan(input, hint = 'github') {
     const url = `https://github.com/${id}`;
     return { ok: true, link: { kind: 'github', url, label: `github.com/${id}`, key: `github:${id.toLowerCase()}` } };
   }
-  return { ok: false, why: '깃허브 아이디는 영문 · 숫자 · - 로 39자까지다.' };
+  return { ok: false, why: '깃허브 아이디는 영문 · 숫자 · - 로 39자까지예요.' };
 }
 
 function fromUrl(text) {
-  if (text.length > MAX_URL) return { ok: false, why: `주소가 너무 길다 (${MAX_URL}자까지).` };
+  if (text.length > MAX_URL) return { ok: false, why: `주소가 너무 길어요 (${MAX_URL}자까지).` };
   let u;
-  try { u = new URL(text); } catch { return { ok: false, why: '주소 꼴이 아니다.' }; }
-  if (u.protocol !== 'https:') return { ok: false, why: 'https 주소만 받는다.' };
-  if (u.username || u.password) return { ok: false, why: '아이디나 비밀번호가 들어 있는 주소는 받지 않는다.' };
+  try { u = new URL(text); } catch { return { ok: false, why: '주소 꼴이 아니에요.' }; }
+  if (u.protocol !== 'https:') return { ok: false, why: 'https 주소만 받아요.' };
+  if (u.username || u.password) return { ok: false, why: '아이디나 비밀번호가 들어 있는 주소는 받지 않아요.' };
   const host = u.hostname.toLowerCase();
-  if (!host.includes('.') || /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.startsWith('[')) return { ok: false, why: '회사나 사람의 웹 주소가 아니다.' };
+  if (!host.includes('.') || /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.startsWith('[')) return { ok: false, why: '회사나 사람의 웹 주소가 아니에요.' };
   const parts = u.pathname.split('/').filter(Boolean);
   if (hostIs(host, 'github.com') && parts.length === 1 && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(parts[0])) {
     return { ok: true, link: { kind: 'github', url: `https://github.com/${parts[0]}`, label: `github.com/${parts[0]}`, key: `github:${parts[0].toLowerCase()}` } };

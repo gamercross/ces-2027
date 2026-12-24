@@ -21,7 +21,7 @@ const NOTICE = { en: 'AI is translating for us, and our conversation is saved as
 
 // 고른 말은 폰에만 남는다(interpretLang.v1). 아이폰이 앱을 닫았다 새로 열어도 그 말이다. 없거나 모르는 값이면 영어다.
 const KEY = 'interpretLang.v1';
-const HINT = '누르면 시킬 말이 복사된다. 클로드의 글 칸이 비어 있으면 붙여 넣는다.';
+const HINT = '누르면 시킬 말이 복사돼요. 클로드의 글 칸이 비어 있으면 붙여 넣어요.';
 
 export function render() {
   const saved = load(KEY, 'en');
@@ -40,24 +40,24 @@ export function render() {
   // 링크는 막지 않는다. 복사가 막힌 폰에서도 클로드는 열린다. 복사는 누른 그 순간에 시작해야 한다(아이폰).
   open.addEventListener('click', () => {
     const text = line.textContent;
-    const failed = () => { status.textContent = '복사하지 못했다. 위의 시킬 말을 길게 눌러 복사해 클로드 앱의 새 채팅에 붙여 넣는다.'; };
+    const failed = () => { status.textContent = '복사하지 못했어요. 위의 시킬 말을 길게 눌러 복사해 클로드 앱의 새 채팅에 붙여 넣어요.'; };
     try {
-      navigator.clipboard.writeText(text).then(() => { status.textContent = '시킬 말을 복사했다. 앱이 안 열리거나 글 칸이 비면 클로드 앱을 직접 열어 새 채팅에 붙여 넣는다.'; }, failed);
+      navigator.clipboard.writeText(text).then(() => { status.textContent = '시킬 말을 복사했어요. 앱이 안 열리거나 글 칸이 비면 클로드 앱을 직접 열어 새 채팅에 붙여 넣어요.'; }, failed);
     } catch { failed(); }
   });
   paint();
 
-  const canSpeak = globalThis.speechSynthesis && globalThis.SpeechSynthesisUtterance ? { ok: true, why: '' } : { ok: false, why: '이 브라우저는 글을 읽어 주지 못한다' };
+  const canSpeak = globalThis.speechSynthesis && globalThis.SpeechSynthesisUtterance ? { ok: true, why: '' } : { ok: false, why: '이 브라우저는 글을 읽어 주지 못해요' };
 
   return el('div', { class: 'page interpret-page' },
     el('section', { class: 'head' },
       el('h1', { text: '통역' }),
-      el('p', { class: 'note', text: '클로드를 열어 실시간 통역을 시작한다. 이 앱은 통역하지 않는다.' }),
+      el('p', { class: 'note', text: '클로드를 열어 실시간 통역을 시작해요. 이 앱은 통역하지 않아요.' }),
       // 와이파이만 잡히고 인터넷이 안 되는 때는 폰도 앱도 모른다. 그래서 끊긴 줄 몰라도 이 줄은 늘 맨 위에 있다(끊긴 것을 알면 아래 큰 안내가 대신한다).
-      el('p', { class: 'label it-on', text: '인터넷이 안 되면 아이폰 「번역」 앱 → 대화를 쓴다.' })),
+      el('p', { class: 'label it-on', text: '인터넷이 안 되면 아이폰 「번역」 앱 → 대화를 써요.' })),
     el('section', { class: 'panel it-off' },
-      el('p', { class: 'big', text: '인터넷이 없다. 아이폰 「번역」 앱 → 대화를 쓴다.' }),
-      el('p', { class: 'note', text: '인터넷 없이 쓰려면 쓸 말을 번역 앱에 미리 받아 둬야 한다.' })),
+      el('p', { class: 'big', text: '인터넷이 없어요. 아이폰 「번역」 앱 → 대화를 써요.' }),
+      el('p', { class: 'note', text: '인터넷 없이 쓰려면 쓸 말을 번역 앱에 미리 받아 둬야 해요.' })),
     el('section', { class: 'panel it-on' },
       el('h2', { text: '상대의 말' }),
       el('div', { class: 'toggles', role: 'group', 'aria-label': '상대의 말' }, segs),
@@ -74,9 +74,9 @@ export function render() {
     el('section', { class: 'panel it-on' },
       el('h2', { text: '클로드에서 할 일' }),
       el('ol', { class: 'it-steps' },
-        el('li', { text: '시킬 말을 보낸다.' }),
-        el('li', { text: '카드의 내 말이 한국어인지 먼저 보고, 상대 말을 확인한다. 다르면 눌러 바꾼다.' }),
-        el('li', { text: '「시작」을 누른다.' })),
-      el('p', { class: 'note', text: '통역 중에 앱을 벗어나거나 화면을 잠그면 통역이 끝난다. 틀릴 수 있으니 병원 · 법 · 급한 일에는 기대지 않는다.' }),
-      el('p', { class: 'note', text: '실시간 통역은 클로드 폰 앱에서만 된다(Pro · Max · Ultra, 베타). 웹이 열리면 클로드 앱을 직접 열어 새 채팅에 붙여 넣는다.' })));
+        el('li', { text: '시킬 말을 보내요.' }),
+        el('li', { text: '카드의 내 말이 한국어인지 먼저 보고, 상대 말을 확인해요. 다르면 눌러 바꿔요.' }),
+        el('li', { text: '「시작」을 눌러요.' })),
+      el('p', { class: 'note', text: '통역 중에 앱을 벗어나거나 화면을 잠그면 통역이 끝나요. 틀릴 수 있으니 병원 · 법 · 급한 일에는 기대지 않아요.' }),
+      el('p', { class: 'note', text: '실시간 통역은 클로드 폰 앱에서만 돼요(Pro · Max · Ultra, 베타). 웹이 열리면 클로드 앱을 직접 열어 새 채팅에 붙여 넣어요.' })));
 }

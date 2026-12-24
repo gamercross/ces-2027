@@ -55,21 +55,21 @@ function form(profile, done, go, moved = null) {
 
   const nick = input('nick', { required: true, maxlength: MAX.nick, autocomplete: 'nickname', placeholder: '부르는 이름', enterkeyhint: 'next' });
   const nameEn = input('nameEn', { maxlength: MAX.nameEn, spellcheck: 'false', autocapitalize: 'words', placeholder: 'Seal Kim' });
-  const line = input('line', { maxlength: MAX.line, placeholder: '예: 로봇과 AI를 보러 간다' });
+  const line = input('line', { maxlength: MAX.line, placeholder: '예: 로봇과 AI를 보러 가요' });
   const lineEn = input('lineEn', { maxlength: MAX.lineEn, placeholder: 'Here for robots and AI' });
-  const linkedin = linkField('링크드인', input('linkedin', { maxlength: 300, ...plain, inputmode: 'url', placeholder: '프로필 주소 또는 아이디' }), linkedinUrl, '프로필 주소(linkedin.com/in/…)나 그 끝의 아이디로 적는다.');
-  const github = linkField('깃허브', input('github', { maxlength: 80, ...plain, inputmode: 'url', placeholder: '아이디 또는 주소' }), githubUrl, '아이디(영문 · 숫자 · -)나 github.com 주소로 적는다.');
-  const discord = linkField('디스코드', input('discord', { maxlength: 80, ...plain, placeholder: '아이디 또는 초대 주소' }), discordText, '아이디나 discord.gg · discord.com 주소로 적는다.');
-  const site = linkField('내 사이트', input('site', { maxlength: 120, ...plain, inputmode: 'url', placeholder: 'octocat.github.io' }), siteUrl, 'https 주소로 적는다. 앞의 https://는 빼도 된다.');
-  const mail = linkField('메일', input('mail', { type: 'email', maxlength: MAX.mail, ...plain, autocomplete: 'email', placeholder: 'seal@example.com' }), mailText, '메일 주소 꼴이 아니다.');
-  const phone = linkField('전화', input('phone', { type: 'tel', maxlength: MAX.phone, autocomplete: 'tel', placeholder: '+82 10-0000-0000' }), phoneText, '숫자와 + - ( )로 적는다.');
+  const linkedin = linkField('링크드인', input('linkedin', { maxlength: 300, ...plain, inputmode: 'url', placeholder: '프로필 주소 또는 아이디' }), linkedinUrl, '프로필 주소(linkedin.com/in/…)나 그 끝의 아이디로 적어요.');
+  const github = linkField('깃허브', input('github', { maxlength: 80, ...plain, inputmode: 'url', placeholder: '아이디 또는 주소' }), githubUrl, '아이디(영문 · 숫자 · -)나 github.com 주소로 적어요.');
+  const discord = linkField('디스코드', input('discord', { maxlength: 80, ...plain, placeholder: '아이디 또는 초대 주소' }), discordText, '아이디나 discord.gg · discord.com 주소로 적어요.');
+  const site = linkField('내 사이트', input('site', { maxlength: 120, ...plain, inputmode: 'url', placeholder: 'octocat.github.io' }), siteUrl, 'https 주소로 적어요. 앞의 https://는 빼도 돼요.');
+  const mail = linkField('메일', input('mail', { type: 'email', maxlength: MAX.mail, ...plain, autocomplete: 'email', placeholder: 'seal@example.com' }), mailText, '메일 주소 꼴이 아니에요.');
+  const phone = linkField('전화', input('phone', { type: 'tel', maxlength: MAX.phone, autocomplete: 'tel', placeholder: '+82 10-0000-0000' }), phoneText, '숫자와 + - ( )로 적어요.');
   const links = [linkedin, github, discord, site, mail, phone];
   // 전화는 한국어판에만 들어간다(영어판 화면 · QR · 연락처 파일에는 없다). 처음 보는 사람에게 번호가 가지 않게.
-  phone.node.append(el('span', { class: 'hint', text: '한국어판에만 들어간다. 영어판에는 없다.' }));
+  phone.node.append(el('span', { class: 'hint', text: '한국어판에만 들어가요. 영어판에는 없어요.' }));
   // 메일이나 전화를 처음 적을 때 한 줄만.
   const seen = el('p', { class: 'note nc-seen', role: 'status', text: '' });
   const told = !!(profile?.mail || profile?.phone);
-  const tell = () => { if (!told && (mail.input.value.trim() || phone.input.value.trim())) seen.textContent = 'QR을 찍은 사람은 여기 적은 것을 본다.'; };
+  const tell = () => { if (!told && (mail.input.value.trim() || phone.input.value.trim())) seen.textContent = 'QR을 찍은 사람은 여기 적은 것을 봐요.'; };
   mail.input.addEventListener('input', tell);
   phone.input.addEventListener('input', tell);
 
@@ -98,7 +98,7 @@ function form(profile, done, go, moved = null) {
     }));
     more.hidden = path.length >= ROWS;
     more.textContent = path.length ? '한 줄 더' : '첫 줄 적기';
-    hint.textContent = en ? '영어로 적는다. 비우면 한국어 그대로 보인다.' : '앞에서 뒤로, 여섯 줄까지. 영어판은 명함 아래 English를 누르고 적는다.';
+    hint.textContent = en ? '영어로 적어요. 비우면 한국어 그대로 보여요.' : '앞에서 뒤로, 여섯 줄까지. 영어판은 명함 아래 English를 누르고 적어요.';
   }
 
   const read = () => ({
@@ -124,10 +124,10 @@ function form(profile, done, go, moved = null) {
 
   // 만든 명함 가져오기: 다른 폰 · 다른 브라우저에서 만든 명함의 링크를 붙이면 칸이 채워진다. 붙인 글은 남이 만든 것이라고 본다(codeIn → decodeCard).
   const bring = el('div', { class: 'nc-bring' });
-  const bringSay = el('p', { class: 'note', role: 'status', text: moved ? `링크에 담긴 것으로 채웠다. 보고 "${profile ? '명함 고치기 끝"을' : '명함 만들기"를'} 눌러야 저장된다.` : '' });
+  const bringSay = el('p', { class: 'note', role: 'status', text: moved ? `링크에 담긴 것으로 채웠어요. 보고 "${profile ? '명함 고치기 끝"을' : '명함 만들기"를'} 눌러야 저장돼요.` : '' });
   const bringBtn = el('button', { class: 'nc-btn', type: 'button', text: '만든 명함 가져오기', onclick: () => {
-    const box = el('input', { autocomplete: 'off', ...plain, inputmode: 'url', placeholder: '명함 링크를 붙인다' });
-    const why = el('span', { class: 'field-error', id: 'bring-error', role: 'alert', hidden: true, text: '명함 링크를 읽지 못했다. 링크를 통째로 다시 복사해 붙인다.' });
+    const box = el('input', { autocomplete: 'off', ...plain, inputmode: 'url', placeholder: '명함 링크를 붙여요' });
+    const why = el('span', { class: 'field-error', id: 'bring-error', role: 'alert', hidden: true, text: '명함 링크를 읽지 못했어요. 링크를 통째로 다시 복사해 붙여요.' });
     box.setAttribute('aria-describedby', why.id);
     box.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') ev.preventDefault(); });
     box.addEventListener('input', (ev) => {
@@ -168,7 +168,7 @@ function form(profile, done, go, moved = null) {
         profile
           ? el('button', { class: 'btn ghost', type: 'button', text: '그만두기', onclick: () => { keepDraft(null); done(profile); } })
           : el('button', { class: 'btn ghost', type: 'button', text: '나중에', onclick: () => { sessionStorage.setItem('ces2027.introLater', '1'); go('#/find'); } })),
-      el('p', { class: 'note', text: '이 폰에만 남는다. QR로 보여 줄 때만 상대가 읽는다.' }),
+      el('p', { class: 'note', text: '이 폰에만 남아요. QR로 보여 줄 때만 상대가 읽어요.' }),
       bring),
     first ? tools : null,
     el('div', { class: 'panel nc-fields', 'data-face': 'front' },
@@ -189,12 +189,12 @@ function form(profile, done, go, moved = null) {
     ev.preventDefault();
     const fail = (msg, box) => { error.textContent = msg; error.hidden = false; box?.focus(); };
     const next = read();
-    if (!next.nick) return fail('이름이나 별명을 적는다.', nick);
-    if (!next.tag) return fail('나를 하나 고른다 (학생 · 취준생 · 정년 · 장년).', node.querySelector('input[name=tag]'));
+    if (!next.nick) return fail('이름이나 별명을 적어요.', nick);
+    if (!next.tag) return fail('나를 하나 골라요 (학생 · 취준생 · 정년 · 장년).', node.querySelector('input[name=tag]'));
     // 주소 칸은 그 칸 아래에 알린다. 틀린 칸을 다 표시하고 첫 칸으로 간다.
     const wrong = links.filter((l) => !l.ok());
     if (wrong.length) { error.hidden = true; wrong[0].input.focus(); return; }
-    if (!setProfile(next)) return fail('이 폰에 저장하지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다.');
+    if (!setProfile(next)) return fail('이 폰에 저장하지 못했어요. 사생활 보호 창이면 보통 창으로 다시 열어요.');
     keepDraft(null);
     done(next, first);
   });
@@ -209,7 +209,7 @@ function openFiles(shell, profile, from) {
   const card = cleanCard(profile);
   const { lang } = card;
   const status = el('p', { class: 'note', role: 'status' });
-  const say = { shared: '건넸다.', cancel: '그만뒀다.', saved: '받았다. 폰의 "다운로드"에 있다.', hold: '', inapp: '파일이 안 보이면 크롬이나 사파리로 열어 다시 받는다.', copied: '링크를 복사했다. 붙여 넣어 보낸다.' };
+  const say = { shared: '건넸어요.', cancel: '그만뒀어요.', saved: '받았어요. 폰의 "다운로드"에 있어요.', hold: '', inapp: '파일이 안 보이면 크롬이나 사파리로 열어 다시 받아요.', copied: '링크를 복사했어요. 붙여 넣어 보내요.' };
   const row = (title, sub, label) => {
     const button = el('button', { class: 'pick', type: 'button', text: label, 'aria-label': `${title} ${label}`, disabled: true });
     return { button, node: el('li', { class: 'setrow' }, el('div', { class: 'setrow-main' }, el('b', { text: title }), el('span', { class: 'setrow-state', text: sub })), button) };
@@ -218,22 +218,22 @@ function openFiles(shell, profile, from) {
   const pdf = row('인쇄용 PDF', '', '받기');
   const vcf = row('연락처 파일', '', '받기');
   const link = row('보내기', '', '보내기');
-  const move = row('다른 폰으로 옮기기', card.phone ? '전화번호까지 다 들어 있다. 내 폰에만 보낸다' : '적은 것이 다 들어 있다. 내 폰에만 보낸다', '보내기');
+  const move = row('다른 폰으로 옮기기', card.phone ? '전화번호까지 다 들어 있어요. 내 폰에만 보내요' : '적은 것이 다 들어 있어요. 내 폰에만 보내요', '보내기');
   const manual = el('input', { class: 'nc-url', readonly: true, hidden: true, 'aria-label': '명함 링크', onfocus: (ev) => ev.target.select() });
   shell.open([
     el('div', { class: 'pcard-top' }, el('h2', { class: 'pcard-tools-title', text: '내려받기' }), el('button', { class: 'btn ghost pcard-close', type: 'button', text: '닫기', onclick: () => shell.close() })),
-    el('p', { class: 'note', text: `${lang === 'en' ? '영어판' : '한국어판'}으로 받는다. 모두 이 폰 안에서 만든다.` }),
+    el('p', { class: 'note', text: `${lang === 'en' ? '영어판' : '한국어판'}으로 받아요. 모두 이 폰 안에서 만들어요.` }),
     el('ul', { class: 'setlist' }, png.node, pdf.node, vcf.node, link.node, move.node), manual, status], from);
   (async () => {
     const F = await import('../cardfile.js');
     const qr = qrOf(card, profile.qr);
     const whole = qrOf(card, 'card');
-    const ready = (r, run) => { r.button.disabled = false; r.button.addEventListener('click', async () => { r.button.disabled = true; try { const how = await run(); status.textContent = say[how] ?? ''; } catch { status.textContent = '만들지 못했다. 다시 눌러 본다.'; } r.button.disabled = false; }); };
+    const ready = (r, run) => { r.button.disabled = false; r.button.addEventListener('click', async () => { r.button.disabled = true; try { const how = await run(); status.textContent = say[how] ?? ''; } catch { status.textContent = '만들지 못했어요. 다시 눌러 봐요.'; } r.button.disabled = false; }); };
     const send = async (url, title) => { const how = await F.sendLink(url, title); manual.hidden = how !== 'show'; if (how === 'show') { manual.value = url; manual.focus(); } return how; };
-    say.show = '이 링크를 복사해 보낸다.';
+    say.show = '이 링크를 복사해 보내요.';
     ready(link, () => send(whole.url, card.nick));
-    const bringIt = '다른 폰에서 "만든 명함 가져오기"를 누르고 붙인다.';
-    Object.assign(say, { 'move-shared': `건넸다. ${bringIt}`, 'move-copied': `복사했다. ${bringIt}`, 'move-show': `이 링크를 복사한다. ${bringIt}`, 'move-cancel': say.cancel });
+    const bringIt = '다른 폰에서 "만든 명함 가져오기"를 누르고 붙여요.';
+    Object.assign(say, { 'move-shared': `건넸어요. ${bringIt}`, 'move-copied': `복사했어요. ${bringIt}`, 'move-show': `이 링크를 복사해요. ${bringIt}`, 'move-cancel': say.cancel });
     ready(move, async () => `move-${await send(moveUrl(profile, cardBase()), '내 명함 옮기기')}`);
     const vcfFile = F.vcfFile(card, lang, whole);
     ready(vcf, () => F.give([vcfFile]));
@@ -241,7 +241,7 @@ function openFiles(shell, profile, from) {
     ready(png, () => F.give(images, { image: true, words: F.HOLD.ko }));
     const paper = await F.pdfFile(card, lang, qr);
     ready(pdf, () => F.give([paper]));
-  })().catch(() => { status.textContent = '파일을 만들지 못했다. 닫고 다시 연다.'; });
+  })().catch(() => { status.textContent = '파일을 만들지 못했어요. 닫고 다시 열어요.'; });
 }
 
 // ---- 내 명함 ----
@@ -258,10 +258,10 @@ function mine(profile, edit, go, first) {
     const c = card(), qr = qrOf(c, profile.qr);
     flip.set({ card: c, lang, qr });
     open.setAttribute('aria-label', `명함 크게 보여 주기. ${spoken(c, 'front', lang)}`);
-    what.textContent = qr.kind === 'linkedin' ? 'QR을 찍으면 링크드인만 열린다.'
-      : qr.small.rows === qr.all ? 'QR을 찍으면 앱이 없는 사람에게도 이 명함이 열린다.'
-      : !qr.rows ? '글이 길어 QR에는 이름과 연락처만 담긴다.'
-      : `작은 QR에는 이름과 연락처가, 크게 띄운 QR에는 걸어온 길${qr.rows < qr.all ? ` ${qr.rows}줄` : ''}까지 담긴다.`;
+    what.textContent = qr.kind === 'linkedin' ? 'QR을 찍으면 링크드인만 열려요.'
+      : qr.small.rows === qr.all ? 'QR을 찍으면 앱이 없는 사람에게도 이 명함이 열려요.'
+      : !qr.rows ? '글이 길어 QR에는 이름과 연락처만 담겨요.'
+      : `작은 QR에는 이름과 연락처가, 크게 띄운 QR에는 걸어온 길${qr.rows < qr.all ? ` ${qr.rows}줄` : ''}까지 담겨요.`;
   }
   const picks = [['card', '명함 통째로'], ['linkedin', '링크드인만']].map(([k, t]) => el('button', { class: 'seg', type: 'button', 'data-qr': k, text: t, onclick: () => { store({ qr: k }); drawPicks(); paint(); } }));
   const drawPicks = () => { for (const b of picks) b.setAttribute('aria-pressed', String(b.dataset.qr === (profile.qr === 'linkedin' ? 'linkedin' : 'card'))); };
@@ -270,7 +270,7 @@ function mine(profile, edit, go, first) {
   const flipBtn = el('button', { class: 'nc-btn', type: 'button', text: '뒤집기', onclick: () => flip.turn() });
   const down = el('button', { class: 'btn ghost', type: 'button', text: '내려받기', onclick: (ev) => openFiles(shell, profile, ev.currentTarget) });
   return el('div', { class: 'page nc-page' },
-    el('section', { class: 'head' }, el('h1', { text: first ? '명함이 만들어졌다' : '내 명함' })),
+    el('section', { class: 'head' }, el('h1', { text: first ? '명함이 만들어졌어요' : '내 명함' })),
     el('section', { class: 'nc-stage' }, open, el('div', { class: 'nc-under' }, langSegs(lang, (k) => { lang = k; store({ lang: k }); paint(); }), flipBtn)),
     el('section', { class: 'panel nc-acts' },
       el('button', { class: 'btn', type: 'button', text: '보여 주기', onclick: () => go('#/card/show') }),
@@ -280,7 +280,7 @@ function mine(profile, edit, go, first) {
       card().linkedin ? el('h2', { text: 'QR에 담을 것' }) : null,
       card().linkedin ? el('div', { class: 'segs', role: 'group', 'aria-label': 'QR에 담을 것' }, picks) : null,
       what,
-      el('p', { class: 'note', text: '적은 것은 이 폰에만 있다. 인터넷이 없어도 보여 줄 수 있다.' })),
+      el('p', { class: 'note', text: '적은 것은 이 폰에만 있어요. 인터넷이 없어도 보여 줄 수 있어요.' })),
     el('section', { class: 'panel nc-text' }, sizeGroup()),
     shell.node);
 }

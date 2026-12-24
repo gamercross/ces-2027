@@ -309,11 +309,11 @@ await run({ title: 'map3d' }, async (t) => {
     let said = false;
     for (let i = 0; i < 40 && !said; i += 1) {
       await p2.waitForTimeout(1000);
-      said = await p2.evaluate(() => /다 담았다/.test(document.querySelector('#view')?.innerText || ''));
+      said = await p2.evaluate(() => /다 담았어요/.test(document.querySelector('#view')?.innerText || ''));
       if (!said && i % 5 === 4) await p2.reload({ waitUntil: 'domcontentloaded' });
     }
     const missing = await p2.evaluate(async (need) => { const out = []; for (const f of need) if (!(await caches.match(f))) out.push(f); return out; }, NEED);
-    check(said && missing.length === 0, `새 브라우저: 첫 화면의 담김 줄이 "다 담았다"고 할 때 3D · 지도 자료 ${NEED.length}개가 모두 폰에 담겨 있다 (빠진 것 ${missing.length}개${missing.length ? `: ${missing.join(', ')}` : ''})`);
+    check(said && missing.length === 0, `새 브라우저: 첫 화면의 담김 줄이 "다 담았어요"고 할 때 3D · 지도 자료 ${NEED.length}개가 모두 폰에 담겨 있다 (빠진 것 ${missing.length}개${missing.length ? `: ${missing.join(', ')}` : ''})`);
     t.net.up = false;
     await p2.evaluate(() => { location.hash = '#/map'; });
     await p2.reload({ waitUntil: 'domcontentloaded' });

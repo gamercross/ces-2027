@@ -12,7 +12,7 @@ function late() { if (!offline.ready && !offline.late) { offline.late = true; ch
 // 받다가 쉬는 와이파이가 있다: 40초까지는 받는 중으로 본다. 넘으면 "아직 담지 못했다"고 하되, 담는 일은 살아 있으니 다시 열라고 하지 않는다(닫으면 받던 것을 처음부터 받는다).
 // 담는 일이 끝날 때까지 5초마다 다시 본다: 멈췄다가 다시 받기 시작하면 말도 돌아온다. 받다가 실패하면 아래 register의 redundant가 late로 바꾼다.
 const STALL_MS = 40000;
-let gotAt = 0; // 서비스 워커가 마지막으로 "받고 있다"고 알린 때(web/sw.js의 read)
+let gotAt = 0; // 서비스 워커가 마지막으로 "받고 있어요"고 알린 때(web/sw.js의 read)
 let stalled = false; // late가 실패가 아니라 답이 없어서인가
 async function overdue() {
   const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
@@ -62,13 +62,13 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
 //   kind: 'ready' 다 담았다 · 'saving' 담는 중 · 'late' 못 담았다 · 'none' 담지 못하는 브라우저(서비스 워커가 없다).
 //   word: 두 곳이 같이 쓰는 낱말. line: 홈에 보이는 한 줄(낱말 앞에 "무엇이"를 붙였다).
 export function savedState(nav = navigator, state = offline) {
-  if (state.ready) return { kind: 'ready', word: '다 담았다', line: '인터넷 없이도 열린다 · 다 담았다' };
-  if (!('serviceWorker' in nav)) return { kind: 'none', word: '이 브라우저는 안 된다', line: '인터넷 없이는 안 열린다 · 이 브라우저는 안 된다' };
-  if (state.late && state.full) return { kind: 'late', word: '저장 공간이 모자라 담지 못했다 · 폰 공간을 비우고 다시 연다', line: '저장 공간이 모자라 담지 못했다 · 폰 공간을 비우고 다시 연다' };
-  if (state.late && state.paused) return { kind: 'late', word: '아직 담지 못했다 · 받다가 멈췄다 · 앱을 켜 둔다', line: '아직 담지 못했다 · 받다가 멈췄다 · 앱을 켜 둔다' };
-  if (state.late) return { kind: 'late', word: '아직 담지 못했다 · 와이파이에서 다시 연다', line: '아직 담지 못했다 · 와이파이에서 다시 연다' };
-  if (state.slow) return { kind: 'saving', word: '느려서 아직 담는 중이다', line: '느려서 아직 담는 중이다 · 앱을 켜 둔다' };
-  return { kind: 'saving', word: '담는 중이다', line: '인터넷 없이 열리게 담는 중이다' };
+  if (state.ready) return { kind: 'ready', word: '다 담았어요', line: '인터넷 없이도 열려요 · 다 담았어요' };
+  if (!('serviceWorker' in nav)) return { kind: 'none', word: '이 브라우저는 안 돼요', line: '인터넷 없이는 안 열려요 · 이 브라우저는 안 돼요' };
+  if (state.late && state.full) return { kind: 'late', word: '저장 공간이 모자라 담지 못했어요 · 폰 공간을 비우고 다시 열어요', line: '저장 공간이 모자라 담지 못했어요 · 폰 공간을 비우고 다시 열어요' };
+  if (state.late && state.paused) return { kind: 'late', word: '아직 담지 못했어요 · 받다가 멈췄어요 · 앱을 켜 둬요', line: '아직 담지 못했어요 · 받다가 멈췄어요 · 앱을 켜 둬요' };
+  if (state.late) return { kind: 'late', word: '아직 담지 못했어요 · 와이파이에서 다시 열어요', line: '아직 담지 못했어요 · 와이파이에서 다시 열어요' };
+  if (state.slow) return { kind: 'saving', word: '느려서 아직 담는 중이에요', line: '느려서 아직 담는 중이에요 · 앱을 켜 둬요' };
+  return { kind: 'saving', word: '담는 중이에요', line: '인터넷 없이 열리게 담는 중이에요' };
 }
 
 // 서비스 워커에게 묻는다(web/sw.js의 message). 답이 없으면 null.

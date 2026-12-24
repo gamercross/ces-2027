@@ -25,7 +25,7 @@ self.onmessage = async (ev) => {
       });
       self.postMessage({ type: 'ready' });
     } else if (m.type === 'run') {
-      if (!asr) throw new Error('모델을 아직 읽지 않았다');
+      if (!asr) throw new Error('모델을 아직 읽지 않았어요');
       const began = performance.now();
       const out = await asr(m.audio);
       self.postMessage({ type: 'text', id: m.id, text: String(out?.text || '').trim(), ms: Math.round(performance.now() - began) });

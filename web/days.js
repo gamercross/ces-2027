@@ -118,22 +118,22 @@ export function updateEvent(events, id, fields) {
 // 받은 파일(글)을 읽는다. { hours, events, pace, problems } — 꼴이 맞지 않는 줄은 빼고 problems에 적는다.
 export function readFile(raw) {
   let json;
-  try { json = JSON.parse(raw); } catch { return { hours: {}, events: [], pace: null, eventBooths: [], problems: ['JSON이 아니다'] }; }
-  if (json?.app !== FORMAT || json?.v !== VERSION) return { hours: {}, events: [], pace: null, eventBooths: [], problems: [`이 앱의 일정 파일이 아니다 (app: ${FORMAT}, v: ${VERSION})`] };
+  try { json = JSON.parse(raw); } catch { return { hours: {}, events: [], pace: null, eventBooths: [], problems: ['JSON이 아니에요'] }; }
+  if (json?.app !== FORMAT || json?.v !== VERSION) return { hours: {}, events: [], pace: null, eventBooths: [], problems: [`이 앱의 일정 파일이 아니에요 (app: ${FORMAT}, v: ${VERSION})`] };
   const problems = [];
   const hours = {};
   for (const h of Array.isArray(json.hours) ? json.hours : []) {
     const date = text(h?.date, 10);
-    if (!DATE.test(date)) { problems.push('날짜가 맞지 않는 시간 줄을 뺐다'); continue; }
+    if (!DATE.test(date)) { problems.push('날짜가 맞지 않는 시간 줄을 뺐어요'); continue; }
     if (h.off === true) { hours[date] = { off: true }; continue; }
     const from = toMin(h.from), to = toMin(h.to);
-    if (from == null || to == null || to <= from) { problems.push(`${date}: 시작 · 끝 시간이 맞지 않아 뺐다`); continue; }
+    if (from == null || to == null || to <= from) { problems.push(`${date}: 시작 · 끝 시간이 맞지 않아 뺐어요`); continue; }
     hours[date] = { from: toHHMM(from), to: toHHMM(to) };
   }
   const events = [];
   for (const e of Array.isArray(json.events) ? json.events : []) {
     const ok = cleanEvent(e);
-    if (ok) events.push(ok); else problems.push('꼴이 맞지 않는 일정 하나를 뺐다');
+    if (ok) events.push(ok); else problems.push('꼴이 맞지 않는 일정 하나를 뺐어요');
   }
   const pace = PACES.includes(json.perStopMinutes) ? json.perStopMinutes : null;
   // 팀이 표시한 "명함 넣는 이벤트 부스" ('장소|부스 글'). 없어도 된다.

@@ -39,7 +39,7 @@ const server = createServer(async (req, res) => {
     if ((await stat(file)).isDirectory()) file = join(file, 'index.html');
     let body = await readFile(file);
     // 새 판 흉내: 판 이름만 바꾼다(담는 목록은 그대로). 현장에서 새 판이 올라온 것과 같은 모양이다.
-    // version.json의 내용이 바뀌므로 sw.js에 찍힌 그 파일의 지문도 맞춘다(안 맞추면 서비스 워커가 "이 판의 파일이 아니다"로 보고 담지 않는다).
+    // version.json의 내용이 바뀌므로 sw.js에 찍힌 그 파일의 지문도 맞춘다(안 맞추면 서비스 워커가 "이 판의 파일이 아니에요"로 보고 담지 않는다).
     if (net.variant && (path === '/sw.js' || path === '/version.json')) {
       const base = await baseVersion(), renamed = (text) => String(text).split(base).join(`${base}-new${net.variant}`);
       body = Buffer.from(path === '/sw.js' ? resum(renamed(body), { 'version.json': renamed(await readFile(join(dist, 'version.json'), 'utf8')) }) : renamed(body));
@@ -138,8 +138,8 @@ fact('담아 두지 않는 파일', notListed.join(', ') || '없음');
 fact('처음 열어 지도 탭이 뜨기까지(이 컴퓨터, 회선 제한 없음)', `${firstShown}ms`);
 fact('다 담기기까지(이 컴퓨터, 회선 제한 없음)', cachedAt == null ? `못 담음(${cached}/${listed.length})` : `${cachedAt}ms`);
 await step('처음 열기', `서비스 워커가 목록 ${listed.length}개를 모두 담는다(한 번 열었을 뿐, 다른 화면은 안 열었다)`, () => ({ status: cached >= listed.length ? '됨' : '안 됨', note: `${cached}/${listed.length}` }));
-await step('처음 열기', '지도 탭 첫 화면 제목 아래 한 줄이 "인터넷 없이도 열린다 · 다 담았다"로 바뀐다', async () => {
-  await page.waitForFunction(() => document.querySelector('.fc-saved')?.textContent === '인터넷 없이도 열린다 · 다 담았다', null, { timeout: 8000 });
+await step('처음 열기', '지도 탭 첫 화면 제목 아래 한 줄이 "인터넷 없이도 열려요 · 다 담았다"로 바뀐다', async () => {
+  await page.waitForFunction(() => document.querySelector('.fc-saved')?.textContent === '인터넷 없이도 열려요 · 다 담았어요', null, { timeout: 8000 });
   return true;
 });
 await step('처음 열기', '바깥 주소를 스스로 부르지 않는다(글꼴 · 라이브러리 · 분석)', () => ({ status: external.size === 0 ? '됨' : '안 됨', note: [...external].join(' ') }));
@@ -344,7 +344,7 @@ await step('명함', '별명 · 나 · 깃허브 · 전화를 적고 "명함 만
   const size = await page.locator('.nc-text [data-text-pick]').count();
   return { status: /시험/.test(face) && /octocat/.test(face) && p?.nick === '시험' && size > 0 ? '됨' : '일부', note: `${face.slice(0, 60)} · 글자 크기 단추 ${size}` };
 });
-await step('명함', '전화번호는 한국어판에만 들어간다(영어판 화면 · QR · 연락처 파일에는 없다)', async () => {
+await step('명함', '전화번호는 한국어판에만 들어가요(영어판 화면 · QR · 연락처 파일에는 없다)', async () => {
   const { edition, encodeCard } = await import('../web/cardcode.js');
   const p = await store('profile.v1');
   const ko = edition(p, 'ko'), en = edition(p, 'en');
@@ -402,7 +402,7 @@ await step('내 기록', '끊은 채 "기록 쓰기": 사진 · 본 것 · 배�
   await page.getByRole('button', { name: '폰에 남기기' }).click();
   let told = true;
   if (!canPhoto) {
-    await page.waitForFunction(() => /사진을 이 폰에 담지 못했다/.test(document.querySelector('.diary-form .error')?.textContent || ''), null, { timeout: 8000 });
+    await page.waitForFunction(() => /사진을 이 폰에 담지 못했어요/.test(document.querySelector('.diary-form .error')?.textContent || ''), null, { timeout: 8000 });
     told = !((await store('diary.v1')) || []).length;
     await page.getByRole('button', { name: '사진 빼기' }).click();
     await page.getByRole('button', { name: '폰에 남기기' }).click();
@@ -474,7 +474,7 @@ await step('내 기록', '"이 기록 지우기"는 두 번 눌러야 지우고,
 
 // ================= 6. 끊은 채 모든 화면 한 바퀴 =================
 const ROUTES = ['#/interpret', '#/find', '#/prep', '#/prep/sched', '#/prep/list', '#/prep/plan', '#/map', '#/record', '#/record/new', '#/card', '#/card/edit', '#/card/show'];
-await step('끊은 채 한 바퀴', `화면 ${ROUTES.length}곳을 차례로 열어도 "화면을 불러오지 못했다"가 없다`, async () => {
+await step('끊은 채 한 바퀴', `화면 ${ROUTES.length}곳을 차례로 열어도 "화면을 불러오지 못했어요"가 없다`, async () => {
   const bad = [];
   for (const h of ROUTES) { await go(h, `한 바퀴 ${h}`); await sleep(600); if (await failedView()) bad.push(h); }
   return { status: bad.length ? '안 됨' : '됨', note: bad.join(' ') };
@@ -573,12 +573,12 @@ await step('판 바뀜', '새 판을 끝까지 받아도 "다시 열기"를 누�
   fact('새 판을 받아 둔 채(누르기 전) 담음 이름과 파일 수', JSON.stringify(sizes));
   return { status: v === before && band && both && !(await failedView()) ? '됨' : '안 됨', note: `쓰는 판 ${v} · 띠 ${band}` };
 });
-await step('판 바뀜', '띠의 "닫기"를 누르면 띠가 사라지고 새로 열어도 안 뜬다. 고른 회사 화면 제목 아래 줄에는 "새 판이 있다 · 다시 열기"가 남는다', async () => {
+await step('판 바뀜', '띠의 "닫기"를 누르면 띠가 사라지고 새로 열어도 안 뜬다. 고른 회사 화면 제목 아래 줄에는 "새 판이 있어요 · 다시 열기"가 남는다', async () => {
   await page.locator('#update-close').click();
   await sleep(300);
   const gone = await page.evaluate(() => document.getElementById('update').hidden);
   await go('#/find', '띠를 닫은 뒤 고른 회사');
-  await page.waitForFunction(() => /새 판이 있다/.test(document.querySelector('.fc-saved')?.innerText || ''), null, { timeout: 8000 });
+  await page.waitForFunction(() => /새 판이 있어요/.test(document.querySelector('.fc-saved')?.innerText || ''), null, { timeout: 8000 });
   const still = await page.evaluate(() => ({ band: !document.getElementById('update').hidden, button: !!document.getElementById('find-reopen') }));
   return { status: gone && !still.band && still.button && (await pageVersion()) !== '' ? '됨' : '안 됨', note: `닫은 뒤 띠 ${still.band ? '보임' : '없음'} · 제목 아래 다시 열기 ${still.button ? '있음' : '없음'}` };
 });
@@ -631,11 +631,11 @@ await step('처음 담다 끊김', '담는 도중 연결이 끊기면 아무것�
   fact('담다 끊긴 뒤 담음 · 활성 서비스 워커', `${cachedNow.join(',') || '없음'} · ${info.regs}`);
   return { status: info.regs === 0 ? '됨' : '안 됨', note: '서비스 워커가 깔리지 않았다 = 다음에 다시 시도한다' };
 });
-await step('처음 담다 끊김', '그 상태에서 앱을 열면 제목 아래에 눈에 띄게 "아직 담지 못했다 · 와이파이에서 다시 연다"가 보인다', async () => {
+await step('처음 담다 끊김', '그 상태에서 앱을 열면 제목 아래에 눈에 띄게 "아직 담지 못했어요 · 와이파이에서 다시 열어요"가 보인다', async () => {
   await page.goto(`${ORIGIN}/`);
   await page.waitForFunction(() => document.querySelector('.fc-saved')?.dataset.saved === 'late', null, { timeout: 40000 }).catch(() => {});
   const t = await page.evaluate(() => document.querySelector('.fc-saved')?.textContent || '');
-  return { status: t === '아직 담지 못했다 · 와이파이에서 다시 연다' ? '됨' : '안 됨', note: t };
+  return { status: t === '아직 담지 못했어요 · 와이파이에서 다시 열어요' ? '됨' : '안 됨', note: t };
 });
 await step('처음 담다 끊김', '이 상태로 비행기 모드에 들어가 열면 앱이 안 열린다(캐시가 없다)', async () => {
   await ctx.setOffline(true); net.up = false;
@@ -650,20 +650,20 @@ await step('처음 담다 끊김', '인터넷이 다시 되면, 앱을 다시 �
   return { status: n >= listed.length ? '됨' : '안 됨', note: `${n}/${listed.length}` };
 });
 
-// 담다 끊긴 채 앱을 열어 둔 사람: 인터넷이 돌아오면 앱을 껐다 켜지 않아도 다시 담고, 제목 아래 줄이 "다 담았다"로 바뀐다.
+// 담다 끊긴 채 앱을 열어 둔 사람: 인터넷이 돌아오면 앱을 껐다 켜지 않아도 다시 담고, 제목 아래 줄이 "다 담았어요"로 바뀐다.
 await ctx.close();
 ctx = await browser.newContext({ viewport: { width: 390, height: 780 } });
 page = await ctx.newPage();
 net.failPrefix = (p) => p.startsWith('/data/halls/');
-await step('처음 담다 끊김', '앱을 열어 둔 채 인터넷이 돌아오면 저절로 다시 담고 "다 담았다"로 바뀐다', async () => {
+await step('처음 담다 끊김', '앱을 열어 둔 채 인터넷이 돌아오면 저절로 다시 담고 "다 담았어요"로 바뀐다', async () => {
   where = '열어 둔 채 다시 담기';
   await page.goto(`${ORIGIN}/`);
-  await page.waitForFunction(() => /아직 담지 못했다/.test(document.querySelector('.fc-saved')?.textContent || ''), null, { timeout: 40000 });
+  await page.waitForFunction(() => /아직 담지 못했어요/.test(document.querySelector('.fc-saved')?.textContent || ''), null, { timeout: 40000 });
   await ctx.setOffline(true);
   net.failPrefix = null;
   await sleep(300);
   await ctx.setOffline(false);
-  await page.waitForFunction(() => document.querySelector('.fc-saved')?.textContent === '인터넷 없이도 열린다 · 다 담았다', null, { timeout: 15000 });
+  await page.waitForFunction(() => document.querySelector('.fc-saved')?.textContent === '인터넷 없이도 열려요 · 다 담았어요', null, { timeout: 15000 });
   return true;
 });
 

@@ -16,7 +16,7 @@ export async function loadCore(source) {
 }
 
 function wrap(x) {
-  if (x.ces_abi() !== ABI) throw new Error('코어 판 번호가 다르다');
+  if (x.ces_abi() !== ABI) throw new Error('코어 판 번호가 달라요');
   const enc = new TextEncoder();
   // 메모리가 늘면 buffer가 바뀌므로 자리를 받은 뒤에 다시 본다.
   const put = (bytes) => {
@@ -28,7 +28,7 @@ function wrap(x) {
     // 찾기 색인(search-index.txt의 바이트)을 읽어 둔다. 전시사 줄 수를 돌려준다.
     loadIndex(bytes) {
       const rows = x.ces_load_index(put(bytes), bytes.length);
-      if (rows < 0) throw new Error('찾기 색인을 읽지 못했다');
+      if (rows < 0) throw new Error('찾기 색인을 읽지 못했어요');
       return rows;
     },
     // 찾는다. exhibitors.json의 ex 배열 자리(줄 번호)를 잘 맞는 차례로 돌려준다.

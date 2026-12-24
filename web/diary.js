@@ -53,7 +53,7 @@ export function asText(entries, profile, tagKo) {
     if (e.problem) lines.push(`  푸는 문제: ${e.problem}`);
     if (e.saw) lines.push(`  본 것: ${e.saw}`);
     if (e.felt) lines.push(`  느낀 점: ${e.felt}`);
-    if (e.photo) lines.push('  사진 있음 (글로는 안 간다. 파일로 내보내면 같이 간다)');
+    if (e.photo) lines.push('  사진 있음 (글로는 안 가요. 파일로 내보내면 같이 가요)');
   }
   return lines.join('\n');
 }

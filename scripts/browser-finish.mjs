@@ -21,7 +21,7 @@ await run({ title: 'finish' }, async (t) => {
     await page.goto(`${t.url}#/card`);
     await page.evaluate(([it, size]) => {
       localStorage.clear(); sessionStorage.clear();
-      localStorage.setItem('ces2027.profile.v1', JSON.stringify({ nick: '시험', tag: 'stu', line: '로봇과 AI를 보러 간다' }));
+      localStorage.setItem('ces2027.profile.v1', JSON.stringify({ nick: '시험', tag: 'stu', line: '로봇과 AI를 보러 가요' }));
       localStorage.setItem('ces2027.interests.v1', JSON.stringify(it));
       if (size) localStorage.setItem('ces2027.text.v1', JSON.stringify(size));
     }, [interests, text]);

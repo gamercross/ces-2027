@@ -217,7 +217,7 @@ await run({ title: 'navkeep', timeout: 9000 }, async (t) => {
       const now = await sub(page);
       await reopen(page);
       const cold = await sub(page);
-      check([now, cold].every((x) => /위치를 껐다 · .*\d+m/.test(x)) && await live(page) === 0, `끈 뒤에 앞서 받은 자리가 있으면 껐다는 말이 거리 앞에 선다 (${now} / ${cold})`);
+      check([now, cold].every((x) => /위치를 껐어요 · .*\d+m/.test(x)) && await live(page) === 0, `끈 뒤에 앞서 받은 자리가 있으면 껐다는 말이 거리 앞에 선다 (${now} / ${cold})`);
       await context.close();
     }
     for (const blind of [false, true]) {
@@ -227,7 +227,7 @@ await run({ title: 'navkeep', timeout: 9000 }, async (t) => {
       const first1 = await sub(page);
       await around(page);
       const moved = await sub(page);
-      check(/위치를 못 쓴다/.test(first1) && /위치를 못 쓴다/.test(moved) && !/내 위치/.test(moved) && await live(page) === 0, `위치를 거절한 사람이 탭을 옮겨도 띠가 못 쓴다고 말한다${blind ? '(거절해도 물어야 한다고만 답하는 브라우저)' : ''} (${moved})`);
+      check(/위치를 못 써요/.test(first1) && /위치를 못 써요/.test(moved) && !/내 위치/.test(moved) && await live(page) === 0, `위치를 거절한 사람이 탭을 옮겨도 띠가 못 쓴다고 말한다${blind ? '(거절해도 물어야 한다고만 답하는 브라우저)' : ''} (${moved})`);
       if (!blind) {
         await page.evaluate(() => window.__permit('granted'));
         await page.waitForTimeout(200);
@@ -238,12 +238,12 @@ await run({ title: 'navkeep', timeout: 9000 }, async (t) => {
         await page.evaluate(() => window.__permit('prompt'));
         await page.waitForTimeout(200);
         const ask = await sub(page);
-        check(/「내 위치」를 누르면 따라간다/.test(free) && still === 0 && /못 쓴다/.test(again) && /「내 위치」를 누르면 따라간다/.test(ask), `허락이 바뀌면 띠의 말도 바뀌고, 저절로 켜지지는 않는다 (${free} / ${again} / ${ask})`);
+        check(/「내 위치」를 누르면 따라가요/.test(free) && still === 0 && /못 써요/.test(again) && /「내 위치」를 누르면 따라가요/.test(ask), `허락이 바뀌면 띠의 말도 바뀌고, 저절로 켜지지는 않는다 (${free} / ${again} / ${ask})`);
       }
       await page.evaluate(() => window.__permit('granted'));
       await page.locator('.ctls [aria-label="내 위치"]').click();
       await page.waitForTimeout(200);
-      check(await live(page) === 1 && !/못 쓴다/.test(await sub(page)), `허락한 뒤 단추를 누르면 켜지고 못 쓴다는 말이 사라진다${blind ? '(위와 같은 브라우저)' : ''} (${await sub(page)})`);
+      check(await live(page) === 1 && !/못 써요/.test(await sub(page)), `허락한 뒤 단추를 누르면 켜지고 못 쓴다는 말이 사라진다${blind ? '(위와 같은 브라우저)' : ''} (${await sub(page)})`);
       await context.close();
     }
     // 네 크기 · 두 글자에서 누르라는 말과 껐다는 말이 잘리지 않고 단추 셋이 눌린다.
@@ -271,17 +271,17 @@ await run({ title: 'navkeep', timeout: 9000 }, async (t) => {
       await page.evaluate(() => [...document.querySelectorAll('.stop-card button')].find((b) => b.textContent === '길 안내 시작').click());
       await guiding(page);
       await reopen(page);
-      await look('ask', ['「내 위치」를 누르면 따라간다']);
+      await look('ask', ['「내 위치」를 누르면 따라가요']);
       await been(page); await reopen(page);
-      await look('ask-far', ['「내 위치」를 누르면 따라간다']);
+      await look('ask-far', ['「내 위치」를 누르면 따라가요']);
       await page.locator('.ctls [aria-label="내 위치"]').click();
       await off(page);
-      await look('off-far', ['위치를 껐다']);
+      await look('off-far', ['위치를 껐어요']);
       await page.evaluate(() => localStorage.removeItem('ces2027.where.v1')); await reopen(page);
-      await look('off', ['위치를 껐다', '「내 위치」로 켠다']);
+      await look('off', ['위치를 껐어요', '「내 위치」로 켜요']);
       // 거절한 뒤 탭을 옮겼다. 눕힌 폰에서는 한 줄이어야 단추가 탭 줄에 가리지 않는다.
       await page.evaluate(() => window.__permit('denied')); await reopen(page); await around(page);
-      await look('no', ['위치를 못 쓴다', '부스 번호 적기']);
+      await look('no', ['위치를 못 써요', '부스 번호 적기']);
       const rows = await page.evaluate(() => { const e = document.querySelector('.nav-sub'), r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size; });
       if (width === 844 && rows !== 1) bad.push(`no: 못 쓴다는 말이 ${rows}줄이다`);
       check(!bad.length, `${size}: 누르라는 말 · 껐다는 말 · 못 쓴다는 말이 잘리지 않고 「다음」 · 「끝내기」 · 「내 위치」가 눌린다 ${bad.join(' / ')}`);
@@ -334,7 +334,7 @@ await run({ title: 'navkeep', timeout: 9000 }, async (t) => {
     const { page, context } = await t.phone(GEO);
     const state = () => page.evaluate((k) => ({ seen: Object.keys(JSON.parse(localStorage.getItem('ces2027.stopsSeen.v1') || '{}')), nav: !!document.querySelector('#view > .page').mapApi.nav, kept: localStorage.getItem(k), bar: document.querySelector('.navbar:not([hidden]) .nav-head b')?.textContent || '', card: document.querySelectorAll('.stop-card').length }), KEY);
     const open = (id) => page.evaluate((i) => document.querySelector(`[data-stop="${i}"]`).click(), id);
-    const cardSeen = () => page.locator('.stop-card button', { hasText: '다녀왔다' }).evaluate((b) => b.click());
+    const cardSeen = () => page.locator('.stop-card button', { hasText: '다녀왔어요' }).evaluate((b) => b.click());
     await start(page);
     await open(second);
     await cardSeen();
@@ -350,7 +350,7 @@ await run({ title: 'navkeep', timeout: 9000 }, async (t) => {
     await open(second);
     await cardSeen();
     await page.evaluate(() => { const m = document.querySelector('#view > .page').mapApi, s = m.nav.spot; localStorage.setItem('ces2027.where.v1', JSON.stringify({ by: 'booth', campus: m.nav.place.c, place: m.nav.place.k, code: '1', x: s.x + 2, z: s.z + 2, at: Date.now() })); m.drawMe(); });
-    await page.locator('.navbar button', { hasText: '다녀왔다' }).evaluate((b) => b.click());
+    await page.locator('.navbar button', { hasText: '다녀왔어요' }).evaluate((b) => b.click());
     await page.waitForTimeout(300);
     const byBar = await state();
     check(!byCard.nav && byCard.kept === null && byCard.card === 0 && byCard.seen.includes(first) && JSON.stringify(byCard) === JSON.stringify(byBar), `안내하던 곳의 카드에서 누른 「다녀왔다」는 띠의 것과 같은 일을 한다: 표시 · 안내 끝 · 남긴 칸 지움 · 다음 갈 곳 (${byCard.bar} / ${byBar.bar})`);

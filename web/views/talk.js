@@ -22,7 +22,7 @@ export async function render({ rest, go }) {
   const data = exId ? await getExhibitors().catch(() => null) : null;
   const row = data?.ex.find((r) => r[0] === exId);
   const company = row ? { id: row[0], name: row[1], booth: row[7][0] || '' } : { id: '', name: presetName, booth: '' };
-  const nameBox = el('input', { maxlength: 80, placeholder: '회사 이름을 적는다', 'aria-label': '회사 이름', value: company.name });
+  const nameBox = el('input', { maxlength: 80, placeholder: '회사 이름을 적어요', 'aria-label': '회사 이름', value: company.name });
 
   let mode = 'paste';
   let staged = null;
@@ -39,10 +39,10 @@ export async function render({ rest, go }) {
     const head = el('h2', { text: staged.kind === 'block' ? '붙인 글 (짝을 못 지어 한 덩어리)' : `넣을 대화 ${staged.pairs.length}줄` });
     const body = [];
     if (staged.kind === 'block') {
-      body.push(el('p', { class: 'note', text: '짝을 짓지 못했다. 이대로 저장해도 된다.' }),
+      body.push(el('p', { class: 'note', text: '짝을 짓지 못했어요. 이대로 저장해도 돼요.' }),
         el('ol', { class: 'heard' }, staged.lines.map((l) => el('li', {}, el('span', { lang: l.lang, text: l.text }), el('small', { text: l.lang === 'en' ? '영어' : '한국어' })))));
     } else {
-      body.push(el('p', { class: 'note', text: `위 줄과 아래 줄을 짝으로 읽었다. 거꾸로 읽었으면 "말한 사람 바꾸기"를 누른다. 일기 초안의 들은 것에는 상대가 한 말의 영어 원문만 들어간다.` }),
+      body.push(el('p', { class: 'note', text: `위 줄과 아래 줄을 짝으로 읽었어요. 거꾸로 읽었으면 "말한 사람 바꾸기"를 눌러요. 일기 초안의 들은 것에는 상대가 한 말의 영어 원문만 들어가요.` }),
         el('ol', { class: 'heard' }, staged.pairs.map((p, i) => el('li', {},
           el('span', { class: 'tag', text: p.who === 'them' ? '상대' : '나' }),
           p.en ? el('span', { lang: 'en', text: p.en }) : el('small', { text: '(영어 없음)' }),
@@ -61,19 +61,19 @@ export async function render({ rest, go }) {
   function save(withDraft) {
     if (!staged) return;
     const c = who();
-    if (!c.name) { status.textContent = '회사 이름을 적는다.'; nameBox.focus(); return; }
+    if (!c.name) { status.textContent = '회사 이름을 적어요.'; nameBox.focus(); return; }
     const talk = makeTalk(staged, c, today(), newId());
     let draft = null;
     if (withDraft) {
       draft = draftFromTalk(talk, talk.date, newId());
       talk.draftId = draft.id;
-      if (!setDiary([...getDiary(), draft])) { status.textContent = '이 폰에 저장하지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다.'; return; }
+      if (!setDiary([...getDiary(), draft])) { status.textContent = '이 폰에 저장하지 못했어요. 사생활 보호 창이면 보통 창으로 다시 열어요.'; return; }
     }
-    if (!setTalks([...getTalks(), talk])) { status.textContent = '이 폰에 저장하지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다.'; return; }
+    if (!setTalks([...getTalks(), talk])) { status.textContent = '이 폰에 저장하지 못했어요. 사생활 보호 창이면 보통 창으로 다시 열어요.'; return; }
     staged = null;
     drawStaged();
     drawList();
-    status.textContent = '대화를 이 폰에 남겼다.';
+    status.textContent = '대화를 이 폰에 남겼어요.';
     if (draft) go(`#/diary/edit/${draft.id}`);
   }
 
@@ -92,8 +92,8 @@ export async function render({ rest, go }) {
       drawPicks();
       const add = () => {
         const p = handPair(orig.value, '', pick);
-        if (!p) { status.textContent = '먼저 글을 적는다.'; return; }
-        if (staged?.kind === 'block') { status.textContent = '붙인 덩어리가 있다. 먼저 저장하거나 비운다.'; return; }
+        if (!p) { status.textContent = '먼저 글을 적어요.'; return; }
+        if (staged?.kind === 'block') { status.textContent = '붙인 덩어리가 있어요. 먼저 저장하거나 비워요.'; return; }
         staged = staged ? { ...staged, pairs: [...staged.pairs, p] } : { src: 'hand', kind: 'pairs', pairs: [p], app: '' };
         orig.value = '';
         status.textContent = '';
@@ -106,18 +106,18 @@ export async function render({ rest, go }) {
         el('div', { class: 'field' }, el('span', { class: 'label', text: '누가 한 말' }), picks),
         el('div', { class: 'actions' }, el('button', { class: 'btn', type: 'button', text: '줄 넣기', onclick: add })));
     } else {
-      const box = el('textarea', { rows: 7, maxlength: MAX_PASTE, placeholder: '복사한 대화를 여기에 붙여 넣는다', 'aria-label': '붙여 넣을 대화' });
+      const box = el('textarea', { rows: 7, maxlength: MAX_PASTE, placeholder: '복사한 대화를 여기에 붙여 넣어요', 'aria-label': '붙여 넣을 대화' });
       const split = () => {
         const got = splitPaste(box.value);
-        if (got.kind === 'empty') { status.textContent = '대화 줄을 찾지 못했다. 글이 비었거나 시간 · 앱 이름뿐이다.'; return; }
-        if (staged && staged.src === 'hand') { status.textContent = '손으로 넣은 줄이 있다. 먼저 저장하거나 비운다.'; return; }
+        if (got.kind === 'empty') { status.textContent = '대화 줄을 찾지 못했어요. 글이 비었거나 시간 · 앱 이름뿐이에요.'; return; }
+        if (staged && staged.src === 'hand') { status.textContent = '손으로 넣은 줄이 있어요. 먼저 저장하거나 비워요.'; return; }
         staged = { src: 'paste', ...got };
-        status.textContent = got.kind === 'pairs' ? `${got.pairs.length}줄로 나눴다. 아래에서 확인하고 저장한다.` : '짝을 짓지 못해 한 덩어리로 두었다. 아래에서 확인한다.';
+        status.textContent = got.kind === 'pairs' ? `${got.pairs.length}줄로 나눴어요. 아래에서 확인하고 저장해요.` : '짝을 짓지 못해 한 덩어리로 두었어요. 아래에서 확인해요.';
         drawStaged();
         stagedBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       };
       const paste = el('button', { class: 'btn ghost', type: 'button', text: '복사한 글 붙이기', onclick: async () => {
-        try { box.value = (await navigator.clipboard.readText()).slice(0, MAX_PASTE); status.textContent = box.value ? '붙였다. "나누기"를 누른다.' : '복사한 글이 없다.'; } catch { status.textContent = '이 폰이 붙이기를 막았다. 칸을 길게 눌러 "붙여넣기"를 고른다.'; }
+        try { box.value = (await navigator.clipboard.readText()).slice(0, MAX_PASTE); status.textContent = box.value ? '붙였어요. "나누기"를 눌러요.' : '복사한 글이 없어요.'; } catch { status.textContent = '이 폰이 붙이기를 막았어요. 칸을 길게 눌러 "붙여넣기"를 골라요.'; }
       } });
       panel = el('div', { class: 'block' },
         el('label', { class: 'field' }, el('span', { class: 'label', text: '붙여 넣을 대화' }), box),
@@ -142,16 +142,16 @@ export async function render({ rest, go }) {
         el('div', { class: 'row-actions' },
           linked ? el('a', { href: `#/diary/edit/${linked.id}`, text: linked.draft ? '일기 초안 열기' : '일기 열기' }) : el('button', { class: 'linkish', type: 'button', text: '일기 초안 만들기', onclick: () => {
             const draft = draftFromTalk(t, today(), newId());
-            if (!setDiary([...getDiary(), draft])) { status.textContent = '이 폰에 저장하지 못했다.'; return; }
+            if (!setDiary([...getDiary(), draft])) { status.textContent = '이 폰에 저장하지 못했어요.'; return; }
             setTalks(getTalks().map((x) => (x.id === t.id ? { ...x, draftId: draft.id } : x)));
             go(`#/diary/edit/${draft.id}`);
           } }),
-          el('button', { class: 'linkish', type: 'button', text: '대화 지우기', onclick: () => { setTalks(getTalks().filter((x) => x.id !== t.id)); drawList(); status.textContent = '대화를 지웠다. 일기는 그대로다.'; } })));
+          el('button', { class: 'linkish', type: 'button', text: '대화 지우기', onclick: () => { setTalks(getTalks().filter((x) => x.id !== t.id)); drawList(); status.textContent = '대화를 지웠어요. 일기는 그대로예요.'; } })));
     });
     listBox.replaceChildren(el('section', { class: 'panel' },
       el('h2', { text: `이 회사와 한 대화 ${talks.length}개` }),
-      items.length ? el('ul', { class: 'stack' }, items) : el('p', { class: 'note', text: '아직 없다.' }),
-      el('p', { class: 'note', text: '이 폰에만 남는다. 녹음은 안 간다.' })));
+      items.length ? el('ul', { class: 'stack' }, items) : el('p', { class: 'note', text: '아직 없어요.' }),
+      el('p', { class: 'note', text: '이 폰에만 남아요. 녹음은 안 가요.' })));
   }
 
   nameBox.addEventListener('change', drawList);

@@ -64,7 +64,7 @@ export async function render() {
     saved.dataset.saved = offline.update ? 'update' : waiting ? 'checking' : st.kind;
     // 못 담았을 때(못 담았다 · 담지 못하는 브라우저)만 경고 꾸밈. 다시 담기면 빠진다.
     saved.classList.toggle('warn', ['late', 'none'].includes(saved.dataset.saved));
-    if (offline.update) saved.replaceChildren('새 판이 있다 · ', again);
+    if (offline.update) saved.replaceChildren('새 판이 있어요 · ', again);
     else saved.textContent = waiting ? '' : st.line;
   }
   paintSaved();

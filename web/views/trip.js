@@ -70,7 +70,7 @@ export async function render() {
   function paintDay() {
     said = signature();
     const d = days.find((x) => x.날 === day);
-    chips.replaceChildren(...days.map((x) => el('button', { class: 'seg', type: 'button', 'data-day': x.날, 'aria-pressed': x.날 === day ? 'true' : 'false', 'aria-label': `${dayLabel(x.날)}${x.날 === today ? ' 오늘' : ''}${x.rows.length + x.order.length ? ` ${x.rows.length + x.order.length}줄` : x.title ? '' : ' 비었다'}`, text: chipText(x.날), onclick: () => { day = x.날; picked = true; paintDay(); chips.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true }); } })));
+    chips.replaceChildren(...days.map((x) => el('button', { class: 'seg', type: 'button', 'data-day': x.날, 'aria-pressed': x.날 === day ? 'true' : 'false', 'aria-label': `${dayLabel(x.날)}${x.날 === today ? ' 오늘' : ''}${x.rows.length + x.order.length ? ` ${x.rows.length + x.order.length}줄` : x.title ? '' : ' 비었어요'}`, text: chipText(x.날), onclick: () => { day = x.날; picked = true; paintDay(); chips.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true }); } })));
     showChip();
     dayBox.dataset.day = day;
     if (!d) { dayBox.replaceChildren(el('p', { class: 'note', text: '일정을 읽지 못했어요.' })); return; }

@@ -81,7 +81,7 @@ await run({ title: 'ourroute', timeout: 15000 }, async (t) => {
     const [a, b] = OUR_ROUTE[0].줄;
     await page.locator('.daybar').getByRole('button', { name: '차례 보기' }).click();
     await page.locator(`.stop-row[data-stop="${a.id}"]`).click();
-    await page.locator('.stop-card').getByRole('button', { name: '다녀왔다' }).click();
+    await page.locator('.stop-card').getByRole('button', { name: '다녀왔어요' }).click();
     await until(page, async () => (await rows(page)).find((r) => r.now)?.id === b.id, 4000);
     const after = await rows(page), fold = await page.locator('.stops-done > summary').textContent(), head = await page.locator('.nav-head b').textContent();
     check(after.find((r) => r.now)?.text === `2 · ${b.글}` && fold === '다녀온 곳 1곳' && head.includes(b.글) && after.length === OUR_ROUTE[0].줄.length, `다녀왔다: 다음 곳이 "${after.find((r) => r.now)?.text}"로 넘어가고 번호는 그대로, 다녀온 곳은 접힌다 ("${fold}" · 띠 "${head}")`);
@@ -175,7 +175,7 @@ await run({ title: 'ourroute', timeout: 15000 }, async (t) => {
     for (const [name, row] of picks) {
       const c = await look(row), want = introOf(row[0]);
       seen.push(c.next);
-      check(c.name === row[1] && (want ? c.next === want && /분야: /.test(c.all) : /^분야: /.test(c.next)) && (row[4] || want || /갈래가 없다/.test(c.next)), `카드 ${name}: ${c.name} 바로 아래 "${c.next}"`);
+      check(c.name === row[1] && (want ? c.next === want && /분야: /.test(c.all) : /^분야: /.test(c.next)) && (row[4] || want || /갈래가 없어요/.test(c.next)), `카드 ${name}: ${c.name} 바로 아래 "${c.next}"`);
       await t.shot(page, name);
     }
     await openDay(page, 2);

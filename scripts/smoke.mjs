@@ -62,7 +62,7 @@ const settings = await json('data/settings.json');
   const expected = [...model.runtime.files.filter((f) => !f.notice), ...model.dictation.files].reduce((n, f) => n + f.bytes, 0);
   const ui = await readFile(join(dist, 'talk-ui.js'), 'utf8');
   check(model.dictation.revision.length === 40 && model.dictation.license === 'MIT' && model.dictation.licenseSource.startsWith('https://github.com/moonshine-ai/moonshine/')
-    && totalBytes(model) === expected && toMB(expected) === 45 && /와이파이에서 받기를 권한다/.test(ui),
+    && totalBytes(model) === expected && toMB(expected) === 45 && /와이파이에서 받기를 권해요/.test(ui),
   `폰 안 받아쓰기 모델: 판 · MIT 출처가 고정되고 받기 전에 ${toMB(expected)}MB와 와이파이 권장을 보인다 (${(expected / 1048576).toFixed(1)} MiB)`);
 }
 
@@ -136,7 +136,7 @@ const settings = await json('data/settings.json');
   check(settings.speech === 'on-device' && speech.modeOf({}) === 'on-device' && speech.modeOf({ speech: 'x' }) === 'on-device' && speech.modeOf({ speech: 'device-service' }) === 'device-service' && speech.modeOf(settings, 'device-service') === 'device-service' && speech.modeOf(settings, 'nope') === 'on-device' && speech.modeOf({ speech: 'device-service' }, 'on-device') === 'on-device', '받아쓰기를 어디서 하나: 두 길을 다 두고 쓰는 사람이 고른다. 고르기 전 기본값은 "폰 안에서만"이다');
   check(settings.companyImage === true && !('translationModel' in settings) && !('translation' in (await json('data/speech-model.json'))), '회사 로고는 켬으로 두고, 영한 번역 모델의 설정과 목록은 없다');
   const talkUi = await readFile(join(dist, 'talk-ui.js'), 'utf8');
-  check(speech.allowedMode('device-service', null) === 'on-device' && speech.allowedMode('device-service', '2026-11-21') === 'device-service' && speech.allowedMode('on-device', null) === 'on-device' && /인터넷이 필요하고 소리가 구글 · 애플로 간다/.test(speech.SERVICE_NOTE) && talkUi.includes('speechConsent.v1') && talkUi.includes('SERVICE_NOTE'), '폰의 음성 인식 서비스 길: "인터넷이 필요하고 소리가 구글 · 애플로 간다"를 보이고 한 번 확인받은 뒤에만 쓴다 (확인이 없으면 폰 안에서만)');
+  check(speech.allowedMode('device-service', null) === 'on-device' && speech.allowedMode('device-service', '2026-11-21') === 'device-service' && speech.allowedMode('on-device', null) === 'on-device' && /인터넷이 필요하고 소리가 구글 · 애플로 가요/.test(speech.SERVICE_NOTE) && talkUi.includes('speechConsent.v1') && talkUi.includes('SERVICE_NOTE'), '폰의 음성 인식 서비스 길: "인터넷이 필요하고 소리가 구글 · 애플로 가요"를 보이고 한 번 확인받은 뒤에만 쓴다 (확인이 없으면 폰 안에서만)');
   const bare = await speech.capabilities('on-device', { navigator: {} });
   check(Object.values(bare).every((c) => c.ok === false && c.why.length > 0), '아무 기능도 없는 폰: 읽어 주기 · 받아쓰기 · 녹음을 "안 됨"과 까닭으로 돌려준다 (숨기지 않는다)');
   class OnlyService {}
@@ -159,13 +159,13 @@ const settings = await json('data/settings.json');
   const { bundle } = await import('../web/diary.js');
   const sentKeys = Object.keys(bundle([{ ...draft, audio: { bytes: 1 } }], { nick: 'a' }).entries[0]);
   const diaryView = await readFile(join(dist, 'views/diary.js'), 'utf8');
-  check(!sentKeys.includes('heard') && !sentKeys.includes('audio') && diaryView.includes('const ready = all.filter((e) => !e.draft)') && diaryView.includes('const unsent = ready.filter'), '보내는 묶음에는 들은 글과 녹음이 없고, 초안은 다듬어 남기기 전에는 보내지 않는다');
+  check(!sentKeys.includes('heard') && !sentKeys.includes('audio') && diaryView.includes('const ready = all.filter((e) => !e.draft)') && diaryView.includes('const unsent = ready.filter'), '보내는 묶음에는 들은 글과 녹음이 없고, 초안은 다듬어 남기기 전에는 보내지 않아요');
   const talkCode = (await Promise.all(['speech.js', 'talk-ui.js', 'audio-store.js', 'views/listen.js'].map((f) => readFile(join(dist, f), 'utf8')))).join('\n');
   check(!/fetch\(|XMLHttpRequest|sendBeacon|WebSocket/.test(talkCode), '말 기능 코드는 스스로 어디로도 보내지 않는다 (fetch · XHR · beacon · 소켓 없음)');
 }
 check(['companyIntro', 'collector', 'collectorUrl', 'codysseyIcon', 'companyImage', 'privateOn'].every((k) => k in settings), `정한 것과 아직 정하지 않은 항목의 자리가 설정에 있다 (회사 소개 ${settings.companyIntro} · 모으는 곳 ${settings.collector}${settings.collectorUrl ? ' 주소 있음' : ' 주소 비어 있음'} · 아이콘 ${settings.codysseyIcon} · 로고 ${settings.companyImage} · 비공개 날 ${settings.privateOn})`);
 check(settings.codysseyIcon === false || (typeof settings.codysseyIcon === 'string' && (await exists(settings.codysseyIcon))), `코디세이 아이콘: ${settings.codysseyIcon ? `그림이 있다 (${settings.codysseyIcon})` : '글자만'}`);
-for (const f of ['app.js', 'store.js', 'views/map.js', 'views/settings.js', 'theme.js', 'views/card.js', 'views/plan.js', 'views/rec.js', 'qr.js', 'route.js', 'halfday.js']) check(await exists(f), `${f}가 있다`);
+for (const f of ['app.js', 'store.js', 'views/map.js', 'views/settings.js', 'theme.js', 'views/card.js', 'views/plan.js', 'views/rec.js', 'qr.js', 'route.js', 'halfday.js']) check(await exists(f), `${f}가 있어요`);
 
 // 동선: 날짜 채우기와 걷는 차례.
 const { placeTable, sortRoute, fillDays } = await import('../web/route.js');
@@ -313,7 +313,7 @@ check(fixProblem(null, { lat: 36.1324, lng: -115.1523, accuracy: 80, at: 1000 })
   `정식 배치도가 들어오면 코드를 안 고쳐도 실선이 된다: 벽을 돌아 ${Math.round(round.meters)}m(벽을 뚫은 곳 ${through}), 층은 적어 둔 에스컬레이터로만 바뀐다`);
 }
 const fakeSpots = new Map([['LVCC_N|14731', { x: 1, z: 2 }], ['LVCC_N|14702A', { x: 3, z: 4 }], ['WYNN|Wynn Encore Latour 2', { x: 5, z: 6 }]]);
-check(findBooth(fakeSpots, ' 14731 ')[0]?.place === 'LVCC_N' && findBooth(fakeSpots, 'wynn encore latour 2').length === 1 && findBooth(fakeSpots, '99').length === 0 && nearBooth(fakeSpots, '14705')?.code === '14702A' && nearBooth(fakeSpots, '20000') === null, '부스 번호로 맞춘다 (같은 번호 · 가까운 번호 · 없는 번호)');
+check(findBooth(fakeSpots, ' 14731 ')[0]?.place === 'LVCC_N' && findBooth(fakeSpots, 'wynn encore latour 2').length === 1 && findBooth(fakeSpots, '99').length === 0 && nearBooth(fakeSpots, '14705')?.code === '14702A' && nearBooth(fakeSpots, '20000') === null, '부스 번호로 맞춰요 (같은 번호 · 가까운 번호 · 없는 번호)');
 {
   // 배치도를 넣은 폰: 배치도의 번호 · 자리가 먼저이고, 배치도에 없는 번호로는 맞추지 않는다
   const planned = { booths: new Map([['LVCC_N|99031', { x: 11, z: 12, floor: 'a' }], ['LVCC_N|99040', { x: 13, z: 14, floor: 'a' }]]) };
@@ -757,7 +757,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       && !["'위로'", "'아래로'", '#/talk/', '명함 이벤트', 'attachImage', 'mapsLink('].some((t) => planV.includes(t))
       // 목록 고치기: 말 바꾸기 다섯, 검정 단추 없음
       && ['날짜 없는 곳을 날마다 나누기', '가까운 곳끼리 줄 세우기', '하루에 볼 곳', '다른 사람에게 보내기', '받은 목록 넣기', 'navigator.share'].every((t) => toolsFn.includes(t)) && !/class: 'btn'/.test(toolsFn.slice(toolsFn.indexOf('const codeInput')))
-      && planV.includes("showToast(`${nameOf(id)} 다녀왔다.`, diaryLink(id), true)") && /setTimeout\(hideToast, 6000\)/.test(planV) && planV.includes("setProperty('--toast-h'")
+      && planV.includes("showToast(`${nameOf(id)} 다녀왔어요.`, diaryLink(id), true)") && /setTimeout\(hideToast, 6000\)/.test(planV) && planV.includes("setProperty('--toast-h'")
       && /it\?\.day === 5 \? \{ \.\.\.it, day: 0 \}/.test(storeV)
       && pcardV.includes('Escape') && pcardV.includes("role: 'dialog'") && !/class: 'dock'/.test(planV) && !planV.includes('<select')
       && /rest\[0\] === 'day'/.test(mapV3) && mapV3.includes('dayFocus') && mapV3.includes('function nextOfDay()') && mapV3.includes('곳만 보는 중') && mapV3.includes("text: '모두 보기'") && !mapV3.includes('nextStop(getInterests())'),
@@ -778,7 +778,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
     const peopleV = await readFile(join(dist, 'views/people.js'), 'utf8');
     const peopleUiV = await readFile(join(dist, 'people-ui.js'), 'utf8');
     check(diaryV.includes("class: 'panel met'") && diaryV.includes('slice(0, 3)') && diaryV.includes('#/people/new') && !diaryV.includes("class: 'segs'")
-      && diaryV.includes("class: 'dock solo'") && diaryV.includes('사진을 넣거나 한 줄 적는다') && diaryV.includes('diaryDraft.v1') && diaryV.includes('#/listen') && diaryV.includes('#/talk')
+      && diaryV.includes("class: 'dock solo'") && diaryV.includes('사진을 넣거나 한 줄 적어요') && diaryV.includes('diaryDraft.v1') && diaryV.includes('#/listen') && diaryV.includes('#/talk')
       && peopleV.includes("rest[0] === 'new'") && peopleV.includes('result.merged > 0') && peopleV.includes('talkLine(result.person') && peopleUiV.includes("name: 'talk'") && peopleUiV.includes('withTalk(') && peopleUiV.includes('maxlength: NICK_MAX') && peopleUiV.includes('maxlength: NOTE_MAX') && peopleUiV.includes("text: '넘기기'") && /camBtn\.disabled = !can\.ok|disabled: !can\.ok/.test(peopleV) && !peopleV.includes("el('h2', { text: '카메라로 읽기' })")
       && peopleUiV.includes('safeHref') && peopleUiV.includes('removePerson'),
       '일기 + 만난 사람: 일기 첫 묶음이 "만난 사람"(최근 세 명 · 명함 받기 · 전체), 맨 위 회색 단추 셋이 없고, 검정 단추는 "일기 쓰기" 하나 · 명함을 읽으면(또는 붙여 넣으면) 바로 저장하고 같은 사람은 새 줄을 만들지 않는다 · 새 사람은 받자마자 "무슨 대화를 했나" 두 칸(대화 한 줄 · 이름, 넘기기 · 적으면 저장, 고치기와 같은 한도)이 뜬다(R61) · 일기는 사진이나 글 하나면 저장되고 적던 글이 남는다 · 듣기 · 대화는 일기 탭 아래 줄에 있다(R77)');
@@ -826,7 +826,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
     const cardV = await readFile(join(dist, 'views/card.js'), 'utf8');
     const settingsV = await readFile(join(dist, 'views/settings.js'), 'utf8');
     const cssV = await readFile(join(dist, 'card.css'), 'utf8'); // 명함 만들기의 모양(R75에 app.css에서 옮겼다)
-    const required = (cardV.match(/return fail\('[^']*'/g) || []).filter((m) => /별명을 적는다|나를 하나 고른다/.test(m)).length;
+    const required = (cardV.match(/return fail\('[^']*'/g) || []).filter((m) => /별명을 적어요|나를 하나 골라요/.test(m)).length;
     check(/class: 'welcome'/.test(cardV) && cardV.includes('환영해요') && required === 2 && cardV.includes("text: '더 적기 (선택)'") && ["field('한 줄', line)", "linkField('링크드인'", "linkField('깃허브'", "linkField('디스코드'"].every((w) => cardV.includes(w)) && !/\(선택\)', (line|github|discord|linkedin)/.test(cardV) && cardV.includes("href: '#/find', text: '지도로'") && /rest\[0\] === 'edit'/.test(cardV) && !settingsV.includes("'#/card") && html.includes('<a href="#/card" data-tab="card">') && cardV.includes('sizeGroup()') && cardV.includes("text: '명함 고치기', onclick: edit") && cardV.includes("text: '내려받기', onclick: (ev) => openFiles") && /const intro = name === 'card' && !getProfile\(\)/.test(app) && /\.form\.big \.choices \{ grid-template-columns: 1fr 1fr/.test(cssV) && /\.form\.big \.field input \{ font-size: calc\(18px \* var\(--scale\)\)/.test(cssV),
       '처음 들어오면 명함: 환영 한 줄과 한 화면(이름 · 나만 꼭 필요하고 한 줄 · 링크드인 · 깃허브 · 디스코드는 "더 적기 (선택)" 아래), 만든 뒤 "보여 주기"와 "지도로", 아래 탭 "명함"이 명함 화면(보여 주기 · 내려받기 · 명함 고치기)으로 가고 그 아래 글자 크기(설정 탭은 뺐다), 큰 글씨(18px, 글자 크기 단계를 따른다)와 2 × 2 고르기');
     // 링크드인 칸(11/24, R56 안): 주소 전체 · 아이디 둘 다 받고, 적으면 QR이 맨 앞에 서고, 옛 꼴의 명함 · QR · 일기 파일은 그대로 읽힌다.
@@ -1072,7 +1072,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       check(/startNav\(/.test(mapSrc) && /길 안내 시작/.test(mapSrc) && /function endNav/.test(mapSrc) && /navFollow/.test(mapSrc) && /map\/go|rest\[0\] === 'go'/.test(mapSrc) && /estimate\(/.test(mapSrc) && /\/\/ ---- 길 안내/.test(mapSrc),
         '길 안내: 카드의 "길 안내 시작" · 아래 띠(남은 거리 · 걷는 시간 · 방향 · 끝내기) · 걸으면 지도가 따라오고 손으로 끌면 멈춘다 · 다음 갈 곳에서도 시작한다(#/map/go/<회사>)');
       // 길 판 안에 다음에 누를 것 (편의성 점검 6절 2 · 4번): 위치를 못 쓰면 부스 번호 칸 + 맞추기, 다른 캠퍼스면 구글맵으로 가기 + 셔틀 보기. 같은 칸 · 같은 구글맵 단추는 한 곳에만
-      check(mapSrc.includes("const NO_GPS = '위치를 못 쓴다. 부스 번호 적기'") && !mapSrc.includes('위치 권한을 거부했다') && mapSrc.includes("class: 'inline nav-form'") && mapSrc.includes('function fitBooth(') && mapSrc.includes('boothForm.hidden = needBooth') && mapSrc.includes("'구글맵으로 가기'") && !mapSrc.includes('#/transit') && mapSrc.includes('navMaps !== next.id') && !/api[_-]?key|maps\.googleapis/i.test(mapSrc),
+      check(mapSrc.includes("const NO_GPS = '위치를 못 써요. 부스 번호 적기'") && !mapSrc.includes('위치 권한을 거부했다') && mapSrc.includes("class: 'inline nav-form'") && mapSrc.includes('function fitBooth(') && mapSrc.includes('boothForm.hidden = needBooth') && mapSrc.includes("'구글맵으로 가기'") && !mapSrc.includes('#/transit') && mapSrc.includes('navMaps !== next.id') && !/api[_-]?key|maps\.googleapis/i.test(mapSrc),
         '길 판: 위치를 못 쓰면 한 줄 말 + 판 안의 "가까운 부스 번호" 칸 · 맞추기, 다른 캠퍼스면 "구글맵으로 가기"(링크만, 키 없음, 셔틀 화면은 뺐다). 아래 묶음의 같은 칸 · 같은 구글맵 단추와 겹치지 않는다');
       // R74(2026-12-05): 손짓 모듈 하나(mapfeel.js)를 2D와 3D가 같이 쓴다. 한 손가락은 옮기기(3D도), 떼면 미끄러지고, 두 손가락은 벌리기 · 돌리기 · 기울이기.
       const m3Feel = await readFile(join(dist, 'map3d.js'), 'utf8');
@@ -1101,7 +1101,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       }
     }
   }
-  check(['loading()', 'failed(', 'missing(', 'history.back()'].every((w) => app.includes(w)) && !/p\.textContent = '화면을 불러오지 못했다/.test(app), '메인 틀: 느린 망엔 "불러오는 중", 못 불러오면 "다시 열기", 없는 주소는 첫 화면으로 말없이 보내지 않고 알린다, 뒤로는 앱 안 기록을 따른다');
+  check(['loading()', 'failed(', 'missing(', 'history.back()'].every((w) => app.includes(w)) && !/p\.textContent = '화면을 불러오지 못했어요/.test(app), '메인 틀: 느린 망엔 "불러오는 중", 못 불러오면 "다시 열기", 없는 주소는 첫 화면으로 말없이 보내지 않고 알린다, 뒤로는 앱 안 기록을 따른다');
   // 테마와 짧은 화면 (design.md "테마" · "글과 길이"): 밝게 · 어둡게 · 자동, 탭마다 강조색, 첫 화면은 지금 할 일만.
   const tokCss = await readFile(join(dist, 'tokens.css'), 'utf8');
   const themeJs = await readFile(join(dist, 'theme.js'), 'utf8');
@@ -1332,8 +1332,8 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
     '지도 화면: 부스 번호로 맞춘 점은 걸은 길에 남기지 않고 · 적기 전에 폰의 것을 다시 읽어 지우기 전의 점은 버리고 · 열 때는 지우지 않고 · 폰에 못 적으면 점을 들고 있다가 알린다');
   // 못 적은 점과 보는 날은 지도 하나가 아니라 앱에 하나로 든다(주소가 바뀌어 지도가 다시 그려져도 남는다). 꽉 찬 폰의 알림은 까닭마다 다르고, 적힌 길이 없을 때는 "걸은 길 지우기"를 권하지 않는다.
   const fullText = (k) => (mapSrc83.match(new RegExp(`\\n  ${k}: '([^']+)'`)) || [])[1] || '';
-  check(/^const TRAIL_KEEP = \{ points: \[\], held: 0, why: '', day: '' \};$/m.test(mapSrc83) && /const trailNew = TRAIL_KEEP\.points;/.test(mapSrc83) && /const key = TRAIL_KEEP\.day \|\| \(keys\.includes\(today\) \? today : keys\[keys\.length - 1\] \|\| ''\);/.test(mapSrc83) && /TRAIL_KEEP\.day = !key \|\| key === dayKey\(Date\.now\(\)\) \? '' : key;/.test(mapSrc83) && /\`한 번 더 누르면 \$\{clearDays\}일 치를 모두 지운다\`/.test(mapSrc83)
-    && /"걸은 길 지우기"를 누르면/.test(fullText('full')) && /지우기"로는 자리가 나지 않는다/.test(fullText('empty')) && !/누르면|눌러/.test(fullText('empty')) && /"내 기록"에서/.test(fullText('empty')) && /저장이 막혀/.test(fullText('blocked')) && !/꽉 차/.test(fullText('blocked')),
+  check(/^const TRAIL_KEEP = \{ points: \[\], held: 0, why: '', day: '' \};$/m.test(mapSrc83) && /const trailNew = TRAIL_KEEP\.points;/.test(mapSrc83) && /const key = TRAIL_KEEP\.day \|\| \(keys\.includes\(today\) \? today : keys\[keys\.length - 1\] \|\| ''\);/.test(mapSrc83) && /TRAIL_KEEP\.day = !key \|\| key === dayKey\(Date\.now\(\)\) \? '' : key;/.test(mapSrc83) && /\`한 번 더 누르면 \$\{clearDays\}일 치를 모두 지워요\`/.test(mapSrc83)
+    && /"걸은 길 지우기"를 누르면/.test(fullText('full')) && /지우기"로는 자리가 나지 않아요/.test(fullText('empty')) && !/누르면|눌러/.test(fullText('empty')) && /"내 기록"에서/.test(fullText('empty')) && /저장이 막혀/.test(fullText('blocked')) && !/꽉 차/.test(fullText('blocked')),
     '지도 화면: 못 적은 점과 보는 날은 앱에 하나로 들고(지도가 다시 그려져도 남는다), 꽉 찬 폰의 알림은 까닭마다 다르다(적힌 길이 없으면 "걸은 길 지우기"를 권하지 않는다)');
   // 위치 · 지나온 길을 밖으로 보내지 않는다: 셈 모듈은 아무것도 불러오지도 보내지도 않고, 지도 화면은 폰 저장소(trail.v1)에만 적는다.
   // 「오늘」은 폰의 지금 날짜다: 앱을 켠 채 자정을 넘기면 걷지 않아도 글을 다시 적는다. 알아채는 길은 앱에 하나이고(화면으로 돌아올 때 · 쪽이 되살아날 때 · 창이 앞에 올 때 · 다음 자정에 한 번 울리는 시계),
@@ -1371,14 +1371,14 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   for (const f of swFiles.filter((x) => x.endsWith('.js'))) { const src = await readFile(join(dist, f), 'utf8').catch(() => ''); if (/watchPosition\(/.test(src)) askers += 1; }
   check(asks === 1 && askers === 1 && starts === 3 && /followButton\.addEventListener\('click', \(\) => \(following \? followQuit\(\) : nav \? followNav\(true\) : startFollow\(\)\)\)/.test(mapSrc83) && mapSrc83.includes("followOff.addEventListener('click', () => followQuit())") && /function followQuit\(\) \{\s+stopFollow\(/.test(mapSrc83),
     `위치 지켜보기를 거는 곳은 한 곳(views/map.js)이고, 켜는 것은 따라가기 단추와 길 안내 시작뿐이다. 끄기는 한 번(지도 위 끄기 · 판 속 단추)`);
-  check(mapSrc83.includes("const ROUGH_NOTE = '안쪽은 어림 — 가까운 부스 번호를 적으면 맞춰요'") && mapSrc83.includes('화면을 끄거나 다른 앱으로 가면 따라가기가 멈춘다') && mapSrc83.includes("document.addEventListener('visibilitychange'") && /prefers-reduced-motion: reduce/.test(mapSrc83),
+  check(mapSrc83.includes("const ROUGH_NOTE = '안쪽은 어림 — 가까운 부스 번호를 적으면 맞춰요'") && mapSrc83.includes('화면을 끄거나 다른 앱으로 가면 따라가기가 멈춰요') && mapSrc83.includes("document.addEventListener('visibilitychange'") && /prefers-reduced-motion: reduce/.test(mapSrc83),
     '정확도가 나쁠 때의 말(안쪽은 어림 — 부스 번호) · 화면을 끄면 멈춘다는 말이 화면에 있고, 화면이 뒤로 가면 지켜보기를 풀며, "움직임 줄이기"를 켠 폰에서는 미끄러지지 않는다');
   // 홀 안팎의 사실: CES 공식 안내에서 읽은 것만, 본 날과 함께, 글로만(자리를 모르니 지도에 찍지 않는다).
   const pl83 = JSON.parse(await readFile(join(dist, 'data/places.json'), 'utf8'));
   const keys83 = new Set(pl83.places.map((p) => p.k));
   const facts83 = pl83.inside?.facts || [];
   check(facts83.length >= 15 && facts83.every((f) => Array.isArray(f[0]) && f[0].length && f[0].every((k) => keys83.has(k)) && f[1] && f[2] && (f.length === 3 || (f.length === 4 && f[3]))) && /^\d{4}-\d{2}-\d{2}$/.test(pl83.inside.read)
-    && pl83.inside.source.split(' · ').every((u) => u.startsWith('https://www.ces.tech/')) && !/\.inside\b/.test(m3Src83) && mapSrc83.includes('places.inside?.facts') && mapSrc83.includes('insideNote(inside, places.inside.read)') && (await import('../web/floors.js')).insideNote([[[], '갈래', '글']], '날').startsWith('CES 공식 안내에서 읽었다 (날)'),
+    && pl83.inside.source.split(' · ').every((u) => u.startsWith('https://www.ces.tech/')) && !/\.inside\b/.test(m3Src83) && mapSrc83.includes('places.inside?.facts') && mapSrc83.includes('insideNote(inside, places.inside.read)') && (await import('../web/floors.js')).insideNote([[[], '갈래', '글']], '날').startsWith('CES 공식 안내에서 읽었어요 (날)'),
     `홀 안팎의 사실 ${facts83.length}줄은 CES 공식 안내(ces.tech)에서 읽은 것이고(제 출처를 단 ${facts83.filter((f) => f[3]).length}줄은 그 출처를 카드에 적는다) 본 날(${pl83.inside?.read})과 함께 장소 카드에 글로만 보인다(자리를 몰라 지도에 찍지 않는다)`);
   check(!/motion\.js/.test(m3Src83) && m3Src83.includes('setMe:') && m3Src83.includes('moveMe:') && m3Src83.includes('const standMe ='), '3D 지도는 「나」를 그리기만 한다(걷는 사람 · 탄 것 · 흐린 어림): 가르기 셈을 불러오지 않는다');
 }
@@ -1405,7 +1405,7 @@ check(missing.length === 0 && gone.length === 0, `서비스 워커가 담아 둘
   check(guideWords.every((w) => guide.includes(w)) && !/<input|<form|type="email"|type="tel"/.test(guide) && guide.includes('href="../app.css"') && !/설정 탭의|일기 탭|갈 곳 탭|홈의/.test(guide), `테스터 안내가 /testers/에 있다: 확인할 것 열 · 폰 둘 · 복사할 글, 이름과 연락처를 받는 칸이 없고 뺀 화면(설정 · 일기 · 갈 곳 탭 · 홈)을 가리키지 않는다`);
   // 안내에 적은 단추 · 글귀가 앱에 그대로 있는지 (앱의 글이 바뀌면 안내도 고친다).
   const appText = (await Promise.all(['setrows.js', 'views/card.js', 'cardstage.js', 'views/map.js', 'views/find.js', 'views/record.js', 'views/got.js', 'views/interpret.js', 'record-mine.js', 'people-ui.js', 'cardkeep.js', 'offline.js', 'index.html'].map((f) => readFile(join(dist, f), 'utf8')))).join('\n');
-  const labels = ['명함 만들기', '명함 고치기 끝', '지도로', '보여 주기', 'QR만 크게', '내려받기', '명함 고치기', '다 담았다', '새 판이 있다', '전체 지도 보기', '내가 고른 회사', '갈 회사 고르기', '더 보기', '구글맵으로 길 찾기', '되돌리기', '☆ 고르기', '★ 고름 · 빼기', '길 안내 시작', '차례', '맞추기', '따라가기 켜기', '걸은 길 지우기', '기록 쓰기', '폰에 남기기', '이 기록 지우기', '사진을 넣거나 한 칸은 적어 주세요.', '기록 옮기기', '파일로 받기', '만난 사람', '이 폰의 내 자료 지우기', '한 번 더 누르면 모두 지운다', '연락처에 저장', '글자 크기', '클로드 열기', '통역 · 말로 이야기하기'];
+  const labels = ['명함 만들기', '명함 고치기 끝', '지도로', '보여 주기', 'QR만 크게', '내려받기', '명함 고치기', '다 담았어요', '새 판이 있어요', '전체 지도 보기', '내가 고른 회사', '갈 회사 고르기', '더 보기', '구글맵으로 길 찾기', '되돌리기', '☆ 고르기', '★ 고름 · 빼기', '길 안내 시작', '차례', '맞추기', '따라가기 켜기', '걸은 길 지우기', '기록 쓰기', '폰에 남기기', '이 기록 지우기', '사진을 넣거나 한 칸은 적어 주세요.', '기록 옮기기', '파일로 받기', '만난 사람', '이 폰의 내 자료 지우기', '한 번 더 누르면 모두 지워요', '연락처에 저장', '글자 크기', '클로드 열기', '통역 · 말로 이야기하기'];
   const missingLabels = labels.filter((l) => !appText.includes(l) || !guide.includes(l.replace(/&/g, '&amp;')));
   // 내 기록 맨 아래(지우기 · 만난 사람): 보내기 묶음에는 만난 사람이 안 들고, "파일로 받기"에만 든다. 지우면 켜 둔 지도도 들고 있던 길을 버린다.
   const mineSrc = await readFile(join(dist, 'record-mine.js'), 'utf8'), storeSrc = await readFile(join(dist, 'store.js'), 'utf8'), mapSrc2 = await readFile(join(dist, 'views/map.js'), 'utf8'), bundleSrc = await readFile(join(dist, 'diary.js'), 'utf8');
@@ -1414,7 +1414,7 @@ check(missing.length === 0 && gone.length === 0, `서비스 워커가 담아 둘
   check(missingLabels.length === 0, `테스터 안내에 적은 단추와 글귀 ${labels.length}개가 앱과 안내에 그대로 있다 (없는 것: ${missingLabels.join(' / ') || '없음'})`);
   const daysJs = await readFile(join(dist, 'views/days.js'), 'utf8');
   const planJs = await readFile(join(dist, 'views/plan.js'), 'utf8');
-  check(daysJs.includes('일정은 바뀔 수 있다 — 운영팀 안내가 먼저') && planJs.includes('일정은 바뀔 수 있다 — 운영팀 안내가 먼저'), '시간과 일정 · 동선 화면에 "일정은 바뀔 수 있다 — 운영팀 안내가 먼저"가 보인다');
+  check(daysJs.includes('일정은 바뀔 수 있어요 — 운영팀 안내가 먼저') && planJs.includes('일정은 바뀔 수 있어요 — 운영팀 안내가 먼저'), '시간과 일정 · 동선 화면에 "일정은 바뀔 수 있어요 — 운영팀 안내가 먼저"가 보인다');
 }
 const manifest = await json('manifest.webmanifest');
 let iconsOk = manifest.display === 'standalone' && manifest.icons.length >= 2;
@@ -1472,7 +1472,7 @@ check(cats.groups.length === 7 && ['stu', 'job', 'ret', 'mid'].every((k) => cats
   } else {
     check(true, '세션 일정 자료(data/sessions.json)가 이번 판에는 없다: 공식 일정을 받지 못한 날이다. 화면은 "받지 못했다"를 보이고 앱은 그대로 열린다');
   }
-  check(/받아 두지 못했다/.test(await readFile(join(dist, 'views/sessions.js'), 'utf8')), '세션 일정: 받지 못한 날에는 못 받았다고 보인다 (짐작해서 채우지 않는다)');
+  check(/받아 두지 못했어요/.test(await readFile(join(dist, 'views/sessions.js'), 'utf8')), '세션 일정: 받지 못한 날에는 못 받았다고 보인다 (짐작해서 채우지 않는다)');
 }
 
 // 마무리 셋(11/22): ① 1/5 사전 일정 날짜 ② 회사 카드의 "이 회사 세션"과 부스 자리마다 한 줄 ③ 설정의 "이 폰의 내 자료 지우기".
@@ -1627,7 +1627,7 @@ if (await exists('data/meta.json')) {
     const o1 = off.get(`LVCC_N|${someCode}`), o2 = off.get('LVCC_N|10002'), guessN = spots.get(`LVCC_N|${someCode}`);
     check(overlap === 0 && inRoom === 0 && big.every((k) => sizes[k] >= 3) && segs.map((x) => `${x.aisle}:${x.even.join('/')}|${x.odd.join('/')}`).join(' ') === '147:14700/14702|14731 148:|14801 150:15000|' && segs[2].group === 15
       && o1.official && o1.x === 600 && o1.w === guessN.w && (!o2 || (o2.official && o2.w === 12 && o2.d === 9)),
-      `부스 칸(대략 네모): 홀 안 겹침 ${overlap} · 회의실 자리에 든 홀 부스 ${inRoom} · 한 변(m) ${big.map((k) => `${k} ${sizes[k]}`).join(' · ')} · 홀마다 칸 수 ${halls.map((k) => `${k} ${counts[k] || 0}`).join(' · ')}. 번호 → 통로 토막(짝수 한쪽 · 홀수 맞은편), 정식 자리는 그 자리(크기가 있으면 그 크기)로 바뀐다`);
+      `부스 칸(대략 네모): 홀 안 겹침 ${overlap} · 회의실 자리에 든 홀 부스 ${inRoom} · 한 변(m) ${big.map((k) => `${k} ${sizes[k]}`).join(' · ')} · 홀마다 칸 수 ${halls.map((k) => `${k} ${counts[k] || 0}`).join(' · ')}. 번호 → 통로 토막(짝수 한쪽 · 홀수 맞은편), 정식 자리는 그 자리(크기가 있으면 그 크기)로 바뀌어요`);
   }
   // 퐁텐블로 · 윈 · 앙코르의 층(장부 794): 한 호텔에 몰려 있던 부스가 빠짐없이 새 층으로 가고, 이름을 아는 방의 부스는 그 방 칸 안에 놓인다.
   {
@@ -1773,7 +1773,7 @@ if (await exists('data/meta.json')) {
   let asked = 0;
   const noDet = fakeWin({ navigator: { mediaDevices: { getUserMedia: async () => { asked += 1; return { getTracks: () => [] }; } } } });
   const r1 = await S.startScan(fakeVideo(), () => {}, noDet);
-  check(!r1.ok && /여기서 QR을 못 읽는다/.test(r1.why) && !/BarcodeDetector/.test(r1.why) && S.cameraSupport(S.envOf(noDet)).kind === 'no-reader' && asked === 0 && !S.cameraSupport(S.envOf(noDet)).ok, '카메라 읽기(꾸민 폰 1 · 지원 안 함): 이 폰에서는 안 됨과 까닭을 말하고, 카메라는 켜지 않는다');
+  check(!r1.ok && /여기서 QR을 못 읽어요/.test(r1.why) && !/BarcodeDetector/.test(r1.why) && S.cameraSupport(S.envOf(noDet)).kind === 'no-reader' && asked === 0 && !S.cameraSupport(S.envOf(noDet)).ok, '카메라 읽기(꾸민 폰 1 · 지원 안 함): 이 폰에서는 안 됨과 까닭을 말하고, 카메라는 켜지 않는다');
   const denied = fakeWin({ BarcodeDetector: class { async detect() { return []; } }, navigator: { mediaDevices: { getUserMedia: async () => { const e = new Error('x'); e.name = 'NotAllowedError'; throw e; } } } });
   const r2 = await S.startScan(fakeVideo(), () => {}, denied);
   check(!r2.ok && /거부/.test(r2.why) && /허용/.test(r2.why) && /찾지 못/.test(S.explainCameraError({ name: 'NotFoundError' })) && /다른 앱/.test(S.explainCameraError({ name: 'NotReadableError' })), '카메라 읽기(꾸민 폰 2 · 권한 거부): 까닭(거부 · 허용하는 법)을 보인다');
@@ -1826,7 +1826,7 @@ if (await exists('data/meta.json')) {
     const own = R.readCardText(C.vcard(card)), ownCard = R.readCardText(C.vcard(card, enc.code));
     check(own.kind === 'vcard' && own.fields.email === 'test@example.com' && own.fields.links[0]?.key === 'github:octocat' && /시험/.test(own.fields.nick) && !own.dropped.includes('전화')
       && ownCard.kind === 'app-card' && C.codeIn(ownCard.text) === enc.code && C.decodeCard(enc.code)?.nick === '시험',
-      'QR 글 읽기(우리 앱 연락처 파일): 영어판에는 전화가 없어 전화 줄도 없고, 명함 주소가 들어 있으면 그 명함(#card=)으로 받는다');
+      'QR 글 읽기(우리 앱 연락처 파일): 영어판에는 전화가 없어 전화 줄도 없고, 명함 주소가 들어 있으면 그 명함(#card=)으로 받아요');
     const mp = P.makePerson({ nick: 'x', title: '  CTO  ', email: 'robo@example.com' }), bad = P.makePerson({ email: 'not-mail', title: 'a'.repeat(99) });
     const merged = P.upsert([P.makePerson({ id: 'a', links: [li.fields.links[0]] })], { links: [li.fields.links[0]], title: 'CTO', email: 'robo@example.com' });
     check(mp.title === 'CTO' && mp.email === 'robo@example.com' && bad.email === '' && bad.title.length === 60 && merged.list.length === 1 && merged.person.title === 'CTO' && merged.person.email === 'robo@example.com',
@@ -1926,32 +1926,32 @@ if (await exists('data/meta.json')) {
     check(!!T && T.homeKind({ userAgent: iphone }, false) === 'safari' && T.homeKind({ userAgent: iphone }, true) === null && T.homeKind({ userAgent: `${iphone} KAKAOTALK 11.0` }, false) === 'inapp'
       && T.homeKind({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', maxTouchPoints: 0 }, false) === null
       && T.homeKind({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15', maxTouchPoints: 5 }, false) === 'safari' && T.TIPS.length === 1 && T.TIPS[0].text('safari', 'before').includes('홈 화면에 추가')
-      && T.TIPS[0].text('inapp', 'before') === 'Safari로 연 뒤 공유 단추에서 "홈 화면에 추가"를 누른다.' && T.TIPS[0].text('safari', 'after') === '아래 공유 단추에서 "홈 화면에 추가"를 누른다. 인터넷 없이도 열린다.',
+      && T.TIPS[0].text('inapp', 'before') === 'Safari로 연 뒤 공유 단추에서 "홈 화면에 추가"를 눌러요.' && T.TIPS[0].text('safari', 'after') === '아래 공유 단추에서 "홈 화면에 추가"를 눌러요. 인터넷 없이도 열려요.',
       '홈 화면에 추가 안내(아이폰): 아이폰 · 아이패드의 Safari 탭이면 보이고(앱 안의 창이면 "Safari로 연 뒤"), 홈 화면 앱 · 책상에서는 안 보인다. 글은 전과 같다');
     check(!!T && T.homeKind({ userAgent: android }, false) === 'android' && T.homeKind({ userAgent: android }, true) === null && T.homeKind({ userAgent: kakaoA }, false) === 'android-inapp'
       && T.homeKind({ userAgent: `${android} NAVER(inapp; search; 2000; 12.9.5)` }, false) === 'android-inapp' && T.homeKind({ userAgent: `${android} Instagram 350.0` }, false) === 'android-inapp' && T.homeKind({ userAgent: `${android} [FB_IAB/FB4A;FBAV/480.0]` }, false) === 'android-inapp'
       && T.homeKind({ userAgent: `${android} Line/14.19.1` }, false) === 'android-line' && T.homeKind({ userAgent: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36' }, false) === null
-      && T.TIPS[0].text('android', 'before', android) === '오른쪽 위 점 셋 메뉴에서 "홈 화면에 추가"를 누른다.' && T.TIPS[0].text('android', 'after', `${android} SamsungBrowser/27.0`) === '브라우저 메뉴에서 "홈 화면에 추가"를 누른다.'
-      && T.TIPS[0].text('android-inapp', 'before') === '먼저 메뉴에서 "다른 브라우저로 열기"를 눌러 크롬으로 연다.' && T.TIPS[0].text('android-inapp', 'after') === '메뉴에서 "다른 브라우저로 열기"를 눌러 크롬으로 연다.'
+      && T.TIPS[0].text('android', 'before', android) === '오른쪽 위 점 셋 메뉴에서 "홈 화면에 추가"를 눌러요.' && T.TIPS[0].text('android', 'after', `${android} SamsungBrowser/27.0`) === '브라우저 메뉴에서 "홈 화면에 추가"를 눌러요.'
+      && T.TIPS[0].text('android-inapp', 'before') === '먼저 메뉴에서 "다른 브라우저로 열기"를 눌러 크롬으로 열어요.' && T.TIPS[0].text('android-inapp', 'after') === '메뉴에서 "다른 브라우저로 열기"를 눌러 크롬으로 열어요.'
       && T.TIPS[0].act('android-inapp') === null && T.TIPS[0].act('android') === null && T.TIPS[0].act('safari') === null && T.TIPS[0].act('inapp') === null
       && T.outsideUrl('https://example.org/ces-2027/?a=1#/home') === 'https://example.org/ces-2027/?a=1&openExternalBrowser=1#/home',
       '홈 화면에 추가 안내(안드로이드, 12/4): 브라우저 탭이면 메뉴에서 찾는 법, 앱 안의 창(카카오톡 · 네이버 · 인스타그램 · 페이스북)이면 "다른 브라우저로 열기 → 크롬", 홈 화면 앱 · 책상이면 없다. 바깥으로 넘기는 단추는 공식 길이 있는 라인에만 있다');
-    // 담김 낱말(12/4): 설정의 "인터넷 없이" 줄과 홈의 한 줄이 같은 함수를 쓴다. "다 담았다"는 담긴 것을 확인한 뒤에만.
+    // 담김 낱말(12/4): 설정의 "인터넷 없이" 줄과 홈의 한 줄이 같은 함수를 쓴다. "다 담았어요"는 담긴 것을 확인한 뒤에만.
     const O = await import('../web/offline.js').catch(() => null);
     const sw = { serviceWorker: {} };
     const settingsSrc = await readFile(join(dist, 'views/settings.js'), 'utf8');
     const homeSrc = await readFile(join(dist, 'views/home.js'), 'utf8');
-    check(!!O && O.savedState(sw, { ready: true }).line === '인터넷 없이도 열린다 · 다 담았다' && O.savedState(sw, { ready: true }).word === '다 담았다'
-      && O.savedState(sw, { ready: false, late: false }).line === '인터넷 없이 열리게 담는 중이다' && O.savedState(sw, { ready: false, late: false }).word === '담는 중이다'
-      && O.savedState(sw, { ready: false, late: true }).line === '아직 담지 못했다 · 와이파이에서 다시 연다' && O.savedState(sw, { ready: false, late: true }).kind === 'late'
-      && O.savedState(sw, { ready: false, slow: true }).kind === 'saving' && O.savedState(sw, { ready: false, slow: true }).line === '느려서 아직 담는 중이다 · 앱을 켜 둔다'
-      && O.savedState(sw, { ready: false, late: true, full: true }).kind === 'late' && O.savedState(sw, { ready: false, late: true, full: true }).line === '저장 공간이 모자라 담지 못했다 · 폰 공간을 비우고 다시 연다'
-      && O.savedState(sw, { ready: false, late: true, paused: true }).kind === 'late' && O.savedState(sw, { ready: false, late: true, paused: true }).line === '아직 담지 못했다 · 받다가 멈췄다 · 앱을 켜 둔다'
-      && O.savedState({}, { ready: false }).kind === 'none' && O.savedState({}, { ready: false }).word === '이 브라우저는 안 된다'
+    check(!!O && O.savedState(sw, { ready: true }).line === '인터넷 없이도 열려요 · 다 담았어요' && O.savedState(sw, { ready: true }).word === '다 담았어요'
+      && O.savedState(sw, { ready: false, late: false }).line === '인터넷 없이 열리게 담는 중이에요' && O.savedState(sw, { ready: false, late: false }).word === '담는 중이에요'
+      && O.savedState(sw, { ready: false, late: true }).line === '아직 담지 못했어요 · 와이파이에서 다시 열어요' && O.savedState(sw, { ready: false, late: true }).kind === 'late'
+      && O.savedState(sw, { ready: false, slow: true }).kind === 'saving' && O.savedState(sw, { ready: false, slow: true }).line === '느려서 아직 담는 중이에요 · 앱을 켜 둬요'
+      && O.savedState(sw, { ready: false, late: true, full: true }).kind === 'late' && O.savedState(sw, { ready: false, late: true, full: true }).line === '저장 공간이 모자라 담지 못했어요 · 폰 공간을 비우고 다시 열어요'
+      && O.savedState(sw, { ready: false, late: true, paused: true }).kind === 'late' && O.savedState(sw, { ready: false, late: true, paused: true }).line === '아직 담지 못했어요 · 받다가 멈췄어요 · 앱을 켜 둬요'
+      && O.savedState({}, { ready: false }).kind === 'none' && O.savedState({}, { ready: false }).word === '이 브라우저는 안 돼요'
       && ['ready', 'saving', 'late', 'none'].every((k, i) => { const st = O.savedState(i === 3 ? {} : sw, { ready: i === 0, late: i === 2 }); return st.kind === k && st.line.includes(st.word); })
-      && /savedState\(\)\.word/.test(settingsSrc) && !/다 담았다|담는 중이다|아직 담지 못했다/.test(settingsSrc) && /savedState\(\)/.test(homeSrc) && !/다 담았다'|담는 중이다'/.test(homeSrc)
+      && /savedState\(\)\.word/.test(settingsSrc) && !/다 담았어요|담는 중이에요|아직 담지 못했어요/.test(settingsSrc) && /savedState\(\)/.test(homeSrc) && !/다 담았어요'|담는 중이에요'/.test(homeSrc)
       && /askInstall/.test(settingsSrc) && /askInstall/.test(await readFile(join(dist, 'tips.js'), 'utf8')),
-      '담김 낱말: 다 담았다 · 담는 중이다 · 아직 담지 못했다 · 이 브라우저는 안 된다를 한 함수(savedState)가 정하고, 설정 줄과 홈의 한 줄이 그 낱말을 그대로 쓴다(낱말을 화면 파일에 따로 적지 않는다). 설치 창도 한 함수(askInstall)를 같이 쓴다');
+      '담김 낱말: 다 담았다 · 담는 중이다 · 아직 담지 못했어요 · 이 브라우저는 안 돼요를 한 함수(savedState)가 정하고, 설정 줄과 홈의 한 줄이 그 낱말을 그대로 쓴다(낱말을 화면 파일에 따로 적지 않는다). 설치 창도 한 함수(askInstall)를 같이 쓴다');
   }
   const soon = al.soonEvents([{ id: 'a', date: '2027-01-06', from: '09:40', to: '10:00', name: 'A' }, { id: 'b', date: '2027-01-06', from: '09:00', to: '09:20', name: 'B' }, { id: 'c', date: '2027-01-06', from: '11:00', to: '11:20', name: 'C' }, { id: 'd', date: '2027-01-07', from: '09:30', to: '10:00', name: 'D' }], vegas, 30);
   const notifyT = await readFile(join(dist, 'notify.js'), 'utf8');
@@ -2080,7 +2080,7 @@ if (await exists('data/meta.json')) {
   const [diaryV, settingsV, idbJs, sw] = await Promise.all(['views/diary.js', 'views/settings.js', 'idb.js', 'sw.js'].map(read));
   check(/bundle\(unsent, getProfile\(\)\);\s*\n\s*if \(sendTo\)/.test(diaryV) && diaryV.includes('talksFor(unsent, getTalks()), photos)') && settingsV.includes('talksFor(ready, getTalks(), true), photos)'),
     '사진은 파일로 내려받을 때만 들어가고, 모으는 곳 주소로 보내는 묶음에는 없다');
-  check(diaryV.includes("await savePhoto(id, photoNew.blob)") && diaryV.includes('저장 공간이 모자라 사진을 못 담았다') && diaryV.includes('dropPhoto(e.id)') && idbJs.includes("indexedDB.open('ces2027', 3)") && idbJs.includes("'photo'"),
+  check(diaryV.includes("await savePhoto(id, photoNew.blob)") && diaryV.includes('저장 공간이 모자라 사진을 못 담았어요') && diaryV.includes('dropPhoto(e.id)') && idbJs.includes("indexedDB.open('ces2027', 3)") && idbJs.includes("'photo'"),
     '일기 사진: 이 폰(IndexedDB)에 담고, 저장 공간이 모자라면 한 줄로 알리고, 일기를 지우면 사진도 지운다');
   check(!/fetch\(|sendBeacon|XMLHttpRequest|innerHTML/.test((await Promise.all(['photo.js', 'photo-store.js'].map(read))).join('\n')), '사진 코드는 스스로 어디로도 보내지 않는다');
   check(['"photo.js"', '"photo-store.js"', '"idb.js"'].every((f) => sw.includes(f)), '사진 코드는 인터넷 없이 담아 두는 목록에 있다');
@@ -2171,7 +2171,7 @@ if (await exists('data/meta.json')) {
     const wc = put([['wcw', 50, 50], ['wcm', 52, 50], ['wca', 50, 53], ['esc', 55, 52], ['door', 50, 50, 'W1']]);
     const apart = wc.every((a, i) => wc.slice(0, i).every((b) => Math.abs(a.sx - b.sx) >= (a.w + b.w) / 2 || Math.abs(a.sy - b.sy) >= (a.h + b.h) / 2));
     check(wc.length === 3 && wc.find((m) => m.fam === 'wc').kinds.join() === 'wcw,wcm,wca' && apart && PM.GLYPH.wcw[0].fill !== PM.GLYPH.wcm[0].fill,
-      '장소 표시(R90): 한 자리의 여 · 남 · 모두는 한 표시에 나란히 다 보이고, 다른 표시는 비켜서 겹치지 않는다. 여자와 남자는 그림의 꼴이 다르다');
+      '장소 표시(R90): 한 자리의 여 · 남 · 모두는 한 표시에 나란히 다 보이고, 다른 표시는 비켜서 겹치지 않는다. 여자와 남자는 그림의 꼴이 달라요');
     // 공개 저장소에 배치도가 없다: 묶음의 꼴을 한 파일이 dist의 자료에 없다
     const files = (await readdir(join(dist, 'data'), { recursive: true })).filter((f) => f.endsWith('.json'));
     const plans = []; for (const f of files) if (FP.looksLikePlan((await readFile(join(dist, 'data', f), 'utf8')).slice(0, 200))) plans.push(f);
