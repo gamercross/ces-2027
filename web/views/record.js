@@ -232,7 +232,7 @@ function list(go) {
   let dayNodes = daySections();
   const moving = el('section', { class: 'panel' },
     el('h2', { text: '기록 옮기기' }),
-    el('p', { class: 'note', text: '사진 · 만난 사람 · 고른 회사 · 동선까지 파일 하나에 담아요(녹음은 빼고). 폰의 자료는 지워질 수 있으니 날마다 받아 두세요.' }),
+    el('p', { class: 'note', text: '사진 · 만난 사람 · 고른 회사 · 동선까지 파일 하나에 담아요(녹음은 빼고). 날마다 받아 두세요.' }),
     nothing,
     el('div', { class: 'actions' }, take),
     contacts,
@@ -251,7 +251,7 @@ function list(go) {
       // 통역 판(#/interpret, R84). 아래 탭 "내 기록"에서 한 번이라 어디서든 두 번 안에 닿는다.
       el('a', { class: 'fc-prep', href: '#/interpret' }, el('span', { text: '통역 · 말로 이야기하기' }), chevron()),
       el('h1', { text: '내 기록' }),
-      el('p', { class: 'note', text: '이 폰에만 남아요. 인터넷 없이도 쓸 수 있어요.' }),
+      el('p', { class: 'note', text: '이 폰에만 남아요.' }),
       message),
     el('section', { class: 'panel' },
       mineHead,
