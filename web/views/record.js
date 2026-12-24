@@ -137,7 +137,7 @@ function list(go) {
     const how = await handFile(fileName(getProfile()), JSON.stringify(payload, null, 2));
     if (how === 'cancel') { got.textContent = '받지 않았다. 기록은 폰에 그대로 있다.'; return; }
     const lost = entries.filter((e) => e.photo && !photos[e.id]).length;
-    got.textContent = `기록 ${entries.length}개 · 하루 한 줄 ${Object.keys(future).length}개${extrasText(more)}를 파일 하나로 ${how === 'shared' ? '건넸다.' : '내려받는다. 파일이 생겼는지 "파일" 앱이나 다운로드에서 확인한다.'}${lost ? ` 사진 ${lost}장은 이 폰에서 꺼내지 못해 빠졌다.` : ''}`;
+    got.textContent = `기록 ${entries.length}개 · 하루 한 줄 ${Object.keys(future).length}개${extrasText(more)}. 모두 파일 하나로 ${how === 'shared' ? '건넸다.' : '내려받는다. 파일이 생겼는지 "파일" 앱이나 다운로드에서 확인한다.'}${lost ? ` 사진 ${lost}장은 이 폰에서 꺼내지 못해 빠졌다.` : ''}`;
   });
 
   // 칸의 글을 칸이 맡은 날의 줄로 폰에 적는다.

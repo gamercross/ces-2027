@@ -106,6 +106,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     await a.page.waitForTimeout(200);
     const after = await a.page.locator('.record-page').innerText();
     check(JSON.stringify(names.stopsPeople) === JSON.stringify(mates) && !names.stops && /같이 다니는 사람 2명/.test(after), '「사람」만 넣은 폰에서도 이름이 파일에 들었다고 말한다');
+    check(/[개명곳치)]\. 모두 파일 하나로 (건넸다|내려받는다)\./.test(after) && !/[명곳]를/.test(after), '끝에 무엇이 오든 토씨가 어긋나지 않는다');
     check(/같이 다니는 사람의 이름/.test(before), `같이 다니는 사람의 이름이 든다는 말이 받기 전에 있다 ("${before}")`);
     await a.page.evaluate((was) => { localStorage.setItem('ces2027.stops.v1', was); localStorage.removeItem('ces2027.stopsPeople.v1'); }, stops);
     await record(a.page);
