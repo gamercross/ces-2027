@@ -2260,13 +2260,13 @@ if (await exists('data/meta.json')) {
       const lost = all.filter((r) => !booths.has(r.부스)).map((r) => r.부스);
       const n = [doc.ex.filter((r) => IN.introOf(r[0])).length, doc.ex.filter((r) => !IN.introOf(r[0]) && r[4]).length, doc.ex.filter((r) => !IN.introOf(r[0]) && !r[4]).length];
       check(gone.length === 0 && IN.introIds().every((id) => IN.introOf(id).length <= 50), `한 줄 소개(R93): 열쇠가 모두 전시사 자료에 있다 (소개 ${n[0]} · 분야만 ${n[1]} · 갈래도 없음 ${n[2]})`);
-      // 차례의 한 줄 소개: 부스 번호로 찾는 줄은 차례에 있고 자료에 없는 부스이며, 여럿이 같이 쓰는 부스에서 어느 회사인지 모르면 비어 있다.
+      // 차례의 한 줄 소개: 부스 번호로 찾는 줄은 모두 자료에 없는 부스이고, 차례에서 자료에 없는 부스는 모두 그 줄이 있다. 여럿이 같이 쓰는 부스에서 어느 회사인지 모르면 비어 있다.
       const at = (b) => doc.ex.filter((r) => r[7].includes(b));
       const told = all.filter((r) => IN.stopIntro(r.글, at(r.부스), r.부스)), extra = IN.introBooths();
       // 폰에 넣은 동선은 같은 부스를 다른 이름으로 적을 수 있다: 이름 뒤에 말을 붙여도 소개 수가 같다.
       const renamed = all.filter((r) => IN.stopIntro(`${r.글} 연습`, at(r.부스), r.부스));
       const guess = all.filter((r) => at(r.부스).length > 1 && !IN.companyAt(r.글, at(r.부스)) && IN.stopIntro(r.글, at(r.부스), r.부스));
-      check(extra.every((b) => all.some((r) => r.부스 === b) && IN.stopIntro('', [], b).length <= 35 && IN.stopIntro('', [], b).length > 0) && guess.length === 0 && renamed.length === told.length && IN.stopIntro('IonQ', [], '없는 부스') === '' && IN.stopIntro('IonQ', []) === '' && IN.stopIntro('', [], 'constructor') === '',
+      check(lost.every((b) => extra.includes(b)) && extra.every((b) => !booths.has(b) && IN.stopIntro('', [], b).length <= 35 && IN.stopIntro('', [], b).length > 0) && guess.length === 0 && renamed.length === told.length && IN.stopIntro('IonQ', [], '없는 부스') === '' && IN.stopIntro('IonQ', []) === '' && IN.stopIntro('', [], 'constructor') === '',
         `차례의 한 줄 소개(R93): ${all.length}곳 가운데 ${told.length}곳, 이름을 달리 적은 동선도 ${renamed.length}곳. 어느 회사인지 모르는 부스는 비운다`);
       lines.push(`앱에 든 차례 | 자료에 없는 부스 번호 ${lost.length}개: ${lost.join(' · ') || '없음'} (화면이 「자리는 짐작」이라고 말한다)`);
     }
