@@ -921,7 +921,7 @@ export function create(L, places, on = {}) {
         paintLeader(ctx, m, T.ink);
         const rect = [m.sx - m.w / 2, m.sy - m.h / 2, m.sx + m.w / 2, m.sy + m.h / 2];
         markHits.push({ id: m.ids[0], kinds: m.kinds, rect, x: q.x, z: q.z });
-        if (q.label) cands.push({ id: `k:${m.ids[0]}`, x: m.sx, y: m.sy, text: q.label, size: LABEL, prio: strong ? 97 : m.fam === 'wc' ? 43 : planMode ? 44 : level === 'campus' ? 22 : 42, anchor: 'start', dx: m.w / 2 + 6, flip: true, around: m.h / 2 + LABEL * 0.65 + 5 });
+        if (q.label && (strong || !m.spots[0].kind)) cands.push({ id: `k:${m.ids[0]}`, x: m.sx, y: m.sy, text: q.label, size: LABEL, prio: strong ? 97 : m.fam === 'wc' ? 43 : planMode ? 44 : level === 'campus' ? 22 : 42, anchor: 'start', dx: m.w / 2 + 6, flip: true, around: m.h / 2 + LABEL * 0.65 + 5 });
       }
       for (const draw of faces) draw();
       for (const f of planFloors) {

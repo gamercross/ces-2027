@@ -96,7 +96,7 @@ await run({ title: 'planfile', timeout: 15000 }, async (t) => {
   check(Object.keys(got).length > 100 && off(got) < 0.06 && !(lost[0] in got), `부스 칸 ${Object.keys(got).length}개가 파일의 자리 · 모양 그대로다(가장 큰 차이 ${off(got).toFixed(2)}m), 배치도에 없는 번호는 그리지 않는다`);
   check(/정식 배치도 · 받은 날 12\/1/.test(now.rough), `「부스 자리는 대략」이 받은 날로 바뀐다 (${now.rough})`);
   // 5. 장소
-  check(now.bar?.name === '지어낸 서쪽 홀' && now.bar.floors === '1층* 2층' && now.bar.note === '1층 — 지어낸 전시장과 입구 W8 · W9' && now.bar.finds[0] === '화장실 3곳' && now.bar.finds.includes('타는 곳 모름') === false, `홀을 열면 층 단추와 그 층의 한 줄 · 장소가 먼저 보인다 (${now.bar?.finds.join(' / ')})`);
+  check(now.bar?.name === '지어낸 서쪽 홀' && now.bar.floors === '1층* 2층' && now.bar.note === '지어낸 전시장과 입구 W8 · W9' && now.bar.finds[0] === '화장실 3곳' && now.bar.finds.includes('타는 곳 모름') === false, `홀을 열면 층 단추와 그 층의 한 줄 · 장소가 먼저 보인다 (${now.bar?.finds.join(' / ')})`);
   const three = now.marks.find((m) => /여자 화장실/.test(m.say) && /남자 화장실/.test(m.say) && /모두의 화장실/.test(m.say));
   check(!!three && now.marks.some((m) => m.say === '입구 W9') && now.marks.some((m) => m.say === '에스컬레이터 · 2층으로') && now.marks.some((m) => m.say === '승강기 · 2층으로(짐작)'), '같은 자리의 여 · 남 · 모두가 한 표시에 다 있고, 입구 이름과 오르내리는 곳(가는 층, 짐작이면 짐작)이 보인다');
   const over = await page.evaluate(() => { const r = [...document.querySelectorAll('.plan-marks [data-mark]')].map((n) => n.querySelector(':scope > g > g > rect').getBoundingClientRect()); let n = 0; for (let i = 0; i < r.length; i += 1) for (let j = 0; j < i; j += 1) if (Math.min(r[i].right, r[j].right) - Math.max(r[i].left, r[j].left) > 5 && Math.min(r[i].bottom, r[j].bottom) - Math.max(r[i].top, r[j].top) > 5) n += 1; return n; });
@@ -129,11 +129,11 @@ await run({ title: 'planfile', timeout: 15000 }, async (t) => {
   // 모름
   await go(page, '노스');
   now = await look(page);
-  check(now.bar?.name === '지어낸 북쪽 홀' && now.bar.finds[0] === '화장실 모름', '적혀 있지 않은 것은 「모름」이라고 쓴다');
-  await page.evaluate(() => document.querySelector('.plan-find').click());
+  check(now.bar?.name === '지어낸 북쪽 홀' && now.bar.finds.includes('화장실 모름') && now.bar.finds.findIndex((t) => / 모름$/.test(t)) > now.bar.finds.findLastIndex((t) => /곳$/.test(t)), `적혀 있지 않은 것은 「모름」이라고 쓰고, 아는 것 뒤에 둔다 (${now.bar?.finds.join(' / ')})`);
+  await page.evaluate(() => document.querySelector('.plan-find[data-g="wc"]').click());
   await page.waitForTimeout(500);
   check(/모름/.test(await page.evaluate(() => document.querySelector('.plan-unknown')?.textContent || '')), '「모름」을 누르면 없다는 뜻이 아니라고 말한다');
-  await page.evaluate(() => document.querySelector('.plan-find').click());
+  await page.evaluate(() => document.querySelector('.plan-find[data-g="wc"]').click());
   // 3D: 같은 층 상태와 표시, 굴은 땅 아래
   await page.evaluate(() => document.querySelector('.ctl-wide').click());
   await until(page, () => page.evaluate(() => document.querySelector('.mapx').dataset.mode === '3d' && !!document.querySelector('.map-frame canvas')?.dataset.ms));

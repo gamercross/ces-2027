@@ -292,7 +292,7 @@ await run({ title: 'map3d' }, async (t) => {
   await settle(800);
   await page.locator('.chip-go', { hasText: /^센트럴$/ }).click();
   await settle(1500);
-  const flat2d = await page.evaluate(() => { const g = document.querySelector('svg.map g.indoor'); return { shown: !!g && getComputedStyle(g).display !== 'none', rooms: g?.querySelectorAll('rect[vector-effect]').length || 0, marks: g?.querySelectorAll('g[data-at]').length || 0, lines: g?.querySelectorAll('polyline[vector-effect]').length || 0, key: document.querySelector('.indoor-key')?.innerText || '' }; });
+  const flat2d = await page.evaluate(() => { const g = document.querySelector('svg.map g.indoor'); return { shown: !!g && getComputedStyle(g).display !== 'none', rooms: g?.querySelectorAll('rect[vector-effect]').length || 0, marks: g?.querySelectorAll('g[data-at]').length || 0, lines: g?.querySelectorAll('polyline[vector-effect]').length || 0, key: document.querySelector('.indoor-key')?.textContent || '' }; });
   check(flat2d.shown && flat2d.rooms >= 20 && flat2d.marks >= 20 && flat2d.lines >= 5 && /대략/.test(flat2d.key) && /공식 지도/.test(flat2d.key),
     `2D에도 같은 표시: 방 칸 ${flat2d.rooms} · 표시 ${flat2d.marks} · 통로 ${flat2d.lines}줄, 지도 보기에 "${flat2d.key.replace(/\s+/g, ' ').slice(0, 60)}…"`);
 
