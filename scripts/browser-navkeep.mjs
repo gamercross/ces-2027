@@ -20,7 +20,8 @@ await run({ title: 'navkeep', timeout: 9000 }, async (t) => {
 
   const bar = (page) => page.evaluate(() => document.querySelector('.navbar:not([hidden]) .nav-head b')?.textContent || '');
   const kept = (page) => page.evaluate((k) => localStorage.getItem(k), KEY);
-  const ready = (page) => page.waitForFunction(() => document.querySelector('#view > .page')?.mapApi?.rows.size > 1000);
+  // 그냥 연 지도는 앱에 든 차례를 찍지 않아(R95) 전체 자료를 스스로 받지 않는다: 시험이 청한다.
+  const ready = (page) => page.waitForFunction(() => { const api = document.querySelector('#view > .page')?.mapApi; api?.ensureFull().catch(() => {}); return api?.rows.size > 1000; });
   const guiding = (page) => page.waitForFunction(() => !!document.querySelector('#view > .page')?.mapApi?.nav && /^→/.test(document.querySelector('.navbar:not([hidden]) .nav-head b')?.textContent || ''), null, { timeout: 4000 }).then(() => true, () => false);
   const quiet = async (page) => { await ready(page); await page.waitForTimeout(700); return !(await page.evaluate(() => !!document.querySelector('#view > .page').mapApi.nav)) && !(await bar(page)).startsWith('→'); };
   const card = async (page, id) => { await page.goto('about:blank'); await page.goto(`${t.url}#/map/day/${day}/${id}`); await page.locator('.stop-card h2').waitFor(); await ready(page); };

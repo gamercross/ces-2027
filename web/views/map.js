@@ -154,6 +154,7 @@ export async function render({ rest = [] } = {}) {
   const mine = (p) => !p.stop || forWho(p.stop, who);
   let focusToday = false;          // 고른 날이 고를 때의 「오늘」이었나: 자정을 넘기면 새 오늘로 넘어간다(turnStops)
   let dayFocus = rest[0] === 'day' && rest[1] != null && Number.isFinite(Number(rest[1])) ? Number(rest[1]) : null; // 갈 곳 탭에서 "지도에서 보기"로 왔을 때 그 날
+  let oursOn = rest[0] === 'day' || String(getNav()?.id || '').startsWith('stop:'); // 앱에 든 차례(R93)도 보이나(R95): 날을 골라 왔거나, 그 차례의 한 곳으로 가던 길 안내를 이을 때만
   // 부스의 색은 분야가 처음 값이다(R86). 전에는 한 색이 처음 값이었으므로, 전에 골라 둔 한 색은 새로 고를 때까지 분야로 본다.
   let colorMode = load('mapColor.v2', null) ?? load('mapColor.v1', 'plain');
   if (!MODES.some((m) => m.k === colorMode) || (colorMode === 'plain' && load('mapColor.v2', null) == null)) colorMode = 'group';
@@ -242,7 +243,7 @@ export async function render({ rest = [] } = {}) {
   };
   window.addEventListener('online', back);
   // 날 번호(1/6 → 1)를 알아야 넣은 동선을 찍는다.
-  const infoReady = getInfo().then((i) => { info = i; if (getStops().length) afterData(); }).catch(() => {});
+  const infoReady = getInfo().then((i) => { info = i; if (mapStops().length) afterData(); }).catch(() => {});
 
   // ---- 그림 층
   const roads = svg('g', { fill: 'none', stroke: T.road, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' },
@@ -710,12 +711,14 @@ export async function render({ rest = [] } = {}) {
   // ---- 자료가 들어온 뒤: 관심 회사 번호 점과 선, 랜드마크, 점 · 글자
   // 지도의 번호: 그 날의 동선(R85)이 먼저, 그 날로 정해 둔 관심 회사는 그 뒤 번호로 잇는다. 동선에 든 부스의 관심 회사는 번호를 두 번 찍지 않는다.
   const stopPlaceOf = (k) => placeBy.get(k) || L.city.find((p) => p.k === k); // 전시장 밖 공개 장소(places.json의 cityPlaces)도 장소 기호로 받는다
+  const mapStops = () => (oursOn ? getStops() : getMyStops());
   let everyDay = false;            // "모두 보기"를 눌렀다
   let stopsMine = false;           // 폰에 넣은 동선인가(아니면 앱에 든 차례, R93)
+  // 그냥 연 지도에는 앱에 든 차례(R93)의 번호를 찍지 않는다(R95): 번호 스무남은 개가 홀과 층을 덮는다. 일정 화면의 「이 날 동선을 지도에서 보기」로 왔을 때만 보이고, 「모두 보기」를 누르면 다시 걷힌다. 폰에 넣은 동선은 늘 보인다.
   function readPins() {
     if (who && !getStopsPeople().some((x) => x.id === who)) who = ''; // 새 동선에 없는 사람을 골라 두었으면 모두 보기로
     stopsMine = getMyStops().length > 0;
-    stopList = stopPins(getStops(), { info, places, spotOf: (b) => spotOf(spots, b), placeOf: stopPlaceOf, seen: getStopsSeen() });
+    stopList = stopPins(mapStops(), { info, places, spotOf: (b) => spotOf(spots, b), placeOf: stopPlaceOf, seen: getStopsSeen() });
     const here = stopList.filter(placed);
     const taken = new Set(stopList.map((p) => p.stop.부스).filter(Boolean));
     const last = new Map(stopList.map((p) => [p.day, p.no]));
@@ -2589,7 +2592,7 @@ export async function render({ rest = [] } = {}) {
   function paintWho() {
     if (who) whoOpen = true;
     const all = getStopsPeople();
-    const used = peopleIn(dayFocus != null ? getStops().filter((d) => info && dayKeyOf(info, d.날) === dayFocus) : whoOpen ? getStops() : [], all);
+    const used = peopleIn(dayFocus != null ? mapStops().filter((d) => info && dayKeyOf(info, d.날) === dayFocus) : whoOpen ? mapStops() : [], all);
     const people = used.length ? all.filter((x) => used.includes(x) || x.id === who) : used; // 고른 사람은 그 날 맡은 곳이 없어도 선다(눌린 칩이 늘 하나)
     whobar.hidden = !people.length;
     whobar.replaceChildren(...(people.length ? [{ id: '', 이름: '모두' }, ...people] : []).map((x) => el('button', { class: 'chip-go chip-who', type: 'button', text: x.이름, 'data-who': x.id, 'aria-pressed': x.id === who ? 'true' : 'false', onclick: () => pickWho(x.id) })));
@@ -2604,7 +2607,7 @@ export async function render({ rest = [] } = {}) {
     daybar.replaceChildren(
       el('span', { class: 'daybar-text', text: `${ko} ${n}곳만 보는 중` }),
       ...(route ? [el('button', { class: 'pick', type: 'button', text: '차례', 'aria-label': '차례 보기', onclick: () => { if (sheet.kind() !== 'menu') sheet.close(); sheet.setState('half'); } })] : []),
-      el('button', { class: 'pick', type: 'button', text: '모두 보기', onclick: () => { dayFocus = null; focusToday = false; everyDay = true; paintDayBar(); drawPins(); drawMe(); paintStops(); paintChips(); } }));
+      el('button', { class: 'pick', type: 'button', text: '모두 보기', onclick: () => { dayFocus = null; focusToday = false; everyDay = true; const ours = oursOn && !stopsMine; if (ours) { oursOn = false; readPins(); } paintDayBar(); drawPins(); drawMe(); paintStops(); if (ours) rebuildChips(); else paintChips(); } }));
     daybar.hidden = false;
     measure();
   }
@@ -2864,7 +2867,7 @@ export async function render({ rest = [] } = {}) {
     // 3D로 열 폰이면 2D 그림을 보이지 않게 둔 채 3D를 불러 바꾼다(2D가 잠깐 비쳤다 바뀌지 않게). 못 열면 2D가 그대로 보인다.
     if (startIn3d()) { board.style.visibility = 'hidden'; mode(true, { first: true }); } else mapx.dataset.mode = '2d';
     // 관심 회사가 있으면 번호 점을 그리려고 전체 자료를 첫 그림 뒤에 받는다. 브라우저가 빈 틈을 알려 주지 않아도 기한(idleDo)이 되면 받는다.
-    if (getInterests().length || getStops().length) idleDo(() => { if (!gone()) ensureFull().catch(() => {}); });
+    if (getInterests().length || mapStops().length) idleDo(() => { if (!gone()) ensureFull().catch(() => {}); });
     // 다른 화면의 "지도" 단추로 왔으면 그 회사로 간다.
     if (rest[0] === 'at' && rest[1]) ensureFull().then(() => { const row = rows.get(rest[1]); const want = rest[2] ? decodeURIComponent(rest[2]) : null; openCompany(row, row && want && row[7].some((b) => boothKey(b) === want) ? want : undefined); }).catch(() => {});
     if (dayFocus != null) infoReady.then(() => (stopKeys().includes(dayFocus) ? openDay(dayFocus, rest[2]) : ensureFull().then(async () => { info ||= await getInfo().catch(() => null); const list = pins.filter((p) => p.day === dayFocus); paintDayBar(); drawPins(); if (list.length) goBox(pad(bbox(list.map((p) => [p.x, p.z])), 110)); }))).catch(() => {});
