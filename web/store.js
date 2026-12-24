@@ -130,6 +130,11 @@ export const setStops = (days) => save('stops.v1', Array.isArray(days) && !days.
 export const keepStops = savedStops;
 export const getStopsSeen = () => { const v = load('stopsSeen.v1', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
 export const setStopsSeen = (map) => save('stopsSeen.v1', map);
+// 동선을 같이 쓰는 사람들(R92, [{ id, 이름 }])과 지도에서 고른 한 사람(id, 없으면 ''). 동선과 같이 들어오고 같이 지워진다.
+export const getStopsPeople = () => { const v = load('stopsPeople.v1', []); return Array.isArray(v) ? v.filter((p) => p && typeof p.id === 'string' && typeof p.이름 === 'string') : []; };
+export const setStopsPeople = (people) => save('stopsPeople.v1', people);
+export const getStopsWho = () => { const v = load('stopsWho.v1', ''); return typeof v === 'string' ? v : ''; };
+export const setStopsWho = (id) => save('stopsWho.v1', id || '');
 
 // 이 폰의 내 자료를 모두 지운다: 명함 · 관심 · 동선 · 일기 · 만난 사람 · 대화 · 주제 · 일정 · 설정 · 표시 · 이 탭에서 적어 둔 것(ces2027.로 시작하는 열쇠 전부).
 // 앱 껍데기(인터넷 없이 열리게 담아 둔 파일)는 여기 없다 — 건드리지 않는다. 지운 열쇠 수를 돌려주고, 저장 공간이 막혀 있으면 null.
