@@ -135,7 +135,7 @@ await run({ title: 'uxhome' }, async (t) => {
     await scan(`${tag} 3D 길 안내`);
     say(up && w3 >= 2 && w3 <= 4.5, `${tag} · 3D에서도 같은 셈으로 굵기를 정한다(2 ~ 4.5px)`, `${w3}px`);
   }
-  await page.evaluate(() => localStorage.removeItem('ces2027.where.v1'));
+  await page.evaluate(() => { document.querySelector('#view > .page').mapApi.endNav(); localStorage.removeItem('ces2027.where.v1'); }); // 안내는 끝낼 때까지 이어진다(R45): 끝내야 다음 시험의 지도에 차례 선이 선다
 }
 
   // ---- 2. 두 번째로 열 때 · 탭을 오갈 때 ----

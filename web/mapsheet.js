@@ -46,8 +46,9 @@ export function createSheet(host, { onClose, onChange, top, onPlace } = {}) {
   function sizes() {
     const H = hostH();
     const full = Math.max(240, H - (top ? top() : 76));
-    const peek = Math.min(peekOf(), Math.max(64, full - 120));
-    const half = Math.round(Math.max(peek + 80, Math.min(Math.max(H * 0.5, 280), 440, full - 40)));
+    // 바탕의 한 줄(다음 갈 곳 · 길 안내)은 단추까지 다 보이게 선다(눕힌 폰은 낮아서 120px를 남기면 「다음 · 끝내기」가 탭 줄 밑으로 들어간다). 카드의 한 줄은 이름만이라 120px를 남긴다.
+    const peek = Math.min(peekOf(), kind === 'menu' ? full : Math.max(64, full - 120));
+    const half = Math.round(Math.max(Math.min(peek + 80, (peek + full) / 2), Math.min(Math.max(H * 0.5, 280), 440, full - 40)));
     return { closed: peek, peek, half, full };
   }
   const heightOf = (s) => sizes()[s];

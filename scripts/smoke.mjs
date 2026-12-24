@@ -1072,7 +1072,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       check(/startNav\(/.test(mapSrc) && /길 안내 시작/.test(mapSrc) && /function endNav/.test(mapSrc) && /navFollow/.test(mapSrc) && /map\/go|rest\[0\] === 'go'/.test(mapSrc) && /estimate\(/.test(mapSrc) && /\/\/ ---- 길 안내/.test(mapSrc),
         '길 안내: 카드의 "길 안내 시작" · 아래 띠(남은 거리 · 걷는 시간 · 방향 · 끝내기) · 걸으면 지도가 따라오고 손으로 끌면 멈춘다 · 다음 갈 곳에서도 시작한다(#/map/go/<회사>)');
       // 길 판 안에 다음에 누를 것 (편의성 점검 6절 2 · 4번): 위치를 못 쓰면 부스 번호 칸 + 맞추기, 다른 캠퍼스면 구글맵으로 가기 + 셔틀 보기. 같은 칸 · 같은 구글맵 단추는 한 곳에만
-      check(mapSrc.includes("const NO_GPS = '위치를 못 쓴다. 가까운 부스 번호를 적는다.'") && !mapSrc.includes('위치 권한을 거부했다') && mapSrc.includes("class: 'inline nav-form'") && mapSrc.includes('function fitBooth(') && mapSrc.includes('boothForm.hidden = needBooth') && mapSrc.includes("'구글맵으로 가기'") && !mapSrc.includes('#/transit') && mapSrc.includes('navMaps !== next.id') && !/api[_-]?key|maps\.googleapis/i.test(mapSrc),
+      check(mapSrc.includes("const NO_GPS = '위치를 못 쓴다. 부스 번호 적기'") && !mapSrc.includes('위치 권한을 거부했다') && mapSrc.includes("class: 'inline nav-form'") && mapSrc.includes('function fitBooth(') && mapSrc.includes('boothForm.hidden = needBooth') && mapSrc.includes("'구글맵으로 가기'") && !mapSrc.includes('#/transit') && mapSrc.includes('navMaps !== next.id') && !/api[_-]?key|maps\.googleapis/i.test(mapSrc),
         '길 판: 위치를 못 쓰면 한 줄 말 + 판 안의 "가까운 부스 번호" 칸 · 맞추기, 다른 캠퍼스면 "구글맵으로 가기"(링크만, 키 없음, 셔틀 화면은 뺐다). 아래 묶음의 같은 칸 · 같은 구글맵 단추와 겹치지 않는다');
       // R74(2026-12-05): 손짓 모듈 하나(mapfeel.js)를 2D와 3D가 같이 쓴다. 한 손가락은 옮기기(3D도), 떼면 미끄러지고, 두 손가락은 벌리기 · 돌리기 · 기울이기.
       const m3Feel = await readFile(join(dist, 'map3d.js'), 'utf8');
@@ -1369,7 +1369,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   const asks = (mapSrc83.match(/watchPosition\(/g) || []).length, starts = (mapSrc83.match(/startFollow\(\)/g) || []).length;
   let askers = 0;
   for (const f of swFiles.filter((x) => x.endsWith('.js'))) { const src = await readFile(join(dist, f), 'utf8').catch(() => ''); if (/watchPosition\(/.test(src)) askers += 1; }
-  check(asks === 1 && askers === 1 && starts === 3 && /followButton\.addEventListener\('click', \(\) => \(following \? stopFollow\('따라가기를 껐다\.'\) : startFollow\(\)\)\)/.test(mapSrc83) && mapSrc83.includes("followOff.addEventListener('click', () => stopFollow("),
+  check(asks === 1 && askers === 1 && starts === 3 && /followButton\.addEventListener\('click', \(\) => \(following \? followQuit\(\) : nav \? followNav\(true\) : startFollow\(\)\)\)/.test(mapSrc83) && mapSrc83.includes("followOff.addEventListener('click', () => followQuit())") && /function followQuit\(\) \{\s+stopFollow\(/.test(mapSrc83),
     `위치 지켜보기를 거는 곳은 한 곳(views/map.js)이고, 켜는 것은 따라가기 단추와 길 안내 시작뿐이다. 끄기는 한 번(지도 위 끄기 · 판 속 단추)`);
   check(mapSrc83.includes("const ROUGH_NOTE = '안쪽은 어림 — 가까운 부스 번호를 적으면 맞춰요'") && mapSrc83.includes('화면을 끄거나 다른 앱으로 가면 따라가기가 멈춘다') && mapSrc83.includes("document.addEventListener('visibilitychange'") && /prefers-reduced-motion: reduce/.test(mapSrc83),
     '정확도가 나쁠 때의 말(안쪽은 어림 — 부스 번호) · 화면을 끄면 멈춘다는 말이 화면에 있고, 화면이 뒤로 가면 지켜보기를 풀며, "움직임 줄이기"를 켠 폰에서는 미끄러지지 않는다');
@@ -1525,7 +1525,33 @@ check(cats.groups.length === 7 && ['stu', 'job', 'ret', 'mid'].every((k) => cats
   ss.setItem('ces2027.introLater', '1'); ss.setItem('keep', '1');
   Object.defineProperty(globalThis, 'localStorage', { value: ls, configurable: true });
   Object.defineProperty(globalThis, 'sessionStorage', { value: ss, configurable: true });
-  const { clearMine } = await import('../web/store.js');
+  const { clearMine, getNav, setNav, NAV_KEEP } = await import('../web/store.js');
+  // 길 안내 중인 곳(R45): 같은 꼴의 열쇠에 가던 곳과 본 때만 남고, 오래됐거나 시계가 거꾸로 간 것은 없는 것으로 읽고, 끝내면 칸이 지워진다.
+  {
+    const key = 'ces2027.nav.v1', put = (at) => ls.setItem(key, JSON.stringify({ id: 'stop:x', key: 'LVCC_N|1', at }));
+    setNav({ id: 'stop:x', key: 'LVCC_N|1', name: '회사', spot: { x: 1, z: 2 } });
+    const only = Object.keys(JSON.parse(ls.getItem(key))).join(), live = getNav()?.id === 'stop:x';
+    put(Date.now() - NAV_KEEP - 1000); const old = getNav();
+    put(Date.now() + 3600e3); const ahead = getNav();
+    put('어제'); const broken = getNav();
+    // 시계가 조금(5분까지) 뒤로 맞춰진 것은 봐준다.
+    put(Date.now() + 4 * 60e3); const slip = getNav()?.id; put(Date.now() + 6 * 60e3); const slipFar = getNav();
+    check(slip === 'stop:x' && slipFar === null, '길 안내(R45): 시계가 4분 뒤로 맞춰져도 안내가 남고, 6분이면 없는 것으로 읽는다');
+    // 못 적었으면 옛 칸을 지운다: 앞에 가던 곳이 되살아나지 않는다.
+    put(Date.now());
+    const write = Object.getOwnPropertyDescriptor(ls, 'setItem');
+    Object.defineProperty(ls, 'setItem', { value: () => { throw new Error('저장이 막혔다'); }, configurable: true, writable: true });
+    const saved = setNav({ id: 'stop:y', key: 'LVCC_N|2' }), left = ls.getItem(key);
+    if (write) Object.defineProperty(ls, 'setItem', write); else delete ls.setItem;
+    check(saved === false && left === null, '길 안내(R45): 저장이 막힌 채 가던 곳을 바꾸면 옛 칸이 지워지고 거짓을 돌려준다');
+    // 끈 따라가기: 껐을 때만 칸 하나가 더 붙고, 그 칸이 없는 옛 글도 읽힌다.
+    setNav({ id: 'stop:x', key: 'LVCC_N|1', off: true }); const offOn = getNav()?.off === true && Object.keys(JSON.parse(ls.getItem(key))).join() === 'id,key,at,off';
+    put(Date.now()); check(offOn && getNav()?.id === 'stop:x' && !getNav().off, '길 안내(R45 · R83): 끈 따라가기가 안내와 같이 남고, 그 칸이 없는 옛 글도 읽힌다');
+    setNav(null); const gone = ls.getItem(key);
+    check(only === 'id,key,at' && live && old === null && ahead === null && broken === null && gone === null && NAV_KEEP <= 6 * 3600e3,
+      '길 안내 이어 가기(R45): 폰에는 가던 곳과 본 때만 남고(nav.v1), 오래된 것 · 깨진 것은 없는 것으로 읽으며, 끝내면 칸이 지워진다');
+    setNav({ id: 'stop:x', key: 'LVCC_N|1' }); // 아래에서 "내 자료 지우기"가 같이 지우는지 본다
+  }
   const cleared = clearMine();
   // 걸은 길 칸에는 지운 때 하나만 남는다(다른 창이 앞의 점을 다시 적지 못하게). 아래에서는 그 칸을 빼고 센다.
   check(/^\{"days":\{\},"cleared":\d+\}$/.test(ls.getItem('ces2027.trail.v1')), '이 폰의 내 자료 지우기: 걸은 길 칸에 지운 때 하나만 남고 길과 위치는 없다');
@@ -1535,7 +1561,7 @@ check(cats.groups.length === 7 && ['stu', 'job', 'ret', 'mid'].every((k) => cats
   const storageFn = settingsJs2.slice(settingsJs2.indexOf('function storageRow'), settingsJs2.indexOf('// 일기 전부와 폰에 있는 대화를'));
   check(linkedinBefore && !linkedinKept() && ls.getItem('ces2027.profile.v1') === null && /linkedin: linkedin\.input\.value\.trim\(\)/.test(await readFile(join(dist, 'views/card.js'), 'utf8')),
     '이 폰의 내 자료 지우기: 링크드인은 명함과 같은 열쇠(profile.v1) 안에 있어 명함과 함께 지워진다');
-  check(cleared === 6 && ls.length === 1 && ls.getItem('other.app') === '1' && ss.length === 1 && ss.getItem('keep') === '1'
+  check(cleared === 7 && ls.length === 1 && ls.getItem('other.app') === '1' && ss.length === 1 && ss.getItem('keep') === '1'
     && mineFn.includes("'이 폰의 내 자료'") && mineFn.includes('downloadExport()') && mineFn.indexOf('const first') < mineFn.indexOf('const second') && mineFn.includes('clearMine()') && mineFn.includes("'#/'") && !/caches/.test(mineFn)
     && storageFn.includes("rowState('받아 둔 모델')") && !/저장 공간/.test(storageFn.replace(/이 브라우저는 크기를|저장 공간 비우기/g, '')) && /dropAllAudio/.test(settingsJs2),
     '설정 "이 폰의 내 자료 지우기": 두 번 확인(첫 확인에서 내보내기를 권한다) 뒤 ces2027. 자료만 지우고 처음 명함부터 다시 시작한다. 앱 파일(캐시)은 그대로고, "받아 둔 모델 비우기" 줄과 이름이 나뉘어 있다');

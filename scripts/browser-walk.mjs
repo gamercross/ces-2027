@@ -299,7 +299,7 @@ await run({ title: 'walk', timeout: 25000 }, async (t) => {
   await denied.page.waitForTimeout(400);
   const dn = await data(denied.page);
   check(dn.follow === '0' && await denied.page.getByRole('button', { name: '따라가기 켜기' }).count() === 1 && await denied.page.locator('.map-follow').isHidden(), '권한 거부: 따라가기가 켜지지 않는다(단추가 「켜기」로 돌아온다)');
-  check(/위치를 못 쓴다\. 가까운 부스 번호를 적는다/.test(await denied.page.locator('#map-where-note').innerText()), '권한 거부: 「위치를 못 쓴다. 가까운 부스 번호를 적는다.」고 알린다');
+  check(/위치를 못 쓴다\. 부스 번호 적기/.test(await denied.page.locator('#map-where-note').innerText()), '권한 거부: 「위치를 못 쓴다. 부스 번호 적기」고 알린다');
   check((await meAt(denied.page)) === null && (await where(denied.page)) === null, '권한 거부: 「나」를 세우지 않고 자리도 적지 않는다');
 
   // 홀 안팎의 사실: 장소 카드에 공식 안내에서 읽은 것과 본 날이 보인다(자리는 모른다고 적는다).
