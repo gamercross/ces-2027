@@ -283,6 +283,10 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     await other.evaluate(() => { indexedDB.deleteDatabase('ces2027'); });
     const w = await h.context.newPage();
     await record(w);
+    // 녹음과 배치도를 세지 못했다: 0개로 치지 않고, 있으면 파일에 안 든다고 말한다
+    await w.locator('#mine-left').waitFor({ timeout: 9000 }).catch(() => {});
+    const left = await w.locator('#mine-left').innerText();
+    check(/배치도\(있으면\) · 녹음\(있으면\)/.test(left), `사진 칸이 붙들려 있어도 녹음과 배치도를 「파일에 안 든다」 줄에서 빼지 않는다 ("${left}")`);
     await w.getByText('기록 쓰기', { exact: true }).first().click();
     await w.locator('.diary-form input[type="file"]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') });
     await w.locator('.photo-pick.filled').waitFor();
