@@ -161,6 +161,8 @@ export function parsePrepList(raw, byteLength) {
     people = who.people;
     if (doc.묶음 == null) return { ok: true, doc: null, count: 0, stops, people };
   }
+  // 일정만 든 파일(묶음 없음, 접는 갈래가 하나라도 있음)도 받는다: 챙길 것은 기본 목록 그대로 둔다.
+  if (doc.묶음 == null && FOLD_KEYS.some((k) => Array.isArray(doc[k]) && doc[k].length)) doc = { ...doc, 묶음: DEFAULT_PREP.묶음 };
   if (!Array.isArray(doc.묶음) || doc.묶음.length === 0) {
     return { ok: false, error: '"묶음"이 없어요. 한 묶음 이상 들어 있어야 해요.' };
   }
