@@ -28,7 +28,7 @@ function wipeLine() {
   const diary = getDiary();
   const n = (count, name, unit) => (count ? `${name} ${count}${unit}` : '');
   return `${[n(diary.length, '기록', '개'), n(diary.filter((e) => e.photo).length, '사진', '장'), n(Object.keys(getFuture()).length, '하루 한 줄', '개'), n(getPeople().length, '만난 사람', '명'), n(getInterests().length, '고른 회사', '곳'),
-    getProfile() ? '내 명함' : '', '걸은 길과 위치', '넣은 일정 · 배치도', '설정'].filter(Boolean).join(' · ')}을 모두 지운다.`;
+    getProfile() ? '내 명함' : '', '걸은 길과 위치', '넣은 일정 · 배치도', '설정'].filter(Boolean).join(' · ')}을 모두 지워요.`;
 }
 
 // 지우면 사라지는데 "파일로 받기"에는 안 드는 것. 이 폰에 있는 것만 말하고, 없으면 빈 줄이다.
@@ -74,7 +74,7 @@ export function mineSections({ onChange }) {
   const wipeBox = el('section', { class: 'panel', id: 'mine-box' },
     el('h2', { text: '이 폰의 내 자료' }),
     what,
-    el('p', { class: 'note', text: '되돌릴 수 없어요. 먼저 위의 "파일로 받기"를 해요. 앱은 그대로 남아 인터넷 없이 열려요.' }),
+    el('p', { class: 'note', text: '되돌릴 수 없어요. 먼저 위의 "파일로 받기"를 해요.' }),
     left,
     el('div', { class: 'actions' }, wipe),
     status);
