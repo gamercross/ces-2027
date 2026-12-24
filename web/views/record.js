@@ -145,6 +145,7 @@ function list(go) {
     const future = getFuture();
     if (mine.value.trim()) future[day] = mine.value; else delete future[day];
     unsaved = !setFuture(future);
+    mine.toggleAttribute('data-unsaved', unsaved); // 못 남긴 글이 있는 동안 새 판 띠를 숨긴다(app.js)
     return !unsaved;
   };
   // 머리와 알림: 칸이 맡은 날이 오늘이 아니면 머리에 그 날짜를 적는다.

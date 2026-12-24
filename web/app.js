@@ -130,6 +130,7 @@ async function show() {
     console.error(e);
   } finally {
     clearTimeout(wait);
+    paintUpdate();
   }
   view.dataset.shown = '1';
   window.scrollTo(0, 0);
@@ -167,7 +168,14 @@ getSettings().then((s) => {
 
 // 새 판이 있으면 탭 위에 알리고, 누르면 새 파일을 받아 둔 뒤 다시 연다(offline.js의 reopen). 폰에 남긴 것(명함 · 고른 회사 · 일기)은 그대로다.
 // 탭 위 띠는 이것 하나다(일기 · 링크드인 · 후기 띠는 그 화면과 함께 뺐다).
-window.addEventListener('ces-offline', () => { document.getElementById('update').hidden = !offline.band; });
+// 적다가 아직 폰에 남기지 않은 것이 있는 화면에서는 띠를 숨긴다: 띠가 「폰에 남기기」를 덮고, 「다시 열기」를 누르면 적던 글과 고른 사진이 사라진다. 나오거나 다 적으면 다시 뜬다.
+//   FORMS는 있기만 해도 적는 중이다(기록 · 명함 · 폰이 꽉 차 못 남긴 하루 한 줄). BOXES는 늘 있는 칸이라 글이 들었을 때만 친다(챙길 것 더하기 · 목록 붙여 넣기 · 받은 명함의 「다음」).
+const FORMS = '.diary-form, .nc-form, [data-unsaved]';
+const BOXES = '.prep-add-input, .prep-paste, .nc-nextform input';
+const writing = () => !!view.querySelector(FORMS) || [...view.querySelectorAll(BOXES)].some((box) => box.value.trim());
+function paintUpdate() { document.getElementById('update').hidden = !offline.band || writing(); }
+window.addEventListener('ces-offline', paintUpdate);
+for (const kind of ['input', 'change', 'submit', 'click']) view.addEventListener(kind, paintUpdate); // 그 화면의 일이 끝난 뒤에 온다
 // "닫기": 이 판의 띠는 다시 안 뜬다(더 새 판을 받으면 다시 뜬다). 다음 판을 받으면 다시 뜬다.
 document.getElementById('update-close').addEventListener('click', closeBand);
 document.getElementById('update-go').addEventListener('click', (ev) => { ev.currentTarget.disabled = true; reopen(); });
