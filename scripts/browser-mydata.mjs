@@ -361,6 +361,8 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     await other.evaluate(() => { indexedDB.deleteDatabase('ces2027'); });
     const page = await k.context.newPage();
     await press(page);
+    const shut = await page.locator('.diary-form .dock .btn').evaluateAll((list) => list.map((b) => b.disabled));
+    check(shut.length === 2 && shut.every(Boolean), '지우기를 기다리는 동안 「폰에 남기기」와 「그만두기」가 잠긴다');
     await page.locator('.record-page').waitFor({ timeout: 9000 });
     const said = await page.locator('.record-page .head').innerText();
     check(/기록은 지웠다\. 사진은 지우지 못해 이 폰에 남아 있다/.test(said) && !(await get(page, 'diary.v1')).some((x) => x.id === 'old-1'), `사진을 못 지웠으면 그렇다고 말한다 ("${said.split('\n').at(-1)}")`);

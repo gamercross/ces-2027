@@ -369,6 +369,7 @@ function form(entry, done) {
     }
     if (!setDiary(getDiary().filter((x) => x.id !== entry.id))) return fail(whyNotSaved());
     lock(true); // 사진 칸이 대답하지 않으면 몇 초 걸린다. 그 사이 또 눌리지 않게
+    quit.disabled = true; // 끝나는 순간과 겹치면 두 번 뒤로 간다
     const stuck = (await Promise.all([
       entry.photo && dropPhoto(entry.id).then(() => '', () => '사진'),
       entry.audio && import('../audio-store.js').then(({ dropAudio }) => dropAudio(entry.id)).then(() => '', () => '녹음'),
@@ -383,6 +384,7 @@ function form(entry, done) {
   const paintWhen = () => { when.textContent = `${entry?.date || today()} · 이 폰에만 남는다`; };
   paintWhen();
 
+  const quit = el('button', { class: 'btn ghost', type: 'button', text: '그만두기', onclick: () => { if (!entry) setDraft(null); done(); } });
   const node = el('form', { class: 'panel form diary-form', novalidate: true },
     el('h1', { text: entry ? '기록 고치기' : '기록 쓰기' }),
     when,
@@ -392,7 +394,7 @@ function form(entry, done) {
     error,
     el('div', { class: 'dock' },
       submit,
-      el('button', { class: 'btn ghost', type: 'button', text: '그만두기', onclick: () => { if (!entry) setDraft(null); done(); } })),
+      quit),
     del);
 
   node.addEventListener('submit', async (ev) => {
