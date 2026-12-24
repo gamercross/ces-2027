@@ -2,7 +2,7 @@
 // 이 저장소와 앱은 누구나 본다. 그래서 여기에는 날 · 회사 · 부스 · 차례만 적는다.
 //   때 · 모이는 곳 · 식사 · 숙소 · 차 타는 곳 · 사람 이름은 적지 않는다. 그런 줄은 폰에 넣는 파일(docs/내_목록_꼴.md)에만 있다. scripts/smoke.mjs가 칸을 센다.
 // 줄: [id, 회사, 부스]. id는 넣는 파일의 줄과 같다: 「다녀왔다」 표시가 파일을 넣거나 빼도 그대로 이어진다. 그래서 id를 바꾸지 않는다.
-// 자료에 없는 번호(FT-04 · FL-11 · FL-14 · 35335 · 40008l · 50243 · 54123r)는 자리를 지어 넣지 않는다. 화면이 「자리는 짐작」이라고 말하고, 폰에 정식 배치도를 넣으면 제자리에 선다.
+// 자료에 없는 번호(FT-04 · FL-11 · FL-14 · 35335 · 40008l · 50243 · 54123r · CP-1035a)는 자리를 지어 넣지 않는다. 화면이 「자리는 짐작」이라고 말하고, 폰에 정식 배치도를 넣으면 제자리에 선다.
 
 const DAYS = [
   ['2027-01-06', [
@@ -63,15 +63,16 @@ const DAYS = [
     ['d7-qci-n', 'Quantum Computing Inc.', '13512@LVCC_N'],
     ['d7-deepx', 'DEEPX', '13719@LVCC_N'],
     ['d7-thales', 'Thales', '14338@LVCC_N'],
-    ['d7-finite', 'Finite State', '14938@LVCC_N'],
     ['d7-adi', 'Analog Devices', '15503@LVCC_N'],
   ]],
   ['2027-01-08', [
+    ['d7-finite', 'Finite State', '14938@LVCC_N'],
     ['d6-lg', 'LG전자', '21108@LVCC_C'],
     ['d8-shokz', 'Shokz', '21129@LVCC_C'],
     ['d8-mediatek', 'MediaTek', '23017@LVCC_C'],
     ['d8-bmw', 'BMW', 'Silver 3@LVCC_SILVER3'],
-    ['d8-nxp1', 'NXP', 'CP136@LVCC_CP'],
+    ['d8-nxp1', 'NXP (CP136)', 'CP136@LVCC_CP'],
+    ['d8-nxp2', 'NXP (CP-1035a)', 'CP-1035a@LVCC_CP'],
     ['d8-amd', 'AMD', 'CP719@LVCC_CP'],
     ['d8-cnu', '충남대학교', '35335@LVCC_S2'],
     ['d8-korea', '고려대학교', '36505@LVCC_S2'],

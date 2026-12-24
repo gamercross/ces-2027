@@ -2,7 +2,7 @@
 // 내 목록에는 챙길 것(묶음) 말고도 접는 갈래 넷(일정 · 말하기 · 참관 · 정해진것)과 떠나는 날을 넣을 수 있다. 모두 폰에만 남는다.
 // 화면과 따로 두어 첫 화면(남은 수 한 줄)과 Node 시험(scripts/smoke.mjs)이 함께 쓴다.
 
-import { parseStops } from './stops.js';
+import { parsePeople, parseStops } from './stops.js';
 
 export const MAX_PREP_BYTES = 100 * 1024;
 export const MAX_PREP_ROWS = 200;
@@ -150,12 +150,16 @@ export function parsePrepList(raw, byteLength) {
     return { ok: false, error: '"판" 칸은 글자여야 한다.' };
   }
   // 「동선」(R85)은 따로 돌려준다. 동선만 든 파일(묶음 없음)이면 doc이 null이다: 넣어도 지금 목록을 바꾸지 않는다.
-  let stops = null;
+  // 「사람」(R92)은 동선과 한 몸이다: 동선을 넣을 때 같이 바뀌고, 동선이 없는 파일의 「사람」은 읽지 않는다.
+  let stops = null, people = null;
   if (doc.동선 != null) {
-    const res = parseStops(doc.동선);
+    const who = doc.사람 != null ? parsePeople(doc.사람) : { ok: true, people: [] };
+    if (!who.ok) return who;
+    const res = parseStops(doc.동선, who.people);
     if (!res.ok) return res;
     stops = res.days;
-    if (doc.묶음 == null) return { ok: true, doc: null, count: 0, stops };
+    people = who.people;
+    if (doc.묶음 == null) return { ok: true, doc: null, count: 0, stops, people };
   }
   if (!Array.isArray(doc.묶음) || doc.묶음.length === 0) {
     return { ok: false, error: '"묶음"이 없다. 한 묶음 이상 들어 있어야 한다.' };
@@ -218,7 +222,7 @@ export function parsePrepList(raw, byteLength) {
     if (!res.ok) return res;
     if (res.folds.length) out[key] = res.folds;
   }
-  return { ok: true, doc: out, count, stops };
+  return { ok: true, doc: out, count, stops, people };
 }
 
 // 남은 날 한 줄. 내 목록에 떠나는 날이 있으면 그날까지, 없으면 CES 공식 개막(CES_FROM)까지 센다.

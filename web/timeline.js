@@ -3,6 +3,7 @@
 // 자료를 따로 쌓지 않는다: 열 때마다 원래 자리에서 읽는다.
 
 import { eventsOn, toMin } from './days.js';
+import { forWho } from './stops.js';
 
 // 보일 날들, 이른 차례로: [{ 날, show(공식 날짜 줄), rows, notes, title, line, stops }]
 //   rows: 때 차례로 선 줄 [{ id, kind: 'stop' | 'event' | 'note', 때, min, 글, 더, … }]. 때가 없는 줄은 제 앞 줄을 따라간다.
@@ -41,9 +42,9 @@ function inOrder(rows) {
   }).sort((a, b) => a.sort - b.sort || a.at - b.at).map(({ sort, at, ...r }) => r);
 }
 
-// 지금 하는 것(때가 된 줄 가운데 마지막)과 다음 것. 때가 없는 줄은 세지 않는다.
-export function nowNext(rows, minute) {
-  const timed = (rows || []).filter((r) => r.min != null);
+// 지금 하는 것(때가 된 줄 가운데 마지막)과 다음 것. 때가 없는 줄은 세지 않는다. 고른 사람(who, R92)이 있으면 다른 사람만의 정류장도 세지 않는다.
+export function nowNext(rows, minute, who = '') {
+  const timed = (rows || []).filter((r) => r.min != null && forWho(r, who));
   return { now: timed.filter((r) => r.min <= minute).at(-1) || null, next: timed.find((r) => r.min > minute) || null };
 }
 
