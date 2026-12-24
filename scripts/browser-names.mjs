@@ -179,7 +179,9 @@ await run({ title: 'names', timeout: 15000 }, async (t) => {
     try { await open(page, '#/map/day/3'); off = await goHall(page, '웨스트'); } catch (e) { off = { error: String(e.message).slice(0, 80) }; }
     t.net.up = true;
     if (t.engine === 'chromium') await context.setOffline(false);
-    check(!off.error && JSON.stringify(on) === JSON.stringify(off) && foreign(off.texts).length === 0 && off.fills.length > 1, `인터넷을 끊고 다시 열어도 색 · 이름이 같다 (${off.error || `${off.fills.length}색 · ${off.texts.join(' / ')}`})`);
+    // 끊기면 맨 위에 「인터넷이 없다」 줄(39px)이 서서 위 단추가 내려온다. 그 밑에 드는 장소 이름 하나쯤은 숨는 것이 맞다. 새로 생기거나 갈 곳의 이름이 빠지면 안 된다.
+    const bare = (v) => JSON.stringify({ ...v, texts: 0 }), same = !off.error && bare(on) === bare(off) && off.texts.every((x) => on.texts.includes(x)) && on.texts.filter((x) => /연습/.test(x)).join() === off.texts.filter((x) => /연습/.test(x)).join() && on.texts.length - off.texts.length <= 1;
+    check(same && foreign(off.texts).length === 0 && off.fills.length > 1, `인터넷을 끊고 다시 열어도 색 · 이름이 같다 (${off.error || `${off.fills.length}색 · ${off.texts.join(' / ')}`})`);
     await context.close();
   }
 
