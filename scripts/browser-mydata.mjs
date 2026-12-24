@@ -36,7 +36,7 @@ const FUTURE = { '2027-01-06': '앞 판의 하루 한 줄' };
 const STOPS = [{ 날: '2027-01-06', 줄: [{ id: 's1', 때: '10:00', 글: '지어낸 정류장', 부스: '' }] }];
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
-await run({ title: 'mydata', timeout: 5000 }, async (t) => {
+await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
   const { check, url } = t;
   const part = async (name, body) => { try { await body(); } catch (e) { check(false, `${name}: ${String(e.message || e).split('\n')[0].slice(0, 160)}`); } };
   const goto = async (page, hash) => { await page.goto('about:blank'); await page.goto(`${url}${hash}`); };
@@ -285,6 +285,28 @@ await run({ title: 'mydata', timeout: 5000 }, async (t) => {
     check(shown && (await get(w, 'diary.v1')).length === 1, '다른 창을 닫고 다시 누르면 기록 하나가 사진과 함께 남는다');
   });
   await h.context.close();
+
+  // ---- 5-3. 사진(Blob)을 못 담는 브라우저(WebKit의 사생활 보호 창 흉내): 까닭을 말하고, 사진을 빼면 글은 남는다
+  const v = await t.phone({ map: 'auto', init: () => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function noBlob(value, ...key) { if (value instanceof Blob) throw new DOMException('Error preparing Blob/File data to be stored in object store', 'UnknownError'); return put.call(this, value, ...key); };
+  } });
+  await part('사진을 못 담는 창', async () => {
+    await record(v.page);
+    await v.page.getByText('기록 쓰기', { exact: true }).first().click();
+    await v.page.locator('.diary-form input[type="file"]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') });
+    await v.page.locator('.photo-pick.filled').waitFor();
+    await v.page.locator('.diary-form textarea').first().fill('사진 없이 남는 글');
+    await v.page.getByRole('button', { name: '폰에 남기기' }).click();
+    await v.page.locator('#record-error').waitFor();
+    const said = await v.page.locator('#record-error').innerText(), none = ((await get(v.page, 'diary.v1')) || []).length;
+    await v.page.getByRole('button', { name: '사진 빼기' }).click();
+    await v.page.getByRole('button', { name: '폰에 남기기' }).click();
+    await v.page.locator('.record-page').waitFor();
+    const list = await get(v.page, 'diary.v1');
+    check(/사진을 이 폰에 담지 못했다/.test(said) && none === 0 && list.length === 1 && list[0].saw === '사진 없이 남는 글' && !list[0].photo, `사진을 못 담는 창이면 까닭을 말하고, 사진을 빼면 글은 남는다 ("${said}")`);
+  });
+  await v.context.close();
 
   // ---- 6 · 7. 인터넷을 끊고: 링크로 들어온 명함과 ★ 되돌리기, 만난 사람 · 파일 · 지우기
   const d = await t.phone({ map: 'auto', init: NO_SHARE, acceptDownloads: true });
