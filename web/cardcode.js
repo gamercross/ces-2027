@@ -233,7 +233,7 @@ export function decodeCard(code) {
     let s = '';
     for (;;) {
       const b = body[at++];
-      if (b === undefined) throw new Error('잘렸다');
+      if (b === undefined) throw new Error('잘렸어요');
       if (b === 0) return s;
       if (b < 0x7f) s += String.fromCharCode(b);
       else if (b >= 0x80 && b < 0xac) s += String.fromCharCode(0xac00 + ((b - 0x80) << 8) + body[at++]);

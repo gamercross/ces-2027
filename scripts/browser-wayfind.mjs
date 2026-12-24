@@ -118,7 +118,7 @@ await run({ title: 'wayfind', timeout: 20000 }, async (t) => {
   const lostTags = await tags(page);
   await page.evaluate(() => document.querySelector('#view > .page').mapApi.menu('full'));
   const lostSteps = await page.locator('.way-steps li').allTextContents();
-  check(lostTags.length > 1 && lostTags.at(-1) === '여기부터 모름' && lostSteps.some((x) => /길을 모른다. 안내판을 본다/.test(x)), `길이 끊긴 걸음은 모른다고 말하고, 그 말이 맨 위에 보인다 (${lostTags.join(' · ')})`);
+  check(lostTags.length > 1 && lostTags.at(-1) === '여기부터 모름' && lostSteps.some((x) => /길을 몰라요. 안내판을 봐요/.test(x)), `길이 끊긴 걸음은 모른다고 말하고, 그 말이 맨 위에 보인다 (${lostTags.join(' · ')})`);
   await page.locator('.navbar button', { hasText: '끝내기' }).click();
 
   // ---- 2-1. 문마다: 짐작한 문을 지나는 자리는 점선이고 「대략」이라고 말한다. 퐁텐블로는 적힌 문으로 들어간다
@@ -130,14 +130,14 @@ await run({ title: 'wayfind', timeout: 20000 }, async (t) => {
   await page.evaluate(() => document.querySelector('#view > .page').mapApi.menu('full'));
   const hotelSteps = await page.locator('.way-steps li').allTextContents();
   const doors = hotel.flatMap((l) => judge(l.pts).guess.filter(([k]) => k.startsWith('FONT')).map(([k, x, z]) => ({ k, x, z, style: l.style })));
-  check(doors.length > 0 && doors.every((d) => d.style === 'dots') && hotelSteps.some((x) => /문을 지나 퐁텐블로/.test(x)) && hotelSteps.some((x) => /로비를 지난다 \(자리는 대략\)/.test(x)), `퐁텐블로로 들어가는 짐작한 문은 점선이고 「대략」이라고 말한다 (${doors.map((d) => `${d.k} ${Math.round(d.x)},${Math.round(d.z)} ${d.style}`).join(' · ') || '문 없음'} · ${hotelSteps.filter((x) => /문을|로비/.test(x)).join(' / ')})`);
+  check(doors.length > 0 && doors.every((d) => d.style === 'dots') && hotelSteps.some((x) => /문을 지나 퐁텐블로/.test(x)) && hotelSteps.some((x) => /로비를 지나요 \(자리는 대략\)/.test(x)), `퐁텐블로로 들어가는 짐작한 문은 점선이고 「대략」이라고 말한다 (${doors.map((d) => `${d.k} ${Math.round(d.x)},${Math.round(d.z)} ${d.style}`).join(' · ') || '문 없음'} · ${hotelSteps.filter((x) => /문을|로비/.test(x)).join(' / ')})`);
   await page.locator('.navbar button', { hasText: '끝내기' }).click();
 
   // ---- 4-2. 날을 고르면 어느 곳이 다음이어도 말없이 비어 있지 않다: 줄이 다음 곳에 닿거나, 줄이 없으면 까닭이 아래 띠에 보인다
   const nextSub = () => page.evaluate(() => { const n = document.querySelector('.navbar'); return n && !n.hidden && n.getBoundingClientRect().height > 0 ? n.innerText.replace(/\n+/g, ' · ') : ''; });
   // 까닭이 좁은 폰에서 말줄임으로 잘리지 않고 끝까지 보이는가
-  const whole = () => page.evaluate(() => { const w = document.createTreeWalker(document.querySelector('.navbar'), NodeFilter.SHOW_TEXT), say = '길을 모른다. 안내판을 본다'; for (let n = w.nextNode(); n; n = w.nextNode()) { const at = n.data.indexOf(say); if (at < 0) continue; const r = document.createRange(); r.setStart(n, at); r.setEnd(n, at + say.length); return r.getBoundingClientRect().right <= n.parentElement.getBoundingClientRect().right + 0.5; } return false; });
-  const LOST = /길을 모른다\. 안내판을 본다/;
+  const whole = () => page.evaluate(() => { const w = document.createTreeWalker(document.querySelector('.navbar'), NodeFilter.SHOW_TEXT), say = '길을 몰라요. 안내판을 봐요'; for (let n = w.nextNode(); n; n = w.nextNode()) { const at = n.data.indexOf(say); if (at < 0) continue; const r = document.createRange(); r.setStart(n, at); r.setEnd(n, at + say.length); return r.getBoundingClientRect().right <= n.parentElement.getBoundingClientRect().right + 0.5; } return false; });
+  const LOST = /길을 몰라요\. 안내판을 봐요/;
   for (const [i, want] of [[1, 'line'], [2, 'line'], [3, 'lost'], [4, 'lost'], [5, 'line'], [6, 'loop']]) {
     await page.evaluate((n) => localStorage.setItem('ces2027.stopsSeen.v1', JSON.stringify(Object.fromEntries(Array.from({ length: n }, (_, j) => [`x${j + 1}`, true])))), i - 1);
     await cold('#/map/day/3');
@@ -169,8 +169,8 @@ await run({ title: 'wayfind', timeout: 20000 }, async (t) => {
     await page.waitForFunction((k) => { const s = document.querySelector('.navbar').innerText; return /끝내기/.test(s) && s.includes(`연습 셋째 날 ${k}`); }, n === 7 ? 8 : n);
     await page.waitForTimeout(600);
     const say = await nextSub(), drawn = (await linesOf(page, '.route-nav polyline')).length, list = await page.evaluate(() => document.querySelector('.way-part')?.textContent || '');
-    const good = n === 6 ? drawn > 0 && !LOST.test(say) && /루프를 탄다\. 걸으면 \d+분 · [\d.]+(m|km)/.test(say)
-      : !drawn && say.split('길을 모른다').length === 2 && await whole() && !/도착|\d(m|km)|\d분|걸어서|걸으면/.test(say + list) && (!from || /루프를 탄다/.test(say));
+    const good = n === 6 ? drawn > 0 && !LOST.test(say) && /루프를 타요\. 걸으면 \d+분 · [\d.]+(m|km)/.test(say)
+      : !drawn && say.split('길을 몰라요').length === 2 && await whole() && !/도착|\d(m|km)|\d분|걸어서|걸으면/.test(say + list) && (!from || /루프를 타요/.test(say));
     check(good, `길 안내, 루프를 타는 걸음(${how}): ${n === 6 ? '줄과 걷는 거리를 그대로 말한다' : '거리 · 분 없이 모른다고 한 번 말한다'} (줄 ${drawn} · 「${say}」 · 가는 길 「${list}」)`);
     if (n === 8 && from) await t.shot(page, 'wayfind-nav-lost-loop');
   }
@@ -189,7 +189,7 @@ await run({ title: 'wayfind', timeout: 20000 }, async (t) => {
   // 자료에 없는 부스의 카드: 파일이 자리를 줬으면 「홀 가운데」라고 하지 않는다
   const said = [];
   for (const id of ['x4', 'x5']) { await cold(`#/map/day/3/${id}`); await page.locator('.stop-card').waitFor(); said.push(await page.locator('.stop-card').innerText()); }
-  check(!/홀 가운데/.test(said[0]) && /파일에 적힌 자리에 찍었다/.test(said[0]) && /홀 가운데에 찍었다/.test(said[1]), '자료에 없는 부스: 파일이 자리를 준 카드에는 「홀 가운데」가 없고, 자리도 없는 카드에는 그대로 있다');
+  check(!/홀 가운데/.test(said[0]) && /파일에 적힌 자리에 찍었어요/.test(said[0]) && /홀 가운데에 찍었어요/.test(said[1]), '자료에 없는 부스: 파일이 자리를 준 카드에는 「홀 가운데」가 없고, 자리도 없는 카드에는 그대로 있다');
 
   // ---- 6. 고른 부스까지 「홀 입구에서 길 보기」
   await page.evaluate(() => localStorage.removeItem('ces2027.where.v1'));

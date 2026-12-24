@@ -49,7 +49,7 @@ export async function render() {
   document.body.classList.remove('pcard-open');
   const meta = await getMeta();
   if (!meta) {
-    return el('section', { class: 'panel' }, el('h1', { text: '갈 곳' }), el('p', { text: '전시사 자료를 아직 받지 못했다. 인터넷에 닿으면 다시 열어 본다.' }),
+    return el('section', { class: 'panel' }, el('h1', { text: '갈 곳' }), el('p', { text: '전시사 자료를 아직 받지 못했어요. 인터넷에 닿으면 다시 열어 봐요.' }),
       el('div', { class: 'actions' }, el('button', { class: 'btn', type: 'button', text: '다시 열기', onclick: () => location.reload() }), el('a', { class: 'btn ghost', href: '#/map', text: '지도로' })));
   }
   const [data, places, info, settings] = await Promise.all([getExhibitors(), getPlaces(), getInfo(), getSettings()]);
@@ -119,17 +119,17 @@ export async function render() {
   // 다녀왔다: 그 곳이 목록에서 빠져 "다녀온 곳"으로 가고, 아래에 "일기 쓰기"가 다음에 무엇을 누를 때까지 뜬다(카드가 열려 있으면 카드 안에 같은 단추가 있다).
   const setSeen = (id, seen) => {
     change((l) => l.map((x) => (x.id === id ? { ...x, seen } : x)));
-    if (seen && !shell.isOpen && byId.has(id)) showToast(`${nameOf(id)} 다녀왔다.`, diaryLink(id), true);
+    if (seen && !shell.isOpen && byId.has(id)) showToast(`${nameOf(id)} 다녀왔어요.`, diaryLink(id), true);
     else hideToast();
   };
-  const setDay = (id, key) => { showDay(key); change((l) => l.map((x) => (x.id === id ? { ...x, day: key } : x)), `${longDay(dayOf(key))}${key ? '로' : '으로'} 옮겼다.`); };
+  const setDay = (id, key) => { showDay(key); change((l) => l.map((x) => (x.id === id ? { ...x, day: key } : x)), `${longDay(dayOf(key))}${key ? '로' : '으로'} 옮겼어요.`); };
   const removeItem = (id) => {
     const at = getInterests().findIndex((x) => x.id === id);
     const it = getInterests()[at];
     shell.close(); openId = null;
     change((l) => l.filter((x) => x.id !== id));
     if (!it) return;
-    showToast(`${nameOf(id)} 뺐다.`, el('button', { class: 'pick', type: 'button', text: '되돌리기', onclick: () => {
+    showToast(`${nameOf(id)} 뺐어요.`, el('button', { class: 'pick', type: 'button', text: '되돌리기', onclick: () => {
       const list = getInterests();
       if (!list.some((x) => x.id === id)) list.splice(Math.min(at, list.length), 0, it);
       hideToast();
@@ -149,7 +149,7 @@ export async function render() {
     const booth = firstBooth(id);
     const row = byId.get(id);
     const place = booth ? table.get(splitBooth(booth).place) : null;
-    return booth ? `${place ? (short ? rowHall(place.ko) : place.ko) : '장소 모름'} · 부스 ${splitBooth(booth).code}` : (row ? '부스 미정' : '새로 받은 자료에 없다');
+    return booth ? `${place ? (short ? rowHall(place.ko) : place.ko) : '장소 모름'} · 부스 ${splitBooth(booth).code}` : (row ? '부스 미정' : '새로 받은 자료에 없어요');
   };
   // 캠퍼스가 바뀌는 자리의 한 줄: "LVCC에서 베네시안까지 걸어서 약 29분 또는 셔틀". 분은 지도의 길 안내 띠와 같은 어림이다(web/nav.js).
   // 같은 캠퍼스 안이거나 부스 · 캠퍼스를 모르는 곳이면 빈 글이다(아무것도 더하지 않는다).
@@ -175,12 +175,12 @@ export async function render() {
     const nameOfCampus = (h) => campusName(campusBy.get(h.campus));
     const ko = (h) => `${nameOfCampus(h)} ${h.n}곳`;
     const apply = (order, note) => change((l) => splitDay(l, dayKey, campusKey, order), note);
-    const swap = () => apply([half.pm.campus, half.am.campus, ...half.extra.map((h) => h.campus)], `바꿨다: 오전 ${nameOfCampus(half.pm)} · 오후 ${nameOfCampus(half.am)}`);
-    const split = () => apply([half.am, half.pm, ...half.extra].map((h) => h.campus), `나눴다: 오전 ${nameOfCampus(half.am)} · 오후 ${nameOfCampus(half.pm)}`);
+    const swap = () => apply([half.pm.campus, half.am.campus, ...half.extra.map((h) => h.campus)], `바꿨어요: 오전 ${nameOfCampus(half.pm)} · 오후 ${nameOfCampus(half.am)}`);
+    const split = () => apply([half.am, half.pm, ...half.extra].map((h) => h.campus), `나눴어요: 오전 ${nameOfCampus(half.am)} · 오후 ${nameOfCampus(half.pm)}`);
     return el('section', { class: 'panel halfday', 'aria-label': '반나절 나누기' },
-      el('p', { class: 'note', text: half.grouped ? '반나절에 캠퍼스 하나' : `캠퍼스를 ${hops(items, campusKey)}번 오간다. 반나절에 하나씩 나누면` }),
+      el('p', { class: 'note', text: half.grouped ? '반나절에 캠퍼스 하나' : `캠퍼스를 ${hops(items, campusKey)}번 오가요. 반나절에 하나씩 나누면` }),
       el('p', { class: 'halfday-plan' }, el('span', { text: `오전 · ${ko(half.am)}` }), el('span', { text: `오후 · ${ko(half.pm)}` })),
-      half.extra.length ? el('p', { class: 'note', text: `${half.extra.map(ko).join(' · ')}은 반나절에 안 들어간다. 다른 날로 옮긴다.` }) : null,
+      half.extra.length ? el('p', { class: 'note', text: `${half.extra.map(ko).join(' · ')}은 반나절에 안 들어가요. 다른 날로 옮겨요.` }) : null,
       el('button', { class: 'pick', type: 'button', text: half.grouped ? '오전 · 오후 바꾸기' : '이대로 나누기', onclick: half.grouped ? swap : split }));
   };
   const openCard = (id, from) => { openId = id; hideToast(); shell.open(card(id), from); };
@@ -194,7 +194,7 @@ export async function render() {
         el('span', { class: 'name', text: nameOf(it.id) }),
         el('span', { class: 'where', text: [it.seen ? '' : whenText(it.id), whereOf(it.id, true)].filter(Boolean).join(' · ') }),
         tagsOf(row).length ? el('span', { class: 'stop-tags' }, tagsOf(row)) : null));
-    const check = it.seen ? el('button', { class: 'check on', type: 'button', 'aria-pressed': 'true', 'aria-label': `${nameOf(it.id)} 다녀옴 표시 지우기`, onclick: () => { setSeen(it.id, false); status.textContent = `${nameOf(it.id)}을(를) 갈 곳으로 되돌렸다.`; } },
+    const check = it.seen ? el('button', { class: 'check on', type: 'button', 'aria-pressed': 'true', 'aria-label': `${nameOf(it.id)} 다녀옴 표시 지우기`, onclick: () => { setSeen(it.id, false); status.textContent = `${nameOf(it.id)}을(를) 갈 곳으로 되돌렸어요.`; } },
       el('i', {}, tick()), '다녀옴') : null;
     return el('li', { class: it.seen ? 'stop done' : 'stop', 'data-booth': firstBooth(it.id) ? 'y' : 'n' }, open, check);
   }
@@ -224,7 +224,7 @@ export async function render() {
       el('p', { class: 'pcard-place' }, `${whereOf(id)}${more > 0 ? ` 외 ${more}곳` : ''} `, booth ? el('span', { class: 'tag', text: '자리는 짐작' }) : null, ...tagsOf(row)),
       booth ? el('a', { class: 'btn wide', href: `#/map/go/${encodeURIComponent(id)}`, text: '길 안내' }) : null,
       el('div', { class: 'pcard-links' },
-        el('button', { class: 'pick', type: 'button', text: it.seen ? '다녀옴 · 되돌리기' : '다녀왔다', 'aria-pressed': it.seen ? 'true' : 'false', 'aria-label': `${nameOf(id)} ${it.seen ? '다녀옴 표시 지우기' : '다녀왔다고 표시'}`, onclick: () => setSeen(id, !it.seen) }),
+        el('button', { class: 'pick', type: 'button', text: it.seen ? '다녀옴 · 되돌리기' : '다녀왔어요', 'aria-pressed': it.seen ? 'true' : 'false', 'aria-label': `${nameOf(id)} ${it.seen ? '다녀옴 표시 지우기' : '다녀왔다고 표시'}`, onclick: () => setSeen(id, !it.seen) }),
         row ? diaryLink(id) : null,
         row && data.link ? out(data.link.replace('{id}', encodeURIComponent(id)), '공식 쪽', 'pick') : null),
       // 부스가 둘 이상인 회사는 자리마다 한 줄(눌러서 지도의 그 자리로). 길 안내 아래에 선다.
@@ -251,7 +251,7 @@ export async function render() {
     const inShow = events.some((e) => showDates.has(e.date));
     if (!list.length) {
       sections.push(el('section', { class: 'panel' },
-        el('p', { text: '아직 담은 곳이 없다.' }),
+        el('p', { text: '아직 담은 곳이 없어요.' }),
         // 갈 곳이 비어 있어도 카톡으로 받은 글 · 링크를 넣을 길이 있어야 한다(R74 덧: 전에는 이 칸이 "목록 고치기" 안에만 있어 빈 화면에서는 안 보였다). 검정 단추는 그대로 하나다.
         el('div', { class: 'actions' }, el('a', { class: 'btn', href: '#/map', text: '지도에서 회사 찾기' }),
           el('button', { class: 'btn ghost', type: 'button', text: '받은 목록 넣기', onclick: (ev) => {
@@ -309,10 +309,10 @@ export async function render() {
           hop ? el('p', { class: 'hop', text: hop }) : null,
           el('div', { class: 'nextup-go' },
             hasBooth ? el('a', { class: 'btn', href: `#/map/go/${encodeURIComponent(next.id)}`, text: '길 안내' }) : null,
-            el('button', { class: 'pick', type: 'button', text: '다녀왔다', 'aria-label': `${nameOf(next.id)} 다녀왔다고 표시`, onclick: () => setSeen(next.id, true) }))));
+            el('button', { class: 'pick', type: 'button', text: '다녀왔어요', 'aria-label': `${nameOf(next.id)} 다녀왔다고 표시`, onclick: () => setSeen(next.id, true) }))));
       } else {
         sections.push(el('section', { class: 'panel nextup' },
-          el('p', { class: 'big', text: items.length ? '이 날 갈 곳을 다 다녀왔다.' : '이 날 넣은 곳이 없다.' }),
+          el('p', { class: 'big', text: items.length ? '이 날 갈 곳을 다 다녀왔어요.' : '이 날 넣은 곳이 없어요.' }),
           items.length ? null
             : noDate ? el('button', { class: 'btn', type: 'button', text: `날짜 없는 곳 ${noDate}곳 보기`, onclick: goNoDate })
               : null));
@@ -348,9 +348,9 @@ export async function render() {
       const cardCount = todo.filter((it) => (byId.get(it.id)?.[7] || []).some((b) => { const { code, place } = splitBooth(b); return allMarks[`${place}|${code}`]; })).length;
       const notes = [
         d.pre ? el('p', { class: 'note', text: d.note }) : null,
-        hours?.off ? el('p', { class: 'note', text: '이 날은 안 보는 날로 정했다.' }) : null,
+        hours?.off ? el('p', { class: 'note', text: '이 날은 안 보는 날로 정했어요.' }) : null,
         // 그 날에 들어가는 수를 넘으면 알려 준다 (막지는 않는다).
-        over > 0 ? el('p', { class: 'note warn', text: `${over}곳이 내 시간에 안 들어간다. 다른 날로 옮기거나 내 시간을 늘린다.` }) : null,
+        over > 0 ? el('p', { class: 'note warn', text: `${over}곳이 내 시간에 안 들어가요. 다른 날로 옮기거나 내 시간을 늘려요.` }) : null,
         cardCount ? el('p', { class: 'note', text: `명함 넣는 부스 ${cardCount}곳 · 명함 ${cardCount}장 필요` }) : null,
       ].filter(Boolean);
       if (notes.length) sections.push(el('div', { class: 'daynotes' }, notes));
@@ -395,7 +395,7 @@ export async function render() {
   if (getDayLimit() && ![5, 6, 8, 10, 12, 15, 20].includes(getDayLimit())) limitSelect.prepend(el('option', { value: getDayLimit(), selected: true, text: `${getDayLimit()}곳` }));
   limitSelect.addEventListener('change', () => {
     setDayLimit(Number(limitSelect.value));
-    status.textContent = Number(limitSelect.value) ? `하루에 ${limitSelect.value}곳으로 정했다.` : '하루에 볼 곳을 정하지 않았다.';
+    status.textContent = Number(limitSelect.value) ? `하루에 ${limitSelect.value}곳으로 정했어요.` : '하루에 볼 곳을 정하지 않았어요.';
     draw();
     roomNote.textContent = roomText();
   });
@@ -405,8 +405,8 @@ export async function render() {
     const d = dayOf(shown);
     if (!d?.date || d.pre) return '';
     const hours = hoursFor(d.date, getHours(), info);
-    if (hours.off) return `${longDay(d)}은 안 보는 날로 정했다.`;
-    return `${longDay(d)} · ${hourKo(hours.from)} ~ ${hourKo(hours.to)} · 하루에 ${dayLimits(info, getHours(), getEvents(), getPace(), getDayLimit(), travelByDay(getInterests()))[d.key]}곳쯤 볼 수 있다`;
+    if (hours.off) return `${longDay(d)}은 안 보는 날로 정했어요.`;
+    return `${longDay(d)} · ${hourKo(hours.from)} ~ ${hourKo(hours.to)} · 하루에 ${dayLimits(info, getHours(), getEvents(), getPace(), getDayLimit(), travelByDay(getInterests()))[d.key]}곳쯤 볼 수 있어요`;
   };
   const fill = () => {
     const limit = getDayLimit();
@@ -414,14 +414,14 @@ export async function render() {
     const { items, filled, moved, over } = fillDays(getInterests(), firstBooth, table, dayLimits(info, getHours(), getEvents(), getPace(), limit, travelByDay(getInterests())));
     setInterests(items);
     shell.close();
-    status.textContent = !filled ? '날짜 없는 곳이 없다. 가까운 곳끼리 줄만 다시 세웠다.'
-      : `날짜 없던 ${filled}곳을 날마다 나눴다.${moved ? ` ${moved}곳은 자리가 없어 다음 날로 넘겼다.` : ''}${over ? ` ${over}곳은 들어갈 날이 없다.` : ''}`;
+    status.textContent = !filled ? '날짜 없는 곳이 없어요. 가까운 곳끼리 줄만 다시 세웠어요.'
+      : `날짜 없던 ${filled}곳을 날마다 나눴어요.${moved ? ` ${moved}곳은 자리가 없어 다음 날로 넘겼다.` : ''}${over ? ` ${over}곳은 들어갈 날이 없다.` : ''}`;
     draw();
   };
   const sort = () => {
     setInterests(sortRoute(getInterests(), firstBooth, table));
     shell.close();
-    status.textContent = '가까운 곳끼리 줄을 세웠다.';
+    status.textContent = '가까운 곳끼리 줄을 세웠어요.';
     draw();
   };
   // 다른 사람에게 보내기: 폰의 공유 창으로 글(날마다 회사 · 부스)과 받는 링크를 보낸다. 공유 창이 없으면 복사한다. 우리 서버는 거치지 않는다.
@@ -429,17 +429,17 @@ export async function render() {
   const placeKo = new Map(places.places.map((p) => [p.k, p.ko]));
   const send = async () => {
     const list = getInterests();
-    if (!list.length) { status.textContent = '아직 관심 회사가 없다.'; return; }
+    if (!list.length) { status.textContent = '아직 관심 회사가 없어요.'; return; }
     const text = `${planText(list, shareDays, byId, placeKo)}\n\n받는 링크: ${shareLink(location.href, list)}`;
     try {
       if (navigator.share) { await navigator.share({ title: 'CES 2027 갈 곳', text }); status.textContent = ''; return; }
     } catch (e) { if (e?.name === 'AbortError') return; }
-    try { await navigator.clipboard.writeText(text); status.textContent = '복사했다. 단톡방에 붙여 넣는다.'; } catch { status.textContent = '복사하지 못했다.'; }
+    try { await navigator.clipboard.writeText(text); status.textContent = '복사했어요. 단톡방에 붙여 넣어요.'; } catch { status.textContent = '복사하지 못했어요.'; }
   };
   // 받은 글이나 링크: 내게 없는 것이 몇 곳인지 보이고, 더할지 묻는다(큰 창 안에서).
   function offer(text, from) {
     const got = readCode(text, [...byId.keys()]);
-    if (!got.length) { status.textContent = '받은 글에서 회사를 찾지 못했다.'; return; }
+    if (!got.length) { status.textContent = '받은 글에서 회사를 찾지 못했어요.'; return; }
     const { added } = mergeItems(getInterests(), got);
     openId = null;
     shell.open([
@@ -450,13 +450,13 @@ export async function render() {
         el('button', { class: 'btn', type: 'button', text: `${added}곳 더하기`, disabled: added === 0, onclick: () => {
           setInterests(mergeItems(getInterests(), got).items);
           shell.close();
-          status.textContent = `${added}곳을 더했다.`;
+          status.textContent = `${added}곳을 더했어요.`;
           draw();
         } }),
         el('button', { class: 'btn ghost', type: 'button', text: '버리기', onclick: () => { shell.close(); status.textContent = ''; } })),
     ], from);
   }
-  const codeInput = el('input', { autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false', placeholder: '받은 글이나 링크를 붙여 넣는다', 'aria-label': '받은 목록 글이나 링크' });
+  const codeInput = el('input', { autocapitalize: 'off', autocomplete: 'off', spellcheck: 'false', placeholder: '받은 글이나 링크를 붙여 넣어요', 'aria-label': '받은 목록 글이나 링크' });
   const codeForm = el('form', { class: 'inline' }, el('label', { class: 'field' }, el('span', { class: 'label', text: '받은 목록 넣기' }), codeInput), el('button', { class: 'btn ghost', type: 'submit', text: '넣기' }));
   let codeFrom = null; // 빈 화면의 "받은 목록 넣기"에서 열었으면 그 단추(닫을 때 초점이 돌아갈 곳)
   codeForm.addEventListener('submit', (ev) => { ev.preventDefault(); if (codeInput.value.trim()) { const text = codeInput.value; codeInput.value = ''; offer(text, codeFrom?.isConnected ? codeFrom : toolsBtn); } });
@@ -467,9 +467,9 @@ export async function render() {
     return [
       el('div', { class: 'pcard-top' }, el('h2', { class: 'pcard-tools-title', text: '목록 고치기' }), el('button', { class: 'btn ghost pcard-close', type: 'button', text: '닫기', onclick: () => shell.close() })),
       el('ul', { class: 'pick-list' },
-        toolRow('날짜 없는 곳을 날마다 나누기', none ? `날짜 없음 ${none}곳` : '지금은 날짜 없는 곳이 없다', fill),
+        toolRow('날짜 없는 곳을 날마다 나누기', none ? `날짜 없음 ${none}곳` : '지금은 날짜 없는 곳이 없어요', fill),
         toolRow('가까운 곳끼리 줄 세우기', '', sort),
-        toolRow('다른 사람에게 보내기', '회사와 날짜만 간다. 명함 · 일기는 안 간다', send)),
+        toolRow('다른 사람에게 보내기', '회사와 날짜만 가요. 명함 · 일기는 안 가요', send)),
       toolNote,
       el('div', { class: 'tools' },
         el('label', { class: 'field' }, el('span', { class: 'label', text: '하루에 볼 곳' }), limitSelect),
@@ -494,7 +494,7 @@ export async function render() {
     bands,
     holder,
     el('div', { class: 'row-actions', role: 'group', 'aria-label': '갈 곳 더 보기' }, el('a', { href: '#/sessions', text: '강연 일정' }), el('a', { href: '#/rec', text: '추천 회사' }), el('a', { href: '#/days', text: '내 시간' })),
-    el('p', { class: 'note', text: '일정은 바뀔 수 있다 — 운영팀 안내가 먼저.' }),
+    el('p', { class: 'note', text: '일정은 바뀔 수 있어요 — 운영팀 안내가 먼저.' }),
     toast,
     shell.node);
 }

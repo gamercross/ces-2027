@@ -37,7 +37,7 @@ async function notInFile() {
   const [audio, plan] = await Promise.all([count('audio'), count('plan')]);
   const names = [getProfile() && '내 명함', getEvents().length && '내 일정', (getPrepList() || getPrepExtra().length || Object.keys(getPrepDone()).length) && '준비 목록', getTopics().length && '주제',
     (getWhere() || hasTrail()) && '걸은 길과 위치', plan && '배치도', audio && '녹음', load('recordDraft.v1', null) && '쓰던 글'].filter(Boolean);
-  return names.length ? `이것들은 파일에 안 든다: ${names.join(' · ')}.` : '';
+  return names.length ? `이것들은 파일에 안 들어가요: ${names.join(' · ')}.` : '';
 }
 
 // onChange: 사람을 지운 뒤 "파일로 받기" 칸을 다시 그리게 알린다.
@@ -58,7 +58,7 @@ export function mineSections({ onChange }) {
     const people = getPeople().sort((a, b) => (b.met || '').localeCompare(a.met || '') || b.metAt - a.metAt);
     head.textContent = people.length ? `만난 사람 ${people.length}명` : '만난 사람';
     listBox.replaceChildren(...(all ? people : people.slice(0, FEW)).map((p) => personRow(p, (q, from) => shell.open(personCard(q, ctx), from))));
-    if (!people.length) listBox.replaceChildren(el('li', { class: 'note', text: '아직 없다. 남의 명함 QR을 찍어 열면 여기 남는다.' }));
+    if (!people.length) listBox.replaceChildren(el('li', { class: 'note', text: '아직 없어요. 남의 명함 QR을 찍어 열면 여기 남아요.' }));
     more.hidden = all || people.length <= FEW;
     more.textContent = `${people.length}명 모두 보기`;
     what.textContent = wipeLine();
@@ -74,7 +74,7 @@ export function mineSections({ onChange }) {
   const wipeBox = el('section', { class: 'panel', id: 'mine-box' },
     el('h2', { text: '이 폰의 내 자료' }),
     what,
-    el('p', { class: 'note', text: '되돌릴 수 없다. 먼저 위의 "파일로 받기"를 한다. 앱은 그대로 남아 인터넷 없이 열린다.' }),
+    el('p', { class: 'note', text: '되돌릴 수 없어요. 먼저 위의 "파일로 받기"를 해요. 앱은 그대로 남아 인터넷 없이 열려요.' }),
     left,
     el('div', { class: 'actions' }, wipe),
     status);
@@ -82,7 +82,7 @@ export function mineSections({ onChange }) {
     if (!asked) {
       asked = Date.now();
       paint(); // 다른 창에서 바뀐 것이 있어도 지금 있는 것을 말한다
-      wipe.textContent = '한 번 더 누르면 모두 지운다';
+      wipe.textContent = '한 번 더 누르면 모두 지워요';
       timer = setTimeout(calm, ASK_MS);
       return;
     }
@@ -93,7 +93,7 @@ export function mineSections({ onChange }) {
     // 처음 들어온 것처럼 다시 연다. 다른 창이 사진 칸을 붙들고 있었으면 그 창이 닫혀 마저 지워진 뒤에 온다(그 사이 다른 화면으로 갔으면 그대로 둔다).
     const restart = () => {
       if (!page.isConnected) return;
-      page.replaceChildren(el('section', { class: 'panel' }, el('p', { role: 'status', id: 'mine-gone', text: '지웠다. 처음부터 시작한다.' })));
+      page.replaceChildren(el('section', { class: 'panel' }, el('p', { role: 'status', id: 'mine-gone', text: '지웠어요. 처음부터 시작해요.' })));
       setTimeout(() => { history.replaceState(null, '', `${location.pathname}${location.search}#/`); location.reload(); }, 900);
     };
     let cleared = false;
@@ -101,7 +101,7 @@ export function mineSections({ onChange }) {
     cleared = clearMine() !== null;
     if (!cleared) {
       paint();
-      status.textContent = photosGone ? '이 폰의 저장 공간이 막혀 있어 글을 지우지 못했다.' : '이 폰의 저장 공간이 막혀 있어 지우지 못했다.';
+      status.textContent = photosGone ? '이 폰의 저장 공간이 막혀 있어 글을 지우지 못했어요.' : '이 폰의 저장 공간이 막혀 있어 지우지 못했어요.';
       wipe.disabled = false;
       return;
     }
@@ -111,7 +111,7 @@ export function mineSections({ onChange }) {
     // 글은 지워졌는데 사진 칸이 남았다. 이미 지운 줄과 쓰던 칸은 화면에서도 뺀다(남은 칸이 다시 적지 않게).
     page.replaceChildren(el('section', { class: 'panel', id: 'mine-half' },
       el('h2', { text: '이 폰의 내 자료' }),
-      el('p', { role: 'status', text: '글은 이미 지웠다. 사진 · 녹음 · 배치도는 아직 남아 있다. 앱의 다른 창을 닫으면 마저 지워지고 처음부터 시작한다. 그래도 이 글이 그대로면 앱을 다시 열어 한 번 더 지운다.' })));
+      el('p', { role: 'status', text: '글은 이미 지웠어요. 사진 · 녹음 · 배치도는 아직 남아 있어요. 앱의 다른 창을 닫으면 마저 지워지고 처음부터 시작해요. 그래도 이 글이 그대로면 앱을 다시 열어 한 번 더 지워요.' })));
   });
 
   paint();

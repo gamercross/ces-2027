@@ -190,7 +190,7 @@ async function run(name, browser) {
   await c1.getByRole('button', { name: '내려받기' }).tap();
   const moveBtn = c1.getByRole('button', { name: '다른 폰으로 옮기기 보내기' });
   await c1.waitForFunction(() => [...document.querySelectorAll('.pcard .pick')].every((b) => !b.disabled), null, { timeout: 20000 });
-  const warned = (await c1.locator('.pcard').innerText()).includes('전화번호까지 다 들어 있다. 내 폰에만 보낸다');
+  const warned = (await c1.locator('.pcard').innerText()).includes('전화번호까지 다 들어 있어요. 내 폰에만 보내요');
   await moveBtn.tap();
   await c1.waitForTimeout(100);
   const moved = await c1.evaluate(() => window.__copied);
@@ -207,7 +207,7 @@ async function run(name, browser) {
   await paste('');
   ok(await n1.locator('#bring-error').isHidden(), '붙인 것을 지우면 알림도 사라진다');
   await paste(`내 명함 옮기기 ${moved}\n`);
-  await n1.locator('.nc-bring [role=status]', { hasText: '눌러야 저장된다' }).waitFor();
+  await n1.locator('.nc-bring [role=status]', { hasText: '눌러야 저장돼요' }).waitFor();
   const filled = await n1.evaluate(() => ({ nick: document.querySelector('[name=nick]').value, tag: document.querySelector('[name=tag]:checked')?.value, phone: document.querySelector('[name=phone]').value, rows: document.querySelectorAll('.nc-row').length, accent: document.querySelector('[name=accent]:checked').value, card: document.querySelector('.nc-live').textContent }));
   ok((await stored()) === null && filled.nick === '김물개' && filled.tag === 'stu' && filled.phone === REAL.phone && filled.rows === 6 && filled.accent === 'coral' && filled.card.includes('Whale broadcasting'), '가져오기: 링크를 붙이면 칸이 다 채워지고 위의 명함이 바뀌지만 아직 저장하지 않는다');
   const clear = await n1.evaluate(() => { const r = document.querySelector('.nc-bring [role=status]').getBoundingClientRect(); return r.bottom <= document.querySelector('.tabs').getBoundingClientRect().top && r.top >= document.querySelector('.nc-live').getBoundingClientRect().bottom; });
@@ -215,7 +215,7 @@ async function run(name, browser) {
   ok((await probe(n1)).length === 0, '가져온 화면: 넘침 0 · 48px', (await probe(n1)).join(' / '));
   await shot(n1, '9-가져오기');
   await n1.getByRole('button', { name: '명함 만들기' }).tap();
-  await n1.getByRole('heading', { name: '명함이 만들어졌다' }).waitFor();
+  await n1.getByRole('heading', { name: '명함이 만들어졌어요' }).waitFor();
   ok(JSON.stringify(cleanCard(await stored())) === JSON.stringify(cleanCard(FULLER)), '"명함 만들기"를 누르면 옮기기 전과 똑같은 명함이 저장된다');
   await go(n1, '#/card/edit');
   await paste(cardUrl(encodeSmall({ ...REAL, nick: '다른물개' }, versionFor, 53).code));
@@ -229,7 +229,7 @@ async function run(name, browser) {
   await put(n1, SOLO);
   await go(n1, `#card=${encodeCard({ ...SOLO, lang: 'en' }, versionFor).code}`);
   await n1.locator('.nc-got').waitFor();
-  ok((await n1.locator('.nc-got').innerText()).includes('내 명함이다') && !(await n1.evaluate(() => localStorage.getItem('ces2027.people.v1'))), '내 영어판을 내 폰에서 열어도 내 명함인 줄 안다');
+  ok((await n1.locator('.nc-got').innerText()).includes('내 명함이에요') && !(await n1.evaluate(() => localStorage.getItem('ces2027.people.v1'))), '내 영어판을 내 폰에서 열어도 내 명함인 줄 안다');
   await n1.context().close();
   await c1.context().close();
 
@@ -241,14 +241,14 @@ async function run(name, browser) {
   const firstView = await p.evaluate(() => ({ btn: Math.round(document.querySelector('.nc-form button[type=submit]').getBoundingClientRect().bottom), tabs: Math.round(document.querySelector('.tabs').getBoundingClientRect().top), req: document.querySelectorAll('.nc-form [required]').length, back: document.querySelector('#back').hidden, names: [...document.querySelectorAll('.nc-form input:not([type=radio])')].map((n) => n.name).join(' ') }));
   ok(firstView.btn <= firstView.tabs && firstView.req === 1 && firstView.back && firstView.names === 'nick line nameEn lineEn linkedin github discord site mail phone', '처음 만들기: 이름 · 나 · 만들기 단추가 360 × 740 한 화면에 들고, 나머지는 그 아래 선택 칸이다', `단추 아래 끝 ${firstView.btn} · 탭 ${firstView.tabs}`);
   await p.getByRole('button', { name: '명함 만들기' }).tap();
-  ok((await p.locator('.error').innerText()) === '이름이나 별명을 적는다.' && (await p.getByLabel('이름이나 별명', { exact: true }).count()) === 1, '이름을 비우면 막힌다(칸의 이름은 "이름이나 별명")');
+  ok((await p.locator('.error').innerText()) === '이름이나 별명을 적어요.' && (await p.getByLabel('이름이나 별명', { exact: true }).count()) === 1, '이름을 비우면 막힌다(칸의 이름은 "이름이나 별명")');
   await p.locator('input[name=nick]').fill('물개');
   ok((await p.locator('.nc-live .nc-face:not([hidden])').textContent()).includes('물개'), '적는 대로 위의 명함이 바뀐다');
   await p.getByRole('button', { name: '명함 만들기' }).tap();
-  ok((await p.locator('.error').innerText()).startsWith('나를 하나 고른다'), '나를 안 고르면 막힌다');
+  ok((await p.locator('.error').innerText()).startsWith('나를 하나 골라요'), '나를 안 고르면 막힌다');
   await p.locator('.choice', { hasText: '학생' }).tap();
   await p.getByRole('button', { name: '명함 만들기' }).tap();
-  await p.getByRole('heading', { name: '명함이 만들어졌다' }).waitFor();
+  await p.getByRole('heading', { name: '명함이 만들어졌어요' }).waitFor();
   ok((await p.getByRole('link', { name: '지도로' }).count()) === 1 && (await p.getByRole('button', { name: '보여 주기', exact: true }).count()) === 1, '둘만 적어도 명함이 되고 "보여 주기"와 "지도로"가 있다');
 
   // 2. 더 적기: 걸어온 길 · 틀린 주소 · 메일 한 줄 · 두 말
@@ -278,7 +278,7 @@ async function run(name, browser) {
   await p.locator('input[name=linkedin]').fill('https://kr.linkedin.com/in/seal-kim-sample/?utm_source=share');
   ok((await p.locator('.nc-seen').innerText()) === '', '메일 · 전화를 적기 전에는 안내가 없다');
   await p.locator('input[name=mail]').fill('seal@example.com');
-  ok((await p.locator('.nc-seen').innerText()) === 'QR을 찍은 사람은 여기 적은 것을 본다.', '메일을 처음 적을 때 한 줄만 알린다');
+  ok((await p.locator('.nc-seen').innerText()) === 'QR을 찍은 사람은 여기 적은 것을 봐요.', '메일을 처음 적을 때 한 줄만 알린다');
   await p.locator('.nc-accent[data-k=sky]').tap();
   ok((await p.locator('.nc-live .nc-front, .nc-live .nc-face').first().locator('rect').nth(1).getAttribute('fill')) === '#9ccbff', '강조색을 고르면 줄의 색이 바뀐다');
   await go(p, '#/find');
@@ -391,7 +391,7 @@ async function run(name, browser) {
   ok(who.length === 1 && who[0].nick === '물개' && who[0].links.map((l) => l.kind).join(' ') === 'linkedin github web card' && /^\d\d\/\d\d 다음: 7일 3시에 다시 만나기$/.test(who[0].note), '앱을 쓰는 사람의 폰에는 만난 사람으로 남고, "다음"은 날짜와 함께 메모가 된다');
   await go(u, `#card=${codeOf(wantUrl)}`);
   await u.locator('.nc-kept').waitFor();
-  ok((await people()).length === 1 && (await u.locator('.nc-kept').innerText()).includes('이미 있다'), '두 번 열어도 한 사람이다');
+  ok((await people()).length === 1 && (await u.locator('.nc-kept').innerText()).includes('이미 있어요'), '두 번 열어도 한 사람이다');
   // 7. 내려받기: 파일 넷을 실제로 받아 되읽는다
   const d = await open();
   await d.addInitScript(() => { Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true }); Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }); });
@@ -411,7 +411,7 @@ async function run(name, browser) {
   if (iosLike) {
     await d.getByRole('button', { name: '그림 받기' }).tap();
     await d.locator('.nc-hold img').nth(1).waitFor();
-    ok((await d.locator('.nc-hold-say').innerText()) === '그림을 길게 눌러 저장한다', '나누기 판이 없는 아이폰 꼴에서는 그림을 크게 띄우고 "길게 눌러 저장"을 알린다');
+    ok((await d.locator('.nc-hold-say').innerText()) === '그림을 길게 눌러 저장해요', '나누기 판이 없는 아이폰 꼴에서는 그림을 크게 띄우고 "길게 눌러 저장"을 알린다');
     pngs = await d.evaluate(() => Promise.all([...document.querySelectorAll('.nc-hold img')].map(async (i) => Array.from(new Uint8Array(await (await fetch(i.src)).arrayBuffer())))));
     pngs = pngs.map((x, i) => ({ name: ['앞.png', '뒤.png'][i], data: Buffer.from(x) }));
     await d.locator('.nc-hold').getByRole('button', { name: '닫기' }).tap();
@@ -432,7 +432,7 @@ async function run(name, browser) {
   await d.evaluate(() => { window.__copied = ''; Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__copied = t; } }, configurable: true }); });
   await d.getByRole('button', { name: '보내기 보내기' }).tap();
   await d.waitForTimeout(100);
-  ok((await d.evaluate(() => window.__copied)) === wantUrl, '보내기: 나누기 판이 없으면 명함 링크를 복사한다');
+  ok((await d.evaluate(() => window.__copied)) === wantUrl, '보내기: 나누기 판이 없으면 명함 링크를 복사해요');
   const sh = await open();
   await sh.addInitScript(() => { window.__shared = []; Object.defineProperty(navigator, 'canShare', { value: () => true }); Object.defineProperty(navigator, 'share', { value: async (x) => { window.__shared.push({ files: (x.files || []).map((q) => `${q.name} ${q.type} ${navigator.userActivation?.isActive}`), url: x.url }); } }); Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1' }); });
   await put(sh, FULL);
@@ -496,8 +496,8 @@ async function run(name, browser) {
   const c0 = codeOf(wantUrl);
   const broken = { '잘린 것': c0.slice(0, -5), '한 자리 바꾼 것': `${c0.slice(0, 40)}${(Number(c0[40]) + 1) % 10}${c0.slice(41)}`, 글자: '<img src=x onerror=window.__hit=1>', 빈것: '', '10만 자': '1'.repeat(100000), 퍼센트: '%E0%A4%A%3Cscript%3E', 경로: '../../home' };
   const res = [];
-  for (const [n, c] of Object.entries(broken)) { await go(x, `#card=${c}`); const t = await x.locator('h1').innerText(); res.push(`${n}:${t === '명함을 읽지 못했다' && (await x.evaluate(() => window.__hit)) === 0}`); }
-  ok(res.every((r) => r.endsWith('true')), '깨진 주소 일곱 가지는 "명함을 읽지 못했다" 한 줄로 끝난다', res.join(' '));
+  for (const [n, c] of Object.entries(broken)) { await go(x, `#card=${c}`); const t = await x.locator('h1').innerText(); res.push(`${n}:${t === '명함을 읽지 못했어요' && (await x.evaluate(() => window.__hit)) === 0}`); }
+  ok(res.every((r) => r.endsWith('true')), '깨진 주소 일곱 가지는 "명함을 읽지 못했어요" 한 줄로 끝난다', res.join(' '));
   await shot(x, '8-깨진주소');
 
   // 9. 옛 명함
@@ -549,7 +549,7 @@ async function run(name, browser) {
     await n.getByRole('button', { name: '보내기 보내기' }).tap();
     await n.waitForTimeout(200);
     const said = await n.evaluate(() => document.querySelector('.pcard [role=status]').textContent);
-    ok(!env.secure && /복사/.test(said), '안전하지 않은 주소에서도 오류 없이 보내기가 다른 길(복사)로 간다', `${JSON.stringify(env)} · ${said}`);
+    ok(!env.secure && /복사/.test(said), '안전하지 않은 주소에서도 오류 없이 보내기가 다른 길(복사)로 가요', `${JSON.stringify(env)} · ${said}`);
     if (lanUrl) { const q = await open(); await go(q, lanUrl.slice(LAN.length), LAN); ok((await q.locator('h1').innerText()) === '물개 님의 명함', '그 주소를 새 폰에서 열면 명함이 열린다'); }
   }
 

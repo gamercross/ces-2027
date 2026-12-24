@@ -31,12 +31,12 @@ export const storeOpen = () => { try { return localStorage.length >= 0; } catch 
 //   그 밖에는 폰 공간이 모자란 것인지 쓰기만 막힌 것인지 앱이 알 수 없다: 둘 다 말한다.
 const APP_FULL = 2e6;
 export function whyNotSaved() {
-  if (!storeOpen()) return '이 폰에 저장하지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다.';
+  if (!storeOpen()) return '이 폰에 저장하지 못했어요. 사생활 보호 창이면 보통 창으로 다시 열어요.';
   let used = 0;
   try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); used += k.length + (localStorage.getItem(k) || '').length; } } catch { /* 못 세면 그 밖의 말 */ }
   return used > APP_FULL
-    ? '앱의 저장 칸이 꽉 차 남기지 못했다. 내 기록에서 「파일로 받기」를 한 뒤 옛 기록을 지운다.'
-    : '이 폰에 남기지 못했다. 폰 공간이 모자란지 보고, 사생활 보호 창이면 보통 창으로 다시 연다.';
+    ? '앱의 저장 칸이 꽉 차 남기지 못했어요. 내 기록에서 「파일로 받기」를 한 뒤 옛 기록을 지워요.'
+    : '이 폰에 남기지 못했어요. 폰 공간이 모자란지 보고, 사생활 보호 창이면 보통 창으로 다시 열어요.';
 }
 
 // 화면 테마: 'auto'(폰 설정 따름) · 'light' · 'dark'. theme.js가 첫 그림 전에 읽는다.

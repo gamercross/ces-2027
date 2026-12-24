@@ -56,7 +56,7 @@ await run({ title: 'company' }, async (t) => {
     if (theme === 'light') {
       // 앱이 다 담길 때까지 기다린 뒤 인터넷을 끊는다.
       await cold('#/find', '.fc-row');
-      await page.waitForFunction(() => /다 담았다/.test(document.body.innerText) && !!navigator.serviceWorker?.controller, null, { timeout: 90000 });
+      await page.waitForFunction(() => /다 담았어요/.test(document.body.innerText) && !!navigator.serviceWorker?.controller, null, { timeout: 90000 });
       t.net.up = false;
       await path('끊김');
       t.net.up = true;

@@ -1,8 +1,8 @@
 {
   "about": "CES 공식 셔틀과 그 밖의 오가는 길을 한곳에 모은 자료다. 근거는 CES 공식 교통 안내(ces.tech)와 그 안내가 걸어 둔 CES 2027 무료 교통 전단(PDF)이다. 줄마다 출처와 확인한 날짜가 있다. 2027 안내에서 읽지 못했거나 안내끼리 어긋나는 줄은 status가 check이고, 짐작해서 채우지 않는다. 작년(CES 2026) 시간표는 쓰지 않았다. 시간은 라스베이거스 시간이다. 화면은 이 파일에서만 읽는다.",
   "read": "2026-11-21",
-  "recheck": "가기 전에 다시 확인한다. 셔틀 시간표와 타는 곳은 바뀔 수 있다. 줄마다 확인한 날짜가 있으니, 오래됐으면 출처를 눌러 본다.",
-  "badge": "공식 CES 2027 배지가 있어야 CES 셔틀을 탄다 (전단의 안내).",
+  "recheck": "가기 전에 다시 확인해요. 셔틀 시간표와 타는 곳은 바뀔 수 있어요. 줄마다 확인한 날짜가 있으니, 오래됐으면 출처를 눌러 봐요.",
+  "badge": "공식 CES 2027 배지가 있어야 CES 셔틀을 타요 (전단의 안내).",
   "service": { "from": "2027-01-05", "to": "2027-01-09", "ko": "1/5(화) ~ 1/9(토)" },
   "guide": { "ko": "CES 공식 교통 안내", "url": "https://www.ces.tech/attendee-guides/transportation/", "read": "2026-11-21" },
   "flyer": { "ko": "CES 2027 무료 교통 전단 (PDF)", "url": "https://www.ces.tech/media/ujcpm5xz/final-ces-2027-transportation-flyer_1022.pdf", "read": "2026-11-21" },
@@ -97,20 +97,20 @@
         { "ko": "Cosmopolitan", "board": "Tiffany Lot", "venue": "COSMO", "query": "The Cosmopolitan of Las Vegas" }
       ],
       "arrive": "LVCC 사우스 홀 · 웨스트 홀 버스 구역 / 베네시안 엑스포 지하 셔틀 구역",
-      "schedule": "split", "fare": "무료", "status": "confirmed", "note": "Cosmopolitan은 낮 시간에 7번(ARIA)으로도 갈 수 있다고 전단에 적혀 있다.",
+      "schedule": "split", "fare": "무료", "status": "confirmed", "note": "Cosmopolitan은 낮 시간에 7번(ARIA)으로도 갈 수 있다고 전단에 적혀 있어요.",
       "sources": [{ "ko": "CES 2027 무료 교통 전단", "url": "https://www.ces.tech/media/ujcpm5xz/final-ces-2027-transportation-flyer_1022.pdf", "read": "2026-11-21" }]
     },
     {
       "id": "r7", "kind": "cspace", "no": 7, "ko": "7번 · C Space (ARIA)",
       "from": "ARIA · Park MGM · Vdara", "to": "LVCC · 베네시안 엑스포",
       "stops": [
-        { "ko": "ARIA", "board": "투어 버스 구역 (Tour Bus Area). 거기서 ARIA 컨벤션 센터로 걸어간다", "venue": "ARIA", "query": "ARIA Resort & Casino" },
+        { "ko": "ARIA", "board": "투어 버스 구역 (Tour Bus Area). 거기서 ARIA 컨벤션 센터로 걸어가요", "venue": "ARIA", "query": "ARIA Resort & Casino" },
         { "ko": "Park MGM", "board": "ARIA의 투어 버스 구역", "query": "Park MGM Las Vegas" },
         { "ko": "Vdara", "board": "ARIA의 투어 버스 구역", "venue": "VDARA", "query": "Vdara Hotel & Spa" }
       ],
       "arrive": "LVCC 사우스 홀 · 웨스트 홀 버스 구역 / 베네시안 엑스포 지하 셔틀 구역",
       "schedule": "allday", "fare": "무료", "status": "check",
-      "note": "다니는 날이 안내끼리 다르다. 전단의 시간표는 화 ~ 토를 싣고, 공식 교통 안내 글과 C Space 안내는 수 ~ 금이라고 적는다(C Space는 1/6 ~ 1/8만 연다). 어느 쪽인지 확인할 때까지 위 시간표는 전단 그대로다.",
+      "note": "다니는 날이 안내끼리 달라요. 전단의 시간표는 화 ~ 토를 싣고, 공식 교통 안내 글과 C Space 안내는 수 ~ 금이라고 적어요(C Space는 1/6 ~ 1/8만 열어요). 어느 쪽인지 확인할 때까지 위 시간표는 전단 그대로예요.",
       "todo": "가기 전에 공식 교통 허브(전단의 QR)나 CES 고객지원에서 7번이 화요일과 토요일에도 다니는지 본다.",
       "sources": [{ "ko": "CES 2027 무료 교통 전단", "url": "https://www.ces.tech/media/ujcpm5xz/final-ces-2027-transportation-flyer_1022.pdf", "read": "2026-11-21" }, { "ko": "CES 공식 교통 안내", "url": "https://www.ces.tech/attendee-guides/transportation/", "read": "2026-11-21" }, { "ko": "C Space 캠퍼스 안내", "url": "https://www.ces.tech/explore-ces/maps-and-locations/c-space-campus/", "read": "2026-11-21" }]
     },
@@ -127,7 +127,7 @@
     },
     {
       "id": "r9", "kind": "express", "no": 9, "ko": "9번 · Tech Express (LVCC와 베네시안 사이)",
-      "from": "LVCC", "to": "베네시안 엑스포 (양쪽으로 다닌다)",
+      "from": "LVCC", "to": "베네시안 엑스포 (양쪽으로 다녀요)",
       "stops": [
         { "ko": "LVCC", "board": "센트럴 플라자, 모노레일 역 가는 길 옆", "venue": "LVCC", "query": "Las Vegas Convention Center Central Plaza" },
         { "ko": "베네시안 엑스포", "board": "Sands Ave 쪽 엑스포 앞 길가", "venue": "VEN_EXPO", "query": "Venetian Expo" }
@@ -144,7 +144,7 @@
         { "ko": "베네시안 엑스포", "board": "베네시안 지하 셔틀 구역", "venue": "VEN_EXPO", "query": "Venetian Expo" }
       ],
       "arrive": "",
-      "schedule": "airport", "fare": "유료 · 한 사람 편도 10달러", "status": "confirmed", "note": "정시와 30분에 떠난다.",
+      "schedule": "airport", "fare": "유료 · 한 사람 편도 10달러", "status": "confirmed", "note": "정시와 30분에 떠나요.",
       "sources": [{ "ko": "CES 2027 무료 교통 전단", "url": "https://www.ces.tech/media/ujcpm5xz/final-ces-2027-transportation-flyer_1022.pdf", "read": "2026-11-21" }]
     },
     {
@@ -152,8 +152,8 @@
       "from": "호텔 여러 곳", "to": "전시장",
       "stops": [],
       "arrive": "",
-      "schedule": null, "when": "1/4(월) ~ 1/5(화)", "fare": "무료 · CES 보도(Media) 배지가 있어야 탄다", "status": "confirmed",
-      "note": "우리는 탈 수 없다. 이 두 날의 오가는 길은 아래 다른 길을 쓴다. 호텔과 시간은 공식 전단에 있다.",
+      "schedule": null, "when": "1/4(월) ~ 1/5(화)", "fare": "무료 · CES 보도(Media) 배지가 있어야 타요", "status": "confirmed",
+      "note": "우리는 탈 수 없어요. 이 두 날의 오가는 길은 아래 다른 길을 써요. 호텔과 시간은 공식 전단에 있어요.",
       "sources": [{ "ko": "미디어 데이 셔틀 전단 (PDF)", "url": "https://www.ces.tech/media/kyeokwbt/cesmediadaysshuttleflyer_2027.pdf", "read": "2026-11-21" }, { "ko": "CES 공식 교통 안내", "url": "https://www.ces.tech/attendee-guides/transportation/", "read": "2026-11-21" }]
     },
     {
@@ -161,8 +161,8 @@
       "from": "LVCC · 웨스트게이트", "to": "스트립의 호텔들 (Horseshoe/Paris · Flamingo · Harrah's/LINQ · MGM Grand · Sahara)",
       "stops": [{ "ko": "LVCC 모노레일 역", "board": "센트럴 플라자 쪽", "venue": "LVCC", "query": "Las Vegas Convention Center Monorail Station" }],
       "arrive": "",
-      "schedule": null, "when": "월 7시 ~ 24시 · 화 ~ 목 7시 ~ 새벽 2시 · 금 ~ 일 7시 ~ 새벽 3시", "fare": "유료 · 등록 때 할인 표를 살 수 있다 (표가 있으면 배지가 표다)", "status": "confirmed",
-      "note": "베네시안 엑스포에는 서지 않는다. 그곳은 Tech Express(9번)를 탄다.",
+      "schedule": null, "when": "월 7시 ~ 24시 · 화 ~ 목 7시 ~ 새벽 2시 · 금 ~ 일 7시 ~ 새벽 3시", "fare": "유료 · 등록 때 할인 표를 살 수 있어요 (표가 있으면 배지가 표다)", "status": "confirmed",
+      "note": "베네시안 엑스포에는 서지 않아요. 그곳은 Tech Express(9번)를 타요.",
       "sources": [{ "ko": "CES 공식 교통 안내", "url": "https://www.ces.tech/attendee-guides/transportation/", "read": "2026-11-21" }, { "ko": "CES 2027 무료 교통 전단", "url": "https://www.ces.tech/media/ujcpm5xz/final-ces-2027-transportation-flyer_1022.pdf", "read": "2026-11-21" }]
     },
     {
@@ -170,8 +170,8 @@
       "from": "LVCC", "to": "Encore · Fontainebleau · Resorts World · Sahara · Westgate",
       "stops": [],
       "arrive": "",
-      "schedule": null, "when": "자세한 시간은 공식 안내에 없다", "fare": "LVCC 캠퍼스 안(웨스트 ↔ 센트럴 · 사우스)은 무료, 호텔까지는 적은 요금", "status": "confirmed",
-      "note": "공식 교통 안내 글은 LVCC와 호텔 다섯 곳 사이라고 적고, 전단은 LVCC 역 넷에서 Encore · Resorts World · Westgate로 간다고 적는다. 자율주행 이동은 아래 링크에서 따로 본다.",
+      "schedule": null, "when": "자세한 시간은 공식 안내에 없어요", "fare": "LVCC 캠퍼스 안(웨스트 ↔ 센트럴 · 사우스)은 무료, 호텔까지는 적은 요금", "status": "confirmed",
+      "note": "공식 교통 안내 글은 LVCC와 호텔 다섯 곳 사이라고 적고, 전단은 LVCC 역 넷에서 Encore · Resorts World · Westgate로 간다고 적어요. 자율주행 이동은 아래 링크에서 따로 봐요.",
       "sources": [{ "ko": "CES 공식 교통 안내", "url": "https://www.ces.tech/attendee-guides/transportation/", "read": "2026-11-21" }, { "ko": "CES 2027 무료 교통 전단", "url": "https://www.ces.tech/media/ujcpm5xz/final-ces-2027-transportation-flyer_1022.pdf", "read": "2026-11-21" }]
     },
     {
@@ -185,8 +185,8 @@
         { "ko": "Westgate", "board": "스포츠북 입구 (Sportsbook Entrance)", "venue": "WESTGATE", "query": "Westgate Las Vegas Resort & Casino" }
       ],
       "arrive": "",
-      "schedule": null, "when": "앱의 안내 글을 본다", "fare": "유료", "status": "confirmed",
-      "note": "LVCC와 베네시안 엑스포에는 일반 주차장이 없다. 택시 줄은 끝날 무렵 길다. LVCC는 S2 · C5 · 웨스트 홀 입구에서만 내리고 탈 수 있다.",
+      "schedule": null, "when": "앱의 안내 글을 봐요", "fare": "유료", "status": "confirmed",
+      "note": "LVCC와 베네시안 엑스포에는 일반 주차장이 없어요. 택시 줄은 끝날 무렵 길어요. LVCC는 S2 · C5 · 웨스트 홀 입구에서만 내리고 탈 수 있어요.",
       "sources": [{ "ko": "CES 공식 교통 안내", "url": "https://www.ces.tech/attendee-guides/transportation/", "read": "2026-11-21" }]
     },
     {
@@ -195,7 +195,7 @@
       "stops": [],
       "arrive": "",
       "schedule": null, "when": "전단의 QR 코드", "fare": "", "status": "check",
-      "note": "전단에 QR 코드가 있고, 노선과 지도, 지금 기다리는 시간을 본다고 적혀 있다. QR의 주소를 읽지 못해 여기에 적지 않았다.",
+      "note": "전단에 QR 코드가 있고, 노선과 지도, 지금 기다리는 시간을 본다고 적혀 있어요. QR의 주소를 읽지 못해 여기에 적지 않았어요.",
       "todo": "QR이 가리키는 공식 교통 허브 주소를 확인해 이 줄에 넣는다. 휠체어 등 접근 가능한 이동은 정해진 셔틀 시간 중 30분 전까지 요청해야 하고, 전화번호는 전단 맨 아래에 있다.",
       "sources": [{ "ko": "CES 2027 무료 교통 전단", "url": "https://www.ces.tech/media/ujcpm5xz/final-ces-2027-transportation-flyer_1022.pdf", "read": "2026-11-21" }, { "ko": "CES 공식 교통 안내", "url": "https://www.ces.tech/attendee-guides/transportation/", "read": "2026-11-21" }]
     }

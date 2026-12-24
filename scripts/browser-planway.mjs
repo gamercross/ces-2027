@@ -1,7 +1,7 @@
 // 브라우저 시험: 정식 배치도를 넣은 폰의 길 안내 — 배치도의 층 · 벽 · 문으로 걷고, 층을 모르는 GPS · 배치도에 없는 번호 · 대답하지 않는 저장소에서도 거짓으로 안내하지 않는다. 크롬 · WebKit 둘 다.
 //   1. 걸음마다 화면에 그려진 줄을 그 층의 칸 · 벽 · 문짝으로 잰다(scripts/wayfind-lib.mjs). 켜지 않은 층의 길은 옅고, 안내를 시작하면 걷기 시작하는 층이 켜지며, 길이 위아래 줄에 가리지 않는다.
 //   2. GPS로 2층에서 2층으로 갈 때 1층에서 떠나지 않는다. 층 단추를 누르면 그 층에서 떠난다.
-//   2-0. GPS 점이 가려는 부스 칸 안에 있으면 다 온 것이다: 문까지 나갔다 돌아오지 않고 「도착했다」 · 「다녀왔다」.
+//   2-0. GPS 점이 가려는 부스 칸 안에 있으면 다 온 것이다: 문까지 나갔다 돌아오지 않고 「도착했어요」 · 「다녀왔다」.
 //   2-1. GPS로 1층에서 2층으로: 「다음」 · 「다녀왔다」로 이어 가면 앞 곳의 층에서 떠나 오르는 곳을 말한다. 앞 곳이 없으면 어느 층으로 봤는지 접힌 판에도 보인다. 누른 층은 다음 곳으로 넘어가면 지워진다.   2-2. 루프를 타는 걸음은 그렇게 말한다.
 //   3. 배치도에 없는 번호: 점선 · 「대략」 · 속이 빈 핀.   4. 번호로 자리를 맞추면 「정식 배치도의 것이다」.   5. 지도를 미는 동안 바닥 그물을 짜지 않는다.   6. 폰의 저장소가 멈춰도 지도는 배치도 없이 열린다.
 // 배치도와 동선은 모두 지어낸 것이다(scripts/fake-planfile.mjs).
@@ -72,7 +72,7 @@ await run({ title: 'planway', timeout: 20000 }, async (t) => {
   await standGps(STOPS[2]);
   await goNav(page, 'w4');
   const flat = await lines(page), flatTags = await tags(page), said = await steps(page);
-  check(flat.every((l) => l.on === 'f:T2') && !flatTags.some((x) => /[↑↓]/.test(x)) && said.includes(`${west} 2층으로 봤다`), `GPS로 2층에서 2층으로: 1층에서 떠나 다시 올라가게 하지 않는다 (${flat.map((l) => l.on).join(' ')} · "${said.slice(0, 60)}")`);
+  check(flat.every((l) => l.on === 'f:T2') && !flatTags.some((x) => /[↑↓]/.test(x)) && said.includes(`${west} 2층으로 봤어요`), `GPS로 2층에서 2층으로: 1층에서 떠나 다시 올라가게 하지 않는다 (${flat.map((l) => l.on).join(' ')} · "${said.slice(0, 60)}")`);
   await page.evaluate(() => [...document.querySelectorAll('.plan-floors .seg')].find((b) => b.textContent === '1층').click());
   await page.waitForFunction(() => [...document.querySelectorAll('.way-tag text')].some((n) => /↑ 2층/.test(n.textContent)));
   check((await lines(page))[0].on === 'f:T1', '사람이 1층을 누르면 1층에서 떠나는 길로 바뀐다');
@@ -82,22 +82,22 @@ await run({ title: 'planway', timeout: 20000 }, async (t) => {
   await standGps(STOPS[1]);
   await goNav(page, 'w2');
   const inBooth = await band(page), inWay = await lines(page), inLen = inWay.reduce((s, l) => s + l.pts.slice(1).reduce((a, q, k) => a + Math.hypot(q[0] - l.pts[k][0], q[1] - l.pts[k][1]), 0), 0);
-  check(/도착했다/.test(inBooth.text) && await page.locator('.navbar button', { hasText: /^다녀왔다$/ }).count() === 1 && inLen < 30, `GPS 점이 가려는 부스 칸 안이면 문까지 돌아가지 않고 「도착했다」 · 「다녀왔다」가 나온다 (길 ${Math.round(inLen)}m · "${inBooth.text.slice(0, 80)}")`);
+  check(/도착했어요/.test(inBooth.text) && await page.locator('.navbar button', { hasText: /^다녀왔어요$/ }).count() === 1 && inLen < 30, `GPS 점이 가려는 부스 칸 안이면 문까지 돌아가지 않고 「도착했어요」 · 「다녀왔다」가 나온다 (길 ${Math.round(inLen)}m · "${inBooth.text.slice(0, 80)}")`);
 
   // ---- 2-1. 층을 모르는 GPS: 1층에서 2층으로
-  const climbs = async () => { const way = await lines(page), b = await band(page), tag = await tags(page), floor = await floorNow(page); return { ok: way[0].on === 'f:T1' && way.some((l) => l.on === 'f:T2') && tag.some((x) => /↑ 2층/.test(x)) && /(에스컬레이터|승강기|계단)로 2층/.test(b.text + await steps(page)) && floor === '1층' && b.floor.includes(`${west} 1층으로 봤다`), say: `${way.map((l) => l.on).join(' ')} · 켠 층 ${floor} · "${b.text.slice(0, 130)}"` }; };
+  const climbs = async () => { const way = await lines(page), b = await band(page), tag = await tags(page), floor = await floorNow(page); return { ok: way[0].on === 'f:T1' && way.some((l) => l.on === 'f:T2') && tag.some((x) => /↑ 2층/.test(x)) && /(에스컬레이터|승강기|계단)로 2층/.test(b.text + await steps(page)) && floor === '1층' && b.floor.includes(`${west} 1층으로 봤어요`), say: `${way.map((l) => l.on).join(' ')} · 켠 층 ${floor} · "${b.text.slice(0, 130)}"` }; };
   await page.evaluate(() => localStorage.removeItem('ces2027.stopsSeen.v1'));
   await standGps(front[1]);
   await goNav(page, 'w3');
   const cold1 = await band(page);
-  check(cold1.floor.includes(`${west} 2층으로 봤다`), `앞 곳을 모르고 켠 안내: 어느 건물 몇 층으로 봤는지 접힌 판에 보인다 ("${cold1.floor}")`);
+  check(cold1.floor.includes(`${west} 2층으로 봤어요`), `앞 곳을 모르고 켠 안내: 어느 건물 몇 층으로 봤는지 접힌 판에 보인다 ("${cold1.floor}")`);
   await goNav(page, 'w2');
   await next(page, 3);
   const on = await climbs();
   check(on.ok, `1층에서 「다음」을 누르면 1층에서 떠나 2층으로 오른다 (${on.say})`);
   await t.shot(page, 'planway-gps-up');
   await goNav(page, 'w2');
-  await page.locator('.navbar button', { hasText: /^다녀왔다$/ }).click();
+  await page.locator('.navbar button', { hasText: /^다녀왔어요$/ }).click();
   await goNav(page, 'w3');
   const seen = await climbs();
   check(seen.ok, `「다녀왔다」를 누르고 다음 곳의 안내를 켜도 1층에서 떠난다 (${seen.say})`);
@@ -105,7 +105,7 @@ await run({ title: 'planway', timeout: 20000 }, async (t) => {
   await page.evaluate(() => localStorage.removeItem('ces2027.stopsSeen.v1'));
   await standGps(front[3]);
   await goNav(page, 'w4');
-  await page.locator('.navbar button', { hasText: /^다녀왔다$/ }).click();
+  await page.locator('.navbar button', { hasText: /^다녀왔어요$/ }).click();
   await page.locator('.navbar button', { hasText: /^길 안내$/ }).click();
   await page.waitForFunction(() => /^→ 연습 회사 1$/.test(document.querySelector('.navbar b')?.textContent) && document.querySelector('.route-nav polyline'));
   const back = await lines(page), backTags = await tags(page);
@@ -124,20 +124,20 @@ await run({ title: 'planway', timeout: 20000 }, async (t) => {
   await standGps(front[4]);
   await goNav(page, 'u2', 2);
   const loop = (await band(page)).text;
-  check(/루프를 탄다\. 걸으면 \d+분/.test(loop), `루프를 타는 걸음은 걸어가라고 말하지 않는다 ("${loop.slice(0, 110)}")`);
+  check(/루프를 타요\. 걸으면 \d+분/.test(loop), `루프를 타는 걸음은 걸어가라고 말하지 않는다 ("${loop.slice(0, 110)}")`);
   await page.evaluate(() => localStorage.removeItem('ces2027.where.v1'));
 
   // ---- 3. 배치도에 없는 번호
   await goNav(page, 'w7');
   const blind = await lines(page), blindSaid = await steps(page);
   const hollow = await page.evaluate(() => document.querySelector('[data-pin="stop:w7"] circle')?.dataset.lost === '1');
-  check(blind.at(-1).style === 'dots' && /배치도에 없어 자리를 모른다/.test(blindSaid) && hollow, `배치도에 없는 번호로 가는 길은 점선이고 핀은 속이 비었다 (${blind.map((l) => l.style).join(' ')})`);
+  check(blind.at(-1).style === 'dots' && /배치도에 없어 자리를 몰라요/.test(blindSaid) && hollow, `배치도에 없는 번호로 가는 길은 점선이고 핀은 속이 비었다 (${blind.map((l) => l.style).join(' ')})`);
 
   // ---- 4. 번호로 자리 맞추기
   await cold(page, '#/map');
-  const note = await page.evaluate(async (code) => { const input = [...document.querySelectorAll('input[aria-label="가까운 부스 번호"]')].find((n) => n.getAttribute('aria-describedby')); input.value = code; input.form.requestSubmit(); for (let i = 0; i < 80; i += 1) { const s = document.querySelector('#map-where-note')?.textContent || ''; if (/맞췄다|찾지 못했다/.test(s)) return s; await new Promise((r) => setTimeout(r, 100)); } return ''; }, STOPS[0].key.split('|')[1]);
+  const note = await page.evaluate(async (code) => { const input = [...document.querySelectorAll('input[aria-label="가까운 부스 번호"]')].find((n) => n.getAttribute('aria-describedby')); input.value = code; input.form.requestSubmit(); for (let i = 0; i < 80; i += 1) { const s = document.querySelector('#map-where-note')?.textContent || ''; if (/맞췄어요|찾지 못했어요/.test(s)) return s; await new Promise((r) => setTimeout(r, 100)); } return ''; }, STOPS[0].key.split('|')[1]);
   const me = await page.evaluate(() => JSON.parse(localStorage.getItem('ces2027.where.v1')));
-  check(/정식 배치도의 것이다/.test(note) && Math.hypot(me.x - STOPS[0].x, me.z - STOPS[0].z) < 1, `번호로 맞추면 배치도의 자리에 서고 그렇게 말한다 ("${note}")`);
+  check(/정식 배치도의 것이에요/.test(note) && Math.hypot(me.x - STOPS[0].x, me.z - STOPS[0].z) < 1, `번호로 맞추면 배치도의 자리에 서고 그렇게 말한다 ("${note}")`);
   await page.evaluate(() => localStorage.removeItem('ces2027.where.v1'));
 
   // ---- 5. 손가락이 움직이는 동안은 바닥 그물을 짜지 않는다(배치도의 홀은 그물 하나에 화면이 멈칫한다)
@@ -158,7 +158,7 @@ await run({ title: 'planway', timeout: 20000 }, async (t) => {
   const t0 = Date.now();
   await cold(page, '#/map');
   const open = Date.now() - t0, late = await page.evaluate(() => ({ bar: !!document.querySelector('.plan-bar'), text: document.querySelector('.map-rough')?.textContent || '' }));
-  check(open < 15000 && !late.bar && /배치도를 읽지 못했다/.test(late.text), `폰의 저장소가 멈춰도 지도가 배치도 없이 열리고 그렇게 말한다 ("${late.text}")`);
+  check(open < 15000 && !late.bar && /배치도를 읽지 못했어요/.test(late.text), `폰의 저장소가 멈춰도 지도가 배치도 없이 열리고 그렇게 말한다 ("${late.text}")`);
   check(t.outside.length === 0, `밖으로 나간 요청 ${t.outside.length}번`);
   await context.close();
 });

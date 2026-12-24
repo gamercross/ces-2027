@@ -403,8 +403,8 @@ body:has(> .update:not([hidden])) .mapx { bottom: calc(var(--tabs) + env(safe-ar
 .map-follow[data-rough] p { flex-basis: 100%; padding-bottom: 0; }
 /* 따라가는 동안에는 처음 한 번 뜨는 손짓 안내를 잠깐 숨긴다(지도 위 한 줄과 겹친다). 끄면 다시 보인다. */
 .mapx[data-follow="1"] .map-hint { display: none; }
-/* 처음 한 번만 뜨는 손짓 안내. 판 위에 가운데로. */
-.map-hint { position: absolute; left: 0; right: 0; bottom: 40px; z-index: var(--z-ctl); width: max-content; margin: 0 auto; padding: var(--s2) var(--s3); max-width: calc(100% - 96px); border-radius: var(--radius-ctl); background: var(--btn); color: var(--on-btn); font-size: var(--fs-small); font-weight: 700; line-height: 1.3; text-align: center; text-wrap: balance; pointer-events: none; transition: var(--ride); }
+/* 처음 한 번만 뜨는 손짓 안내. 판 위에, 오른쪽 단추 줄(48px)을 비킨 자리의 가운데로: 좁은 폰에서 글 끝이 단추 밑에 깔리지 않는다. */
+.map-hint { position: absolute; left: var(--s2); right: calc(max(var(--s3), env(safe-area-inset-right)) + 48px + var(--s2)); bottom: 40px; z-index: var(--z-ctl); width: max-content; margin: 0 auto; padding: var(--s2) var(--s3); max-width: calc(100% - 76px - var(--s2)); border-radius: var(--radius-ctl); background: var(--btn); color: var(--on-btn); font-size: var(--fs-small); font-weight: 700; line-height: 1.3; text-align: center; text-wrap: balance; pointer-events: none; transition: var(--ride); }
 .map { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .map-frame canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .map polygon { cursor: pointer; }

@@ -12,7 +12,7 @@ const CHIPS = [['all', '추천'], ['award', '혁신상'], ['korea', '한국'], [
 export async function render() {
   const meta = await getMeta();
   if (!meta) {
-    return el('section', { class: 'panel' }, el('h1', { text: '추천' }), el('p', { text: '전시사 자료를 아직 받지 못했다.' }));
+    return el('section', { class: 'panel' }, el('h1', { text: '추천' }), el('p', { text: '전시사 자료를 아직 받지 못했어요.' }));
   }
   const [data, table, places] = await Promise.all([getExhibitors(), getCategories(), getPlaces()]);
   const placeKo = new Map(places.places.map((p) => [p.k, p.ko]));
@@ -39,7 +39,7 @@ export async function render() {
             li.prepend(el('div', { class: 'why', text: r.why.join(' · ') }));
             return li;
           }))
-          : el('p', { class: 'note', text: chip === 'mine' ? '내 분야가 없다. 홈의 내 명함에서 태그를 고른다.' : '추천할 곳이 없다.' }),
+          : el('p', { class: 'note', text: chip === 'mine' ? '내 분야가 없어요. 홈의 내 명함에서 태그를 골라요.' : '추천할 곳이 없어요.' }),
         more));
   }
   function paintChips() {

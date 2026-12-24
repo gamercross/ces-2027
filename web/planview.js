@@ -117,7 +117,7 @@ export function planPanel({ plan, state, hooks }) {
     node.dataset.lv = String(lv);
     name.textContent = b.ko;
     floors.replaceChildren(...b.levels.map((l) => el('button', { class: 'seg', type: 'button', text: l.ko, 'data-lv': String(l.lv), 'aria-pressed': l.lv === lv ? 'true' : 'false', onclick: () => { const turned = state.pick(b.k, l.lv); hooks.onFloor(b.k, l.lv, turned); paint(); } })));
-    note.textContent = level.note ? `${level.ko} — ${level.note}` : `${level.ko} — 배치도에 적힌 설명이 없다`;
+    note.textContent = level.note ? `${level.ko} — ${level.note}` : `${level.ko} — 배치도에 적힌 설명이 없어요`;
     finds.replaceChildren(...GROUPS.map((g) => { const n = spotsOf(b.k, lv, g.k).length; return el('button', { class: `chip-go plan-find${n ? '' : ' dim'}`, type: 'button', 'data-g': g.k, 'aria-pressed': only === g.k ? 'true' : 'false', text: `${g.ko} ${n ? `${n}곳` : '모름'}`, onclick: () => { if (only === g.k) { pick(null); hooks.closeCard(); } else { pick(g.k); openNear(g.k); } } }); }));
   }
   function pick(g) { if (only === g) return; only = g; paint(); hooks.onOnly(g); }
@@ -133,11 +133,11 @@ export function planPanel({ plan, state, hooks }) {
     hooks.openCard(el('div', { class: 'card plan-near', 'data-g': g },
       el('div', { class: 'card-head' }, el('h2', { text: `가까운 ${group.ko === '오르내리기' ? '오르내리는 곳' : group.ko}` }),
         el('p', { class: 'card-where', text: `${b.ko} ${level.ko} · ${from.ko}에서 잰 곧은 거리` })),
-      here ? null : el('p', { class: 'plan-unknown', text: `${level.ko}의 ${group.ko === '오르내리기' ? '오르내리는 곳' : group.ko}: 모름. 배치도에 적혀 있지 않다. 없다는 뜻이 아니니 현장 표지판을 본다.` }),
+      here ? null : el('p', { class: 'plan-unknown', text: `${level.ko}의 ${group.ko === '오르내리기' ? '오르내리는 곳' : group.ko}: 모름. 배치도에 적혀 있지 않아요. 없다는 뜻이 아니니 현장 표지판을 봐요.` }),
       el('div', { class: 'pick-list' }, list.slice(0, 24).map((v) => el('button', { class: 'pick-row', type: 'button', 'data-spot': v.spot.id, onclick: () => hooks.goSpot(v.spot) },
         el('b', { text: sayOf(plan, v.spot) }),
         el('span', { text: [v.same ? level.ko : v.climb || v.level.ko, v.meters != null && v.same ? fmtDistance(v.meters) : '', v.spot.under || ''].filter(Boolean).join(' · ') })))),
-      el('p', { class: 'note plan-more', text: '배치도에 적힌 것만 보인다. 더 있을 수 있으니 가까운 표지판도 본다.' }),
+      el('p', { class: 'note plan-more', text: '배치도에 적힌 것만 보여요. 더 있을 수 있으니 가까운 표지판도 봐요.' }),
       el('p', { class: 'note', text: `자리: 정식 배치도 · 받은 날 ${day(plan.got)}${rides.length ? ' · 루프와 모노레일 역은 오픈스트리트맵' : ''}` })));
   }
   return { node, paint, openNear, pick, get cur() { return cur; }, get only() { return only; }, focus: (b) => { if (cur === b) return false; cur = b; if (!b) only = null; said = ''; paint(); return true; } };

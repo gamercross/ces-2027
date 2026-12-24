@@ -52,18 +52,18 @@ function planRows() {
           return { date: d.date, rows: items.map((it, i) => ({ row: byId.get(it.id), start: when[i] ?? null })) };
         });
         const ics = planIcs(icsDays, placeKo, data.link, pace);
-        if (!ics.count) { say('날짜를 정한 회사가 없다. 갈 곳 탭에서 날짜를 정한 뒤 다시 누른다.'); return; }
+        if (!ics.count) { say('날짜를 정한 회사가 없어요. 갈 곳 탭에서 날짜를 정한 뒤 다시 눌러요.'); return; }
         download(`ces2027-갈곳-${today()}.ics`, ics.text, 'text/calendar;charset=utf-8');
-        say(`날짜를 정한 ${ics.count}곳을 달력 파일로 내보냈다. 파일을 열면 폰 달력에 들어간다.`);
+        say(`날짜를 정한 ${ics.count}곳을 달력 파일로 내보냈어요. 파일을 열면 폰 달력에 들어가요.`);
         return;
       }
       if (kind === 'md') download(`ces2027-갈곳-${today()}.md`, planMd(list, days, byId, placeKo, meta?.v || data.v, today()), 'text/markdown;charset=utf-8');
       else download(`ces2027-갈곳-${today()}.csv`, planCsv(list, days, byId, placeKo, data), 'text/csv;charset=utf-8');
-      say(`갈 곳 ${list.length}곳을 ${kind === 'md' ? '문서' : '표'} 파일로 내보냈다.`);
-    } catch { say('목록을 만들지 못했다. 전시사 자료가 폰에 없을 수 있다.'); }
+      say(`갈 곳 ${list.length}곳을 ${kind === 'md' ? '문서' : '표'} 파일로 내보냈어요.`);
+    } catch { say('목록을 만들지 못했어요. 전시사 자료가 폰에 없을 수 있어요.'); }
   };
   return [
-    line('갈 곳 목록', n ? `${n}곳` : '관심 회사가 아직 없다',
+    line('갈 곳 목록', n ? `${n}곳` : '관심 회사가 아직 없어요',
       el('button', { class: 'pick', type: 'button', text: '문서로', 'aria-label': '갈 곳 목록을 문서 파일(마크다운)로', disabled: n === 0, onclick: () => make('md') }),
       el('button', { class: 'pick', type: 'button', text: '표로', 'aria-label': '갈 곳 목록을 표 파일(CSV)로', disabled: n === 0, onclick: () => make('csv') }),
       el('button', { class: 'pick', type: 'button', text: '달력으로', 'aria-label': '갈 곳을 달력 파일(ics)로', disabled: n === 0, onclick: () => make('ics') })),

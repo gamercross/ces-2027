@@ -61,7 +61,7 @@ await run({ title: 'map3dfirst', timeout: 25000 }, async (t) => {
     await settle(page, 900);
     const now = await page.evaluate(() => { const p = document.querySelector('#view > .page'); return { places: p?.mapApi?.places?.places?.length || 0, shapes: document.querySelectorAll('.map-frame svg.map polygon').length + Number(document.querySelector('.map-frame canvas.map')?.dataset.faces || 0), failed: !!document.querySelector('#view .panel.notice[role="alert"]') }; });
     const recovered = now.places > 0 && now.shapes > 0 && !now.failed;
-    check(recovered, `새로 고친 뒤${reopened ? '(앱이 스스로 한 번 더 연 뒤)' : ''} 장소 자료를 받고 지도가 그려져 있다 (장소 ${now.places}곳 · 그린 면 ${now.shapes}${now.failed ? ' · "화면을 불러오지 못했다"' : ''})`);
+    check(recovered, `새로 고친 뒤${reopened ? '(앱이 스스로 한 번 더 연 뒤)' : ''} 장소 자료를 받고 지도가 그려져 있다 (장소 ${now.places}곳 · 그린 면 ${now.shapes}${now.failed ? ' · "화면을 불러오지 못했어요"' : ''})`);
     const counted = countHeld({ ...mine, reopened, recovered });
     for (let i = 0; i < counted; i += 1) consoleErrors.push(LOAD_FAILED);
     t.info(`새로 고침 뒤 앱이 스스로 한 번 더 열었나: ${again ? (reopened ? '열었다' : '열 줄 알았는데 15초 안에 열지 않았다') : '열지 않는다'} · 그 사이에 끊긴 data/places.json ${mine.cut}개 · 그 밖에 실패한 요청 ${mine.other}개${mine.otherUrl ? `(${mine.otherUrl})` : ''} · "${LOAD_FAILED}" ${mine.held}개 가운데 센 것 ${counted}개`);
@@ -280,9 +280,9 @@ await run({ title: 'map3dfirst', timeout: 25000 }, async (t) => {
   check(!(await got3d(none.page)), '그 폰은 3D 조각을 불러오지 않는다');
   check(await none.page.evaluate(() => document.querySelectorAll('svg.map [data-place], svg.map .place').length > 5 || document.querySelector('svg.map').childElementCount > 0), '2D 지도에 장소가 그려져 있다');
   await none.page.getByRole('button', { name: '3D 지도로 보기' }).click();
-  await none.page.locator('.map-wait').filter({ hasText: '3D를 불러오지 못했다' }).waitFor();
+  await none.page.locator('.map-wait').filter({ hasText: '3D를 불러오지 못했어요' }).waitFor();
   s = await state(none.page);
-  check(s.mode === '2d' && s.svg, '그 폰에서 3D 단추를 누르면 "3D를 불러오지 못했다. 2D로 본다."가 뜨고 2D가 남는다');
+  check(s.mode === '2d' && s.svg, '그 폰에서 3D 단추를 누르면 "3D를 불러오지 못했어요. 2D로 본다."가 뜨고 2D가 남는다');
   await none.context.close();
 
   // ---- 10. 느린 폰(다 그리는 데 오래 걸린다): 2D로 열고 까닭을 한 줄로 알린다
@@ -311,7 +311,7 @@ await run({ title: 'map3dfirst', timeout: 25000 }, async (t) => {
   s = await state(slow.page);
   const flag = await slow.page.evaluate(() => sessionStorage.getItem('ces2027.map3dSlow'));
   check(s.mode === '2d' && s.svg && !s.canvas && s.ms > 90 && flag === '1', `느린 폰(한 장 ${s.ms}ms)에서는 2D 지도가 열린다`);
-  check(s.slow && (await slow.page.locator('.map-slow').innerText()) === '3D가 느려 2D로 열었다' && s.stored !== '"2d"', '"3D가 느려 2D로 열었다"가 보이고, 사람이 고른 것으로 남기지는 않는다');
+  check(s.slow && (await slow.page.locator('.map-slow').innerText()) === '3D가 느려 2D로 열었어요' && s.stored !== '"2d"', '"3D가 느려 2D로 열었어요"가 보이고, 사람이 고른 것으로 남기지는 않는다');
   await reloadSettled(slow.page);
   await slow.page.locator('.map-frame svg.map').waitFor();
   await settle(slow.page, 900);

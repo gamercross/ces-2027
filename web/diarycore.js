@@ -16,7 +16,7 @@ export async function loadDiaryCore(source) {
 }
 
 function wrap(x) {
-  if (x.ces_diary_abi() !== ABI) throw new Error('일기 코어 판 번호가 다르다');
+  if (x.ces_diary_abi() !== ABI) throw new Error('일기 코어 판 번호가 달라요');
   const enc = new TextEncoder();
   const dec = new TextDecoder();
   // 메모리가 늘면 buffer가 바뀌므로 자리를 받은 뒤에 다시 본다.

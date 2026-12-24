@@ -9,7 +9,7 @@ export const MODES = ['on-device', 'device-service'];
 export const modeOf = (settings, chosen) => (MODES.includes(chosen) ? chosen : MODES.includes(settings?.speech) ? settings.speech : 'on-device');
 // 폰 밖 길은 한 번 확인을 받은 뒤에만 쓴다. 확인이 없으면 폰 안에서만으로 돌아간다.
 export const allowedMode = (mode, consent) => (mode === 'device-service' && !consent ? 'on-device' : mode);
-export const SERVICE_NOTE = '인터넷이 필요하고 소리가 구글 · 애플로 간다.';
+export const SERVICE_NOTE = '인터넷이 필요하고 소리가 구글 · 애플로 가요.';
 
 const SR = (g) => g.SpeechRecognition || g.webkitSpeechRecognition || null;
 
@@ -19,25 +19,25 @@ const SR = (g) => g.SpeechRecognition || g.webkitSpeechRecognition || null;
 export async function capabilities(mode, env, model) {
   const g = env || globalThis;
   const out = {};
-  out.speak = g.speechSynthesis && g.SpeechSynthesisUtterance ? { ok: true, why: '' } : { ok: false, why: '이 브라우저는 글을 읽어 주지 못한다' };
-  out.record = g.navigator?.mediaDevices?.getUserMedia && g.MediaRecorder ? { ok: true, why: '' } : { ok: false, why: '이 브라우저는 녹음을 하지 못한다' };
+  out.speak = g.speechSynthesis && g.SpeechSynthesisUtterance ? { ok: true, why: '' } : { ok: false, why: '이 브라우저는 글을 읽어 주지 못해요' };
+  out.record = g.navigator?.mediaDevices?.getUserMedia && g.MediaRecorder ? { ok: true, why: '' } : { ok: false, why: '이 브라우저는 녹음을 하지 못해요' };
 
   const Rec = SR(g);
-  if (!Rec) out.dictate = { ok: false, why: '이 브라우저에는 받아쓰기가 없다' };
-  else if (mode === 'device-service') out.dictate = { ok: true, why: '폰의 음성 인식 서비스를 쓴다. 인터넷이 있어야 하고 소리가 폰 밖(구글 · 애플)으로 간다' };
-  else if (typeof Rec.available !== 'function') out.dictate = { ok: false, why: '폰 안에서만 하는 받아쓰기를 이 브라우저가 돕지 않는다' };
+  if (!Rec) out.dictate = { ok: false, why: '이 브라우저에는 받아쓰기가 없어요' };
+  else if (mode === 'device-service') out.dictate = { ok: true, why: '폰의 음성 인식 서비스를 써요. 인터넷이 있어야 하고 소리가 폰 밖(구글 · 애플)으로 가요' };
+  else if (typeof Rec.available !== 'function') out.dictate = { ok: false, why: '폰 안에서만 하는 받아쓰기를 이 브라우저가 돕지 않아요' };
   else {
     let state = 'unavailable';
     try { state = await Rec.available({ langs: ['en-US'], processLocally: true }); } catch { /* 물을 수 없으면 안 되는 것으로 본다 */ }
     out.dictate = state === 'available'
-      ? { ok: true, why: '폰 안에서 받아 적는다. 소리가 폰 밖으로 나가지 않는다', local: true }
-      : { ok: false, why: state === 'downloadable' || state === 'downloading' ? '폰 안에서 받아 적으려면 말 꾸러미를 먼저 받아야 한다 (이 화면의 "받기")' : '폰 안에서만 하는 받아쓰기가 이 폰에는 없다', installable: state === 'downloadable' };
+      ? { ok: true, why: '폰 안에서 받아 적어요. 소리가 폰 밖으로 나가지 않아요', local: true }
+      : { ok: false, why: state === 'downloadable' || state === 'downloading' ? '폰 안에서 받아 적으려면 말 꾸러미를 먼저 받아야 해요 (이 화면의 "받기")' : '폰 안에서만 하는 받아쓰기가 이 폰에는 없어요', installable: state === 'downloadable' };
   }
   // 폰 안에서만 길인데 폰이 스스로 못 하면, 누를 때 받는 작은 모델로 한다.
   if (mode === 'on-device' && !out.dictate.ok && !out.dictate.installable && model?.can) {
     out.dictate = model.ready
-      ? { ok: true, engine: 'model', why: `폰 안 모델(${model.name})로 받아 적는다. 소리가 폰 밖으로 나가지 않는다. 말이 끊길 때마다 한 줄씩 나온다` }
-      : { ok: false, engine: 'model', downloadable: true, mb: model.mb, why: `폰 안 받아쓰기 모델을 받으면 된다 (약 ${model.mb}MB, 이 화면의 "모델 받기")` };
+      ? { ok: true, engine: 'model', why: `폰 안 모델(${model.name})로 받아 적어요. 소리가 폰 밖으로 나가지 않아요. 말이 끊길 때마다 한 줄씩 나와요` }
+      : { ok: false, engine: 'model', downloadable: true, mb: model.mb, why: `폰 안 받아쓰기 모델을 받으면 돼요 (약 ${model.mb}MB, 이 화면의 "모델 받기")` };
   }
 
   return out;
@@ -126,7 +126,7 @@ export function makeDraft(company, lines, date, id, summary) {
     exId: company.id || '',
     company: company.name || '',
     booth: company.booth || '',
-    saw: summary ? `(폰이 줄인 글이다. 다듬는다) ${summary}`.slice(0, 600) : head ? `(들은 글의 앞부분이다. 다듬는다) ${head}`.slice(0, 600) : '',
+    saw: summary ? `(폰이 줄인 글이에요. 다듬어요) ${summary}`.slice(0, 600) : head ? `(들은 글의 앞부분이에요. 다듬어요) ${head}`.slice(0, 600) : '',
     felt: '',
     for: [],
     sent: null,
