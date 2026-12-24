@@ -1,0 +1,35 @@
+// 전시 날의 「다음 갈 곳」 한 곳(R95): 고른 회사 화면(views/find.js)의 맨 위 칸이 보일 것을 고른다. 여기는 셈만 있다(화면과 따로 두어 Node에서도 시험한다).
+// 새 셈을 짓지 않는다: 날은 라스베이거스 날짜(alerts.js의 vegasNow), 차례의 다음 곳은 지도의 「차례」와 같은 것(stops.js의 goalOf), 차례가 없거나 다 돌았으면 그 날로 고른 회사(route.js의 nextStop).
+
+import { vegasNow } from './alerts.js';
+import { PRE_KEY, dayByKey, dayKeyOf } from './days.js';
+import { layout } from './geo.js';
+import { shortName } from './hallgroups.js';
+import { nextStop, splitBooth } from './route.js';
+import { ROUTE_FROM, ROUTE_TO, forWho, goalOf, placed, stopPins } from './stops.js';
+
+export const todayIn = (now) => vegasNow(now).date;
+// 전시 날일 수 있나: 자료를 받기 전에 먼저 거른다. 다른 날에는 아무것도 더 받지 않는다.
+export const mayBeFair = (date) => date >= ROUTE_FROM && date <= ROUTE_TO;
+
+// { day, ko, kind: 'stop' | 'pick' | 'done', id, name, code, hall, when, no, total, href } 또는 null(전시 날이 아니다 · 그 날 볼 것이 없다: 화면은 다른 날과 같다).
+//   no · total: 그 날 차례의 번호와 수(지도의 번호와 같다) · rows: 전시사 줄(id → 줄). 고른 회사의 이름과 부스를 안다. 아직 없으면 고른 회사는 보이지 않는다.
+export function nextToday({ date, info, places, stops, seen = {}, who = '', interests = [], rows = null }) {
+  const day = dayKeyOf(info, date);
+  if (!day || day === PRE_KEY) return null;
+  const ko = dayByKey(info, day).ko;
+  const L = layout(places);
+  const placeOf = (k) => L.list.find((p) => p.k === k) || L.city.find((p) => p.k === k);
+  const where = (booth, none) => { const { code, place } = splitBooth(booth); const p = placeOf(place); return { code, hall: p ? shortName(p.ko) : code ? '' : none }; };
+  const list = stopPins(stops, { info, places, spotOf: () => null, placeOf, seen }).filter((p) => p.day === day);
+  const goal = goalOf(list, who);
+  if (goal) return { day, ko, kind: 'stop', id: goal.stop.id, name: goal.name, ...where(goal.booth, placed(goal) ? '' : '자리는 지도에 없다'), when: goal.stop.때 || '', no: goal.no, total: list.length, href: `#/map/day/${day}/${encodeURIComponent(goal.stop.id)}` };
+  const pick = nextStop(interests.filter((it) => rows?.has(it.id)), day);
+  if (pick) {
+    const row = rows.get(pick.id), booth = row[7]?.[0];
+    const at = booth ? where(booth, '') : { code: '', hall: '부스 미정' };
+    return { day, ko, kind: 'pick', id: pick.id, name: row[1], ...at, when: '', no: 0, total: 0, href: `#/map/at/${encodeURIComponent(pick.id)}${booth ? `/${encodeURIComponent(`${splitBooth(booth).place}|${at.code}`)}` : ''}` };
+  }
+  const mine = list.filter((p) => forWho(p.stop, who));
+  return mine.length ? { day, ko, kind: 'done', total: mine.length, href: `#/map/day/${day}` } : null;
+}

@@ -1,12 +1,15 @@
 // 지도 탭의 첫 화면: 내가 고른 회사(★). 현장에서 "다음 회사가 몇 홀 몇 번이지?"를 한눈에 읽게 한다.
 // 홀마다 묶고, 묶음 머리에 그 홀까지 가는 구글맵 길 찾기(바깥 길은 구글맵, 홀 안은 우리 지도).
 // 줄을 누르면 그 홀 지도에서 부스 자리가 열린다(#/map/at/<id>/<부스>). 고른 것은 폰에만 남는다(store.js의 관심 목록).
+// 전시 날에는 맨 위에 「다음 갈 곳」 한 칸이 선다(R95, 셈은 nextup.js). 그 아래는 다른 날과 같다.
 // 고른 것이 없으면 찾기 칸 + 전체 목록이 먼저 보인다. ?pick=<id>,<id>로 열면 그 회사들이 ★로 들어간다(app.js가 받아 두고 여기서 넣는다).
 
 import { chevron, el, out } from '../dom.js';
-import { getExhibitors, getFinder, getMeta, getPlaces } from '../data.js';
-import { getInterests, getPrepDone, getPrepExtra, getPrepList, setInterests, toggleInterest, whyNotSaved } from '../store.js';
-import { failed } from '../frame.js';
+import { getExhibitors, getFinder, getInfo, getMeta, getPlaces } from '../data.js';
+import { getInterests, getMyStops, getPrepDone, getPrepExtra, getPrepList, getStops, getStopsPeople, getStopsSeen, getStopsWho, setInterests, toggleInterest, whyNotSaved } from '../store.js';
+import { watchDayTurn } from '../dayturn.js';
+import { failed, loading } from '../frame.js';
+import { mayBeFair, nextToday, todayIn } from '../nextup.js';
 import { compareKeys, placeTable, splitBooth, walkKey } from '../route.js';
 import { GATES, gateOf, mergePicks, parsePick, routeUrl } from '../picks.js';
 import { activePrep, prepCounts } from '../prep.js';
@@ -19,7 +22,94 @@ const PICK_IN = 'ces2027.pickIn';
 // 붙임표가 든 낱말(날짜 · "A-D")은 붙임표 뒤에서 줄이 바뀌지 않게 한 칸으로 묶는다(app.css의 .fc-tie). 글자는 그대로다.
 const tie = (s) => s.split(/(\S*-\S*)/).filter(Boolean).map((w) => (w.includes('-') ? el('span', { class: 'fc-tie', text: w }) : w));
 
+// ---- 전시 날의 「다음 갈 곳」 칸(R95)
+// 앱이 뒤에 가 있다가 돌아왔나: 켜 둔 채 날이 바뀌었을 때 보던 글을 밀어도 되는지 가른다.
+let away = false;
+document.addEventListener('visibilitychange', () => { if (document.hidden) away = true; });
+
+async function todayNext(date) {
+  if (!mayBeFair(date)) return null;
+  const [info, places] = await Promise.all([getInfo(), getPlaces()]);
+  const who = getStopsPeople().find((p) => p.id === getStopsWho()) || null;
+  const given = { date, info, places, stops: getStops(), seen: getStopsSeen(), who: who?.id || '', interests: getInterests() };
+  let next = nextToday(given);
+  // 차례가 없거나 다 돈 날에만 고른 회사를 본다: 그때만 전시사 자료를 기다린다.
+  if (next?.kind !== 'stop' && given.interests.some((it) => it.day && !it.seen)) {
+    const data = await getExhibitors().catch(() => null);
+    if (data) next = nextToday({ ...given, rows: new Map(data.ex.map((r) => [r[0], r])) });
+  }
+  return next && { ...next, who: who?.이름 || '' };
+}
+
+function nextBox(n) {
+  const done = n.kind === 'done';
+  const order = n.kind === 'pick' ? '이 날로 고른 회사' : `${getMyStops().length ? '넣은 차례' : '앱에 든 차례'} ${n.total}곳${done ? '을 다 돌았다' : ` 가운데 ${n.no}번`}`;
+  // 누른 때만 움직인다. 목록이 아직 안 왔으면 그 자리의 「불러오는 중」으로 간다.
+  const toList = () => { const h = box.parentElement.querySelector('h1') || box.nextElementSibling; h.tabIndex = -1; h.scrollIntoView({ block: 'start' }); h.focus({ preventScroll: true }); };
+  const box = el('section', { class: 'panel nextup', 'data-next': n.id || n.kind, 'aria-labelledby': 'nextup-h' },
+    el('h2', { id: 'nextup-h', text: done ? '오늘 갈 곳을 다 돌았다' : '다음 갈 곳' }),
+    el('p', { class: 'note' }, tie(`라스베이거스 ${n.ko.replace(' ', '\u00a0')} · 전시 날에만 맨 위에 보인다`)),
+    done ? null : el('div', {},
+      el('p', { class: 'big' }, tie([n.when, n.name].filter(Boolean).join(' · '))),
+      el('p', { class: 'fc-where' },
+        n.code ? el('b', { class: /^\d{3,6}[A-Za-z]?$/.test(n.code) ? 'fc-booth' : 'fc-booth long', text: n.code }) : null,
+        el('span', { class: 'fc-hall' }, tie(n.hall)))),
+    el('div', { class: 'nextup-go' },
+      el('a', { class: 'btn', href: n.href, text: '지도에서 보기' }),
+      el('button', { class: 'pick', type: 'button', text: '회사 목록', onclick: toList })),
+    el('p', { class: 'note' }, tie([n.who ? `고른 사람: ${n.who}` : '', order].filter(Boolean).join(' · '))));
+  return box;
+}
+
 export async function render() {
+  let picking = false;
+  try { picking = sessionStorage.getItem(PICK_IN) != null; } catch { /* 막힌 폰 */ }
+  let date = todayIn();
+  away = false;
+  const list = renderList();
+  list.catch(() => {}); // 아래에서 기다릴 때 다시 받는다
+  // 링크로 회사를 넣으러 온 때(?pick=)는 넣은 결과와 「되돌리기」가 먼저다.
+  let box = picking ? null : await todayNext(date).then((n) => n && nextBox(n), () => null);
+  // 다음 갈 곳은 목록(전시사 자료, 크다)을 기다리지 않는다. 금방 오면 같이 보인다.
+  const got = box ? await Promise.race([list, new Promise((ok) => { setTimeout(ok, 250, null); })]) : await list;
+  let page = got;
+  if (box && got?.matches('.fc-page')) got.prepend(box);
+  else if (box) {
+    const slot = got || loading();
+    page = el('div', { class: 'page fc-page' }, box, slot);
+    if (!got) list.then((node) => slot.replaceWith(...(node.matches('.fc-page') ? [...node.childNodes] : [node])), () => slot.replaceWith(failed({ retry: () => location.reload() })));
+  }
+  if (!page.matches('.fc-page')) return page;
+
+  // 켜 둔 채 날이 바뀌면 이 칸만 새 날의 것으로 바꾼다. 다른 화면으로 옮기지 않고, 아래에서 보던 글은 화면에서 그 자리다.
+  // 뒤에 두었다가 돌아왔고 맨 위를 보고 있었으면 새 칸이 그대로 보인다.
+  watchDayTurn('find', () => {
+    if (!page.isConnected) return false;
+    const back = away;
+    if (!document.hidden) away = false;
+    const now = todayIn();
+    if (now === date) return true;
+    date = now;
+    todayNext(now).then((n) => n && nextBox(n), () => null).then((fresh) => {
+      if (!page.isConnected || date !== now || (!fresh && !box)) return;
+      const below = box ? box.nextElementSibling : page.firstElementChild;
+      const hold = window.scrollY > 0 || (!box && !back);
+      const focused = !!box?.contains(document.activeElement);
+      const top = below.getBoundingClientRect().top, root = document.documentElement;
+      root.style.overflowAnchor = 'none'; // 브라우저의 맞춤과 겹쳐 두 번 밀리지 않게
+      box?.remove();
+      if (fresh) page.prepend(fresh);
+      box = fresh;
+      if (hold) window.scrollBy(0, below.getBoundingClientRect().top - top);
+      if (focused) box?.querySelector('.btn').focus({ preventScroll: true });
+      requestAnimationFrame(() => requestAnimationFrame(() => { root.style.overflowAnchor = ''; }));
+    });
+    return true;
+  });
+  return page;
+}
+
+async function renderList() {
   let data, places;
   try { [data, places] = await Promise.all([getExhibitors(), getPlaces()]); } catch { return failed({ retry: () => location.reload() }); }
   const meta = await getMeta();

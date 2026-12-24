@@ -1350,13 +1350,13 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   const recSrc = await readFile(join(dist, 'views/record.js'), 'utf8'), prepSrc = await readFile(join(dist, 'views/prep.js'), 'utf8');
   const users = [];
   for (const f of swFiles.filter((x) => x.endsWith('.js'))) { const src = await readFile(join(dist, f), 'utf8').catch(() => ''); if (/watchDayTurn\(/.test(src) && f !== 'dayturn.js') users.push(f); }
-  check(users.sort().join() === 'views/map.js,views/prep.js,views/record.js,views/trip.js' && swFiles.includes('dayturn.js')
+  check(users.sort().join() === 'views/find.js,views/map.js,views/prep.js,views/record.js,views/trip.js' && swFiles.includes('dayturn.js')
     && /let day = today\(\);/.test(recSrc) && /for \(const kind of \['focus', 'pointerdown', 'blur'\]\) mine\.addEventListener\(kind, turn\);/.test(recSrc) && !/addEventListener\('(keydown|beforeinput)'/.test(recSrc.slice(0, recSrc.indexOf('function form(')))
     && /if \(unsaved && !keepLine\(\)\) \{ paintMine\(now\); return; \}/.test(recSrc) && /if \(now !== day && Date\.now\(\) - typedAt >= WRITING && !getFuture\(\)\[now\]\) \{/.test(recSrc) && (recSrc.match(/\bday = /g) || []).length === 3 && /day = now;\s+typedAt = 0;\s+mine\.value = getFuture\(\)\[day\] \|\| '';/.test(recSrc) && (recSrc.match(/setFuture\(/g) || []).length === 1 && (recSrc.match(/delete future\[/g) || []).length === 1 && /else delete future\[day\];/.test(recSrc)
     && /watchDayTurn\('record', \(\) => \{\s+if \(!page\.isConnected\) return false;/.test(recSrc)
     && /let today = todayKey\(\);/.test(prepSrc) && /function paintBody\(\) \{\s+today = todayKey\(\);/.test(prepSrc) && /watchDayTurn\('prep', dayLook\);/.test(prepSrc)
     && !/scrollTo\(0, 0\)|select\(|showChip|tabsBox/.test(prepSrc.slice(prepSrc.indexOf('const dayLook = () => {'), prepSrc.indexOf("watchDayTurn('prep', dayLook);"))),
-    `날이 바뀐 것을 알아채는 길은 앱에 하나이고 네 화면이 쓴다(${users.join(' ')}): 하루 한 줄은 칸이 맡은 날에만 적고(지난 날의 줄을 지우거나 옮기지 않는다, 글이 들어오는 도중에는 칸을 바꾸지 않는다, 맡은 날을 옮기는 곳은 둘뿐이다: 그 날의 줄을 칸에 읽어 오며 옮기거나, 글이 먼저 들어온 때 빈 날로만 옮긴다), 가기 전 준비는 갈래의 속만 다시 그린다(칩 줄 · 쪽 자리 그대로)`);
+    `날이 바뀐 것을 알아채는 길은 앱에 하나이고 다섯 화면이 쓴다(${users.join(' ')}): 하루 한 줄은 칸이 맡은 날에만 적고(지난 날의 줄을 지우거나 옮기지 않는다, 글이 들어오는 도중에는 칸을 바꾸지 않는다, 맡은 날을 옮기는 곳은 둘뿐이다: 그 날의 줄을 칸에 읽어 오며 옮기거나, 글이 먼저 들어온 때 빈 날로만 옮긴다), 가기 전 준비는 갈래의 속만 다시 그린다(칩 줄 · 쪽 자리 그대로)`);
   const sends = /fetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|import\(/;
   const trailUse = mapSrc83.split('\n').filter((l) => /trail/i.test(l) && sends.test(l));
   const others = [];
@@ -2240,6 +2240,24 @@ if (await exists('data/meta.json')) {
       check(ids(560, '') === 'w1,w2' && ids(560, 'B') === 'w1,w3' && ids(600, 'B') === 'w1,w3' && ids(600, 'A') === 'w2,w3' && ST.beforeFor(r, r[2], '')?.id === 'w2' && ST.beforeFor(r, r[2], 'B')?.id === 'w1' && ST.beforeFor(r, r[0], 'B') === null && ST.beforeFor(r, {}, 'B') === null && ST.whoText(r[2], ok.people) === '연습 가 · 연습 나' && ST.whoText(r[0], ok.people) === '',
         '사람별 동선(R92): 지금 · 다음과 바로 앞 곳은 다른 사람만의 정류장을 건너뛴다');
     }
+  }
+  // 전시 날의 「다음 갈 곳」(R95): 날은 라스베이거스 날짜, 차례는 지도와 같은 셈(stops.js의 goalOf).
+  {
+    const NX = await import('../web/nextup.js');
+    const { OUR_ROUTE } = await import('../web/ourroute.js');
+    const info = await json('data/info.json'), places = await json('data/places.json');
+    const at = (date, o = {}) => NX.nextToday({ date, info, places, stops: OUR_ROUTE, ...o });
+    const all = (d) => Object.fromEntries(OUR_ROUTE[d].줄.map((s) => [s.id, true]));
+    check(NX.todayIn(new Date('2027-01-07T16:59:00+09:00')) === '2027-01-06' && NX.todayIn(new Date('2027-01-07T17:01:00+09:00')) === '2027-01-07' && NX.mayBeFair('2027-01-06') && !NX.mayBeFair('2027-01-04') && !NX.mayBeFair('2027-01-10'), '전시 날의 다음 갈 곳(R95): 날은 라스베이거스 자정에 바뀐다(한국 시간 17시)');
+    const firsts = OUR_ROUTE.map((d) => at(d.날));
+    check(firsts.every((n, i) => n.kind === 'stop' && n.id === OUR_ROUTE[i].줄[0].id && n.code && n.hall && n.no === 1 && n.total === OUR_ROUTE[i].줄.length && n.href === `#/map/day/${i + 1}/${n.id}`) && ['2027-01-04', '2027-01-05', '2027-01-09', '2027-01-10'].every((d) => at(d) === null),
+      `전시 날의 다음 갈 곳(R95): 사흘 다 첫 곳 · 부스 · 홀이 나오고(${firsts.map((n) => `${n.name} ${n.code} ${n.hall}`).join(' / ')}), 볼 것이 없는 날은 비운다`);
+    const pick = { interests: [{ id: 'x', day: 1 }], rows: new Map([['x', ['x', '연습 회사', '', '', '', '', '', ['12345@LVCC_N']]]]) };
+    const two = at('2027-01-06', { seen: { [OUR_ROUTE[0].줄[0].id]: true } }), done = at('2027-01-06', { seen: all(0) }), left = at('2027-01-06', { seen: all(0), ...pick });
+    const own = [{ 날: '2027-01-06', 줄: [{ id: 'a', 때: '09:00', 글: '자리 없는 곳' }, { id: 'b', 때: '10:00', 글: '가', 부스: '12345@LVCC_N', 누구: ['A'] }, { id: 'c', 때: '11:00', 글: '나', 장소: 'LVCC_W', 누구: ['B'] }] }];
+    check(two.no === 2 && done.kind === 'done' && done.total === OUR_ROUTE[0].줄.length && left.kind === 'pick' && left.href === '#/map/at/x/LVCC_N%7C12345' && at('2027-01-06', { stops: [] }) === null
+      && at('2027-01-06', { stops: own }).id === 'b' && at('2027-01-06', { stops: own, who: 'B' }).id === 'c' && at('2027-01-06', { stops: own, seen: { b: true, c: true } }).id === 'a',
+      '전시 날의 다음 갈 곳(R95): 다녀온 곳은 건너뛰고, 고른 사람의 것에서 고르며, 자리를 모르는 곳이 남았으면 다 돌았다고 하지 않는다. 다 돌았으면 그 날로 고른 회사, 그것도 없으면 다 돌았다고 말한다');
   }
   // 앱에 든 차례(R93): 저장소와 앱은 누구나 본다. 날 · 회사 · 부스 · 차례 밖의 것(때 · 모이는 곳 · 식사 · 숙소 · 차)은 칸도 낱말도 없다.
   {

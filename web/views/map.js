@@ -16,7 +16,7 @@ import { mapsLink } from '../maps.js';
 import { findBooth, fixProblem, nearBooth, nearestArea, nearestCampus } from '../locate.js';
 import { nextStop, splitBooth } from '../route.js';
 import { dayByKey, dayKeyOf, dayList, dayRank } from '../days.js';
-import { beforeFor, forWho, peopleIn, placed, stopPins, whoText } from '../stops.js';
+import { beforeFor, forWho, goalOf, peopleIn, placed, stopPins, whoText } from '../stops.js';
 import { companyAt, introOf, stopIntro } from '../intros.js';
 import { boardText, partDash, partWidth, partsOf, rideNear, rideSpots, WAYS, wayLine, wayNames, wayOf, waySample } from '../ways.js';
 import { markLayer, placeMarks, rideLabel } from '../planmarks.js';
@@ -1243,7 +1243,7 @@ export async function render({ rest = [] } = {}) {
     const list = stopList.filter((p) => p.day === day);
     stopsPart.dataset.day = String(day);
     // 다음 한 곳이 가장 먼저 읽히게(R93): 그 줄만 크게, 한 줄 소개와 함께. 다녀온 곳은 아래에 접는다(번호는 그대로).
-    const goal = list.find((p) => !p.seen && placed(p) && mine(p)) || list.find((p) => !p.seen && mine(p)); // 한 사람을 골랐으면 그 사람 것에서(R92)
+    const goal = goalOf(list, who);
     const row = (p) => {
       const what = p === goal ? stopIntro(p.stop.글, boothEx.get(targetOf(p).key), p.stop.부스) : '';
       return el('button', { class: 'pick-row stop-row', type: 'button', 'data-stop': p.stop.id, 'aria-current': p === goal ? 'true' : null, onclick: () => openStop(p) },
