@@ -5,7 +5,7 @@
 
 import { chevron, el, out } from '../dom.js';
 import { getExhibitors, getFinder, getMeta, getPlaces } from '../data.js';
-import { getInterests, getPrepDone, getPrepExtra, getPrepList, setInterests, toggleInterest } from '../store.js';
+import { getInterests, getPrepDone, getPrepExtra, getPrepList, setInterests, toggleInterest, whyNotSaved } from '../store.js';
 import { failed } from '../frame.js';
 import { compareKeys, placeTable, splitBooth, walkKey } from '../route.js';
 import { GATES, gateOf, mergePicks, parsePick, routeUrl } from '../picks.js';
@@ -33,13 +33,23 @@ export async function render() {
 
   // 한 번에 넣기(?pick=): 받아 둔 것을 여기서 넣는다. 목록에 없는 회사는 넣지 않고 센다.
   const said = el('p', { class: 'fc-said', role: 'status' });
+  const before = new Set(getInterests().map((it) => it.id));
   let incoming = null;
   try { incoming = sessionStorage.getItem(PICK_IN); sessionStorage.removeItem(PICK_IN); } catch { /* 막힌 폰 */ }
   if (incoming != null) {
     const r = mergePicks(getInterests(), parsePick(incoming), (id) => rows.has(id));
-    if (r.added) setInterests(r.list);
-    said.textContent = [`★ ${r.added}곳을 넣었다`, r.had ? `이미 있던 ${r.had}곳` : '', r.unknown ? `목록에 없는 ${r.unknown}곳은 뺐다` : ''].filter(Boolean).join(' · ');
+    const kept = !r.added || setInterests(r.list);
+    said.textContent = [kept ? `★ ${r.added}곳을 넣었다` : `★ ${r.added}곳을 넣지 못했다. ${whyNotSaved()}`, r.had ? `이미 있던 ${r.had}곳` : '', r.unknown ? `목록에 없는 ${r.unknown}곳은 뺐다` : ''].filter(Boolean).join(' · ');
   }
+  // 링크로 들어온 ★는 바로 남긴다(R79). 이번에 들어온 것만 한 번에 도로 뺀다. 전부터 있던 ★는 그대로다.
+  const came = incoming == null ? [] : getInterests().map((it) => it.id).filter((id) => !before.has(id));
+  const undo = came.length ? el('button', { class: 'btn ghost', type: 'button', id: 'pick-undo', text: '되돌리기', onclick: () => {
+    if (!setInterests(getInterests().filter((it) => !came.includes(it.id)))) { said.textContent = '이 폰에 저장하지 못해 되돌리지 못했다.'; return; }
+    said.textContent = `되돌렸다. 링크로 들어온 ${came.length}곳을 뺐다.`;
+    undo.remove();
+    paintPicks();
+    paintList();
+  } }) : null;
 
   const title = el('h1');
   // 담김 한 줄(인터넷 없이 열릴 준비가 됐나, web/offline.js의 savedState). 사실대로만: "다 담았다"는 서비스 워커가 다 담은 것을 확인한 뒤에만.
@@ -75,7 +85,14 @@ export async function render() {
       star.setAttribute('aria-pressed', on ? 'true' : 'false');
     };
     paint();
-    star.addEventListener('click', () => { toggleInterest(id); paint(); onToggle?.(); });
+    // 폰에 남기지 못했으면 ★가 안 켜진 까닭을 그 줄 아래에 말한다.
+    const fail = el('p', { class: 'fc-mores note warn', role: 'alert', hidden: true });
+    star.addEventListener('click', () => {
+      const ok = toggleInterest(id) !== null;
+      fail.hidden = ok;
+      fail.textContent = ok ? '' : whyNotSaved();
+      if (ok) { paint(); onToggle?.(); }
+    });
     const hallKo = where ? (placeBy.has(where.place) ? short(where.place) : '장소 모름') : '';
     // 읽는 이름은 보이는 글(이름 · 번호 · 홀)에서 저절로 만들어진다(칸마다 블록이라 붙여 읽히지 않는다). aria-label로 덮으면 점검(label-content-name-mismatch)에 걸려서, 하는 일만 안 보이는 글로 뒤에 붙인다.
     const go = el('a', { class: 'fc-go', href: mapHref(row, first) },
@@ -85,7 +102,7 @@ export async function render() {
         hallKo ? el('span', { class: 'fc-hall' }, tie(hallKo)) : null),
       el('span', { class: 'sr-only', text: ', 부스 자리 지도에서 보기' }));
     const more = booths.slice(1, 3).map((b) => { const w = splitBooth(b); return el('a', { class: 'fc-more', href: mapHref(row, b) }, el('span', {}, tie(`또 ${w.code} · ${placeBy.has(w.place) ? short(w.place) : '장소 모름'}`))); });
-    return el('li', { class: 'fc-item' }, el('div', { class: 'fc-row' }, go, star), more.length ? el('div', { class: 'fc-mores' }, more) : null);
+    return el('li', { class: 'fc-item' }, el('div', { class: 'fc-row' }, go, star), fail, more.length ? el('div', { class: 'fc-mores' }, more) : null);
   }
 
   // 구글맵 길 찾기 단추. 인터넷이 없을 때만 그 아래에 미리 받아 두라는 한 줄(app.css의 [data-offline]).
@@ -185,7 +202,7 @@ export async function render() {
     prepLeft === 0 ? el('span', { class: 'sr-only', text: ', 가기 전 준비 쪽 보기' }) : null,
     chevron());
 
-  const head = el('section', { class: 'head' }, prepLink, title, saved, said.textContent ? said : null,
+  const head = el('section', { class: 'head' }, prepLink, title, saved, said.textContent ? said : null, undo,
     el('a', { class: 'fc-all-map', href: '#/map', text: '전체 지도 보기' }));
   // 고른 것이 있으면: 고른 회사 → 다른 홀까지 길 → 더 고르기. 없으면: 찾기 → 홀까지 길.
   return el('div', { class: 'page fc-page' }, head, ...(has ? [picksBox, routesBox, chooser] : [picksBox, chooser, routesBox]));

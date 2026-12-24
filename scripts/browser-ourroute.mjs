@@ -185,6 +185,34 @@ await run({ title: 'ourroute', timeout: 15000 }, async (t) => {
     const stop = await page.evaluate(() => document.querySelector('.stop-card .card-head').children[1].textContent);
     check(stop === introOf(ex.find((r) => r[1] === 'Waymo')[0]), `차례에 있는 회사의 카드도 소개가 먼저다 ("${stop}")`);
     await t.shot(page, '3-차례 카드');
+    // 소개 글의 이음 글자: 좁은 폰에서 낱말과 괄호와 조사가 갈리지 않는다. 글자 크기마다 보고, 이음 글자를 뺀 글이면 갈리는 폭도 하나는 있어야 뜻이 있다.
+    {
+      const p = await t.phone({ width: 320, height: 568 });
+      const id = ex.find((r) => r[1] === 'Waymo')[0], bad = [];
+      let bare = 0;
+      for (const size of [1, 2, 3, 4]) {
+        await p.page.goto(`${t.url}#/find`);
+        await p.page.evaluate((v) => localStorage.setItem('ces2027.text.v1', JSON.stringify(v)), size);
+        await cold(p.page, `#/map/at/${encodeURIComponent(id)}`);
+        await p.page.locator('.card .card-head h2').waitFor();
+        await p.page.waitForTimeout(400);
+        const got = await p.page.evaluate(() => {
+          const n = document.querySelector('.card .card-head').children[1], full = n.textContent, range = document.createRange();
+          // 낱말 「택시(로보택시)를」의 글자들이 몇 줄에 걸치나
+          const rows = () => { const at = n.firstChild.nodeValue.search(/택시\u2060?\(/), end = n.firstChild.nodeValue.indexOf('를', at) + 1; range.setStart(n.firstChild, at); range.setEnd(n.firstChild, end); return new Set([...range.getClientRects()].filter((r) => r.width).map((r) => Math.round(r.top))).size; };
+          const out = { has: /택시\u2060?\(로보택시\)\u2060?를/.test(full), held: 0, bare: 0 };
+          if (!out.has) return out;
+          const width = n.clientWidth;
+          n.style.boxSizing = 'border-box';
+          for (let w = width; w > width - 90; w -= 6) { n.style.width = `${w}px`; n.textContent = full; out.held = Math.max(out.held, rows()); n.textContent = full.replace(/\u2060/g, ''); out.bare = Math.max(out.bare, rows()); }
+          return out;
+        });
+        if (!got.has || got.held !== 1) bad.push(`${size}단계 ${JSON.stringify(got)}`);
+        bare += got.bare > 1 ? 1 : 0;
+      }
+      check(!bad.length && (bare > 0 || t.engine === 'webkit'), `320px 글자 네 단계: 「택시(로보택시)를」이 한 줄에 있다 (${bad.join(' · ') || '갈린 곳 없음'} · 이음 글자를 빼면 갈리는 단계 ${bare})`);
+      await p.context.close();
+    }
     // 부스 번호가 CES 자료에 없는 회사도, 이름으로 아는 곳이면 소개가 나온다. 여럿이 같이 쓰는 부스는 지어내지 않는다.
     for (const [id, name, booth] of [['d6-teradar', 'Teradar', 'FL-14@FONT'], ['d6-kotra1', '통합한국관 (62805)', '62805@VEN_G']]) {
       await openDay(page, 1);

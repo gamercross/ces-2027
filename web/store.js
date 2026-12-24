@@ -26,6 +26,18 @@ export function save(name, value) {
 
 // 저장 공간을 읽을 수 있나. 못 읽으면 막혀 있는 것이다(쿠키를 막은 폰 등). 꽉 찬 것과 다르다: 비워도 적지 못한다.
 export const storeOpen = () => { try { return localStorage.length >= 0; } catch { return false; } };
+// 남기지 못했을 때 화면에 보이는 말. 할 일이 달라 가른다.
+//   읽지도 못한다 = 저장이 막혔다. 앱이 적은 글이 이미 200만 글자를 넘는다 = 앱의 저장 칸이 찼다(칸은 폰마다 260만 ~ 520만 글자쯤이라 폰 공간을 비워도 안 늘어난다).
+//   그 밖에는 폰 공간이 모자란 것인지 쓰기만 막힌 것인지 앱이 알 수 없다: 둘 다 말한다.
+const APP_FULL = 2e6;
+export function whyNotSaved() {
+  if (!storeOpen()) return '이 폰에 저장하지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다.';
+  let used = 0;
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); used += k.length + (localStorage.getItem(k) || '').length; } } catch { /* 못 세면 그 밖의 말 */ }
+  return used > APP_FULL
+    ? '앱의 저장 칸이 꽉 차 남기지 못했다. 내 기록에서 「파일로 받기」를 한 뒤 옛 기록을 지운다.'
+    : '이 폰에 남기지 못했다. 폰 공간이 모자란지 보고, 사생활 보호 창이면 보통 창으로 다시 연다.';
+}
 
 // 화면 테마: 'auto'(폰 설정 따름) · 'light' · 'dark'. theme.js가 첫 그림 전에 읽는다.
 export const getTheme = () => { const v = load('theme.v1', 'auto'); return v === 'light' || v === 'dark' ? v : 'auto'; };
@@ -51,13 +63,12 @@ export const setProfile = (profile) => save('profile.v1', profile);
 export const getInterests = () => { const list = load('interests.v1', []); return Array.isArray(list) ? list.map((it) => (it?.day === 5 ? { ...it, day: 0 } : it)) : []; };
 export const setInterests = (list) => save('interests.v1', list);
 export const hasInterest = (id) => getInterests().some((it) => it.id === id);
-// 넣거나 뺀다. 넣었으면 true.
+// 넣거나 뺀다. 넣었으면 true, 뺐으면 false, 폰에 남기지 못했으면 null(고른 것은 그대로다).
 export function toggleInterest(id) {
   const list = getInterests();
   const at = list.findIndex((it) => it.id === id);
   if (at >= 0) list.splice(at, 1); else list.push({ id, day: 0 });
-  setInterests(list);
-  return at < 0;
+  return setInterests(list) ? at < 0 : null;
 }
 
 // 내 위치: { by: 'gps' | 'booth', campus, place?, code?, x?, z?, meters?, at } — 폰에만 남는다.
@@ -67,6 +78,14 @@ export function setWhere(where) {
   // 내 자리가 바뀌면 알린다 (가까운 명함 이벤트 부스를 확인하려고).
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('ces-where'));
   return ok;
+}
+// 걸은 길이 폰에 있나. 있는지 없는지만 답한다(길을 읽는 것은 지도뿐이다).
+export const hasTrail = () => Object.keys(load('trail.v1', null)?.days || {}).length > 0;
+// 마지막 위치를 지운다(「걸은 길 지우기」와 같이). 지웠으면 true.
+export function dropWhere() {
+  try { localStorage.removeItem(`${PREFIX}where.v1`); } catch { return false; }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('ces-where'));
+  return true;
 }
 
 // 회사 일기: [{ id, date, exId, company, booth, saw, felt, problem?, for: [태그], sent }] — 폰에만 남는다. problem은 "누구의 어떤 문제를 푸나"(R64, 적었을 때만 있다).
@@ -136,6 +155,18 @@ export const setStopsPeople = (people) => save('stopsPeople.v1', people);
 export const getStopsWho = () => { const v = load('stopsWho.v1', ''); return typeof v === 'string' ? v : ''; };
 export const setStopsWho = (id) => save('stopsWho.v1', id || '');
 
+// 길 안내 중인 곳(R45): { id, key, at } — 가던 곳 하나와 마지막으로 본 때(ms)만. 안내 중에 위치 따라가기를 껐으면 off: true가 붙는다(이을 때 다시 켜지 않는다). 다른 화면에 갔다 와도 안내가 이어지게 이 폰에만 남긴다.
+// 마지막으로 본 지 NAV_KEEP이 지났으면 없는 것으로 본다: 끝내기를 잊고 잔 다음 날 아침에 어제 안내가 뜨지 않는다. 「끝내기」 · 「다녀왔다」는 칸을 지운다(setNav(null)).
+export const NAV_KEEP = 3 * 60 * 60 * 1000;
+const NAV_SLIP = 5 * 60 * 1000; // 폰의 시계가 뒤로 맞춰져 본 때가 앞날이 된 것은 이만큼 봐준다
+export const navOld = (at) => !(Date.now() - at >= -NAV_SLIP && Date.now() - at < NAV_KEEP);
+export const getNav = () => { const v = load('nav.v1', null); return v && typeof v.id === 'string' && typeof v.key === 'string' && !navOld(v.at) ? v : null; };
+// 못 적었으면 옛 칸을 지운다: 앞에 가던 곳이 되살아나지 않는다.
+export function setNav(v) {
+  if (v && save('nav.v1', { id: v.id, key: v.key, at: Date.now(), ...(v.off ? { off: true } : {}) })) return true;
+  try { localStorage.removeItem(`${PREFIX}nav.v1`); return !v; } catch { return false; }
+}
+
 // 이 폰의 내 자료를 모두 지운다: 명함 · 관심 · 동선 · 일기 · 만난 사람 · 대화 · 주제 · 일정 · 설정 · 표시 · 이 탭에서 적어 둔 것(ces2027.로 시작하는 열쇠 전부).
 // 앱 껍데기(인터넷 없이 열리게 담아 둔 파일)는 여기 없다 — 건드리지 않는다. 지운 열쇠 수를 돌려주고, 저장 공간이 막혀 있으면 null.
 export function clearMine() {
@@ -146,6 +177,10 @@ export function clearMine() {
       for (let i = 0; i < store.length; i++) { const key = store.key(i); if (key && key.startsWith(PREFIX)) mine.push(key); }
       for (const key of mine) { store.removeItem(key); n += 1; }
     }
+    // 지운 때 하나만 남긴다(「걸은 길 지우기」와 같은 칸 · 같은 꼴, 길과 위치는 없다): 다른 창의 지도가 그 전에 받아 둔 점을 뒤늦게 적지 못한다.
+    save('trail.v1', { days: {}, cleared: Date.now() });
+    // 지도가 아직 못 적고 들고 있던 걸은 길도 버리게 알린다(views/map.js): 안 버리면 앱을 다시 열 때 지운 폰에 도로 적힌다.
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('ces-wiped'));
     return n;
   } catch {
     return null;

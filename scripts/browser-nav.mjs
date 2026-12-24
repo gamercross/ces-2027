@@ -138,7 +138,7 @@ await run({ title: 'nav' }, async (t) => {
   await page.context().clearPermissions();
   await go(row.id);
   let p = await panel();
-  check(p.sub === '위치를 못 쓴다. 가까운 부스 번호를 적는다.' && p.form && p.inputs === 1 && p.acts.join(' · ') === '끝내기' && p.blacks === 1 && p.inside && p.small === 0 && p.cut === 0, `위치를 못 쓰면 판이 한 줄로 말하고 판 안에 부스 번호 칸 + 맞추기(검정 하나) · 끝내기가 있다. 같은 칸은 화면에 하나다 (${p.sub} / ${p.acts.join(' · ')})`);
+  check(p.sub === '위치를 못 쓴다. 부스 번호 적기' && p.form && p.inputs === 1 && p.acts.join(' · ') === '끝내기' && p.blacks === 1 && p.inside && p.small === 0 && p.cut === 0, `위치를 못 쓰면 판이 한 줄로 말하고 판 안에 부스 번호 칸 + 맞추기(검정 하나) · 끝내기가 있다. 같은 칸은 화면에 하나다 (${p.sub} / ${p.acts.join(' · ')})`);
   await t.shot(page, `202-guide-nogps-360`);
   await page.locator('.navbar input').fill('없는번호zz');
   await page.locator('.navbar .nav-form .btn').click();

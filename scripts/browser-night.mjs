@@ -425,7 +425,7 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
   await night(s6.page, 9 * HOUR);
   await s6.page.waitForTimeout(500);
   const s6a = await rec(s6.page);
-  check(s6a.box === '폰에 적지 못한 글' && /^1월 6일/.test(s6a.head) && /저장하지 못했다/.test(s6a.note) && same(s6a.raw, { '2027-01-05': '그제 줄' }),
+  check(s6a.box === '폰에 적지 못한 글' && /^1월 6일/.test(s6a.head) && /^이 폰에 (저장하지|남기지) 못했다\. .*사생활 보호 창이면 보통 창으로 다시 연다\./.test(s6a.note) && same(s6a.raw, { '2027-01-05': '그제 줄' }),
     `하루 한 줄: 폰에 적지 못한 글은 밤을 넘겨도 칸에 남고, 어느 날의 글인지 날짜로 보인다 (칸 "${s6a.box}" · 머리 "${s6a.head.slice(0, 9)}" · 알림 "${s6a.note.slice(0, 30)}")`);
   await s6.context.close();
 

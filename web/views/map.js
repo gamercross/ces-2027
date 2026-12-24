@@ -21,12 +21,13 @@ import { companyAt, introOf, stopIntro } from '../intros.js';
 import { boardText, partDash, partWidth, partsOf, rideNear, rideSpots, WAYS, wayLine, wayNames, wayOf, waySample } from '../ways.js';
 import { markLayer, placeMarks, rideLabel } from '../planmarks.js';
 import { attachImage } from '../company-image.js';
+import { whyNotSaved } from '../store.js';
 import { boothLines } from '../company-extra.js';
 import { farText, guideTo } from '../guide.js';
 import { HALL_GROUPS, shortName } from '../hallgroups.js';
 import { insideNote, otherFloors, placeTag, roomPoly, spotTag } from '../floors.js';
 import { getMarks } from '../notify.js';
-import { getEvents } from '../store.js';
+import { dropWhere, getEvents } from '../store.js';
 import { entranceOf, findWay, floorAt, makeWorld } from '../wayfind.js';
 import { cutAt, floorOn, minutesOf, noLine, progress, rideOf, stepsOf, toward } from '../wayview.js';
 import { ROUTE_CASE, roadGraph, roadPath, routeWidth } from '../routepath.js';
@@ -37,10 +38,16 @@ import { attachFeel, groundAt } from '../mapfeel.js';
 import { estimate, fmtDistance } from '../nav.js';
 import { MOTION, along, createTracker, dayKey, modeText, readTrail, rideName, trailAdd, trailRuns as runsOf, trailSummary } from '../motion.js';
 import { watchDayTurn } from '../dayturn.js';
+import { getNav, navOld, setNav } from '../store.js';
 import { textWidth, BOOTH_BOXES, BOOTH_DOTS, MAX_W, MIN_FONT, MIN_W, clip, layoutLabels, levelOf, nearPlaces, widthOf } from '../mapmath.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const FILL = { hall: T.hall, room: T.room, out: T.out, hotel: T.hotel };
+// 안내 중에 지도를 떠날 때 위치 따라가기가 켜져 있었나('on') · 사람이 껐나('off'). 앱을 새로 열면 빈다: 탭만 옮긴 것과 새로 연 것을 가른다.
+let navHeld = '';
+// 위치를 거절했나 · 브라우저가 마지막으로 알려 준 허락 상태. 탭을 옮겨 지도가 다시 서도 띠가 맞는 말을 하게 앱에 하나만 둔다.
+let gpsRefused = false;
+let gpsLast = '';
 
 function svg(tag, attrs, ...kids) {
   const node = document.createElementNS(NS, tag);
@@ -58,6 +65,8 @@ const tie = (s) => s.split(/(\S*-\S*)/).filter(Boolean).map((w) => (w.includes('
 //   held: 그 가운데 적다가 못 적어 들고 있는 점 수(0이 아니면 걸은 길 칸에 알린다) · why: 못 적은 까닭('full' 옛 길이 있다 · 'empty' 적힌 길이 없다 · 'blocked' 저장이 막혀 있다)
 //   day: 사람이 날 칩을 눌러 고른 지난 날. 비어 있으면 오늘을 따라간다. 지도를 떠나면 비운다(다시 열면 오늘, 없으면 가장 최근 날부터).
 const TRAIL_KEEP = { points: [], held: 0, why: '', day: '' };
+// 「이 폰의 내 자료 지우기」를 눌렀다(store.js의 clearMine): 들고 있던 점도 버린다.
+window.addEventListener('ces-wiped', () => { TRAIL_KEEP.points.length = 0; TRAIL_KEEP.held = 0; });
 const TRAIL_FULL = {
   full: '폰 저장 공간이 꽉 차 새로 걸은 길을 폰에 적지 못하고 있다. 못 적은 길은 앱을 닫으면 사라진다. "내 기록"에서 안 쓰는 기록을 지워 자리를 내면 못 적은 길까지 적는다. "걸은 길 지우기"를 누르면 옛 길과 못 적은 길을 지우고 그 뒤의 길부터 다시 적는다.',
   empty: '폰 저장 공간이 꽉 차 걸은 길을 폰에 적지 못하고 있다. 폰에 적힌 걸은 길이 없어서 "걸은 길 지우기"로는 자리가 나지 않는다. "내 기록"에서 안 쓰는 기록을 지워 자리를 내면 못 적은 길까지 적는다. 못 적은 길은 앱을 닫으면 사라진다.',
@@ -123,6 +132,8 @@ export async function render({ rest = [] } = {}) {
   let boothList = [];              // 부스 점 + 글자 자료
   const loaded = new Set();        // 받은 홀
   let fullDone = false;
+  let shown = false; // 이 지도가 화면에 붙은 적이 있다
+  const gone = () => shown && !mapx.isConnected; // 다른 화면으로 떠났다: 받은 자료를 셈하지 않는다
   let official = { places: {} };
   let three = null;                // 3D 지도(누를 때 불러온다)
   let boothHalls = new Set();      // 부스가 있는 장소
@@ -199,7 +210,7 @@ export async function render({ rest = [] } = {}) {
     const job = (async () => {
       const [doc] = await Promise.all([getHall(k), getOfficialSpots().then((o) => { official = o; })]);
       if (!doc) { await ensureFull(); return; }
-      if (fullDone) return;
+      if (fullDone || gone()) return;
       addRows(doc, k);
       loaded.add(k);
       rebuild(k);
@@ -212,13 +223,24 @@ export async function render({ rest = [] } = {}) {
   function ensureFull() {
     fullOnce ||= (async () => {
       const [doc, o] = await Promise.all([getExhibitors(), getOfficialSpots()]);
+      if (gone()) { fullOnce = null; return; }
       official = o;
       addRows(doc);
       fullDone = true;
       rebuild();
-    })().catch((e) => { fullOnce = null; throw e; });
+    })().catch((e) => { fullOnce = null; missed = true; throw e; });
     return fullOnce;
   }
+  // 못 받은 전시사 자료는 인터넷이 다시 이어졌다고 폰이 알릴 때 한 번 더 받는다. 끊긴 동안 되풀이해 묻지 않는다. 지도를 다시 열면 처음부터 받는다.
+  let missed = false; // 한 번 못 받았다
+  const back = async () => {
+    if (fullDone || !mapx.isConnected) { window.removeEventListener('online', back); return; }
+    if (!missed) return;
+    missed = false;
+    info ||= await getInfo().catch(() => null);
+    ensureFull().catch(() => {});
+  };
+  window.addEventListener('online', back);
   // 날 번호(1/6 → 1)를 알아야 넣은 동선을 찍는다.
   const infoReady = getInfo().then((i) => { info = i; if (getStops().length) afterData(); }).catch(() => {});
 
@@ -428,6 +450,7 @@ export async function render({ rest = [] } = {}) {
     // 그물 짓기는 한 번에 수십 ms가 든다. 첫 그림 · 첫 손짓과 겹치지 않게 브라우저가 쉴 때 짓는다.
     railLines = (m.rail || []).map((flat) => { const out = []; for (let i = 0; i + 1 < flat.length; i += 2) out.push([flat[i], flat[i + 1]]); return out; });
     const build = () => {
+      if (gone()) return;
       roadNet = roadGraph(m);
       mapx.dataset.roadnet = String(roadNet.edges.length / 2);
     };
@@ -506,6 +529,8 @@ export async function render({ rest = [] } = {}) {
 
   // 한 줄 소개(R93): 카드에서 이름 바로 아래, 무엇을 하는 곳인지 먼저 읽힌다. 소개가 없는 회사는 분야만 보인다(지어내지 않는다).
   const whatLine = (row, key) => (introOf(row[0]) ? el('p', { class: 'card-what' }, tie(introOf(row[0]))) : fieldLine([row], key));
+  // 「길 안내 시작」: 카드의 이름 · 자리 줄 바로 아래에 하나. 작은 폰 · 가장 큰 글자에서도 카드가 처음 선 높이에서 눌린다. 지도에 자리가 없는 곳에는 칸도 없다.
+  const goLine = (go) => el('div', { class: 'actions card-go' }, el('button', { class: 'btn', type: 'button', text: '길 안내 시작', onclick: go }));
 
   // 지도에 이름이 보이는 갈 곳(R86): 동선을 넣었으면 그 날(고른 날, 안 골랐으면 오늘이나 다가오는 날) 동선의 정류장만.
   // 그 날 동선이 비었으면 그 날에 넣은 관심 회사, 동선을 넣지 않은 폰이면 관심 회사 모두. 나머지는 번호와 색만 보이고, 누르면 이름이 나온다.
@@ -928,7 +953,7 @@ export async function render({ rest = [] } = {}) {
   const sheet = createSheet(mapx, {
     top: () => Math.round(finder.node.getBoundingClientRect().bottom - mapx.getBoundingClientRect().top) + 8,
     // 판 위 끝을 타는 것(단추 · 출처 줄 · 안내)은 transform으로만 따라온다. 가로 화면에서는 판이 왼쪽에 서니 타지 않는다.
-    onPlace: (px) => { const t = sideNow ? '' : `translate3d(0, ${(-px).toFixed(1)}px, 0)`; for (const n of riders) if (n) n.style.transform = t; },
+    onPlace: (px) => { tightCtls(px); const t = sideNow ? '' : `translate3d(0, ${(-px).toFixed(1)}px, 0)`; for (const n of riders) if (n) n.style.transform = t; },
     onChange: () => { coverCache = null; paintNav(); recenter(); },
     onClose: () => { finder.clear(); if (coveredFloors.size) { choosePlace(null); relayout(); } if (chosenBooth) { chosenBooth = null; chosenName = ''; routeTarget = null; drawBooths(); three?.chooseBooth(null); drawMe(); settle(); } },
   });
@@ -974,6 +999,14 @@ export async function render({ rest = [] } = {}) {
   let sideNow = false;   // 가로 화면(왼쪽 한 줄)인가. measure가 고친다
   let coverCache = null; // 가려지는 곳은 판 · 화면 크기가 바뀔 때만 다시 잰다(끄는 동안에는 재지 않는다)
   const riders = [];
+  // 판과 위 줄 사이가 좁아(작은 폰 · 큰 글자의 길 안내) 세로로 선 단추의 맨 위가 위 줄 밑으로 들어가면, 있던 단추를 옆으로 세운다(app.css의 data-tight). 4px까지는 그대로 눌려서 둔다.
+  let mapH = 0;
+  function tightCtls(px) {
+    if (!mapH) return; // 아직 화면에 붙지 않았다
+    const n = [...ctls.children].filter((b) => !b.hidden).length;
+    const tight = !sideNow && n > 1 && mapH - px - 12 - (n * 56 - 8) < TOP - 6 - 4;
+    if (tight !== (mapx.dataset.tight === '1')) { if (tight) mapx.dataset.tight = '1'; else delete mapx.dataset.tight; }
+  }
   let topBar = null; // 위의 찾기 칸 · 홀 칩 줄(아래 조립에서 채운다)
   const sideLayout = () => { try { return matchMedia('(orientation: landscape) and (max-height: 520px)').matches; } catch { return false; } };
   function cover() {
@@ -1061,6 +1094,17 @@ export async function render({ rest = [] } = {}) {
   }
   // 자리가 어디서 온 것인지 한 낱말: 정식 배치도면 받은 날과 층, 배치도에 없는 번호면 모름, 그 밖은 짐작.
   const spotChip = (spot) => (!spot ? null : spot.lost ? el('span', { class: 'tag', text: '배치도에 없는 번호 · 자리는 모름' }) : !spot.official ? el('span', { class: 'tag', text: spotTag(spot) }) : spot.floor ? el('span', { class: 'tag mint', text: `${plan.floors.get(spot.floor).ko} · 정식 배치도 ${planDay}` }) : null);
+  // ★ · 「다녀왔다」를 폰에 남기지 못했으면 누른 단추 줄 끝에 까닭을 한 줄로 말한다.
+  function saveFail(acts) {
+    acts.querySelector('.save-fail')?.remove();
+    const line = el('p', { class: 'note warn save-fail', role: 'alert', text: whyNotSaved() });
+    acts.append(line);
+    // 줄이 늘었으니 판 높이를 다시 잰다(안 재면 까닭이 아래 탭 줄에 가린다). 그래도 넘치면(작은 폰 · 큰 글자 · 반만 올라온 카드) 판을 한 단계 올리고, 남는 만큼은 속을 굴린다.
+    sheet.refit(); coverCache = null;
+    const over = () => line.getBoundingClientRect().bottom - sheet.node.getBoundingClientRect().top + 8 - sheet.height();
+    if (over() > 0) sheet.setState(sheet.kind() === 'menu' ? 'half' : 'full');
+    if (over() > 0) line.closest('.sheet-body')?.scrollBy(0, over());
+  }
   function companyCard(row, bk, place) {
     const [id, name, , country, cats, award] = row;
     const bar = bk ? bk.indexOf('|') : -1;
@@ -1077,16 +1121,18 @@ export async function render({ rest = [] } = {}) {
       interestBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
       interestBtn.classList.toggle('ghost', on);
     };
-    interestBtn.addEventListener('click', () => { toggleInterest(id); afterInterests(); paint(); });
+    interestBtn.addEventListener('click', () => { if (toggleInterest(id) === null) { saveFail(interestBtn.parentElement); return; } afterInterests(); paint(); });
     const guide = bk ? guideBlock(bk, place, spot, row) : null;
     const logoBox = el('div', { class: 'card-logo' });
     attachImage(logoBox, id, name, meta);
+    const go = bk && spot ? goLine(() => startNav(row, bk)) : null;
+    // 부스가 둘 이상인 회사는 자리마다 한 줄(눌러서 그 자리로), 하나뿐이면 한 줄. 자리마다 한 줄이면 길어서 「길 안내 시작」이 그 위에 선다(맨 윗줄들 가운데 "지금 보는 곳"으로 간다).
+    const many = boothLines(row[7], (k) => { const p = placeBy.get(k); return p ? shortName(p.ko) : ''; }, { now: bk ? row[7].find((b) => boothKey(b) === bk) : null, pick: (b) => openCompany(rows.get(id) || row, boothKey(b)) });
     const head = el('div', { class: 'card-head' },
       el('h2', { text: name }),
       whatLine(row, bk || ''),
-      // 부스가 둘 이상인 회사는 자리마다 한 줄(눌러서 그 자리로), 하나뿐이면 한 줄
-      boothLines(row[7], (k) => { const p = placeBy.get(k); return p ? shortName(p.ko) : ''; }, { now: bk ? row[7].find((b) => boothKey(b) === bk) : null, pick: (b) => openCompany(rows.get(id) || row, boothKey(b)) })
-        || el('p', { class: 'card-where' }, tie(bk ? `부스 ${code} · ${place ? shortName(place.ko) : '장소 모름'}` : '부스 미정')),
+      many ? go : el('p', { class: 'card-where' }, tie(bk ? `부스 ${code} · ${place ? shortName(place.ko) : '장소 모름'}` : '부스 미정')),
+      many || go,
       el('p', { class: 'card-tags' },
         spotChip(spot),
         award ? el('span', { class: 'tag mint', text: award & 2 ? '최고 혁신상' : '혁신상' }) : null,
@@ -1132,10 +1178,10 @@ export async function render({ rest = [] } = {}) {
   }
   const targetOf = (p) => { const b = splitBooth(p.booth); return { id: p.id, name: p.name, key: `${b.place}|${b.code}`, code: b.code, place: placeBy.get(b.place), spot: { x: p.x, z: p.z }, pin: p.stop ? p : null }; };
   function markSeen(target, on = true) {
-    if (!target.pin) { setInterests(getInterests().map((x) => (x.id === target.id ? { ...x, seen: on } : x))); return; }
+    if (!target.pin) return setInterests(getInterests().map((x) => (x.id === target.id ? { ...x, seen: on } : x)));
     const next = { ...getStopsSeen() };
     if (on) next[target.pin.stop.id] = true; else delete next[target.pin.stop.id];
-    setStopsSeen(next);
+    return setStopsSeen(next);
   }
   const whoNames = (s) => whoText(s, getStopsPeople());
   function openStop(p) {
@@ -1153,6 +1199,7 @@ export async function render({ rest = [] } = {}) {
       el('div', { class: 'card-head' }, el('h2', { text: `${p.no} · ${s.글}` }),
         what ? el('p', { class: 'card-what' }, tie(what)) : firm ? fieldLine([firm], t.key) : null,
         el('p', { class: 'card-where' }, tie([s.때, stopWhere(p)].filter(Boolean).join(' · '))),
+        placed(p) ? goLine(() => startNavTo(t)) : null,
         el('p', { class: 'card-tags' },
           s.공식 ? el('span', { class: 'tag mint', text: '공식 일정' }) : null,
           p.seen ? el('span', { class: 'tag', text: '다녀옴' }) : null,
@@ -1163,13 +1210,20 @@ export async function render({ rest = [] } = {}) {
       s.더 ? el('p', { class: 'note' }, tie(s.더)) : null,
       fullDone && (p.rough || p.given) ? el('p', { class: 'note', text: `이 부스 번호가 자료에 없어 ${p.given ? '파일에 적힌 자리' : '홀 가운데'}에 찍었다.` }) : null,
       el('div', { class: 'actions' },
-        placed(p) ? el('button', { class: 'btn', type: 'button', text: '길 안내 시작', onclick: () => startNavTo(t) }) : null,
         maps ? out(maps, '구글맵 길찾기', 'btn ghost') : null,
         has ? el('button', { class: 'btn ghost', type: 'button', text: '이 부스의 회사', onclick: () => pickBooth(t.key) }) : null,
-        el('button', { class: 'btn ghost', type: 'button', text: p.seen ? '안 간 곳으로' : '다녀왔다', onclick: () => { markSeen(t, !p.seen); sheet.close(); afterInterests(); } }))), 'half');
+        el('button', { class: 'btn ghost', type: 'button', text: p.seen ? '안 간 곳으로' : '다녀왔다', onclick: (ev) => { if (!(p.seen ? markSeen(t, false) : beenTo(t))) { saveFail(ev.currentTarget.parentElement); return; } sheet.close(); afterInterests(); } }))), 'half');
     if (placed(p)) { const r = s.부스 ? 80 : 180; if (in3d()) goBox([p.x - r, p.z - r, p.x + r, p.z + r]); else flyTo(p.x, p.z, r * 1.75); }
     drawBooths();
     drawMe();
+  }
+  // 「다녀왔다」: 길 안내의 단추와 차례 카드의 단추가 같이 쓴다. 안내하던 곳이면 안내도 끝낸다(남긴 칸도 지운다). 다른 곳이면 안내는 그대로다.
+  // 회사 카드에서 켠 안내는 차례의 줄과 id가 달라 부스로도 견준다. 차례의 줄끼리는 한 부스를 같이 써도 다른 곳이다.
+  const guiding = (t) => !!nav && (nav.id === t.id || (!(nav.pin && t.pin) && !!t.code && nav.key === t.key));
+  function beenTo(target) {
+    if (markSeen(target) === false) return false; // 폰에 남기지 못했으면 안내도 그대로 둔다
+    if (guiding(target)) { dropPicks(); lastSeen = endOf(target); endNav(); }
+    return true;
   }
   // 판의 차례: 고른 날, 안 골랐으면 오늘, 오늘 것이 없으면 다가오는 첫 날(다 지났으면 마지막 날).
   const stopsPart = el('section', { class: 'sheet-part stops-part', hidden: true });
@@ -1264,7 +1318,6 @@ export async function render({ rest = [] } = {}) {
       el('p', { class: 'label', text: '여기까지 길' }),
       el('p', { class: 'note' }, tie(g.lines[0])),
       el('div', { class: 'actions' },
-        spot && row ? el('button', { class: 'btn', type: 'button', text: '길 안내 시작', onclick: () => startNav(row, key) }) : null,
         spot && place && (g.kind === 'same-place' || sameHall) && g.kind !== 'other-campus' ? el('button', { class: 'btn', type: 'button', text: at ? '내 자리에서 길 보기' : '홀 입구에서 길 보기', onclick: async () => {
           routeTarget = key;
           drawMe();
@@ -1520,7 +1573,7 @@ export async function render({ rest = [] } = {}) {
     if (compass.hidden !== hide) { compass.hidden = hide; if (in3d()) three?.redraw(); }
     needle.setAttribute('transform', `rotate(${(c.rot * 180 / Math.PI).toFixed(1)} 12 12)`);
   };
-  const locate = el('button', { class: 'ctl', type: 'button', 'aria-label': '내 위치', onclick: () => { navFollow = true; if (nav) navView(); else findMe(); } }, (() => { const s = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); s.append(svg('circle', { cx: 12, cy: 12, r: 3.5 }), svg('path', { d: 'M12 3v3M12 18v3M3 12h3M18 12h3' })); return s; })());
+  const locate = el('button', { class: 'ctl', type: 'button', 'aria-label': '내 위치', onclick: () => { navFollow = true; if (nav) navView(); if (!nav || !following) findMe(); } }, (() => { const s = svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }); s.append(svg('circle', { cx: 12, cy: 12, r: 3.5 }), svg('path', { d: 'M12 3v3M12 18v3M3 12h3M18 12h3' })); return s; })());
 
   // ---- 위: 찾기 칸 · 홀 바로 가기
   const finder = findBox({
@@ -1669,6 +1722,8 @@ export async function render({ rest = [] } = {}) {
   let acceptedFix = null;
   // 위치를 받는 일의 지금 상태(받는 중 · 거부 · 못 받음 · 흔들림). 길 안내 띠에도 같은 말을 보인다.
   let gpsNote = '';
+  const ASK_GPS = '「내 위치」를 누르면 따라간다'; // 눕힌 폰의 가장 큰 글자에서 한 줄에 서는 길이다. 두 줄이 되면 아래 단추가 탭 줄에 가린다
+  const OFF_GPS = '위치를 껐다. 「내 위치」로 켠다';
   const gpsSay = (text) => { whereNote.textContent = text; gpsNote = text; if (nav) paintNav(); };
   // walk: 따라가기에서 온 위치({ seconds: 옮겨 가는 시간, first: 켜고 처음, road: 길을 따라 }). 튄 값 · 나쁜 정확도는 가르기(tracker)가 이미 걸렀다.
   function useFix(lat, lng, accuracy, following, walk = null) {
@@ -1688,6 +1743,7 @@ export async function render({ rest = [] } = {}) {
     const where = { by: 'gps', lat, lng, accuracy: Math.round(accuracy), campus: area ? area.c : near.k, inside: near.inside, meters: Math.round(near.meters), area: area ? { ko: area.ko, places: area.places, meters: Math.round(area.meters) } : null, at: Date.now(), ...(walk ? { follow: true } : {}) };
     const before = meShown;
     setWhere(where);
+    paintClear();
     acceptedFix = { lat, lng, accuracy, at: now };
     whereNote.textContent = !near.inside ? '캠퍼스 밖이다. 현장에 가면 다시 누른다.'
       : area ? 'GPS로 본 홀 · 건물은 짐작이다 (자리가 어림값이고 실내에서는 GPS가 흔들린다). 홀 안에서는 가까운 부스 번호를 적는다.'
@@ -1725,16 +1781,19 @@ export async function render({ rest = [] } = {}) {
     return true;
   }
   // 위치를 못 쓸 때(허락하지 않았거나 브라우저가 위치를 주지 않을 때)의 한 줄. 길 안내 판은 이때 부스 번호 칸을 바로 보인다.
-  const NO_GPS = '위치를 못 쓴다. 가까운 부스 번호를 적는다.';
+  const NO_GPS = '위치를 못 쓴다. 부스 번호 적기';
   const noGps = () => { gpsSay(NO_GPS); };
   const gpsError = (error) => {
+    if (error?.code === 1) refuseGps();
     gpsSay(error?.code === 1 ? NO_GPS : '위치를 받지 못했다. 다시 누르거나 부스 번호로 맞춘다.');
   };
   // 내 위치를 한 번 받는다. 판 속의 "GPS로 찾기"와 오른쪽 아래 "내 위치" 단추가 같이 쓴다(판 속 단추는 판이 접혀 있으면 잠겨 있다).
+  // 안내 중에 따라가기가 꺼져 있으면 한 번 받는 대신 다시 켠다.
   function findMe() {
     if (!('geolocation' in navigator)) return noGps();
+    if (nav && !following) return followNav(true);
     gpsSay('위치를 받는 중이다. 위치를 묻는 창이 뜨면 허락한다.');
-    navigator.geolocation.getCurrentPosition((pos) => useFix(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, false),
+    navigator.geolocation.getCurrentPosition((pos) => { gpsRefused = false; useFix(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, false); },
       gpsError, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
   }
   const gpsButton = el('button', { class: 'btn', type: 'button', text: 'GPS로 찾기', onclick: findMe });
@@ -1761,7 +1820,7 @@ export async function render({ rest = [] } = {}) {
   const followBooth = el('button', { type: 'button', text: '부스 번호 적기', hidden: true });
   const followBar = el('div', { class: 'map-follow', hidden: true }, followSay, followBooth, followOff);
   credit.before(followBar);
-  followOff.addEventListener('click', () => stopFollow('따라가기를 껐다.'));
+  followOff.addEventListener('click', () => followQuit());
   followBooth.addEventListener('click', () => { if (sheet.kind() !== 'menu') sheet.close(); sheet.setState('full'); boothInput.focus(); });
   // 「나」의 모습을 정한다. rough면 정확도가 나빠 자리를 옮기지 않는 중이다.
   function paintMode(mode, rough, ride = '') {
@@ -1923,6 +1982,8 @@ export async function render({ rest = [] } = {}) {
   }
   let clearArmed = 0;
   let clearDays = 0; // 길이 남은 날 수(지우기 단추와 묻는 글에 적는다)
+  // 길이 없어도 마지막 위치가 남아 있으면 지울 것이 있다.
+  function paintClear() { trailClear.hidden = !Object.keys(trail.days).length && !getWhere(); }
   function paintTrail() {
     const { key, keys, now, today, list } = trailDay();
     const sum = trailSummary(list);
@@ -1936,7 +1997,7 @@ export async function render({ rest = [] } = {}) {
     trailButton.hidden = sum.n < 2;
     trailButton.textContent = `${today || !key ? '오늘 걸은 길' : `${day} 걸은 길`} ${showTrail ? '숨기기' : '보기'}`;
     trailButton.setAttribute('aria-pressed', showTrail ? 'true' : 'false');
-    trailClear.hidden = !Object.keys(trail.days).length;
+    paintClear();
     // 지우기는 고른 날만이 아니라 남은 날을 모두 지운다. 날이 둘 넘으면 단추가 며칠 치인지 말한다(날을 골라 보는 중에 그 하루만 지우는 줄 알고 누르지 않게).
     clearDays = keys.length;
     if (!clearArmed) trailClear.textContent = clearDays > 1 ? `걸은 길 지우기 · ${clearDays}일 치 모두` : '걸은 길 지우기';
@@ -1957,14 +2018,20 @@ export async function render({ rest = [] } = {}) {
     }
     clearTimeout(clearArmed);
     clearArmed = 0;
+    const walked = clearDays > 0;
     trail = { days: {}, cleared: Date.now() }; // 지운 때를 남긴다: 다른 지도가 그 전에 받아 둔 점을 뒤늦게 적지 못한다
     trailNew.length = 0;
     TRAIL_KEEP.held = 0;
     save('trail.v1', trail);
     showTrail = false;
     paintTrail();
+    // 마지막 위치도 같이 지운다. 옮겨 가던 「나」도 멈춘다(안 멈추면 지운 자리가 화면에 남는다).
+    if (meMove) { cancelAnimationFrame(meMove.raf); meMove = null; three?.moveMe(null); }
+    acceptedFix = null;
+    if (dropWhere()) whereNote.textContent = `마지막 위치${walked ? '도' : '를'} 지웠다.${following ? ' 따라가기가 켜져 있어 새 위치는 다시 남는다.' : ''}`;
+    paintClear();
     drawMe();
-    trailText.textContent = '걸은 길을 지웠다.';
+    if (walked) trailText.textContent = '걸은 길을 지웠다.';
   });
   function stopFollow(note) {
     if (watchId != null) navigator.geolocation.clearWatch(watchId);
@@ -2022,10 +2089,11 @@ export async function render({ rest = [] } = {}) {
       // 지도를 떠났으면 멈춘다.
       if (!frame.isConnected) { stopFollow(); return; }
       if (document.hidden || !following) return; // 끈 뒤에 늦게 온 위치는 받지 않는다
+      gpsRefused = false;
       followFix(pos);
     }, (error) => {
       // 권한을 거부했을 때만 끈다. 잠깐 못 받은 것(실내 · 터널)은 계속 기다린다.
-      if (error?.code === 1) { stopFollow(); gpsSay(NO_GPS); }
+      if (error?.code === 1) { stopFollow(); refuseGps(); gpsSay(NO_GPS); }
       else gpsSay('위치를 잠깐 받지 못했다. 계속 기다린다. 급하면 부스 번호로 맞춘다.');
     }, { enableHighAccuracy: true, maximumAge: FOLLOW_EVERY, timeout: 60000 });
   }
@@ -2044,9 +2112,29 @@ export async function render({ rest = [] } = {}) {
     paintMode('unknown', false);
     watchFollow();
   }
-  followButton.addEventListener('click', () => (following ? stopFollow('따라가기를 껐다.') : startFollow()));
+  followButton.addEventListener('click', () => (following ? followQuit() : nav ? followNav(true) : startFollow()));
+  // 사람이 껐다. 안내 중이면 껐다는 것을 안내와 같이 남긴다: 다른 탭에 갔다 오거나 앱을 새로 열어도 저절로 켜지지 않는다(R83).
+  function followQuit() {
+    stopFollow('따라가기를 껐다.');
+    if (!nav) return;
+    nav.off = true;
+    gpsNote = OFF_GPS;
+    markNav();
+    paintNav();
+  }
+  // 안내가 따라가기를 켠다. pressed: 안내 중에 사람이 위치 단추를 눌렀다(껐던 것을 푼다).
+  function followNav(pressed = false) {
+    if (!('geolocation' in navigator)) return noGps();
+    navOwnsFollow = true;
+    startFollow();
+    gpsNote = myPoint(getWhere()) ? '' : '위치를 받는 중이다. 위치를 묻는 창이 뜨면 허락한다.';
+    if (!pressed) return;
+    if (nav.off) { nav.off = false; markNav(); }
+    paintNav();
+  }
   // 화면이 뒤로 가면 위치 감시를 멈추고, 돌아오면 새 감시를 건다.
   document.addEventListener('visibilitychange', () => {
+    if (nav && !navLeft && (navGone() || (!document.hidden && navOld(navAt)))) endNav(); else if (document.hidden) keepNav();
     if (document.hidden) {
       if (watchId != null) navigator.geolocation.clearWatch(watchId);
       watchId = null;
@@ -2054,13 +2142,16 @@ export async function render({ rest = [] } = {}) {
     } else if (following) {
       whereNote.textContent = '돌아왔다. 다시 따라간다. 뒤에 있던 동안의 길은 모른다.';
       watchFollow();
-    }
+    } else if (nav && !navLeft) askGps(); // 폰 설정에서 허락을 바꾸고 돌아왔을 수 있다: 띠의 말만 맞춘다
   });
   window.addEventListener('pagehide', saveTrail);
   // 주소가 바뀌면 이 지도는 떠나거나 다시 그려진다(앱은 주소가 바뀔 때마다 화면을 새로 그린다). 어느 쪽이든 바로 멈추고 걸은 길을 적는다:
   // 다음 위치가 올 때까지 옛 지켜보기를 살려 두면, 그 사이에 새 지도에서 지운 길을 옛 지도가 다시 적는다.
   // 못 적은 점은 TRAIL_KEEP에 남아 다음 지도가 이어받는다. 지도를 떠나는 것이면 보던 날을 비운다(다시 열면 오늘부터).
   window.addEventListener('hashchange', () => {
+    keepNav();
+    if (nav && !navLeft) navHeld = following ? 'on' : nav.off ? 'off' : '';
+    navLeft = true;
     if (following || watchId != null) stopFollow(); else saveTrail();
     if (!/^#\/map(\/|$)/.test(location.hash)) TRAIL_KEEP.day = '';
   });
@@ -2075,6 +2166,7 @@ export async function render({ rest = [] } = {}) {
     if (!hit) return { hit: null, note: '그 부스를 찾지 못했다. 번호를 다시 본다.' };
     const from = meShown || myPoint(getWhere());
     setWhere({ by: 'booth', campus: placeBy.get(hit.place)?.c, place: hit.place, code: hit.code, x: hit.x, z: hit.z, at: Date.now() });
+    paintClear();
     return { hit, from, note: exact.length > 1 ? `같은 이름의 부스가 ${exact.length}곳 있어 첫 곳으로 맞췄다.` : exact.length ? (hit.official ? '부스 번호로 맞췄다. 자리는 정식 배치도의 것이다.' : '부스 번호로 맞췄다. 자리는 짐작이다.') : `그 번호는 자료에 없어 가장 가까운 ${hit.code}로 맞췄다.` };
   }
   // 숫자 부스 번호가 어느 홀의 것인가(공식 번호 범위). 범위 밖이거나 숫자가 아니면 null.
@@ -2175,7 +2267,7 @@ export async function render({ rest = [] } = {}) {
     trailDays,
     trailFull,
     el('div', { class: 'actions' }, trailButton, trailClear),
-    el('p', { class: 'note', text: `걸은 길은 ${MOTION.TRAIL_DAYS}일 동안 남는다. 더 오래된 길은 새로 걸을 때 지워진다.` }),
+    el('p', { class: 'note', text: `걸은 길은 ${MOTION.TRAIL_DAYS}일 동안 남는다. 더 오래된 길은 새로 걸을 때 지워진다. 「걸은 길 지우기」는 마지막 위치도 지운다.` }),
     el('p', { class: 'note', text: '위치와 걸은 길은 이 폰 안에서만 쓴다. 홀 안은 부스 번호로 맞춘다.' }));
 
 
@@ -2249,11 +2341,50 @@ export async function render({ rest = [] } = {}) {
     wayPart.replaceChildren(el('h2', { text: '가는 길' }), el('p', { class: 'note' }, tie(`${start} 약 ${fmtDistance(nav.way.meters - nav.gone)}${nav.way.rough > 1 ? ' · 점선은 대략이다. 부스 번호 표지판을 같이 본다' : ''}${endOf(nav).lost ? ' · 이 번호는 배치도에 없어 자리를 모른다' : ''}`)),
       el('ol', { class: 'way-steps' }, steps.map((x) => el('li', { 'data-k': x.k }, tie(x.line)))));
   }
-  async function startNav(row, key) {
+  async function startNav(row, key, how) {
     const spot = spots.get(key);
     if (!row || !spot) return;
     const bar = key.indexOf('|');
-    await startNavTo({ id: row[0], name: row[1], key, code: key.slice(bar + 1), place: placeBy.get(key.slice(0, bar)), spot });
+    await startNavTo({ id: row[0], name: row[1], key, code: key.slice(bar + 1), place: placeBy.get(key.slice(0, bar)), spot }, how);
+  }
+  // 안내를 마지막으로 본 때. 화면을 끄거나 다른 화면으로 갈 때 적고, 돌아왔을 때 오래됐으면(NAV_KEEP) 끝낸다.
+  let navAt = 0;
+  let navLeft = false; // 이 지도를 떠났다: 떠난 지도는 남긴 칸을 다시 건드리지 않는다
+  // 창이 둘일 수 있다: 남긴 칸이 이 창이 적은 것(navMark) 그대로일 때만 다시 적는다. 다른 창에서 끝낸 안내를 되살리거나 새로 가는 곳을 덮지 않는다.
+  let navMark = '';
+  const navSlot = () => { const v = load('nav.v1', null); return v ? JSON.stringify(v) : ''; };
+  const navSame = () => { const v = load('nav.v1', null); return !!v && v.id === nav.id && v.key === nav.key; };
+  const writeNav = () => { navAt = Date.now(); navMark = setNav(nav) ? navSlot() : ''; };
+  const keepNav = () => { if (nav && !navLeft) { navAt = Date.now(); if (navSlot() === navMark) writeNav(); } };
+  const markNav = () => { if (navSlot() === navMark || navSame()) writeNav(); }; // 따라가기를 끄거나 켰다: 같은 곳이면 다른 창이 적은 칸에도 남긴다
+  // 다른 창에서 안내를 끝냈거나 이 폰의 내 자료를 지웠다: 적어 둔 칸이 없어졌다. 그러면 이 창의 안내도 끝낸다. 걸은 길만 지운 것이면 칸이 그대로라 이어진다. 처음부터 못 적은 폰에서는 끝내지 않는다.
+  const navGone = () => !!navMark && !navSlot();
+  // 따라가지 않는 동안 띠가 할 말: 거절했으면 못 쓴다는 말, 껐으면 껐다는 말, 아니면 단추를 누르라는 말.
+  const gpsWord = () => (gpsRefused ? NO_GPS : nav.off ? OFF_GPS : ASK_GPS);
+  // 위치 허락의 상태('granted' · 'prompt' · 'denied', 알 수 없으면 '')를 묻고, 바뀌면 띠의 말을 맞춘다. 여기서 따라가기를 켜지는 않는다.
+  let gpsPermit = null;
+  async function askGps() {
+    try {
+      const status = await navigator.permissions.query({ name: 'geolocation' });
+      if (!gpsPermit) { gpsPermit = status; status.addEventListener?.('change', () => hearGps(status.state)); }
+      return hearGps(status.state);
+    } catch { return ''; }
+  }
+  // 거절이 풀렸다고 보는 것은 상태가 달라졌을 때뿐이다: 폰 전체의 위치가 꺼져 있으면 허락한 채로도 거절이 온다.
+  function hearGps(state) {
+    if (state === 'denied') gpsRefused = true; else if (gpsLast && state !== gpsLast) gpsRefused = false;
+    gpsLast = state;
+    if (nav && !navLeft && !following && [ASK_GPS, OFF_GPS, NO_GPS].includes(gpsNote) && gpsNote !== gpsWord()) { gpsNote = gpsWord(); paintNav(); }
+    return state;
+  }
+  const refuseGps = () => { gpsRefused = true; askGps(); };
+  // 다른 화면에 갔다 왔다: 남겨 둔 곳으로 안내를 잇는다. 다른 카드나 날을 짚어 온 주소면 그것을 덮지 않고 아래 띠에서만 잇는다(quiet).
+  function resumeNav() {
+    const kept = getNav();
+    if (!kept || nav || !mapx.isConnected) return;
+    const quiet = sheet.kind() !== 'menu' || rest.length > 0;
+    const p = pins.find((q) => q.id === kept.id), t = p && placed(p) ? targetOf(p) : null;
+    if (t && (t.pin || t.key === kept.key)) startNavTo(t, { back: true, quiet, off: kept.off === true }); else startNav(rows.get(kept.id), kept.key, { back: true, quiet, off: kept.off === true });
   }
   // 안내하는 곳 다음 차례(같은 날, 아직 안 간 곳, 고른 사람이 있으면 그 사람의 것에서). 없으면 null.
   function afterNav() {
@@ -2262,26 +2393,44 @@ export async function render({ rest = [] } = {}) {
     const list = pins.filter((p) => p.day === now.day && placed(p));
     return list.slice(list.indexOf(now) + 1).find((p) => !p.seen && mine(p)) || null;
   }
-  async function startNavTo(target) {
-    sheet.close();
-    nav = { ...target, prev: target.prev || null, on: null, since: Date.now() };
+  async function startNavTo(target, { back = false, quiet = false, off = false, cold = false } = {}) {
+    if (navLeft) return; // 자료를 받는 사이에 이 지도를 떠났다
+    if (!back) {
+      sheet.close();
+      // 카드나 길 안내 주소(#/map/at/… · #/map/go/…)로 와서 안내를 켰으면 주소를 지도로 바꿔 둔다: 다른 탭에 갔다가 「뒤로」 오면 그 카드가 다시 덮거나 처음 곳으로 안내가 새로 켜지지 않고, 하던 안내가 보인다.
+      if (rest.length) history.replaceState(history.state, '', `${location.pathname}${location.search}#/map`);
+    }
+    // 사람이 끈 따라가기는 이을 때도 「다음」으로 넘어갈 때도 끈 채로 둔다. 새로 누른 「길 안내 시작」은 다시 켠다.
+    const quit = back ? !following && (off || navHeld === 'off') : !!(target.prev && nav?.off);
+    const goOn = back ? navHeld === 'on' : !cold;
+    nav = { ...target, prev: target.prev || null, on: null, since: Date.now(), off: quit };
+    writeNav();
     if (nav.prev) dropPicks();
-    chosenBooth = spots.has(target.key) ? target.key : null;
-    if (chosenBooth) showFloorOf(chosenBooth);
-    nav.floors = !!F; // 길을 찾으면 걷기 시작하는 층부터 켠다(showWayFloors)
-    routeTarget = null;
-    navFollow = true;
+    if (!quiet) {
+      chosenBooth = spots.has(target.key) ? target.key : null;
+      if (chosenBooth) showFloorOf(chosenBooth);
+      nav.floors = !!F; // 길을 찾으면 걷기 시작하는 층부터 켠다(showWayFloors)
+      routeTarget = null;
+    }
+    navFollow = !quiet;
     if (F) { mapx.dataset.nav = '1'; measure(); } // 안내 중에는 층 줄 아래의 설명과 날 띠를 접어 길이 보일 자리를 남긴다(app.css)
     three?.chooseBooth(chosenBooth);
     // 걸을 때 따라오게 위치를 받는다 (안내를 끝내면 같이 끈다).
-    if (!following && 'geolocation' in navigator) { navOwnsFollow = true; startFollow(); }
     // 내 자리를 아직 모르면 띠가 "받는 중"부터 말한다(첫 위치가 오면 바뀐다).
-    if (!myPoint(getWhere())) gpsNote = 'geolocation' in navigator ? '위치를 받는 중이다. 위치를 묻는 창이 뜨면 허락한다.' : NO_GPS;
+    // 앱을 새로 열어 잇는 때는 누른 것이 없다: 위치 허락이 이미 난 것이 확실할 때만 켜고, 아니면 띠가 위치 단추를 누르라고 말한다.
+    if (!('geolocation' in navigator)) { if (!myPoint(getWhere())) gpsNote = NO_GPS; }
+    else if (quit) { gpsNote = gpsWord(); askGps(); }
+    else if (!following && goOn) followNav();
+    else if (!following) {
+      gpsNote = gpsWord();
+      const mine = nav;
+      askGps().then((state) => { if (state === 'granted' && nav === mine && !navLeft && !following && !nav.off && mapx.isConnected) { followNav(); paintNav(); } });
+    } else if (!myPoint(getWhere())) gpsNote = '위치를 받는 중이다. 위치를 묻는 창이 뜨면 허락한다.';
     navKey = '';
     drawMe();
     showWayFloors();
     drawBooths();
-    navView();
+    if (!quiet) navView();
   }
   // 안내를 시작할 때 한 번: 길이 지나는 건물마다 처음 들어서는 층을 켠다. 걷는 동안에는 저절로 바꾸지 않는다(「↑ 2층」에서 사람이 층을 누른다).
   function showWayFloors() {
@@ -2293,7 +2442,9 @@ export async function render({ rest = [] } = {}) {
     if (turned) afterFloor();
   }
   function endNav() {
+    if (nav && (!navSlot() || navSame())) setNav(null); // 다른 창이 새로 가는 곳은 지우지 않는다
     nav = null;
+    navHeld = '';
     routeTarget = null;
     chosenBooth = null;
     navKey = '';
@@ -2320,6 +2471,12 @@ export async function render({ rest = [] } = {}) {
   let navKey = '';
   let navShown = null; // 아래 띠가 이미 말하고 있는 것: 「갈래:곳」(안내 중 · 다음 갈 곳)
   let navMaps = null; // 판에 구글맵 단추가 서 있는 회사(없으면 null)
+  // 띠의 글 줄. 「내 위치」 앞에 지도 위 단추의 그림을 그대로 세운다: 그 단추에는 글자가 없다. 그림은 읽어 주지 않는다(aria-hidden).
+  function subLine(text) {
+    const name = '「내 위치」', [before, after] = text.split(name);
+    if (after == null) return el('span', { class: 'nav-sub', text });
+    return el('span', { class: 'nav-sub' }, before, el('span', { class: 'nav-aim' }, locate.querySelector('svg').cloneNode(true), name), after);
+  }
   function paintNav() {
     // 카드가 올라와 있으면 판의 머리 줄(다음 갈 곳 · 길 안내)은 쉰다.
     if (sheet.kind() !== 'menu') { navKey = ''; navMaps = null; boothForm.hidden = false; return; }
@@ -2356,18 +2513,20 @@ export async function render({ rest = [] } = {}) {
     // 끝이 모르는 사이면 「…m 앞 · 도착」이라고 하지 않는다
     const step = blind ? '길을 모른다. 안내판을 본다' : !ahead ? '' : ahead.k === 'end' && nav.way.legs.at(-1).kind === 'gap' ? '길을 모른다. 안내판을 본다' : nav.kind === 'me' ? `${fmtDistance(ahead.s - nav.gone)} 앞 · ${ahead.text}` : `${nav.prev ? '앞 곳' : '입구'}에서 약 ${fmtDistance(nav.way.meters)} · ${loop ? '루프를 탄다. 걸으면' : '걸어서'} ${minutesOf(nav.way.meters, nav.way.floors)}분`;
     const guess = kind === 'nav' && !est?.arrived ? floorGuess() : '';
+    // 앞에 받은 자리로 잰 거리다. 이제 따라가지 않는다는 말이 먼저다
+    const lead = est && kind === 'nav' ? { [ASK_GPS]: ASK_GPS, [OFF_GPS]: '위치를 껐다', [NO_GPS]: '위치를 못 쓴다' }[gpsNote] : '';
+    if (lead) sub = `${lead} · ${sub}`;
     const then = kind === 'nav' ? afterNav() : null;
     const key = [kind, target.id, sub, step, guess, then?.id].join('|');
     if (key === navKey && !navbar.hidden) return;
     navKey = key;
-    const seen = () => { dropPicks(); lastSeen = endOf(target); markSeen(target); endNav(); afterInterests(); };
     // 판 안에 다음에 누를 것(2026-11-24, 편의성 점검 6절 2 · 4번). 검정 단추는 판에 하나다.
     //   내 자리를 모를 때(위치를 못 쓰거나 아직 못 받았을 때): "가까운 부스 번호" 칸 + 맞추기
     //   다른 캠퍼스: "구글맵으로 가기" + 글자 단추 "셔틀 보기"
     const needBooth = kind === 'nav' && !est && !outside;
     const far = kind === 'nav' && !!est && !est.arrived && !est.sameCampus;
     const farRoute = kind === 'nav' && (outside || far) ? (target.pin ? stopMaps(target.pin) : target.place ? mapsLink(places, target.place, 'directions') : null) : null;
-    navHead.replaceChildren(el('b', { text: kind === 'nav' ? `→ ${target.name}` : `다음 갈 곳 · ${target.name}` }), el('span', { class: 'nav-sub', text: sub }), ...(step ? [el('span', { class: 'nav-step', text: step })] : []), ...(guess ? [el('span', { class: 'nav-floor', text: guess })] : []));
+    navHead.replaceChildren(el('b', { text: kind === 'nav' ? `→ ${target.name}` : `다음 갈 곳 · ${target.name}` }), subLine(sub), ...(step ? [el('span', { class: 'nav-step', text: step })] : []), ...(guess ? [el('span', { class: 'nav-floor', text: guess })] : []));
     navForm.hidden = !needBooth;
     // 같은 칸을 두 곳에 두지 않는다: 판에 칸이 있는 동안 아래 "내 위치" 묶음의 칸은 숨긴다. 판의 구글맵도 아래 묶음의 것과 겹치지 않게 한다(drawMe).
     boothForm.hidden = needBooth;
@@ -2377,7 +2536,7 @@ export async function render({ rest = [] } = {}) {
       kind === 'next' ? el('button', { class: 'btn', type: 'button', text: '길 안내', onclick: () => startNavTo(target) }) : null,
       kind === 'nav' && outside ? el('button', { class: 'btn ghost', type: 'button', text: '다시 잡기', onclick: () => findMe() }) : null,
       farRoute ? out(farRoute, far ? '구글맵으로 가기' : '구글맵', 'btn') : null,
-      kind === 'nav' && est?.arrived ? el('button', { class: 'btn', type: 'button', text: '다녀왔다', onclick: seen }) : null,
+      kind === 'nav' && est?.arrived ? el('button', { class: 'btn', type: 'button', text: '다녀왔다', onclick: () => { if (!beenTo(target)) { saveFail(navActs); return; } afterInterests(); } }) : null,
       then ? el('button', { class: 'btn ghost', type: 'button', text: '다음', 'aria-label': `다음 곳으로: ${then.name}`, onclick: () => startNavTo({ ...targetOf(then), prev: target }) }) : null,
       kind === 'nav' ? el('button', { class: 'btn ghost', type: 'button', text: '끝내기', onclick: endNav }) : null].filter(Boolean));
     navbar.dataset.kind = kind;
@@ -2637,6 +2796,7 @@ export async function render({ rest = [] } = {}) {
     sideNow = sideLayout();
     mapx.style.setProperty('--bar-h', `${barH}px`);
     TOP = topBar.offsetTop + topBar.offsetHeight + 6;
+    mapH = mapx.clientHeight;
     mapx.dispatchEvent(new Event('resize-sheet'));
     coverCache = null;
   };
@@ -2693,6 +2853,7 @@ export async function render({ rest = [] } = {}) {
 
   // 화면에 붙은 뒤에야 크기를 알 수 있다.
   requestAnimationFrame(() => {
+    shown = true;
     measure();
     sheet.setState('closed', { quiet: true });
     paintNav();
@@ -2702,13 +2863,13 @@ export async function render({ rest = [] } = {}) {
     settle();
     // 3D로 열 폰이면 2D 그림을 보이지 않게 둔 채 3D를 불러 바꾼다(2D가 잠깐 비쳤다 바뀌지 않게). 못 열면 2D가 그대로 보인다.
     if (startIn3d()) { board.style.visibility = 'hidden'; mode(true, { first: true }); } else mapx.dataset.mode = '2d';
-    const idle = window.requestIdleCallback || ((f) => setTimeout(f, 300));
-    // 관심 회사가 있으면 번호 점을 그리려고 전체 자료를 첫 그림 뒤에 받는다.
-    if (getInterests().length || getStops().length) idle(() => { ensureFull().catch(() => {}); });
+    // 관심 회사가 있으면 번호 점을 그리려고 전체 자료를 첫 그림 뒤에 받는다. 브라우저가 빈 틈을 알려 주지 않아도 기한(idleDo)이 되면 받는다.
+    if (getInterests().length || getStops().length) idleDo(() => { if (!gone()) ensureFull().catch(() => {}); });
     // 다른 화면의 "지도" 단추로 왔으면 그 회사로 간다.
     if (rest[0] === 'at' && rest[1]) ensureFull().then(() => { const row = rows.get(rest[1]); const want = rest[2] ? decodeURIComponent(rest[2]) : null; openCompany(row, row && want && row[7].some((b) => boothKey(b) === want) ? want : undefined); }).catch(() => {});
     if (dayFocus != null) infoReady.then(() => (stopKeys().includes(dayFocus) ? openDay(dayFocus, rest[2]) : ensureFull().then(async () => { info ||= await getInfo().catch(() => null); const list = pins.filter((p) => p.day === dayFocus); paintDayBar(); drawPins(); if (list.length) goBox(pad(bbox(list.map((p) => [p.x, p.z])), 110)); }))).catch(() => {});
-    if (rest[0] === 'go' && rest[1]) ensureFull().then(() => { const row = rows.get(rest[1]); const b = row?.[7]?.[0]; if (row && b) startNav(row, boothKey(b)); }).catch(() => {});
+    if (rest[0] === 'go' && rest[1]) ensureFull().then(() => { const row = rows.get(rest[1]); const b = row?.[7]?.[0]; if (row && b) startNav(row, boothKey(b), { cold: navigator.userActivation?.hasBeenActive === false }); }).catch(() => {}); // cold: 아무것도 누르지 않고 주소로 바로 열었다
+    else if (getNav()) ensureFull().catch(() => {}).then(resumeNav);
   });
   page.mapApi = {
     board, mapx, sheet, L, places, pad, bounds,

@@ -1,0 +1,394 @@
+// 내 자료를 폰 주인이 보고 · 꺼내고 · 지우고 · 되돌리는 길을 본다 (R52 · R75 · R79 · R81 · R83).
+//   1. 앞 판이 남긴 자료(일기 · 사진 · 하루 한 줄 · 만난 사람)가 내 기록에 그대로 열리고, 열기만 해서는 한 글자도 바뀌지 않는다.
+//   2. 만난 사람: 최근 세 명 먼저, 누르면 전부. 카드에서 두 번 눌러 한 사람만 지운다.
+//   3. "파일로 받기"에 만난 사람 · 고른 회사 · 동선 · 다녀온 표시가 폰에 적힌 그대로 든다. 연락처가 든다는 말이 단추 곁에 있다.
+//   4. "이 폰의 내 자료 지우기": 무엇이 지워지는지 먼저 보이고, 한 번 · 손가락이 튄 두 번으로는 안 지워지며, 지운 뒤 남는 것은 지운 때 하나다. 파일에 안 드는 것도 있는 것만 말한다. 지도가 들고 있던 걸은 길도 되살아나지 않는다.
+//   5. 「걸은 길 지우기」는 마지막 위치도 지운다(위치만 있어도 보인다). 창이 둘이어도 지운 길이 되살아나지 않는다.   6. 링크로 들어온 명함 · ★는 「되돌리기」 한 번으로 앞의 것이 된다.
+//   7. 2 ~ 4와 6은 인터넷을 끊고도 된다.   8. 360 · 390px, 글자 가장 크게에서 옆으로 밀리지 않는다.
+// 사람 · 주소 · 동선은 모두 지어낸 것이다.
+// 쓰는 법: node scripts/browser-mydata.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<그림 폴더>]  (틀: scripts/lib-browser.mjs)
+
+import { readFile } from 'node:fs/promises';
+import { run } from './lib-browser.mjs';
+
+const GEO = () => {
+  window.__geo = { watches: new Map(), next: 0 };
+  Object.defineProperty(navigator, 'geolocation', { configurable: true, value: {
+    getCurrentPosition(_ok, bad) { bad?.({ code: 2 }); },
+    watchPosition(ok) { const id = ++window.__geo.next; window.__geo.watches.set(id, ok); return id; },
+    clearWatch(id) { window.__geo.watches.delete(id); },
+  } });
+  // window.__stuck이면 걸은 길만 폰에 못 적는다(꽉 찬 폰 흉내).
+  const put = Storage.prototype.setItem;
+  Storage.prototype.setItem = function setItem(k, v) { if (window.__stuck && k === 'ces2027.trail.v1') throw new DOMException('full', 'QuotaExceededError'); return put.call(this, k, v); };
+};
+// 공유 창 대신 내려받기로 받는다(시험이 파일을 읽게).
+const NO_SHARE = () => { Object.defineProperty(navigator, 'canShare', { configurable: true, value: undefined }); };
+
+const link = (id) => ({ kind: 'linkedin', url: `https://www.linkedin.com/in/${id}`, label: `linkedin.com/in/${id}`, key: `linkedin:${id}` });
+const person = (n, more = {}) => ({ id: `p${n}`, nick: `지어낸 사람 ${n}`, links: [link(`made-up-${n}`)], met: `2027-01-0${n}`, company: '지어낸 회사', title: '', email: '', exId: '', booth: '', note: `메모 ${n}`, followed: '', metAt: 0, ...more });
+const PEOPLE = [person(5), person(6), person(7), person(8)];
+const DIARY = [
+  { id: 'old-1', date: '2027-01-06', exId: 'x', company: '지어낸 회사', booth: '1234', saw: '앞 판의 일기', felt: '앞 판의 느낀 점', for: ['stu'], sent: null, photo: { bytes: 68, w: 1, h: 1 } },
+  { id: 'new-1', date: '2027-01-07', exId: '', company: '', booth: '', saw: '본 것', learned: '배운 것', phrase: 'Hello', felt: '', for: [], sent: null },
+];
+const FUTURE = { '2027-01-06': '앞 판의 하루 한 줄' };
+const STOPS = [{ 날: '2027-01-06', 줄: [{ id: 's1', 때: '10:00', 글: '지어낸 정류장', 부스: '' }] }];
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+await run({ title: 'mydata', timeout: 5000 }, async (t) => {
+  const { check, url } = t;
+  const part = async (name, body) => { try { await body(); } catch (e) { check(false, `${name}: ${String(e.message || e).split('\n')[0].slice(0, 160)}`); } };
+  const goto = async (page, hash) => { await page.goto('about:blank'); await page.goto(`${url}${hash}`); };
+  const seed = (page, over = {}) => page.evaluate(async ([values, png]) => {
+    for (const [k, v] of Object.entries(values)) localStorage.setItem(`ces2027.${k}`, JSON.stringify(v));
+    // 사진은 앞 판과 같은 데이터베이스(ces2027 · 판 3)에 넣는다.
+    const db = await new Promise((ok, no) => { const q = indexedDB.open('ces2027', 3); q.onupgradeneeded = () => { for (const s of ['audio', 'photo', 'plan']) if (!q.result.objectStoreNames.contains(s)) q.result.createObjectStore(s); }; q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+    const blob = new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], { type: 'image/png' });
+    await new Promise((ok, no) => { const tx = db.transaction('photo', 'readwrite'); tx.objectStore('photo').put(blob, 'old-1'); tx.oncomplete = ok; tx.onerror = () => no(tx.error); });
+    db.close();
+  }, [{ 'profile.v1': { nick: '시험 사람', tag: 'stu' }, 'people.v1': PEOPLE, 'diary.v1': DIARY, 'future.v1': FUTURE, 'interests.v1': over.interests, 'stops.v1': STOPS, 'stopsSeen.v1': { s1: true }, 'trail.v1': { days: { '2027-01-06': [[0, 0, 1, 1], [20, 0, 9, 1]] } }, 'where.v1': { by: 'booth', campus: 'LVCC', at: 1 }, ...over.values }, PNG]);
+  const get = (page, k) => page.evaluate((x) => JSON.parse(localStorage.getItem(`ces2027.${x}`)), k);
+  const keys = (page) => page.evaluate(async () => {
+    const mine = (s) => Object.keys(s).filter((k) => k.startsWith('ces2027.'));
+    return { local: mine(localStorage), session: mine(sessionStorage), db: (await indexedDB.databases()).map((d) => d.name) };
+  });
+  // 지운 뒤 남는 것은 걸은 길 칸의 지운 때 하나뿐이다(길 · 위치 · 이름은 없다).
+  const onlyMark = async (page, k) => { const v = await page.evaluate(() => localStorage.getItem('ces2027.trail.v1')); return k.local.join() === 'ces2027.trail.v1' && k.session.length + k.db.length === 0 && /^\{"days":\{\},"cleared":\d+\}$/.test(v); };
+  const record = async (page) => { await goto(page, '#/record'); await page.locator('.record-page').waitFor(); await page.waitForTimeout(300); };
+  const wide = (page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+
+  const ex = (await t.json('data/exhibitors.json')).ex;
+  const ids = ex.slice(0, 5).map((r) => r[0]);
+  const INTERESTS = [{ id: ids[0], day: 1, seen: true }, { id: ids[1], day: 0 }];
+
+  // ---- 1 · 2 · 3
+  const a = await t.phone({ map: 'auto', init: NO_SHARE, acceptDownloads: true });
+  await goto(a.page, '#/find');
+  await a.page.locator('.fc-page').waitFor();
+  await seed(a.page, { interests: INTERESTS });
+  const was = await a.page.evaluate(() => JSON.stringify(['people', 'diary', 'future', 'interests', 'stops', 'stopsSeen', 'trail', 'where'].map((k) => localStorage.getItem(`ces2027.${k}.v1`))));
+  await record(a.page);
+  await part('앞 판의 자료', async () => {
+    await a.page.locator('.av-photo').waitFor();
+    const text = await a.page.locator('.record-page').innerText();
+    const now = await a.page.evaluate(() => JSON.stringify(['people', 'diary', 'future', 'interests', 'stops', 'stopsSeen', 'trail', 'where'].map((k) => localStorage.getItem(`ces2027.${k}.v1`))));
+    check(/앞 판의 일기/.test(text) && /앞 판의 하루 한 줄/.test(text) && now === was, '앞 판이 남긴 일기 · 사진 · 하루 한 줄이 그대로 보이고, 열기만 해서는 폰의 글이 한 글자도 바뀌지 않는다');
+    check(/만난 사람 4명/.test(text) && /지어낸 사람 8/.test(text), '앞 판이 남긴 만난 사람이 내 기록 아래에 보인다');
+  });
+  await t.shot(a.page, 'record-top');
+  await a.page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await a.page.waitForTimeout(200);
+  await t.shot(a.page, 'record-bottom');
+  await part('파일로 받기', async () => {
+    await a.page.waitForFunction(() => [...document.querySelectorAll('.record-page button')].some((b) => b.textContent === '파일로 받기' && !b.disabled));
+    const [dl] = await Promise.all([a.page.waitForEvent('download'), a.page.getByRole('button', { name: '파일로 받기' }).click()]);
+    const data = JSON.parse(await readFile(await dl.path(), 'utf8'));
+    const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+    check(data.v === 1 && data.entries.length === 2 && data.entries.some((e) => /^data:image/.test(e.photo || '')) && same(data.future, FUTURE), '받은 파일에 전처럼 기록 · 사진 · 하루 한 줄이 들고 판 번호는 1 그대로다');
+    check(same(data.people, PEOPLE) && same(data.interests, INTERESTS) && same(data.stops, STOPS) && same(data.stopsSeen, { s1: true }), '받은 파일에 만난 사람 · 고른 회사 · 동선 · 다녀온 표시가 폰에 적힌 그대로 든다');
+    check(/만난 사람 4명 · 고른 회사 2곳 · 동선 1일 치 · 다녀온 표시 2개/.test(await a.page.locator('.record-page').innerText()), '무엇이 몇 개 들었는지 말한다');
+  });
+  await part('동선의 사람 이름', async () => {
+    const mates = [{ id: 'ga', 이름: '연습 가' }, { id: 'na', 이름: '연습 나' }];
+    await a.page.evaluate((v) => localStorage.setItem('ces2027.stopsPeople.v1', JSON.stringify(v)), mates);
+    const [dl] = await Promise.all([a.page.waitForEvent('download'), a.page.getByRole('button', { name: '파일로 받기' }).click()]);
+    const data = JSON.parse(await readFile(await dl.path(), 'utf8'));
+    await a.page.waitForTimeout(200);
+    check(JSON.stringify(data.stopsPeople) === JSON.stringify(mates) && /동선 1일 치\(같이 다니는 사람 2명\)/.test(await a.page.locator('.record-page').innerText()), '동선을 같이 쓰는 사람의 이름도 받은 파일에 들고, 들었다고 말한다');
+    await a.page.evaluate(() => localStorage.removeItem('ces2027.stopsPeople.v1'));
+  });
+  await part('연락처 알림', async () => check(await a.page.getByText('만난 사람의 연락처도 든다').isVisible(), '만난 사람의 연락처가 든다는 말이 단추 곁에 있다'));
+  await part('만난 사람', async () => {
+    const rows = a.page.locator('#mine-people .stop');
+    const few = await rows.count();
+    await a.page.getByRole('button', { name: '4명 모두 보기' }).click();
+    const full = await rows.count();
+    await a.page.getByRole('button', { name: '지어낸 사람 7 카드 열기' }).click();
+    const card = a.page.locator('.pcard');
+    const text = await card.innerText();
+    await a.page.waitForTimeout(300);
+    await t.shot(a.page, 'person-card');
+    check(few === 3 && full === 4 && /linkedin\.com\/in\/made-up-7/.test(text) && /메모 7/.test(text) && !/일기 쓰기/.test(text), `최근 세 명이 먼저 보이고(${few}), 모두 보기로 네 명(${full}), 누르면 연락처와 메모가 보인다. 뺀 화면으로 가는 단추는 없다`);
+    await card.getByRole('button', { name: '지우기' }).click();
+    const once = (await get(a.page, 'people.v1')).length;
+    await card.getByRole('button', { name: '정말 지우기' }).click();
+    const left = await get(a.page, 'people.v1');
+    check(once === 4 && JSON.stringify(left) === JSON.stringify(PEOPLE.filter((p) => p.id !== 'p7')) && /만난 사람 3명/.test(await a.page.locator('#mine-people').innerText()), '한 번으로는 안 지워지고, 두 번 누르면 그 사람만 지워진다');
+  });
+  await a.context.close();
+
+  // ---- 4. 이 폰의 내 자료 지우기. 지도가 못 적고 들고 있던 길이 있는 채로 지운다.
+  const b = await t.phone({ map: 'auto', init: GEO });
+  await part('내 자료 지우기', async () => {
+    await goto(b.page, '#/find');
+    await b.page.locator('.fc-page').waitFor();
+    await seed(b.page, { interests: INTERESTS, values: { 'mapMode.v1': '2d', 'text.v1': 2 } });
+    await goto(b.page, '#/map');
+    await b.page.locator('.map-frame .map').waitFor();
+    await b.page.waitForTimeout(900);
+    await b.page.evaluate(() => { sessionStorage.setItem('ces2027.recordNote', '시험'); window.__stuck = true; document.querySelector('#view > .page').mapApi.menu('full'); });
+    await b.page.waitForTimeout(400);
+    await b.page.getByRole('button', { name: '따라가기 켜기' }).click();
+    for (let i = 0; i < 12; i += 1) {
+      await b.page.evaluate((n) => { const g = document.querySelector('#view > .page').mapApi.places.geoRef; for (const ok of window.__geo.watches.values()) ok({ coords: { latitude: g.lat, longitude: g.lng + (n * 5) / g.mx, accuracy: 8 }, timestamp: Date.now() - 60000 + n * 3000 }); }, i);
+      await b.page.waitForTimeout(40);
+    }
+    const held = Number(await b.page.locator('.mapx').getAttribute('data-trail'));
+    await b.page.evaluate(() => { location.hash = '#/record'; });
+    await b.page.locator('.record-page').waitFor();
+    await b.page.evaluate(() => { window.__stuck = false; });
+    const line = await b.page.locator('#mine-what').innerText();
+    check(/기록 2개 · 사진 1장 · 하루 한 줄 1개 · 만난 사람 4명 · 고른 회사 2곳 · 내 명함 · 걸은 길과 위치/.test(line), `무엇이 지워지는지 누르기 전에 한 줄로 보인다 ("${line.slice(0, 60)}…")`);
+    const before = await keys(b.page);
+    const button = b.page.locator('#mine-wipe');
+    await button.dblclick();
+    await b.page.waitForTimeout(100);
+    const twice = await keys(b.page);
+    await t.shot(b.page, 'wipe-asked');
+    await b.page.waitForTimeout(5200);
+    const calm = await button.innerText();
+    await button.click();
+    await b.page.waitForTimeout(700);
+    const once = await keys(b.page);
+    check(before.local.length >= 9 && twice.local.length === before.local.length && once.local.length === before.local.length && once.db.includes('ces2027') && calm === '이 폰의 내 자료 지우기', '한 번 누름 · 손가락이 튄 두 번 누름으로는 안 지워지고, 5초가 지나면 처음으로 돌아간다');
+    await button.click();
+    await b.page.locator('#mine-gone').waitFor();
+    const gone = await keys(b.page);
+    check(await onlyMark(b.page, gone), `한 번 더 누르면 지워지고 지운 때 하나만 남는다 (남은 것 ${JSON.stringify(gone)})`);
+    await b.page.locator('.fc-page').waitFor();
+    await b.page.waitForTimeout(1500);
+    const later = await keys(b.page);
+    const own = later.local.filter((k) => k !== 'ces2027.boot.v1' && k !== 'ces2027.trail.v1');
+    const days = Object.keys((await get(b.page, 'trail.v1'))?.days || {}).length;
+    check(held >= 2 && days === 0 && own.length + later.session.length + later.db.filter((n) => n !== 'ces2027').length === 0, `다시 연 뒤에도 내 자료가 되살아나지 않는다: 지도가 들고 있던 길 ${held}점도 없다 (앱의 판 이름과 지운 때 말고 남은 것 ${JSON.stringify(own)})`);
+    check(/갈 회사 고르기/.test(await b.page.locator('h1').first().innerText()), '처음 들어온 것처럼 다시 열린다');
+  });
+  await b.context.close();
+
+  // ---- 5. 걸은 길 지우기
+  const c = await t.phone({ init: GEO });
+  await part('걸은 길 지우기', async () => {
+    await goto(c.page, '#/find');
+    await c.page.locator('.fc-page').waitFor();
+    await seed(c.page, { interests: INTERESTS, values: { 'where.v1': { by: 'booth', campus: 'LVCC', place: 'LVCC_C', code: '21860', x: 0, z: 0, at: Date.now() } } });
+    await goto(c.page, '#/map');
+    await c.page.locator('.map-frame .map').waitFor();
+    await c.page.waitForTimeout(900);
+    await c.page.evaluate(() => document.querySelector('#view > .page').mapApi.menu('full'));
+    await c.page.waitForTimeout(400);
+    const dots = () => c.page.locator('#me-layer [data-me="dot"]').count();
+    const seen = await dots();
+    await c.page.getByRole('button', { name: '걸은 길 지우기' }).click();
+    const kept = await get(c.page, 'where.v1');
+    await c.page.getByRole('button', { name: '한 번 더 누르면 지운다' }).click();
+    await c.page.waitForTimeout(300);
+    const text = await c.page.locator('.me-part').innerText();
+    check(kept && seen === 1 && (await get(c.page, 'where.v1')) === null && (await dots()) === 0 && Object.keys((await get(c.page, 'trail.v1')).days).length === 0 && /아직 내 위치를 모른다/.test(text), '「걸은 길 지우기」를 두 번 누르면 걸은 길과 마지막 위치가 폰과 지도에서 같이 사라진다');
+    check(/마지막 위치도 지웠다/.test(text), '마지막 위치도 지웠다고 말한다');
+  });
+  await c.context.close();
+
+  // ---- 5-1. 길 없이 마지막 위치만 있는 폰
+  const w = await t.phone({ init: GEO });
+  await part('마지막 위치만', async () => {
+    await goto(w.page, '#/find');
+    await w.page.locator('.fc-page').waitFor();
+    await w.page.evaluate(() => localStorage.setItem('ces2027.where.v1', JSON.stringify({ by: 'booth', campus: 'LVCC', place: 'LVCC_C', code: '21860', x: 0, z: 0, at: Date.now() })));
+    await goto(w.page, '#/map');
+    await w.page.locator('.map-frame .map').waitFor();
+    await w.page.waitForTimeout(900);
+    await w.page.evaluate(() => document.querySelector('#view > .page').mapApi.menu('full'));
+    await w.page.waitForTimeout(400);
+    const button = w.page.getByRole('button', { name: '걸은 길 지우기' });
+    const shown = await button.isVisible();
+    if (shown) { await button.click(); await w.page.getByRole('button', { name: '한 번 더 누르면 지운다' }).click(); await w.page.waitForTimeout(300); }
+    const text = await w.page.locator('.me-part').innerText();
+    check(shown && (await get(w.page, 'where.v1')) === null && !(await button.isVisible()) && /마지막 위치를 지웠다/.test(text) && !/걸은 길을 지웠다/.test(text), '마지막 위치만 있어도 「걸은 길 지우기」가 보이고, 두 번 누르면 위치가 지워지고 단추가 사라진다');
+  });
+  await w.context.close();
+
+  // ---- 5-2. 창 둘: 다른 창이 들고 있던 길을 다시 적지 못하고, 사진 칸을 붙들고 있으면 사실대로 말한다
+  const e = await t.phone({ init: GEO });
+  await part('창 둘', async () => {
+    await goto(e.page, '#/find');
+    await e.page.locator('.fc-page').waitFor();
+    await seed(e.page, { interests: INTERESTS, values: { 'events.v1': [{ id: 'e1', date: '2027-01-06', from: '10:00', to: '11:00', name: '지어낸 일정', place: '' }], 'prepDone.v1': { a: true } } });
+    await goto(e.page, '#/map');
+    await e.page.locator('.map-frame .map').waitFor();
+    await e.page.waitForTimeout(900);
+    await e.page.evaluate(() => { window.__stuck = true; document.querySelector('#view > .page').mapApi.menu('full'); });
+    await e.page.waitForTimeout(400);
+    await e.page.getByRole('button', { name: '따라가기 켜기' }).click();
+    for (let i = 0; i < 12; i += 1) {
+      await e.page.evaluate((n) => { const g = document.querySelector('#view > .page').mapApi.places.geoRef; for (const ok of window.__geo.watches.values()) ok({ coords: { latitude: g.lat, longitude: g.lng + (n * 5) / g.mx, accuracy: 8 }, timestamp: Date.now() - 60000 + n * 3000 }); }, i);
+      await e.page.waitForTimeout(40);
+    }
+    const held = Number(await e.page.locator('.mapx').getAttribute('data-trail'));
+    const two = await e.context.newPage();
+    await record(two);
+    await two.waitForTimeout(300);
+    const few = await two.locator('#mine-left').innerText().catch(() => '');
+    // 배치도와 녹음을 넣고, 앞 창이 사진 칸을 붙든다.
+    await e.page.evaluate(async () => {
+      const db = await new Promise((ok, no) => { const q = indexedDB.open('ces2027', 3); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+      await new Promise((ok) => { const tx = db.transaction(['audio', 'plan'], 'readwrite'); tx.objectStore('audio').put('x', 'a'); tx.objectStore('plan').put('x', 'now'); tx.oncomplete = ok; });
+      window.__hold = db;
+    });
+    await record(two);
+    await two.waitForTimeout(300);
+    const all = await two.locator('#mine-left').innerText().catch(() => '');
+    check(few === '이것들은 파일에 안 든다: 내 명함 · 내 일정 · 준비 목록 · 걸은 길과 위치.' && all === '이것들은 파일에 안 든다: 내 명함 · 내 일정 · 준비 목록 · 걸은 길과 위치 · 배치도 · 녹음.', `지우기 전에 파일에 안 드는 것을, 있는 것만 말한다 ("${all}")`);
+    await two.locator('#mine-wipe').click();
+    await two.waitForTimeout(700);
+    await two.locator('#mine-wipe').click();
+    await two.waitForTimeout(3600);
+    const half = await two.locator('.page').innerText();
+    check(/글은 이미 지웠다/.test(half) && /다른 창을 닫으면/.test(half) && !/지어낸 사람|앞 판의/.test(half) && (await get(two, 'people.v1')) === null, '다른 창이 사진 칸을 붙들고 있으면 글은 이미 지웠고 그 창을 닫으면 된다고 말하고, 지운 줄은 화면에서도 사라진다');
+    await e.page.evaluate(() => { window.__stuck = false; });
+    await e.page.getByRole('button', { name: '따라가기 끄기' }).first().click();
+    await e.page.waitForTimeout(300);
+    const back = await get(two, 'trail.v1');
+    check(held >= 2 && Object.keys(back?.days || {}).length === 0, `다른 창의 지도가 지우기 전에 받아 둔 점 ${held}개를 다시 적지 못한다`);
+    const mark = await two.evaluate(() => localStorage.getItem('ces2027.trail.v1'));
+    check(/^\{"days":\{\},"cleared":\d+\}$/.test(mark || ''), '지운 뒤 걸은 길 칸에 남는 것은 지운 때 하나다');
+    await e.page.close();
+    await two.locator('#mine-gone').waitFor();
+    check(true, '다른 창을 닫으면 사진 칸까지 마저 지워지고 처음부터 시작한다');
+  });
+  await e.context.close();
+
+  // ---- 5-2. 다른 창이 자료 칸을 붙들고 지우기가 기다리는 동안 사진을 남긴다
+  const h = await t.phone({ map: 'auto' });
+  await part('붙들린 사진 칸', async () => {
+    await goto(h.page, '#/find');
+    await h.page.locator('.fc-page').waitFor();
+    await h.page.evaluate(async () => { window.__hold = await new Promise((ok, no) => { const q = indexedDB.open('ces2027', 3); q.onupgradeneeded = () => { for (const s of ['audio', 'photo', 'plan']) q.result.createObjectStore(s); }; q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); });
+    const other = await h.context.newPage();
+    await other.goto(url);
+    await other.evaluate(() => { indexedDB.deleteDatabase('ces2027'); });
+    const w = await h.context.newPage();
+    await record(w);
+    await w.getByText('기록 쓰기', { exact: true }).first().click();
+    await w.locator('.diary-form input[type="file"]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') });
+    await w.locator('.photo-pick.filled').waitFor();
+    await w.locator('.diary-form textarea').first().fill('붙들린 동안 쓴 글');
+    await w.getByRole('button', { name: '폰에 남기기' }).click();
+    await w.waitForTimeout(8000);
+    const said = await w.locator('#record-error').innerText().catch(() => ''), kept = await w.locator('.diary-form textarea').first().inputValue().catch(() => '');
+    const free = await w.getByRole('button', { name: '폰에 남기기' }).isEnabled().catch(() => false);
+    check(/다른 창이 열려 있으면 닫고/.test(said) && kept === '붙들린 동안 쓴 글' && free, `사진 칸이 대답하지 않으면 까닭을 말하고, 쓴 글은 칸에 그대로 있고 단추가 다시 눌린다 ("${said}")`);
+    await h.page.close();
+    await w.waitForTimeout(400);
+    if (free) await w.getByRole('button', { name: '폰에 남기기' }).click();
+    const shown = await w.locator('.record-page .av-photo').waitFor().then(() => true, () => false);
+    check(shown && (await get(w, 'diary.v1')).length === 1, '다른 창을 닫고 다시 누르면 기록 하나가 사진과 함께 남는다');
+  });
+  await h.context.close();
+
+  // ---- 6 · 7. 인터넷을 끊고: 링크로 들어온 명함과 ★ 되돌리기, 만난 사람 · 파일 · 지우기
+  const d = await t.phone({ map: 'auto', init: NO_SHARE, acceptDownloads: true });
+  await goto(d.page, '#/find');
+  await d.page.locator('.fc-page').waitFor();
+  await seed(d.page, { interests: INTERESTS });
+  await d.page.waitForFunction(() => /다 담았다/.test(document.body.innerText) && !!navigator.serviceWorker?.controller, null, { timeout: 60000 });
+  t.net.up = false;
+  if (t.engine === 'chromium') await d.context.setOffline(true);
+  const code = (card) => d.page.evaluate(async (x) => { const [C, Q] = await Promise.all([import(`${location.origin}/cardcode.js`), import(`${location.origin}/qr.js`)]); return C.encodeCard(x, Q.versionFor).code; }, card);
+  const fresh = await code({ nick: '새로 만난 이', tag: 'job', linkedin: 'made-up-new', lang: 'ko' });
+  const noted = await code({ nick: '적어 둔 이', tag: 'job', linkedin: 'made-up-noted', lang: 'ko' });
+  const again = await code({ nick: '같은 사람', tag: 'job', linkedin: 'made-up-5', github: 'made-up-5', lang: 'ko' });
+  await part('새 사람 되돌리기', async () => {
+    await goto(d.page, `#card=${fresh}`);
+    await d.page.locator('.nc-kept').waitFor();
+    const put = (await get(d.page, 'people.v1')).length;
+    await d.page.waitForTimeout(400);
+    await d.page.locator('.nc-kept').evaluate((n) => n.scrollIntoView({ block: 'center' }));
+    await t.shot(d.page, 'card-undo');
+    await d.page.getByRole('button', { name: '되돌리기' }).click();
+    check(put === 5 && JSON.stringify(await get(d.page, 'people.v1')) === JSON.stringify(PEOPLE), '끊은 채 링크로 받은 명함은 바로 남고, 「되돌리기」 한 번으로 만난 사람이 앞과 글자까지 같다');
+  });
+  await part('적은 뒤 되돌리기', async () => {
+    await goto(d.page, `#card=${noted}`);
+    await d.page.locator('.nc-kept').waitFor();
+    const undo = d.page.locator('.nc-kept').getByRole('button', { name: '되돌리기' });
+    const first = await undo.isVisible();
+    await d.page.locator('.nc-kept input[name="next"]').fill('지어낸 약속');
+    await d.page.locator('.nc-kept').getByRole('button', { name: '적기' }).click();
+    await d.page.waitForTimeout(200);
+    const kept = (await get(d.page, 'people.v1')).some((p) => /지어낸 약속/.test(p.note));
+    check(first && kept && !(await undo.isVisible()), '처음 보는 사람도 「다음」을 적은 뒤에는 「되돌리기」가 숨어, 적은 글이 말없이 사라지지 않는다');
+    await d.page.evaluate((v) => localStorage.setItem('ces2027.people.v1', JSON.stringify(v)), PEOPLE);
+  });
+  await part('창 둘에서 되돌리기', async () => {
+    // 앞 창이 명함을 남긴 뒤, 뒤 창이 같은 명함을 연다. 뒤 창이 글을 적었으면 앞 창의 되돌리기는 그 글을 지우지 않는다.
+    const both = async (write) => {
+      await d.page.evaluate((v) => { localStorage.setItem('ces2027.people.v1', JSON.stringify(v)); sessionStorage.clear(); }, PEOPLE);
+      await goto(d.page, `#card=${noted}`);
+      await d.page.locator('.nc-kept').waitFor();
+      const two = await d.context.newPage();
+      await goto(two, `#card=${noted}`);
+      await two.locator('.nc-kept').waitFor();
+      if (write) { await two.locator('.nc-kept input[name="next"]').fill('둘째 창의 약속'); await two.locator('.nc-kept').getByRole('button', { name: '적기' }).click(); await two.waitForTimeout(200); }
+      await two.close();
+      await d.page.locator('.nc-kept').getByRole('button', { name: '되돌리기' }).click();
+      return { people: await get(d.page, 'people.v1'), text: await d.page.locator('.nc-kept').innerText() };
+    };
+    const w = await both(true), n = await both(false);
+    check(w.people.length === 5 && w.people.some((p) => /둘째 창의 약속/.test(p.note)) && /적은 글은 그대로 있다/.test(w.text), `다른 창에서 적은 글이 있으면 되돌리지 않고 까닭을 말한다 (${w.people.length}명)`);
+    check(JSON.stringify(n.people) === JSON.stringify(PEOPLE), '다른 창에서 열기만 했으면 전처럼 되돌려진다');
+    await d.page.evaluate((v) => localStorage.setItem('ces2027.people.v1', JSON.stringify(v)), PEOPLE);
+  });
+  await part('합쳐진 사람 되돌리기', async () => {
+    await goto(d.page, `#card=${again}`);
+    await d.page.locator('.nc-kept').waitFor();
+    const mixed = await get(d.page, 'people.v1');
+    await d.page.getByRole('button', { name: '되돌리기' }).click();
+    check(mixed.length === 4 && mixed[0].links.length > 1 && JSON.stringify(await get(d.page, 'people.v1')) === JSON.stringify(PEOPLE), '이미 있던 사람에게 합쳐진 것도 「되돌리기」로 합치기 전 그대로 돌아온다');
+  });
+  await part('★ 되돌리기', async () => {
+    await d.page.goto('about:blank');
+    await d.page.goto(`${url}?pick=${[ids[1], ids[2], ids[3]].join(',')}#/find`);
+    await d.page.locator('.fc-said').waitFor();
+    const put = (await get(d.page, 'interests.v1')).length;
+    await t.shot(d.page, 'pick-undo');
+    await d.page.locator('#pick-undo').click();
+    const text = await d.page.locator('.fc-page .head').innerText();
+    check(put === 4 && JSON.stringify(await get(d.page, 'interests.v1')) === JSON.stringify(INTERESTS) && /내가 고른 회사 2곳/.test(text) && /링크로 들어온 2곳을 뺐다/.test(text), '끊은 채 링크로 들어온 ★만 「되돌리기」로 빠지고, 전부터 있던 ★와 다녀온 표시는 그대로다');
+  });
+  await part('끊은 채 보기 · 받기 · 지우기', async () => {
+    await record(d.page);
+    await d.page.waitForFunction(() => [...document.querySelectorAll('.record-page button')].some((b) => b.textContent === '파일로 받기' && !b.disabled));
+    const [dl] = await Promise.all([d.page.waitForEvent('download'), d.page.getByRole('button', { name: '파일로 받기' }).click()]);
+    const data = JSON.parse(await readFile(await dl.path(), 'utf8'));
+    await d.page.locator('#mine-wipe').click();
+    await d.page.waitForTimeout(700);
+    await d.page.locator('#mine-wipe').click();
+    await d.page.locator('#mine-gone').waitFor();
+    const marked = await onlyMark(d.page, await keys(d.page));
+    await d.page.locator('.fc-page').waitFor();
+    check(data.people?.length === 4 && marked && /갈 회사 고르기/.test(await d.page.locator('h1').first().innerText()), '끊은 채 파일로 받고 지운 뒤에도 앱은 인터넷 없이 처음부터 다시 열린다');
+  });
+  if (t.engine === 'chromium') await d.context.setOffline(false);
+  t.net.up = true;
+  await d.context.close();
+
+  // ---- 8. 좁은 폰 · 글자 가장 크게
+  for (const [width, size] of [[360, 1], [360, 4], [390, 4]]) {
+    const e = await t.phone({ width, map: 'auto' });
+    await part(`${width}px`, async () => {
+      await goto(e.page, '#/find');
+      await e.page.locator('.fc-page').waitFor();
+      await seed(e.page, { interests: INTERESTS, values: { 'text.v1': size } });
+      await record(e.page);
+      await e.page.locator('#mine-wipe').scrollIntoViewIfNeeded();
+      const over = await wide(e.page), box = await e.page.locator('#mine-wipe').boundingBox();
+      await e.page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await e.page.waitForTimeout(150);
+      const clear = await e.page.evaluate(() => { const r = document.querySelector('#mine-wipe').getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.id === 'mine-wipe'; });
+      check(over <= 0 && box.height >= 44 && clear, `${width}px · 글자 ${size}단계: 옆으로 밀리지 않고 지우기 단추가 44px 이상이며 끝까지 굴리면 가리지 않는다`);
+    });
+    await e.context.close();
+  }
+  check(t.outside.length === 0, `밖으로 나간 요청이 없다 (${t.outside.length})`);
+});

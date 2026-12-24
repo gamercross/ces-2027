@@ -6,7 +6,7 @@
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { pw, serve } from './lib-browser.mjs';
+import { launchWebkit, NO_WEBKIT, pw, serve } from './lib-browser.mjs';
 
 const args = process.argv.slice(2);
 const WHERE = args.find((a) => !a.startsWith('--')) || 'dist';
@@ -38,6 +38,7 @@ const BARE = { nick: '물개', tag: 'job' };
 const OLD = { nick: '옛물개', tag: 'mid', line: '', github: 'octocat', discord: 'seal.bot' }; // 링크드인 칸도 새 칸도 없던 때의 명함
 
 let bad = 0, good = 0;
+const skipped = [];
 const note = [];
 const ok = (cond, what, more = '') => { if (cond) good += 1; else bad += 1; const line = `${cond ? '됨' : '!! 안 됨'} | ${what}${more !== '' ? ` · ${more}` : ''}`; note.push(line); console.log(line); };
 
@@ -50,7 +51,7 @@ const readQr = (buf) => reader.evaluate(async (b64) => {
   const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
   return (await new BarcodeDetector({ formats: ['qr_code'] }).detect(bmp)).map((x) => x.rawValue);
 }, Buffer.from(buf).toString('base64'));
-if (!canRead) console.log('주의 | 이 크롬에는 QR 읽기가 없다. 되읽는 시험은 건너뛴다.');
+if (!canRead) { skipped.push('QR 되읽기'); console.log('주의 | 이 크롬에는 QR 읽기가 없다. 되읽는 시험은 건너뛴다.'); }
 
 // 화면 하나를 살핀다: 옆으로 넘침 · 48px · null 글자 · 명함 속 글(넘침 · 겹침 · 가장 작은 크기)
 const probe = (page) => page.evaluate(() => {
@@ -113,7 +114,8 @@ async function run(name, browser) {
     const texts = (v, lang) => { const c = C.cleanCard({ ...v, lang }); return [...F.face(c, 'front', lang), ...F.face(c, 'back', lang, F.qrOf(c, 'card'))].filter((o) => o.t === 'text').map((o) => o.text); };
     const out = [];
     for (const [k, v] of Object.entries(cases)) for (const lang of ['ko', 'en']) {
-      const t = texts(v, lang), all = t.join('|');
+      // 글자가 넓은 글꼴에서는 긴 주소를 점 · 빗금에서 두 줄로 나눈다(cardface.js). 줄을 이어서도 찾는다: …로 잘리거나 글자가 빠지면 이어도 안 나온다.
+      const t = texts(v, lang), all = `${t.join('|')}|${t.join('')}`;
       const need = [v.nick, v.nameEn, v.site, v.linkedin, v.github, v.mail].filter((x) => x && !all.includes(x));
       if (t.some((x) => x.includes('…')) || need.length) out.push(`${k} ${lang}: ${t.filter((x) => x.includes('…')).join(' ')} ${need.join(' ')}`);
     }
@@ -478,6 +480,11 @@ async function run(name, browser) {
   const h = await x.evaluate(() => ({ hit: window.__hit, bad: document.querySelectorAll('#view img, #view script, #view iframe, #view [onerror], #view [onload], #view foreignObject').length, h1: document.querySelector('h1').textContent, links: [...document.querySelectorAll('#view a[href]')].map((a) => a.href).filter((u) => !u.startsWith(location.origin)) }));
   ok(h.hit === 0 && h.bad === 0 && h.h1.startsWith('<img src=x') && h.links.join() === 'https://github.com/octocat', '이름 · 한 줄 · 걸어온 길에 <img onerror> · <script> · <svg onload> · <iframe>을 넣어도 글자로만 보인다(실행 0)', h.h1);
   ok((await probe(x)).length === 0, '꾸민 글로도 넘침이 없다', (await probe(x)).join(' / '));
+  for (const id of ['a', 'octocat']) {
+    await go(x, `#card=${encodeCard({ nick: '물개', tag: 'stu', github: id }, versionFor).code}`);
+    const b = await x.locator('.contact a').first().boundingBox();
+    ok(b.width >= 48 && b.height >= 48, `받은 명함: 아이디가 ${id.length}자여도 링크가 48px 이상이다`, `${b.width.toFixed(1)}x${b.height.toFixed(1)}`);
+  }
   const nameCut = decodeCard(rawCode.long);
   ok(nameCut === null || ([...nameCut.nick].length <= 20 && nameCut.line.length <= 60), '아주 긴 글은 한도에서 자른다', nameCut ? `${[...nameCut.nick].length}자 · ${nameCut.line.length}자` : '읽지 않음');
   await go(x, `#card=${rawCode.js}`);
@@ -553,8 +560,15 @@ async function run(name, browser) {
 
 // QR을 되읽는 데에 크롬이 늘 필요하다. 한 엔진만 시험할 때도 크롬은 띄운다.
 if (ONLY !== 'webkit') await run('크롬', chrome);
-if (ONLY !== 'chromium') { const wk = await pw.webkit.launch(); await run('사파리 엔진', wk); await wk.close(); }
+if (ONLY !== 'chromium') {
+  const wk = await launchWebkit();
+  if (wk) { await run('사파리 엔진', wk); await wk.close(); } else {
+    skipped.push('사파리 엔진');
+    console.log(`건너뜀 | 사파리 엔진 | ${NO_WEBKIT}`);
+    if (ONLY === 'webkit') { bad += 1; console.log('!! 안 됨 | 본 엔진이 하나도 없다'); }
+  }
+}
 await chrome.close();
 site?.close();
-console.log(`\n됨 ${good} · 안 됨 ${bad}`);
+console.log(`\n됨 ${good} · 안 됨 ${bad} · 건너뜀 ${skipped.length}${skipped.length ? ` (${skipped.join(', ')})` : ''}`);
 if (bad) process.exitCode = 1;

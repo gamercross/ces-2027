@@ -39,6 +39,8 @@ h3 { font-size: var(--fs-body); }
 .error, .field-error { color: var(--warn); font-weight: 700; }
 .field-error { font-size: var(--fs-small); word-break: keep-all; overflow-wrap: break-word; }
 .note.warn { color: var(--warn); font-weight: 700; }
+/* 단추 줄 안에 붙는 "남기지 못했다" 한 줄 */
+.save-fail { flex: 1 1 100%; }
 .proof { display: inline-block; font-size: var(--fs-fine); color: var(--ink-2); white-space: nowrap; }
 .proof.wrap { display: block; white-space: normal; overflow-wrap: anywhere; line-height: 2; }
 .why { font-size: var(--fs-note); font-weight: 700; color: var(--ink-2); }
@@ -73,7 +75,7 @@ h3 { font-size: var(--fs-body); }
 }
 .back svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .sub .brand-name { display: none; }
-.sub .brand { margin-right: auto; }
+.sub .brand { margin-right: auto; min-width: 48px; min-height: 48px; margin-block: -2px; } /* 그림만 남아 누를 자리가 24px이 되지 않게. 줄의 높이는 그대로 */
 .bar { flex-wrap: wrap; }
 /* 지도 탭: 머리를 줄이고 이름 · 비공식은 찾기 칸 안으로 합친다 */
 body[data-tab="map"]:not(.sub) .brand { display: none; }
@@ -473,6 +475,9 @@ a.chip-go { display: inline-flex; align-items: center; gap: 6px; text-decoration
 .ex-more { height: 1px; }
 .ex-empty { display: grid; gap: var(--s1); padding: var(--s5) var(--s1); }
 .ctls { position: absolute; right: max(var(--s3), env(safe-area-inset-right)); bottom: var(--s3); z-index: var(--z-ctl); display: grid; gap: var(--s2); transition: var(--ride); }
+/* 판과 위 줄 사이가 좁으면(작은 폰 · 큰 글자의 길 안내) 단추 줄이 옆으로 선다. 왼쪽의 한 줄은 그만큼 좁아진다. */
+.mapx[data-tight] .ctls { grid-auto-flow: column; }
+.mapx[data-tight] .map-follow { max-width: calc(100vw - 144px); }
 .mapx:has(.sheet.drag) :is(.ctls, .map-foot, .map-hint), .mapx:has(.sheet.still) :is(.ctls, .map-foot, .map-hint) { transition: none; }
 /* 판을 거의 다 올리면 단추가 설 자리가 없다. */
 .mapx[data-sheet="full"] :is(.ctls, .map-foot, .map-hint) { visibility: hidden; }
@@ -516,6 +521,9 @@ a.chip-go { display: inline-flex; align-items: center; gap: 6px; text-decoration
 .nav-head { display: grid; gap: 2px; }
 .nav-head b { font-size: var(--fs-h2); line-height: 1.3; overflow-wrap: anywhere; }
 .nav-sub { font-size: var(--fs-small); font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+/* 「내 위치」 앞의 과녁: 지도 위 단추와 같은 그림. 글과 다른 줄로 갈라지지 않는다. */
+.nav-aim { white-space: nowrap; }
+.nav-aim svg { width: 1.25em; height: 1.25em; margin-right: 1px; vertical-align: -.27em; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 .nav-floor { font-size: var(--fs-small); color: var(--ink-2); line-height: 1.35; }
 .nav-step { font-size: var(--fs-body, 1rem); font-weight: 800; color: var(--ink); line-height: 1.35; }
 .way-steps { display: grid; gap: var(--s2); margin: var(--s2) 0 0; padding-inline-start: 1.6em; line-height: 1.45; }
@@ -561,6 +569,12 @@ a.chip-go { display: inline-flex; align-items: center; gap: 6px; text-decoration
   .map-foot { left: calc(var(--side-col) + max(var(--s2), env(safe-area-inset-left)) + var(--s2)); }
   .mapx[data-sheet="full"] :is(.ctls, .map-foot) { visibility: visible; }
   .map-hint { left: auto; right: 76px; bottom: var(--s3); margin: 0; }
+  /* 길 안내 중: 화면이 낮아 단추가 글 아래에 서면 탭 줄 밑으로 들어간다. 글은 왼쪽, 단추는 오른쪽에 세로로 선다. 단추가 셋이거나 부스 번호 칸이 있으면 위아래로 선다. */
+  .navbar[data-kind="nav"]:not(:has(.nav-form:not([hidden]), .nav-actions > :nth-child(3))) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--s3); }
+  .navbar[data-kind="nav"]:not(:has(.nav-form:not([hidden]), .nav-actions > :nth-child(3))) .nav-actions { flex-direction: column; flex-wrap: nowrap; }
+  .navbar[data-kind="nav"] .nav-head b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .navbar[data-kind="nav"] .nav-sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .navbar[data-kind="nav"] .nav-step { font-size: var(--fs-small); }
 }
 .card { display: grid; gap: var(--s2); }
 .card h2 { font-size: calc(24px * var(--scale-head)); line-height: 1.25; overflow-wrap: anywhere; }
@@ -573,6 +587,8 @@ a.chip-go { display: inline-flex; align-items: center; gap: 6px; text-decoration
 .card-inside b { margin-right: var(--s1); }
 .card-actions { display: grid; gap: var(--s2); }
 .card .btn { width: 100%; }
+.card-go { margin: var(--s1) 0; }
+.card-way .actions:empty { display: none; }
 .card .actions .btn { flex: 1 1 140px; }
 .card .segs .seg { flex: 1 1 0; min-height: 48px; font-size: calc(16px * var(--scale)); }
 .card-way { display: grid; gap: var(--s2); padding: var(--s3); border-radius: var(--radius-ctl); background: var(--panel-2); }
@@ -791,9 +807,14 @@ body.scan-open { overflow: hidden; }
 .record-page .name.clamp { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 .record-page .stop { grid-template-columns: minmax(0, 1fr); }
 .record-future { white-space: pre-line; }
+/* 빈 알림 줄도 한 줄 자리를 지킨다: 알림이 생길 때 아래 "기록 쓰기"가 밀리지 않게 */
+.record-page .record-said:empty { display: block; }
+.record-page .record-said:empty::before { content: "\a0"; }
 .record-page h2 { font-variant-numeric: tabular-nums; }
 /* 한 줄 기록이라 칸을 낮게: "폰에 남기기"가 한 화면 가까이에 있게. */
 .record-page textarea, .diary-form textarea { min-height: 0; }
+/* 만난 사람 줄에는 오른쪽에 "열기"가 있다(기록 줄에는 없다). */
+#mine-people .stop { grid-template-columns: minmax(0, 1fr) auto; }
 .diary-form .photo-pick:not(.filled) { min-height: 96px; }
 /* 글자가 커지면 회사 카드의 날짜 칩은 두 줄로 접는다("날짜 없음"이 옆으로 숨지 않게) */
 :root[data-text="3"] .pcard .segs, :root[data-text="4"] .pcard .segs { flex-wrap: wrap; overflow: visible; }
