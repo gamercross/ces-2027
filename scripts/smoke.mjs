@@ -727,11 +727,16 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   {
     const views = [...app.matchAll(/^  (\w+): \(\) => import\('\.\/views\/(\w+)\.js'\),$/gm)].map((m) => m[1]);
     const tabOf = Object.fromEntries([...(app.match(/const TAB_OF = \{([^}]*)\}/)?.[1] || '').matchAll(/(\w+): '(\w+)'/g)].map((m) => [m[1], m[2]]));
-    const want = { find: 'map', prep: 'map', map: 'map', record: 'record', interpret: 'record', trip: 'trip', card: 'card', got: 'card' };
+    {
+      const inV = await readFile(join(dist, 'views/in.js'), 'utf8');
+      check(inV.includes("qrSvg(url, '내 링크드인 QR')") && inV.includes('linkedinUrl(input.value)') && /setLinkedin\(url\)/.test(inV) && !/fetch\(/.test(inV) && html.includes('<span>링크드인</span>'),
+        '링크드인 탭: 명함 탭 자리에 링크드인 QR 화면(#/in)이 온다. 주소를 한 번 적으면 폰에서 QR을 만들어 보이고(인터넷을 쓰지 않는다) 주소는 폰에만 남는다');
+    }
+    const want = { find: 'map', prep: 'map', map: 'map', record: 'record', interpret: 'record', trip: 'trip', card: 'card', got: 'card', in: 'card' };
     const gone = ['views/topics.js', 'views/askall.js', 'views/apply.js', 'views/onsite.js', 'views/info.js', 'askall.js', 'onsite.js', 'separate.js', 'topics.js', 'data/separate.json', 'data/onsite.json', 'data/topics.json', 'data/faq.json'];
     const stillThere = [];
     for (const f of gone) if (await exists(f)) stillThere.push(f);
-    check(Object.entries(want).every(([k, v]) => tabOf[k] === v) && views.length === Object.keys(want).length && /replaceTo\('#\/find'\)/.test(app) && /new Set\(\['find', 'map', 'trip', 'record', 'card'\]\)/.test(app) && html.includes('<a class="brand" href="#/find">') && /<a href="#\/find" data-tab="map">[\s\S]*?<a href="#\/record" data-tab="record">[\s\S]*?<a href="#\/card" data-tab="card">/.test(html)
+    check(Object.entries(want).every(([k, v]) => tabOf[k] === v) && views.length === Object.keys(want).length && /replaceTo\('#\/find'\)/.test(app) && /new Set\(\['find', 'map', 'trip', 'record', 'card', 'in'\]\)/.test(app) && html.includes('<a class="brand" href="#/find">') && /<a href="#\/find" data-tab="map">[\s\S]*?<a href="#\/record" data-tab="record">[\s\S]*?<a href="#\/in" data-tab="card">/.test(html)
       && !/views\/(home|plan|diary|settings|listen|talk|people|collect|rec|days|sessions|list|transit)\.js/.test(app) && stillThere.length === 0,
       `탭 틀(앱 줄이기): 아래 탭은 지도 · 일정·준비 · 내 기록 · 명함 넷(일정·준비는 12/20, R87). 앱을 열면 지도 탭의 "내가 고른 회사"이고 머리의 앱 이름도 그리로 간다. 화면은 ${views.length}개(고른 회사 · 가기 전 준비 · 홀 지도 · 일정과 챙길 것 · 내 기록 · 통역 · 명함 · 받은 명함)뿐이고 홈 · 갈 곳 · 옛 일기 화면 · 설정으로 가는 길이 없다. 옛 회사 · 주제 판 · 알아둘 것 · 따로 신청 · 현장 안내 · 물어보기의 코드와 자료는 지은 것에 없다 (남은 것 ${stillThere.join(' ') || '없음'})`);
     const planV = await readFile(join(dist, 'views/plan.js'), 'utf8');
@@ -827,7 +832,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
     const settingsV = await readFile(join(dist, 'views/settings.js'), 'utf8');
     const cssV = await readFile(join(dist, 'card.css'), 'utf8'); // 명함 만들기의 모양(R75에 app.css에서 옮겼다)
     const required = (cardV.match(/return fail\('[^']*'/g) || []).filter((m) => /별명을 적어요|나를 하나 골라요/.test(m)).length;
-    check(/class: 'welcome'/.test(cardV) && cardV.includes('환영해요') && required === 2 && cardV.includes("text: '더 적기 (선택)'") && ["field('한 줄', line)", "linkField('링크드인'", "linkField('깃허브'", "linkField('디스코드'"].every((w) => cardV.includes(w)) && !/\(선택\)', (line|github|discord|linkedin)/.test(cardV) && cardV.includes("href: '#/find', text: '지도로'") && /rest\[0\] === 'edit'/.test(cardV) && !settingsV.includes("'#/card") && html.includes('<a href="#/card" data-tab="card">') && cardV.includes('sizeGroup()') && cardV.includes("text: '명함 고치기', onclick: edit") && cardV.includes("text: '내려받기', onclick: (ev) => openFiles") && /const intro = name === 'card' && !getProfile\(\)/.test(app) && /\.form\.big \.choices \{ grid-template-columns: 1fr 1fr/.test(cssV) && /\.form\.big \.field input \{ font-size: calc\(18px \* var\(--scale\)\)/.test(cssV),
+    check(/class: 'welcome'/.test(cardV) && cardV.includes('환영해요') && required === 2 && cardV.includes("text: '더 적기 (선택)'") && ["field('한 줄', line)", "linkField('링크드인'", "linkField('깃허브'", "linkField('디스코드'"].every((w) => cardV.includes(w)) && !/\(선택\)', (line|github|discord|linkedin)/.test(cardV) && cardV.includes("href: '#/find', text: '지도로'") && /rest\[0\] === 'edit'/.test(cardV) && !settingsV.includes("'#/card") && html.includes('<a href="#/in" data-tab="card">') && cardV.includes('sizeGroup()') && cardV.includes("text: '명함 고치기', onclick: edit") && cardV.includes("text: '내려받기', onclick: (ev) => openFiles") && /const intro = name === 'card' && !getProfile\(\)/.test(app) && /\.form\.big \.choices \{ grid-template-columns: 1fr 1fr/.test(cssV) && /\.form\.big \.field input \{ font-size: calc\(18px \* var\(--scale\)\)/.test(cssV),
       '처음 들어오면 명함: 환영 한 줄과 한 화면(이름 · 나만 꼭 필요하고 한 줄 · 링크드인 · 깃허브 · 디스코드는 "더 적기 (선택)" 아래), 만든 뒤 "보여 주기"와 "지도로", 아래 탭 "명함"이 명함 화면(보여 주기 · 내려받기 · 명함 고치기)으로 가고 그 아래 글자 크기(설정 탭은 뺐다), 큰 글씨(18px, 글자 크기 단계를 따른다)와 2 × 2 고르기');
     // 링크드인 칸(11/24, R56 안): 주소 전체 · 아이디 둘 다 받고, 적으면 QR이 맨 앞에 서고, 옛 꼴의 명함 · QR · 일기 파일은 그대로 읽힌다.
     {
