@@ -33,10 +33,10 @@ function wipeLine() {
 }
 
 // 지우면 사라지는데 "파일로 받기"에는 안 드는 것. 이 폰에 있는 것만 말하고, 없으면 빈 줄이다.
-// 사진 칸이 대답하지 않아 세지 못한 것은 0개로 치지 않고 「(있으면)」을 붙여 말한다.
+// 사진 칸이 대답하지 않아 세지 못한 것은 0개로 치지 않고 「(있으면)」을 붙여 말한다(이음 글자로 붙여 두 줄로 갈리지 않는다).
 async function notInFile() {
   const count = (store) => run(store, 'readonly', (s) => s.count()).catch((e) => (isBusy(e) ? null : 0));
-  const say = (n, name) => (n === null ? `${name}(있으면)` : n && name);
+  const say = (n, name) => (n === null ? `${name}\u2060(있으면)` : n && name);
   const [audio, plan] = await Promise.all([count('audio'), count('plan')]);
   const names = [getProfile() && '내 명함', getEvents().length && '내 일정', (getPrepList() || getPrepExtra().length || Object.keys(getPrepDone()).length) && '준비 목록', getTopics().length && '주제',
     (getWhere() || hasTrail()) && '걸은 길과 위치', say(plan, '배치도'), say(audio, '녹음'), load('recordDraft.v1', null) && '쓰던 글'].filter(Boolean);

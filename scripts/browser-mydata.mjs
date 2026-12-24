@@ -287,7 +287,24 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     // 녹음과 배치도를 세지 못했다: 0개로 치지 않고, 있으면 파일에 안 든다고 말한다
     await w.locator('#mine-left').waitFor({ timeout: 9000 }).catch(() => {});
     const left = await w.locator('#mine-left').innerText();
-    check(/배치도\(있으면\) · 녹음\(있으면\)/.test(left), `사진 칸이 붙들려 있어도 녹음과 배치도를 「파일에 안 든다」 줄에서 빼지 않는다 ("${left}")`);
+    check(/배치도\u2060?\(있으면\) · 녹음\u2060?\(있으면\)/.test(left), `사진 칸이 붙들려 있어도 녹음과 배치도를 「파일에 안 든다」 줄에서 빼지 않는다 ("${left}")`);
+    // 가장 큰 글자에서도 「배치도(있으면)」이 두 줄로 갈리지 않는다
+    const cut = [];
+    for (const width of [390, 360, 320]) for (const size of [4, 1]) {
+      await w.setViewportSize({ width, height: 844 });
+      cut.push(...await w.evaluate(([z, px]) => {
+        localStorage.setItem('ces2027.text.v1', JSON.stringify(z));
+        window.cesText.apply();
+        const node = document.querySelector('#mine-left').firstChild, range = document.createRange();
+        return ['배치도', '녹음'].filter((name) => {
+          const at = node.data.indexOf(name), end = node.data.indexOf(')', at) + 1;
+          range.setStart(node, at); range.setEnd(node, end);
+          return new Set([...range.getClientRects()].filter((r) => r.width).map((r) => Math.round(r.top))).size !== 1;
+        }).map((name) => `${px}px ${z}단계 ${name}`);
+      }, [size, width]));
+    }
+    await w.setViewportSize({ width: 390, height: 844 });
+    check(!cut.length, `「배치도(있으면) · 녹음(있으면)」이 폭 390 · 360 · 320, 보통 글자와 가장 큰 글자에서 갈리지 않는다 (${cut.join(' · ') || '갈린 곳 없음'})`);
     await w.getByText('기록 쓰기', { exact: true }).first().click();
     await w.locator('.diary-form input[type="file"]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') });
     await w.locator('.photo-pick.filled').waitFor();
