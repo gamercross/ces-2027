@@ -120,9 +120,12 @@ export function planPanel({ plan, state, hooks }) {
     node.dataset.lv = String(lv);
     name.textContent = b.ko;
     floors.replaceChildren(...b.levels.map((l) => el('button', { class: 'seg', type: 'button', text: l.ko, 'data-lv': String(l.lv), 'aria-pressed': l.lv === lv ? 'true' : 'false', onclick: () => turn(b.k, l.lv) })));
-    note.textContent = level.note ? `${level.ko} — ${level.note}` : `${level.ko} — 배치도에 적힌 설명이 없어요`;
+    note.textContent = level.note || '';
+    note.hidden = !level.note;
+    // 배치도에 적힌 것이 먼저, 「모름」은 줄의 뒤로 간다.
+    const counted = GROUPS.map((g) => ({ g, n: spotsOf(b.k, lv, g.k).length })).sort((p, q) => !p.n - !q.n);
     const stack = b.levels.length > 1 ? el('button', { class: 'chip-go plan-stack', type: 'button', 'aria-pressed': stacked ? 'true' : 'false', text: '층 벌려 보기', onclick: () => hooks.onStack() }) : '';
-    finds.replaceChildren(stack, ...GROUPS.map((g) => { const n = spotsOf(b.k, lv, g.k).length; return el('button', { class: `chip-go plan-find${n ? '' : ' dim'}`, type: 'button', 'data-g': g.k, 'aria-pressed': only === g.k ? 'true' : 'false', text: `${g.ko} ${n ? `${n}곳` : '모름'}`, onclick: () => { if (only === g.k) { pick(null); hooks.closeCard(); } else { pick(g.k); openNear(g.k); } } }); }));
+    finds.replaceChildren(stack, ...counted.map(({ g, n }) => { return el('button', { class: `chip-go plan-find${n ? '' : ' dim'}`, type: 'button', 'data-g': g.k, 'aria-pressed': only === g.k ? 'true' : 'false', text: `${g.ko} ${n ? `${n}곳` : '모름'}`, onclick: () => { if (only === g.k) { pick(null); hooks.closeCard(); } else { pick(g.k); openNear(g.k); } } }); }));
   }
   // 층을 고른다(층 단추 · 3D에서 벌려 놓은 층)
   function turn(b, lv) { const turned = state.pick(b, lv); hooks.onFloor(b, lv, turned); paint(); }

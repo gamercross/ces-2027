@@ -94,16 +94,19 @@ await run({ title: 'names', timeout: 15000 }, async (t) => {
     const tag = map === '2d' ? '2D' : '3D';
     const far = await still(page);
     const hall = await goHall(page, '노스');
-    check(far.level === 'campus' && !far.key && hall.key && !hall.key.open && hall.key.colors >= 3 && hall.key.colors <= 8, `${tag} 색 풀이: 멀리서는 없고, 홀에 들어가면 접힌 단추 하나에 색 점 ${hall.key?.colors}개가 보인다`);
+    check(far.level === 'campus' && !far.key && hall.key && !hall.key.open && hall.key.colors >= 3 && hall.key.colors <= 4, `${tag} 색 풀이: 멀리서는 없고, 홀에 들어가면 접힌 단추 하나에 색 점 ${hall.key?.colors}개가 보인다`);
     if (!hall.key) { await context.close(); continue; } // 앞 판
-    if (map === '2d') check(hall.fills.length >= hall.key.colors && hall.fills.length <= 8, `부스의 색은 분야다: 처음 여는 폰에서 ${hall.fills.length}가지(여덟을 넘지 않는다)`);
+    if (map === '2d') check(hall.fills.length >= hall.key.colors && hall.fills.length <= 4, `부스의 색은 분야다: 처음 여는 폰에서 ${hall.fills.length}가지(넷을 넘지 않는다)`);
     await page.locator('.map-key').click();
     const opened = await still(page);
-    const names = [...(table.boothGroups || []).map((g) => g.ko), '그 밖'];
+    const names = ['모빌리티·로봇', '가전·헬스', 'AI·보안·양자', '그 밖'];
     const box = await page.evaluate(() => { const a = document.querySelector('.map-key').getBoundingClientRect(), b = document.querySelector('.ctls').getBoundingClientRect(); return { right: a.right, left: b.left, h: a.height, inView: a.left >= 0 && a.right <= innerWidth }; });
     check(opened.key?.open && opened.key.words.length === opened.key.colors && opened.key.words.every((w) => names.includes(w)) && box.right < box.left && box.h >= 44 && box.inView, `${tag} 색 풀이를 누르면 지금 화면에 있는 분야만 이름이 나온다 (${opened.key?.words.join(' · ')}). 오른쪽 단추를 가리지 않는다`);
     await t.shot(page, `430-${map}-색풀이`);
     await page.locator('.map-key').click();
+    // 글 줄이기: 역 이름은 누른 역만, 색 풀이는 지도 위 한 곳, 표시 뜻과 출처는 접힌 채(출처와 받은 날짜는 펴면 있다).
+    const quiet = await page.evaluate(() => { const box = document.querySelector('.map-about'); return { open: box?.open, text: box?.textContent || '', legends: document.querySelectorAll('.mapx .sheet .swatch i').length }; });
+    check(!hall.texts.some((x) => /역( · 지상)?$/.test(x)) && quiet.open === false && /OpenStreetMap/.test(quiet.text) && /받음/.test(quiet.text) && quiet.legends === 0, `${tag} 글 줄이기: 홀 안에 역 이름이 없고, 판에 색 풀이가 또 없고, 표시 뜻과 출처는 접혀 있다`);
     // 찾기
     const row = at('LVCC_N').find(([b, r]) => b.split('@')[0] !== stops[0].부스.split('@')[0] && r[4] && r[1].length >= 6 && r[1].length <= 12 && /^[A-Za-z ]+$/.test(r[1]) && r[7].length === 1 && at('LVCC_N').filter(([q]) => q === b).length === 1)[1];
     await page.locator('.mapx-top input').first().fill(row[1]);
@@ -111,7 +114,7 @@ await run({ title: 'names', timeout: 15000 }, async (t) => {
     await page.locator('.card .card-field').waitFor();
     const found = await still(page);
     const card = await page.locator('.card .card-field').first().textContent();
-    check(foreign(found.texts).length === 1 && foreign(found.texts)[0].includes(row[1]) && names.some((n) => card.startsWith(`분야: ${n}`)), `${tag} 찾은 회사는 지도에 이름이 보이고, 판에 "${card}"라고 글로 적힌다 (${foreign(found.texts).join(' / ')})`);
+    check(foreign(found.texts).length === 1 && foreign(found.texts)[0].includes(row[1]) && [...(table.boothGroups || []).map((g) => g.ko), '그 밖'].some((n) => card.startsWith(`분야: ${n}`)), `${tag} 찾은 회사는 지도에 이름이 보이고, 판에 "${card}"라고 글로 적힌다 (${foreign(found.texts).join(' / ')})`);
     await t.shot(page, `430-${map}-찾은곳`);
     await page.locator('.mapx .sheet').getByRole('button', { name: '닫기' }).first().click();
     await until(page, async () => !(await page.locator('.card').count()) || !(await page.locator('.card').isVisible()), 3000);
@@ -164,6 +167,8 @@ await run({ title: 'names', timeout: 15000 }, async (t) => {
   // ---- 5. 인터넷 없이
   {
     const { page, context } = await phoneWith({ width: 390, height: 844, plan: PLAN });
+    // 처음 한 번 위에 뜨는 긴 글(6초)이 사라지면서 지도 가운데가 옮겨 간다. 두 번을 같은 모습으로 견주려고 이미 본 폰으로 연다.
+    await page.addInitScript(() => localStorage.setItem('ces2027.mapRough.v1', '1'));
     await open(page, '#/map/day/3');
     await until(page, () => page.evaluate(async () => !!navigator.serviceWorker?.controller && (await caches.keys()).length > 0), 12000);
     await page.waitForTimeout(2500); // 담아 두기가 끝나기를
