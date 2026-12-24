@@ -529,7 +529,7 @@ a.chip-go { display: inline-flex; align-items: center; gap: 6px; text-decoration
 .way-steps { display: grid; gap: var(--s2); margin: var(--s2) 0 0; padding-inline-start: 1.6em; line-height: 1.45; }
 .way-steps li[data-k="rough"], .way-steps li[data-k="gap"] { color: var(--ink-2); }
 .nav-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.nav-actions .btn { flex: 1 1 0; }
+.nav-actions .btn { flex: 1 1 0; min-width: max-content; white-space: nowrap; } /* 큰 글자에서는 글을 가르지 않고 단추가 다음 줄로 내려간다 */
 /* 다른 캠퍼스: 검정 "구글맵으로 가기" 하나가 넓게, 글자 단추 둘은 제 폭만큼. 큰 글자에서는 글자 단추가 다음 줄로 내려간다. */
 .nav-actions.far .btn { flex: 1 1 auto; }
 .nav-actions.far .btn.ghost { flex: 0 0 auto; padding: 0 var(--s2); }

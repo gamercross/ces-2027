@@ -78,6 +78,35 @@ await run({ title: 'nav' }, async (t) => {
   await api((m) => m.drawMe());
   text = await bar();
   check(text && text.includes('도착했다') && text.includes('다녀왔다'), `목적지 가까이(30m 안)면 "도착했다"와 "다녀왔다"가 나온다 (${(text || '').replace(/\n/g, ' · ')})`);
+  // 도착한 띠의 단추 글은 가장 큰 글자에서도 한 줄이다. 다음 차례가 있어 단추가 셋인 때(가장 좁다)를 본다.
+  {
+    const p = await t.phone({ route: false, width: 390 });
+    const rows = await page.evaluate(async (first) => { const d = await (await fetch('data/exhibitors.json')).json(); return [first, d.ex.find((x) => x[0] !== first && /@LVCC_N$/.test(x[7][0]))[0]]; }, row.id);
+    await p.page.goto(`${URL}#/find`);
+    await p.page.evaluate(([ids, s]) => {
+      localStorage.setItem('ces2027.interests.v1', JSON.stringify(ids.map((id) => ({ id, day: 1 }))));
+      localStorage.setItem('ces2027.text.v1', '4');
+      localStorage.setItem('ces2027.where.v1', JSON.stringify({ by: 'booth', campus: 'lvcc', place: 'LVCC_N', code: '1', x: s.x + 4, z: s.z + 4, at: Date.now() }));
+    }, [rows, spot]);
+    const bad = [], most = [];
+    for (const width of [320, 360, 390]) {
+      await p.page.setViewportSize({ width, height: 844 });
+      await p.page.goto('about:blank');
+      await p.page.goto(`${URL}#/map/go/${encodeURIComponent(row.id)}`);
+      await p.page.locator('.nav-actions .btn', { hasText: '다녀왔다' }).waitFor({ timeout: 15000 });
+      await p.page.waitForTimeout(900);
+      const got = await p.page.evaluate(() => [...document.querySelectorAll('.nav-actions .btn')].map((b) => {
+        const range = document.createRange(); range.selectNodeContents(b);
+        const r = b.getBoundingClientRect(), tab = document.querySelector('.tabs')?.getBoundingClientRect().top ?? innerHeight;
+        return { text: b.textContent, lines: new Set([...range.getClientRects()].map((q) => Math.round(q.top))).size, cut: b.scrollWidth > b.clientWidth + 1 || r.right > innerWidth || r.left < 0, under: r.bottom > tab + 1 };
+      }));
+      most.push(got.length);
+      for (const g of got) if (g.lines !== 1 || g.cut || g.under) bad.push(`${width}px ${JSON.stringify(g)}`);
+      await t.shot(p.page, `arrived-${width}`);
+    }
+    check(!bad.length && most.every((n) => n === 3), `도착한 띠: 가장 큰 글자에서 단추 셋의 글이 갈리거나 잘리지 않고 탭 줄에 가리지 않는다 (단추 ${most.join(' · ')}${bad.length ? ` · ${bad.join(' / ')}` : ''})`);
+    await p.context.close();
+  }
   await page.getByRole('button', { name: '끝내기' }).click();
   check((await bar()) === null || !(await bar()).includes('끝내기'), '끝내기를 누르면 안내 띠가 사라진다');
 
