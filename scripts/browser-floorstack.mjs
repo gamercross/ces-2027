@@ -55,7 +55,7 @@ await run({ title: 'floorstack', timeout: 20000 }, async (t) => {
   await press(page);
   const open = await see(page);
   check(open.btn === 'true' && open.stack === 'west:1,2:1:2' && inside(open) && open.wide <= 0, `누르면 두 층의 이름표가 다 보이는 칸 안에 서고(360px), 층 사이가 에스컬레이터 · 승강기로 이어진다 (${open.stack})`);
-  check(open.labels.includes('에스컬레이터'), '잇는 줄 옆에 무엇인지 적힌다');
+  check(!open.labels.some((l) => l === '에스컬레이터' || l === '승강기' || /층으로/.test(l)), `벌린 동안에는 줄이 말하는 것을 글로 또 적지 않는다 (${open.labels.join(' · ')})`);
   await t.shot(page, 'floorstack-1');
 
   // 3. 다른 층 누르기
