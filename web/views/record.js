@@ -114,14 +114,16 @@ function list(go) {
   let photos = null;
   const got = el('p', { class: 'note', role: 'status' });
   const take = el('button', { class: 'btn ghost', type: 'button', text: '파일로 받기', disabled: true });
-  const contacts = el('p', { class: 'note', id: 'record-contacts', text: '만난 사람의 연락처도 든다. 남에게 건넬 때 조심한다.' });
+  const contacts = el('p', { class: 'note', id: 'record-contacts' });
   const nothing = el('p', { class: 'note', text: '남긴 것이 생기면 받을 수 있다.' });
   const paintTake = () => {
     const more = extras();
     const any = all.length || Object.keys(getFuture()).length || Object.keys(more).length;
     take.disabled = !photos || !any;
     nothing.hidden = !!any;
-    contacts.hidden = !more.people;
+    const names = [more.people && '만난 사람의 연락처', more.stopsPeople && '같이 다니는 사람의 이름'].filter(Boolean);
+    contacts.textContent = `${names.join('와 ')}도 든다. 남에게 건넬 때 조심한다.`;
+    contacts.hidden = !names.length;
   };
   const readPhotos = () => { const mine = all; photosFor(mine).catch(() => ({})).then((p) => { if (mine === all) { photos = p; paintTake(); } }); };
   readPhotos();

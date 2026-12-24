@@ -96,7 +96,21 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     const data = JSON.parse(await readFile(await dl.path(), 'utf8'));
     await a.page.waitForTimeout(200);
     check(JSON.stringify(data.stopsPeople) === JSON.stringify(mates) && /동선 1일 치\(같이 다니는 사람 2명\)/.test(await a.page.locator('.record-page').innerText()), '동선을 같이 쓰는 사람의 이름도 받은 파일에 들고, 들었다고 말한다');
-    await a.page.evaluate(() => localStorage.removeItem('ces2027.stopsPeople.v1'));
+    // 「동선」이 비고 「사람」만 든 파일을 넣은 폰
+    const stops = await a.page.evaluate(() => { const was = localStorage.getItem('ces2027.stops.v1'); localStorage.setItem('ces2027.stops.v1', JSON.stringify({ 비움: true })); return was; });
+    await record(a.page);
+    await a.page.waitForFunction(() => [...document.querySelectorAll('.record-page button')].some((b) => b.textContent === '파일로 받기' && !b.disabled));
+    const before = await a.page.locator('#record-contacts').innerText();
+    const [only] = await Promise.all([a.page.waitForEvent('download'), a.page.getByRole('button', { name: '파일로 받기' }).click()]);
+    const names = JSON.parse(await readFile(await only.path(), 'utf8'));
+    await a.page.waitForTimeout(200);
+    const after = await a.page.locator('.record-page').innerText();
+    check(JSON.stringify(names.stopsPeople) === JSON.stringify(mates) && !names.stops && /같이 다니는 사람 2명/.test(after), '「사람」만 넣은 폰에서도 이름이 파일에 들었다고 말한다');
+    check(/같이 다니는 사람의 이름/.test(before), `같이 다니는 사람의 이름이 든다는 말이 받기 전에 있다 ("${before}")`);
+    await a.page.evaluate((was) => { localStorage.setItem('ces2027.stops.v1', was); localStorage.removeItem('ces2027.stopsPeople.v1'); }, stops);
+    await record(a.page);
+    await a.page.waitForFunction(() => [...document.querySelectorAll('.record-page button')].some((b) => b.textContent === '파일로 받기' && !b.disabled));
+    check(!/같이 다니는 사람/.test(await a.page.locator('#record-contacts').innerText()), '같이 다니는 사람이 없으면 그 말도 없다');
   });
   await part('연락처 알림', async () => check(await a.page.getByText('만난 사람의 연락처도 든다').isVisible(), '만난 사람의 연락처가 든다는 말이 단추 곁에 있다'));
   await part('만난 사람', async () => {

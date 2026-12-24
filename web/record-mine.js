@@ -19,8 +19,9 @@ export function extras() {
   return Object.fromEntries(Object.entries(all).filter(([, v]) => Object.keys(v).length));
 }
 export function extrasText(x) {
+  const mates = x.stopsPeople && `같이 다니는 사람 ${x.stopsPeople.length}명`;
   const visited = (x.interests || []).filter((it) => it.seen).length + Object.keys(x.stopsSeen || {}).length;
-  return [x.people && `만난 사람 ${x.people.length}명`, x.interests && `고른 회사 ${x.interests.length}곳`, x.stops && `동선 ${x.stops.length}일 치${x.stopsPeople ? `(같이 다니는 사람 ${x.stopsPeople.length}명)` : ''}`, visited && `다녀온 표시 ${visited}개`].filter(Boolean).map((s) => ` · ${s}`).join('');
+  return [x.people && `만난 사람 ${x.people.length}명`, x.interests && `고른 회사 ${x.interests.length}곳`, x.stops ? `동선 ${x.stops.length}일 치${mates ? `(${mates})` : ''}` : mates, visited && `다녀온 표시 ${visited}개`].filter(Boolean).map((s) => ` · ${s}`).join('');
 }
 
 // 지우기 전에 무엇이 지워지는지 한 줄. 센 것은 0이면 뺀다.
