@@ -27,7 +27,8 @@ export function parsePeople(list) {
   for (const [i, p] of list.entries()) {
     const id = str(p?.id), name = str(p?.이름);
     if (!WHO_ID.test(id)) return no(`"사람" ${i + 1}번째의 "id"는 영문 · 숫자 12자까지여야 한다.`);
-    if (!name || name.length > 20) return no(`"사람" ${i + 1}번째의 "이름"은 20자까지 적는다.`);
+    if (!name) return no(`"사람" ${i + 1}번째의 "이름"을 적는다.`);
+    if (name.length > 20) return no(`"사람" ${i + 1}번째의 "이름"은 20자까지 적는다.`);
     if (people.some((x) => x.id === id)) return no(`"사람"의 id "${id}"가 두 번 들어 있다.`);
     people.push({ id, 이름: name });
   }

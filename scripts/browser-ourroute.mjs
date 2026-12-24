@@ -56,11 +56,17 @@ await run({ title: 'ourroute', timeout: 15000 }, async (t) => {
     await cold(page, '#/map');
     await until(page, async () => (await pinned()) > 0);
     await page.waitForTimeout(500);
-    const oneDay = await pinned();
+    const oneDay = await pinned(), lit = () => page.evaluate(() => [...document.querySelectorAll('.chips .chip-go[aria-pressed="true"]')].map((b) => b.dataset.day || b.textContent).join());
+    const lit0 = await lit();
+    await t.shot(page, '1-처음 연 지도');
+    await page.locator('.chip-go', { hasText: /^전체$/ }).click();
+    await until(page, async () => (await pinned()) > oneDay, 4000);
+    const all3 = await pinned(), lit1 = await lit();
     await page.locator('.chip-go[data-day="1"]').click();
     await page.locator('.daybar').getByRole('button', { name: '모두 보기' }).click();
     const every = await pinned(), sum = OUR_ROUTE.reduce((a, d) => a + d.줄.length, 0);
     check(oneDay === OUR_ROUTE[0].줄.length && every === sum, `빈 폰: 지도를 처음 열면 하루치 번호만(${oneDay}개), "모두 보기"를 누르면 사흘 다 보인다(${every}개)`);
+    check(lit0 === '1' && all3 === sum && lit1 === '전체', `빈 폰: 하루치만 보일 때는 그 날 칩이 눌려 있고(${lit0}), 「전체」를 누르면 사흘이 다 보이며 「전체」가 눌린다(${all3}개 · ${lit1})`);
 
     // 폰에 적어 둔 그 날 일정은 앱에 든 차례와 함께 보인다(사라지지 않는다)
     await page.evaluate(() => localStorage.setItem('ces2027.events.v1', JSON.stringify([{ id: 'e1', date: '2027-01-06', from: '18:30', to: '19:30', name: '지어낸 옛 일정', place: '지어낸 자리' }])));
@@ -130,6 +136,11 @@ await run({ title: 'ourroute', timeout: 15000 }, async (t) => {
     const f = await rows(page), chips = await page.locator('.chip-go[data-day]').count();
     check(f.map((r) => r.id).sort().join() === 'd7-nvidia,z1,z2' && f.some((r) => /09:40/.test(r.text)) && chips === 1 && !(await page.locator('.stops-from').count()), `파일을 넣은 폰: 파일이 이긴다. 앱에 든 차례는 섞이지 않는다 (${f.map((r) => r.text).join(' / ')})`);
     check(/다녀옴/.test(f.find((r) => r.id === 'd7-nvidia').all), '같은 id의 다녀온 표시가 파일을 넣어도 이어진다');
+    // 자료에 없는 부스의 소개는 부스 번호로 찾는다: 파일이 회사 이름을 달리 적어도 나온다
+    await put(page, { 동선: [{ 날: '2027-01-06', 줄: [{ id: 'd6-ionq', 글: 'IonQ 연습', 부스: 'FT-04@FONT' }] }] });
+    await openDay(page, 1);
+    const told = await page.locator('.stop-row[data-stop="d6-ionq"] .stop-what').textContent({ timeout: 3000 }).catch(() => '');
+    check(told !== '' && told === stopIntro('', [], 'FT-04@FONT'), `파일이 이름을 달리 적은 회사(IonQ 연습)에도 한 줄 소개가 나온다 ("${told}")`);
     await cold(page, '#/prep/list');
     await page.getByRole('button', { name: '기본 목록으로' }).click();
     await openDay(page, 1);
@@ -175,13 +186,13 @@ await run({ title: 'ourroute', timeout: 15000 }, async (t) => {
     check(stop === introOf(ex.find((r) => r[1] === 'Waymo')[0]), `차례에 있는 회사의 카드도 소개가 먼저다 ("${stop}")`);
     await t.shot(page, '3-차례 카드');
     // 부스 번호가 CES 자료에 없는 회사도, 이름으로 아는 곳이면 소개가 나온다. 여럿이 같이 쓰는 부스는 지어내지 않는다.
-    for (const [id, name] of [['d6-teradar', 'Teradar'], ['d6-kotra1', '통합한국관 (62805)']]) {
+    for (const [id, name, booth] of [['d6-teradar', 'Teradar', 'FL-14@FONT'], ['d6-kotra1', '통합한국관 (62805)', '62805@VEN_G']]) {
       await openDay(page, 1);
       await page.locator('.daybar').getByRole('button', { name: '차례 보기' }).click();
       await page.locator(`.stop-row[data-stop="${id}"]`).click();
       await page.locator('.stop-card').waitFor();
       const got = await page.evaluate(() => [...document.querySelectorAll('.stop-card .card-what')].map((p) => p.textContent).join('|'));
-      check(got === stopIntro(name, []), `자료에 회사가 하나로 없는 정류장 ${name}: ${got ? `"${got}"` : '소개를 비워 둔다'}`);
+      check(got === stopIntro(name, [], booth) && !!got === (id === 'd6-teradar'), `자료에 회사가 하나로 없는 정류장 ${name}: ${got ? `"${got}"` : '소개를 비워 둔다'}`);
     }
     await cold(page, '#/find');
     await page.locator('.fc-choose .fc-item').first().waitFor();
