@@ -116,11 +116,13 @@ function list(go) {
   const take = el('button', { class: 'btn ghost', type: 'button', text: '파일로 받기', disabled: true });
   const contacts = el('p', { class: 'note', id: 'record-contacts', text: '만난 사람의 연락처도 든다. 남에게 건넬 때 조심한다.' });
   const nothing = el('p', { class: 'note', text: '남긴 것이 생기면 받을 수 있다.' });
+  const about = el('p', { class: 'note', text: '사진과 동선까지 파일 하나에 담는다(녹음은 빼고). 날마다 받아 둔다.' });
   const paintTake = () => {
     const more = extras();
     const any = all.length || Object.keys(getFuture()).length || Object.keys(more).length;
     take.disabled = !photos || !any;
     nothing.hidden = !!any;
+    about.hidden = !any; // 받을 것이 없을 때는 한 줄만
     contacts.hidden = !more.people;
   };
   const readPhotos = () => { const mine = all; photosFor(mine).catch(() => ({})).then((p) => { if (mine === all) { photos = p; paintTake(); } }); };
@@ -232,7 +234,7 @@ function list(go) {
   let dayNodes = daySections();
   const moving = el('section', { class: 'panel' },
     el('h2', { text: '기록 옮기기' }),
-    el('p', { class: 'note', text: '사진 · 만난 사람 · 고른 회사 · 동선까지 파일 하나에 담는다(녹음은 빼고). 폰의 자료는 지워질 수 있으니 날마다 받아 둔다.' }),
+    about,
     nothing,
     el('div', { class: 'actions' }, take),
     contacts,
@@ -251,7 +253,7 @@ function list(go) {
       // 통역 판(#/interpret, R84). 아래 탭 "내 기록"에서 한 번이라 어디서든 두 번 안에 닿는다.
       el('a', { class: 'fc-prep', href: '#/interpret' }, el('span', { text: '통역 · 말로 이야기하기' }), chevron()),
       el('h1', { text: '내 기록' }),
-      el('p', { class: 'note', text: '이 폰에만 남는다. 인터넷 없이 써진다.' }),
+      el('p', { class: 'note', text: '이 폰에만 남는다.' }),
       message),
     el('section', { class: 'panel' },
       mineHead,

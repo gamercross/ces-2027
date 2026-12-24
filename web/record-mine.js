@@ -58,7 +58,7 @@ export function mineSections({ onChange }) {
     const people = getPeople().sort((a, b) => (b.met || '').localeCompare(a.met || '') || b.metAt - a.metAt);
     head.textContent = people.length ? `만난 사람 ${people.length}명` : '만난 사람';
     listBox.replaceChildren(...(all ? people : people.slice(0, FEW)).map((p) => personRow(p, (q, from) => shell.open(personCard(q, ctx), from))));
-    if (!people.length) listBox.replaceChildren(el('li', { class: 'note', text: '아직 없다. 남의 명함 QR을 찍어 열면 여기 남는다.' }));
+    if (!people.length) listBox.replaceChildren(el('li', { class: 'note', text: '명함 QR을 찍어 열면 여기 남는다.' }));
     more.hidden = all || people.length <= FEW;
     more.textContent = `${people.length}명 모두 보기`;
     what.textContent = wipeLine();
@@ -71,13 +71,13 @@ export function mineSections({ onChange }) {
   let asked = 0;
   let timer = 0;
   const calm = () => { clearTimeout(timer); asked = 0; wipe.textContent = '이 폰의 내 자료 지우기'; };
-  const wipeBox = el('section', { class: 'panel', id: 'mine-box' },
-    el('h2', { text: '이 폰의 내 자료' }),
+  // 한 번 쓸까 말까 한 칸이라 접어 둔다. 펴면 무엇이 지워지는지부터 보인다.
+  const wipeBox = el('section', { class: 'panel', id: 'mine-box' }, el('details', { class: 'more' }, el('summary', { text: '이 폰의 내 자료' }),
     what,
-    el('p', { class: 'note', text: '되돌릴 수 없다. 먼저 위의 "파일로 받기"를 한다. 앱은 그대로 남아 인터넷 없이 열린다.' }),
+    el('p', { class: 'note', text: '되돌릴 수 없다. 먼저 위의 "파일로 받기"를 한다. 앱은 그대로 남는다.' }),
     left,
     el('div', { class: 'actions' }, wipe),
-    status);
+    status));
   wipe.addEventListener('click', async () => {
     if (!asked) {
       asked = Date.now();
