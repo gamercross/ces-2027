@@ -555,10 +555,11 @@ export function create(L, places, on = {}) {
         for (const [color, width] of [[T.panel, 5], [T.ink, l.k === 'esc' ? 2.6 : 1.8]]) { ctx.setLineDash(l.k === 'esc' || color === T.panel ? [] : [5, 4]); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
         ctx.setLineDash([]);
         for (const [x, y] of [a, b]) { ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fillStyle = T.panel; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = T.ink; ctx.stroke(); }
+        drawnLinks += 1;
+        if (l.guess !== 'link') continue; // 무엇인지는 줄의 꼴과 두 끝의 그림이 말한다. 글은 짐작한 줄에만 놓는다.
         // 이름은 줄에서 보이는 칸 안에 든 부분의 가운데에
         const part = a[1] === b[1] ? [0, 1] : [band.top, band.top + band.height].map((y) => Math.min(1, Math.max(0, (y - a[1]) / (b[1] - a[1])))), mid = (part[0] + part[1]) / 2;
-        cands.push({ id: `l:${l.a}:${l.b}:${l.at[0] | 0}:${l.k}`, x: a[0] + (b[0] - a[0]) * mid, y: a[1] + (b[1] - a[1]) * mid, text: `${P.view.SPOT_KO[l.k]}${l.guess === 'link' ? '(짐작)' : ''}`, size: LABEL, prio: l.k === 'esc' ? 46 : 45, anchor: 'start', dx: 7, flip: true, around: LABEL });
-        drawnLinks += 1;
+        cands.push({ id: `l:${l.a}:${l.b}:${l.at[0] | 0}:${l.k}`, x: a[0] + (b[0] - a[0]) * mid, y: a[1] + (b[1] - a[1]) * mid, text: `${P.view.SPOT_KO[l.k]}(짐작)`, size: LABEL, prio: l.k === 'esc' ? 46 : 45, anchor: 'start', dx: 7, flip: true, around: LABEL });
       }
     }
     for (const item of solids) {
@@ -1015,7 +1016,7 @@ export function create(L, places, on = {}) {
         paintLeader(ctx, m, T.ink);
         const rect = [m.sx - m.w / 2, m.sy - m.h / 2, m.sx + m.w / 2, m.sy + m.h / 2];
         markHits.push({ id: m.ids[0], kinds: m.kinds, rect, x: q.x, z: q.z });
-        if (q.label) cands.push({ id: `k:${m.ids[0]}`, x: m.sx, y: m.sy, text: q.label, size: LABEL, prio: strong ? 97 : m.fam === 'wc' ? 43 : planMode ? 44 : level === 'campus' ? 22 : 42, anchor: 'start', dx: m.w / 2 + 6, flip: true, around: m.h / 2 + LABEL * 0.65 + 5 });
+        if (q.label && (strong || !stack || !['esc', 'lift', 'stair'].includes(m.fam))) cands.push({ id: `k:${m.ids[0]}`, x: m.sx, y: m.sy, text: q.label, size: LABEL, prio: strong ? 97 : m.fam === 'wc' ? 43 : planMode ? 44 : level === 'campus' ? 22 : 42, anchor: 'start', dx: m.w / 2 + 6, flip: true, around: m.h / 2 + LABEL * 0.65 + 5 });
       }
       for (const draw of faces) draw();
       for (const f of planFloors) {
