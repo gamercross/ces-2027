@@ -90,11 +90,11 @@ await run({ title: 'map3d' }, async (t) => {
     // 가까이 꽂힌 번호 원은 서로 비켜 줄기가 기울 수 있다(R67): 길은 줄기가 꽂힌 부스에서 끝나고, 원은 그 자리에서 멀지 않다.
     check(Math.hypot(ex - order[0].bx, ey - order[0].by) < 12 && order.every((p) => Math.hypot(p.sx - p.bx, p.sy - p.by) < 120 && p.sy < p.by), `${tag} 길은 1번이 꽂힌 부스에서 끝난다 (${px(Math.hypot(ex - order[0].bx, ey - order[0].by))}px 안)`);
     // 실제로 그려졌나: 길 위의 점들의 색이 강조색이나 그 옅은 띠에 가깝다. 번호 원 · 글자에 가린 점이 있어 절반 넘게 맞으면 된다.
-    const accent = rgb(await token('--accent')), panel = rgb(await token('--panel')), band = accent.map((v, i) => Math.round(v * 0.35 + panel[i] * 0.65));
+    const accent = rgb(await token('--accent')), panel = rgb(await token('--panel')), band = accent.map((v, i) => Math.round(v * 0.35 + panel[i] * 0.65)), hall = rgb(await token('--m3-hall')), faint = accent.map((v, i) => Math.round(v * 0.3 + hall[i] * 0.7)); // 다른 층을 지나는 토막은 옅게(0.3) 홀 위에 그린다
     let on = 0, all = 0;
     for (const l of today) for (let i = 1; i < l.pts.length; i++) {
       const [p, q] = [l.pts[i - 1], l.pts[i]], n = Math.max(1, Math.floor(Math.hypot(q[0] - p[0], q[1] - p[1]) / 3));
-      for (let j = 0; j < n && all < 60; j++) { const f = (j + 0.5) / n, c = await pixel(p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f); all += 1; if (Math.min(far(c, accent), far(c, band)) <= 40) on += 1; }
+      for (let j = 0; j < n && all < 60; j++) { const f = (j + 0.5) / n, c = await pixel(p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f); all += 1; if (Math.min(far(c, accent), far(c, band), far(c, faint)) <= 40) on += 1; }
     }
     check(on / all > 0.5, `${tag} 길이 강조색으로 그려져 있다 (길 위의 점 ${all}개 가운데 ${on}개가 강조색이나 그 옅은 띠)`);
     check(s.l.next === seed.first.name.slice(0, 16) && !!s.l.nextRect && s.l.nextRect[0] >= 0 && s.l.nextRect[2] <= s.w && s.l.nextRect[1] >= s.l.band[0] && s.l.nextRect[3] <= s.l.band[1] && s.l.nextSize >= 13,

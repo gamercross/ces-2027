@@ -3,22 +3,22 @@
    값을 바꾸면 tokens.js의 기본값과 design.md의 색 표도 같이 고친다(scripts/smoke.mjs가 맞춰 본다). */
 :root {
   /* 색: 무채색(회색 단계) + 강조색 하나. 바탕은 순백보다 낮은 회색, 카드도 순백보다 한 톤 낮은 흰색, 글씨는 거의 검정 */
-  --bg: #f2f2f2;
-  --panel: #fafafa;
-  --panel-2: #ebebeb;
-  --ink: #111111;
-  --ink-2: #5c5c5c;
-  --line: #dcdcdc;
+  --bg: #ededed;
+  --panel: #ffffff;
+  --panel-2: #e5e5e5;
+  --ink: #141414;
+  --ink-2: #4d4d4d;
+  --line: #dadada;
   /* 강조색 하나: 관심 · 동선 · 지금 위치 · 고른 것. 채도를 낮춘 회청색 */
-  --accent: #5a6f96;
+  --accent: #2456d6;
   --on-accent: #ffffff;
-  --accent-soft: #e8ecf3;
+  --accent-soft: #e3ebfd;
   /* 단추: 검정 칠한 단추 하나 (어둡게에서는 흰색) */
   --btn: #111111;
   --on-btn: #ffffff;
   /* 옛 이름(고른 것 · 알림 띠)은 색 면이 아니라 회색 단계와 강조색의 옅은 면이다 */
-  --mint: #e8ecf3;
-  --peach: #dedede;
+  --mint: #e3ebfd;
+  --peach: #e5e5e5;
   /* 위험 · 마감 같은 상태 글자만 쓰는 색 */
   --warn: #a3342a;
   /* QR은 어둡게에서도 같은 색: 밝은 바탕 + 어두운 모듈이어야 카메라가 읽는다 */
@@ -48,9 +48,9 @@
   --fs-now: calc(24px * var(--scale-head));
   --fs-h2: calc(18px * var(--scale));
   --fs-body: calc(16px * var(--scale));
-  --fs-small: calc(14px * var(--scale));
-  --fs-note: calc(13px * var(--scale));
-  --fs-fine: calc(13px * var(--scale));
+  --fs-small: calc(15px * var(--scale));
+  --fs-note: calc(14px * var(--scale));
+  --fs-fine: calc(14px * var(--scale));
   --lh: 1.55;
 
   /* 간격: 4 단위 */
@@ -62,14 +62,14 @@
   --s6: 32px;
 
   /* 모양: 모서리는 작게(8 ~ 12px) */
-  --radius: 12px;
-  --radius-ctl: 10px;
+  --radius: 16px;
+  --radius-ctl: 12px;
   --radius-tag: 8px;
   --tap: 52px;
   --tap-min: 44px;
   --tabs: 68px;
   --column: 560px;
-  --radius-big: 12px;
+  --radius-big: 16px;
   color-scheme: light;
 
   /* 지도 바탕: 홀 · 부스는 회색 단계. 관심 · 동선만 강조색 */
@@ -93,11 +93,11 @@
   --map-honoree: #9fb0cf;
   /* 날짜별 동선 번호: 미정은 회색, 1/6 ~ 1/9는 강조색을 한 단계씩 짙게 */
   --day-0: #c4c4c4;
-  --day-1: #c6d0e3;
-  --day-2: #a5b5d2;
-  --day-3: #869bc0;
-  --day-4: #6f87b3;
-  --day-5: #dbe1ee;
+  --day-1: #b9cbf6;
+  --day-2: #94aff0;
+  --day-3: #6f92e8;
+  --day-4: #4b76df;
+  --day-5: #d3defa;
   /* 부스의 분야 일곱 + 그 밖(R86). 채도를 낮추되, 색을 다르게 보는 눈에도 갈리게 밝기(L*)를 저마다 5 넘게 벌려 두었다 (scripts/smoke.mjs가 잰다). 차례는 이웃끼리 밝기가 크게 다르게 */
   --group-mob: #ae8262;
   --group-hom: #beaa6c;
@@ -114,8 +114,8 @@
   --m3-main: #f7e8b4;
   --m3-main-edge: #d9c27c;
   --m3-build: #dcdfe2;
-  --m3-hall: #c3d0e8;
-  --m3-room: #d6deef;
+  --m3-hall: #bfd0f5;
+  --m3-room: #d5e0f8;
   --m3-hotel: #d2d7e6;
   --m3-out: #e7dfcd;
   --m3-rail: #66789f;
@@ -134,12 +134,12 @@
   --ink: #f2f2f2;
   --ink-2: #a6a6a6;
   --line: #3a3a3a;
-  --accent: #9db2da;
+  --accent: #8fb0ff;
   --on-accent: #161616;
-  --accent-soft: #2b3446;
+  --accent-soft: #223358;
   --btn: #f2f2f2;
   --on-btn: #161616;
-  --mint: #2b3446;
+  --mint: #223358;
   --peach: #373737;
   --warn: #f0988c;
 
@@ -161,11 +161,11 @@
   --map-best: #9db2da;
   --map-honoree: #627294;
   --day-0: #555555;
-  --day-1: #3f4b66;
-  --day-2: #4a5a7c;
-  --day-3: #546690;
-  --day-4: #596b94;
-  --day-5: #38405a;
+  --day-1: #33457a;
+  --day-2: #3d5596;
+  --day-3: #4866b3;
+  --day-4: #5577cc;
+  --day-5: #2b3760;
   --m3-land: #1c1d1e;
   --m3-road: #383c40;
   --m3-road-edge: #111213;
