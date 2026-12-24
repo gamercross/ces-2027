@@ -1038,3 +1038,6 @@ body.scan-open { overflow: hidden; }
 .trip-pack h2:focus { outline: none; }
 a.prep-next-day { text-decoration: none; }
 .prep-paste { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-body); }
+/* 차례에서 건물 · 층이 바뀌는 자리의 한 줄: 줄 사이에 작게, 층이 바뀔 때만 강조색. */
+.stop-hop, .trip-hop { margin: 0; padding: var(--s1) var(--s3); font-size: var(--fs-note); font-weight: 700; color: var(--ink-2); list-style: none; }
+.stop-hop[data-hop="floor"], .trip-hop[data-hop="floor"] { color: var(--accent); }
