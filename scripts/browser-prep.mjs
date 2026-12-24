@@ -135,7 +135,7 @@ await run({ title: 'prep', timeout: 45000 }, async (t) => {
       tabs: [...document.querySelectorAll('.tabs a')].map((x) => x.textContent.trim()).join(' '),
     };
   });
-  check(entry0.text === '가기 전 준비 · 22개 남음' && entry0.w >= 44 && entry0.h >= 44 && entry0.tabs === '지도 일정·준비 내 기록 명함',
+  check(entry0.text === '가기 전 준비 · 24개 남음' && entry0.w >= 44 && entry0.h >= 44 && entry0.tabs === '지도 일정·준비 내 기록 명함',
     `첫 화면 맨 위: "${entry0.text}" (${Math.round(entry0.w)}x${Math.round(entry0.h)}px), 아래 탭은 "${entry0.tabs}"`);
 
   await page.locator('.fc-prep').click();
@@ -156,14 +156,14 @@ await run({ title: 'prep', timeout: 45000 }, async (t) => {
   check(opened.hash === '#/prep' && opened.back && opened.h1 === '가기 전 준비' && opened.tab === 'now' && chips0 === '지금|일정|챙길 것|참관',
     `한 번 눌러 준비 쪽이 열림(#/prep): 제목 "${opened.h1}" · 갈래 칩 "${chips0}"(말하기 · 정해진 것은 내 목록에 있을 때만) · 뒤로 단추 있음`);
   check(opened.dday === 'CES 개막까지 20일' && /1\/6 \(수\) ~ 1\/9 \(토\)/.test(opened.sub || '') && opened.next.length === 3
-    && opened.count === '22개 가운데 0개 했어요' && /^1\/5 \(화\)/.test(opened.day || '') && opened.hint,
+    && opened.count === '24개 가운데 0개 했어요' && /^1\/5 \(화\)/.test(opened.day || '') && opened.hint,
     `지금: "${opened.dday}"(${opened.sub}) · 다음 할 것 ${opened.next.length}줄(${opened.next.join(' · ')}) · "${opened.count}" · 다음 일정 "${opened.day}" · 내 목록 넣기 안내`);
 
   await page.locator('#back').click();
   await page.waitForFunction(() => location.hash === '#/find' && !!document.querySelector('.fc-page'), null, { timeout: 8000 });
   check((await page.evaluate(() => location.hash)) === '#/find', '뒤로 가기를 누르면 첫 화면(#/find)으로 돌아온다');
 
-  // 1-2. 갈래를 넘겨도 주소만 바뀌고(뒤로 한 번이면 첫 화면), 「모두 보기」는 챙길 것 22줄을 연다
+  // 1-2. 갈래를 넘겨도 주소만 바뀌고(뒤로 한 번이면 첫 화면), 「모두 보기」는 챙길 것 24줄을 연다
   await page.locator('.fc-prep').click();
   await page.locator('.prep-go-list').click();
   await page.locator('.prep-group').first().waitFor();
@@ -176,8 +176,8 @@ await run({ title: 'prep', timeout: 45000 }, async (t) => {
     top: window.scrollY,
   }));
   check(listOpen.hash === '#/prep/list' && listOpen.name === '가기 전 챙길 것' && listOpen.pressed === '챙길 것' && listOpen.top === 0
-    && listOpen.groups.join('|') === '해 두고 가기|가방에 넣기|빠뜨리기 쉬운 것' && listOpen.items === 22,
-    `「모두 보기」로 챙길 것(#/prep/list): 3묶음(${listOpen.groups.join(' · ')}) 22줄 · 고른 칩 "${listOpen.pressed}" · 쪽 맨 위에서 시작`);
+    && listOpen.groups.join('|') === '해 두고 가기|가방에 넣기|빠뜨리기 쉬운 것' && listOpen.items === 24,
+    `「모두 보기」로 챙길 것(#/prep/list): 3묶음(${listOpen.groups.join(' · ')}) 24줄 · 고른 칩 "${listOpen.pressed}" · 쪽 맨 위에서 시작`);
 
   await page.locator('.prep-tabs .seg[data-tab="sched"]').click();
   await page.locator('.prep-fold').first().waitFor();
@@ -236,7 +236,7 @@ await run({ title: 'prep', timeout: 45000 }, async (t) => {
   }));
   const liveLogs = await page.evaluate(() => window.__prepLive);
   const stayedStill = beforeRects.every((b, i) => Math.abs(b.top - afterRects[i].top) < 0.5 && Math.abs(b.h - afterRects[i].h) < 0.5);
-  check(afterRects[0].checked && beforeRects[0].color !== afterRects[0].color && stayedStill && liveLogs.includes('22개 가운데 1개 했어요'),
+  check(afterRects[0].checked && beforeRects[0].color !== afterRects[0].color && stayedStill && liveLogs.includes('24개 가운데 1개 했어요'),
     `줄 전체를 눌러 체크하면 글이 옅어지고 자리는 그대로이며(높이·위치 변화 0), 상태 줄이 "${liveLogs.at(-1)}"로 알린다`);
 
   // 「지금」의 다음 할 것은 안 한 줄만 세어 셋을 보인다(방금 체크한 첫 줄은 빠진다). 거기서 체크해도 줄은 제자리, 셈은 바뀐다.
@@ -246,7 +246,7 @@ await run({ title: 'prep', timeout: 45000 }, async (t) => {
   await page.locator('.prep-item .prep-row').first().click();
   await settle(100);
   const nowChecked = await page.evaluate(() => ({ ids: [...document.querySelectorAll('.prep-item')].map((li) => li.dataset.id), count: document.querySelector('.prep-count').textContent, done: document.querySelector('.prep-item').classList.contains('done') }));
-  check(nowAfter.length === 3 && !nowAfter.includes(opened.next[0]) && nowChecked.ids.join() === nowAfter.join() && nowChecked.done && nowChecked.count === '22개 가운데 2개 했어요',
+  check(nowAfter.length === 3 && !nowAfter.includes(opened.next[0]) && nowChecked.ids.join() === nowAfter.join() && nowChecked.done && nowChecked.count === '24개 가운데 2개 했어요',
     `지금: 체크한 줄은 다음 할 것에서 빠지고(${nowAfter.join(' · ')}), 여기서 체크해도 줄은 제자리 · "${nowChecked.count}"`);
 
   // 모두 체크했을 때 「지금」은 "다 챙겼어요", 첫 화면 줄도 "다 챙겼어요"로 작아진다(누르는 자리는 44px 이상)
@@ -281,7 +281,7 @@ await run({ title: 'prep', timeout: 45000 }, async (t) => {
   await page.locator('.prep-del').last().click();
   check((await page.locator('.prep-del').count()) === 1, '내가 더한 줄은 지울 수 있다');
   await page.locator('.prep-removable .prep-row').first().click();
-  check((await page.locator('.prep-count').textContent()) === '23개 가운데 3개 했어요', '기본 22개 + 내 줄 1개 = 23개 가운데 3개 했어요');
+  check((await page.locator('.prep-count').textContent()) === '25개 가운데 3개 했어요', '기본 24개 + 내 줄 1개 = 25개 가운데 3개 했어요');
 
   // 내 목록 넣기(붙여 넣기)
   await page.locator('.prep-open-import').click();
@@ -415,9 +415,9 @@ await run({ title: 'prep', timeout: 45000 }, async (t) => {
     interests: JSON.parse(localStorage.getItem('ces2027.interests.v1') || '[]')?.[0]?.id,
   }));
   const chipsReset = await chips();
-  check(resetState.name === '가기 전 챙길 것' && resetState.count === '23개 가운데 3개 했어요' && chipsReset === '지금|일정|챙길 것|참관'
+  check(resetState.name === '가기 전 챙길 것' && resetState.count === '25개 가운데 3개 했어요' && chipsReset === '지금|일정|챙길 것|참관'
     && resetState.profile === '시험' && resetState.diary === '옛 일기 그대로' && resetState.interests === 'keep-ex',
-    `기본 목록으로 되돌리면 22개(+내 줄 1개)로 돌아오고 같은 id 체크가 남으며, 갈래 칩도 기본 넷으로 돌아오고, 명함·일기·★ 자료는 그대로다`);
+    `기본 목록으로 되돌리면 24개(+내 줄 1개)로 돌아오고 같은 id 체크가 남으며, 갈래 칩도 기본 넷으로 돌아오고, 명함·일기·★ 자료는 그대로다`);
 
   // 4-2. 갈래를 다 채운 내 목록(지어낸 값): 칩 여섯 · 남은 날 · 다음 할 것 차례(지남 먼저) · 오늘 일정 · 접는 묶음
   await page.evaluate((doc) => {
@@ -523,21 +523,21 @@ await run({ title: 'prep', timeout: 45000 }, async (t) => {
     const status = document.querySelector('.prep-count');
     return { count: cbs.length, firstLabel: cbs[0]?.labels?.[0]?.innerText.split('\n')[0] || '', role: status?.getAttribute('role'), live: status?.getAttribute('aria-live') };
   });
-  check(a11yRole.count === 22 && a11yRole.firstLabel.includes('링크드인 다듬기') && a11yRole.role === 'status',
-    `화면 읽기: 22개 모두 진짜 체크 상자(input[type=checkbox])이고 라벨("${a11yRole.firstLabel}")과 상태 줄(role="${a11yRole.role}")이 연결되어 있다`);
+  check(a11yRole.count === 24 && a11yRole.firstLabel.includes('링크드인 다듬기') && a11yRole.role === 'status',
+    `화면 읽기: 24개 모두 진짜 체크 상자(input[type=checkbox])이고 라벨("${a11yRole.firstLabel}")과 상태 줄(role="${a11yRole.role}")이 연결되어 있다`);
 
   // 키보드만으로 체크(Space) · 내 줄 더하기(Enter) · 내 목록 넣기(Enter)
   await page.locator('.prep-item input[type="checkbox"]').first().focus();
   await page.keyboard.press('Space');
   await settle(80);
-  check((await page.locator('.prep-item input[type="checkbox"]').first().isChecked()) && (await page.locator('.prep-count').textContent()) === '22개 가운데 1개 했어요',
+  check((await page.locator('.prep-item input[type="checkbox"]').first().isChecked()) && (await page.locator('.prep-count').textContent()) === '24개 가운데 1개 했어요',
     '키보드 Space만으로 체크되고 남은 수가 바뀐다');
 
   await page.locator('.prep-add-input').focus();
   await page.keyboard.type('키보드로 더한 줄');
   await page.keyboard.press('Enter');
   await settle(80);
-  check((await page.locator('.prep-count').textContent()) === '23개 가운데 1개 했어요', '키보드만으로 내 줄을 더한다');
+  check((await page.locator('.prep-count').textContent()) === '25개 가운데 1개 했어요', '키보드만으로 내 줄을 더한다');
 
   await page.locator('.prep-open-import').focus();
   await page.keyboard.press('Enter');
@@ -598,7 +598,7 @@ await run({ title: 'prep', timeout: 45000 }, async (t) => {
     checked: document.querySelector(`.prep-item[data-id="${id}"] input.prep-cb`)?.checked,
     count: document.querySelector('.prep-count')?.textContent,
   }), offNow.first);
-  check(offNow.dday === 'CES 개막까지 20일' && offSched.days === 5 && offSched.src && offState.checked === true && offState.count === '22개 가운데 1개 했어요',
+  check(offNow.dday === 'CES 개막까지 20일' && offSched.days === 5 && offSched.src && offState.checked === true && offState.count === '24개 가운데 1개 했어요',
     `인터넷을 끊고 다시 열어도 지금("${offNow.dday}") · 일정(${offSched.days}날) · 참관 · 챙길 것이 열리고 체크가 남는다 ("${offState.count}")`);
   t.net.up = true;
   await context.setOffline(false);

@@ -229,7 +229,7 @@ await step('고른 회사', '고른 회사 줄을 누르면 그 홀 지도에서
   await page.waitForFunction(() => location.hash === '#/find' && !!document.querySelector('.fc-picks .fc-group'), null, { timeout: 8000 });
   return { status: /^#\/map\/at\/[^/]+\/[A-Z0-9_]+\|/.test(at.hash) && at.svg && at.card ? '됨' : '안 됨', note: `${at.hash} · ${at.card}` };
 });
-await step('가기 전 준비', '끊은 채 첫 화면 맨 위 "가기 전 준비 · 22개 남음"을 누르면 준비 쪽(#/prep)이 열려 남은 날과 다음 할 것이 보이고, 체크하면 폰에 남으며, 일정 갈래도 열리고, 뒤로 가면 "21개 남음"으로 보인다', async () => {
+await step('가기 전 준비', '끊은 채 첫 화면 맨 위 "가기 전 준비 · 24개 남음"을 누르면 준비 쪽(#/prep)이 열려 남은 날과 다음 할 것이 보이고, 체크하면 폰에 남으며, 일정 갈래도 열리고, 뒤로 가면 "23개 남음"으로 보인다', async () => {
   const before = await page.locator('.fc-prep-text').textContent();
   await page.locator('.fc-prep').click();
   await page.locator('.prep-page .prep-item').first().waitFor({ timeout: 8000 });
@@ -243,7 +243,7 @@ await step('가기 전 준비', '끊은 채 첫 화면 맨 위 "가기 전 준�
   await page.locator('#back').click();
   await page.waitForFunction(() => location.hash === '#/find' && !!document.querySelector('.fc-prep'), null, { timeout: 8000 });
   const after = await page.locator('.fc-prep-text').textContent();
-  const ok = before === '가기 전 준비 · 22개 남음' && count === '22개 가운데 1개 했어요' && after === '가기 전 준비 · 21개 남음' && dday.trim().length > 0 && days >= 4;
+  const ok = before === '가기 전 준비 · 24개 남음' && count === '24개 가운데 1개 했어요' && after === '가기 전 준비 · 23개 남음' && dday.trim().length > 0 && days >= 4;
   return { status: ok ? '됨' : '안 됨', note: `"${before}" → "${dday}" · "${count}" · 일정 ${days}날 → "${after}"` };
 });
 
