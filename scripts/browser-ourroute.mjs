@@ -177,7 +177,7 @@ await run({ title: 'ourroute', timeout: 15000 }, async (t) => {
       check(c.name === row[1] && (want ? c.next === want && /분야: /.test(c.all) : /^분야: /.test(c.next)) && (row[4] || want || /갈래가 없다/.test(c.next)), `카드 ${name}: ${c.name} 바로 아래 "${c.next}"`);
       await t.shot(page, name);
     }
-    await openDay(page, 2);
+    await openDay(page, 3);
     await page.locator('.daybar').getByRole('button', { name: '차례 보기' }).click();
     await page.locator('.stop-row[data-stop="d7-waymo"]').click();
     await page.locator('.stop-card').waitFor();
@@ -213,13 +213,13 @@ await run({ title: 'ourroute', timeout: 15000 }, async (t) => {
       await p.context.close();
     }
     // 부스 번호가 CES 자료에 없는 회사도, 이름으로 아는 곳이면 소개가 나온다. 여럿이 같이 쓰는 부스는 지어내지 않는다.
-    for (const [id, name, booth] of [['d6-teradar', 'Teradar', 'FL-14@FONT'], ['d6-kotra1', '통합한국관 (62805)', '62805@VEN_G']]) {
-      await openDay(page, 1);
+    for (const [n, id, name, booth] of [[3, 'd8-cnu', '충남대학교', '35335@LVCC_S2'], [1, 'd6-uniuni', 'UNIUNI', '50423@VEN_AD']]) {
+      await openDay(page, n);
       await page.locator('.daybar').getByRole('button', { name: '차례 보기' }).click();
       await page.locator(`.stop-row[data-stop="${id}"]`).click();
       await page.locator('.stop-card').waitFor();
       const got = await page.evaluate(() => [...document.querySelectorAll('.stop-card .card-what')].map((p) => p.textContent).join('|'));
-      check(got === stopIntro(name, [], booth) && !!got === (id === 'd6-teradar'), `자료에 회사가 하나로 없는 정류장 ${name}: ${got ? `"${got}"` : '소개를 비워 둔다'}`);
+      check(got === stopIntro(name, [], booth) && !!got === (id === 'd8-cnu'), `자료에 회사가 하나로 없는 정류장 ${name}: ${got ? `"${got}"` : '소개를 비워 둔다'}`);
     }
     await cold(page, '#/find');
     await page.locator('.fc-choose .fc-item').first().waitFor();
