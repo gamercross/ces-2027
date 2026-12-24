@@ -325,6 +325,37 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
   });
   await z.context.close();
 
+  // ---- 5-2-2. 사진 칸이 붙들려 기록의 사진을 못 지웠다
+  const k = await t.phone({ map: 'auto' });
+  await part('못 지운 사진', async () => {
+    await goto(k.page, '#/find');
+    await k.page.locator('.fc-page').waitFor();
+    await seed(k.page);
+    const press = async (page) => {
+      await record(page);
+      await page.locator('.stop-open', { hasText: '앞 판의 일기' }).click();
+      await page.getByRole('button', { name: '이 기록 지우기' }).click();
+      await page.getByRole('button', { name: '정말 지우기' }).click();
+    };
+    await k.page.evaluate(async () => { window.__hold = await new Promise((ok, no) => { const q = indexedDB.open('ces2027', 3); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); });
+    const other = await k.context.newPage();
+    await other.goto(url);
+    await other.evaluate(() => { indexedDB.deleteDatabase('ces2027'); });
+    const page = await k.context.newPage();
+    await press(page);
+    await page.locator('.record-page').waitFor({ timeout: 9000 });
+    const said = await page.locator('.record-page .head').innerText();
+    check(/기록은 지웠다\. 사진은 지우지 못해 이 폰에 남아 있다/.test(said) && !(await get(page, 'diary.v1')).some((x) => x.id === 'old-1'), `사진을 못 지웠으면 그렇다고 말한다 ("${said.split('\n').at(-1)}")`);
+    // 지우기를 기다리는 동안 다른 화면으로 갔으면 그 화면을 뒤로 넘기지 않는다
+    await page.evaluate((list) => localStorage.setItem('ces2027.diary.v1', JSON.stringify(list)), DIARY);
+    await press(page);
+    await page.evaluate(() => { location.hash = '#/find'; });
+    await page.locator('.fc-page').waitFor();
+    await page.waitForTimeout(7000);
+    check((await page.evaluate(() => location.hash)) === '#/find', '사진 지우기를 기다리다 다른 화면으로 갔으면 그 화면에 그대로 있다');
+  });
+  await k.context.close();
+
   // ---- 5-3. 사진(Blob)을 못 담는 브라우저(WebKit의 사생활 보호 창 흉내): 까닭을 말하고, 사진을 빼면 글은 남는다
   const v = await t.phone({ map: 'auto', init: () => {
     const put = IDBObjectStore.prototype.put;

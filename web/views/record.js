@@ -367,9 +367,14 @@ function form(entry, done) {
       return;
     }
     if (!setDiary(getDiary().filter((x) => x.id !== entry.id))) return fail(whyNotSaved());
-    if (entry.photo) await dropPhoto(entry.id).catch(() => {});
-    if (entry.audio) await import('../audio-store.js').then(({ dropAudio }) => dropAudio(entry.id)).catch(() => {});
-    done('기록을 지웠다.');
+    lock(true); // 사진 칸이 대답하지 않으면 몇 초 걸린다. 그 사이 또 눌리지 않게
+    const stuck = (await Promise.all([
+      entry.photo && dropPhoto(entry.id).then(() => '', () => '사진'),
+      entry.audio && import('../audio-store.js').then(({ dropAudio }) => dropAudio(entry.id)).then(() => '', () => '녹음'),
+    ])).filter(Boolean);
+    const said = stuck.length ? `기록은 지웠다. ${stuck.join(' · ')}은 지우지 못해 이 폰에 남아 있다.` : '기록을 지웠다.';
+    // 그 사이 다른 화면으로 갔으면 그 화면을 뒤로 넘기지 않는다.
+    if (node.isConnected) done(said); else tellList(said);
   });
 
   // 머리의 날짜는 저장될 날짜다: 새 기록은 남기는 날로 저장되니, 쓰는 중에 날이 바뀌면 머리만 새 날로 다시 적는다.
