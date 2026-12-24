@@ -1046,3 +1046,6 @@ a.prep-next-day { text-decoration: none; }
 h1 { letter-spacing: -0.02em; }
 /* 지도 위의 판 · 띠는 자리가 좁다: 작은 글은 키우기 전 크기(14 · 13)를 그대로 쓴다. 좁은 폰에서 가장 큰 글자로도 단추를 가리거나 글이 잘리지 않게. */
 .mapx { --fs-small: calc(14px * var(--scale)); --fs-note: calc(13px * var(--scale)); --fs-fine: calc(13px * var(--scale)); }
+/* 차례에서 건물 · 층이 바뀌는 자리의 한 줄: 줄 사이에 작게, 층이 바뀔 때만 강조색. */
+.stop-hop, .trip-hop { margin: 0; padding: var(--s1) var(--s3); font-size: var(--fs-note); font-weight: 700; color: var(--ink-2); list-style: none; }
+.stop-hop[data-hop="floor"], .trip-hop[data-hop="floor"] { color: var(--accent); }
