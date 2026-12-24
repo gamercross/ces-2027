@@ -154,6 +154,22 @@ await run({ title: 'map' }, async (t) => {
   await settle(1500);
   const nm = await labelsReport();
   check(nm.sample.length > 0 && nm.minPx >= 13 && nm.overlap === 0, `"내 갈 곳" 칩: 관심 회사 이름이 늘 보인다 (${nm.sample.slice(0, 2).join(' / ')})`);
+  // 8b-4. 지도를 연 바로 뒤 다른 화면으로 갔다: 떠난 지도는 전시사 자료를 받지도 셈하지도 않는다. 받는 도중에 떠나도 같다.
+  for (const [ko, during] of [['열자마자', false], ['받는 도중에', true]]) {
+    const p = await t.phone({ route: false, serviceWorkers: 'block', init: (list) => { localStorage.setItem('ces2027.interests.v1', JSON.stringify(list)); window.requestIdleCallback = (f) => setTimeout(() => f({ didTimeout: true, timeRemaining: () => 0 }), 600); }, initArg: two.map((x) => ({ id: x.id, day: 1 })) });
+    let asked = 0;
+    await p.page.route('**/data/exhibitors.json', async (r) => { asked += 1; await new Promise((ok) => { setTimeout(ok, 1500); }); await r.continue().catch(() => {}); });
+    await p.page.goto(`${URL}#/map`);
+    await p.page.waitForFunction(() => { window.__left = document.querySelector('#view > .page')?.mapApi; return !!window.__left; });
+    if (during) { const end = Date.now() + 8000; while (!asked && Date.now() < end) await p.page.waitForTimeout(50); }
+    const before = asked;
+    await p.page.evaluate(() => { location.hash = '#/record'; });
+    await p.page.locator('.record-page').waitFor();
+    await p.page.waitForTimeout(3500);
+    const n = await p.page.evaluate(() => window.__left.rows.size);
+    check(n === 0 && asked === before && before === (during ? 1 : 0), `${ko} 다른 화면으로 가면 떠난 지도가 전시사 자료를 셈하지 않는다 (물은 수 ${asked} · 셈한 회사 ${n})`);
+    await p.context.close();
+  }
   // 8b-2. 브라우저가 빈 틈(requestIdleCallback)을 알려 주지 않아도 번호와 "다음 갈 곳"이 뜬다. 기한을 준 부름만 그 기한에 부르고, 기한이 없는 부름은 끝내 부르지 않는 폰으로 본다.
   const busy = await t.phone({ route: false, init: (list) => {
     localStorage.setItem('ces2027.interests.v1', JSON.stringify(list));
@@ -164,6 +180,36 @@ await run({ title: 'map' }, async (t) => {
   const came = await busy.page.waitForFunction(() => document.querySelectorAll('g[data-pin]').length === 2 && /다음 갈 곳/.test(document.querySelector('.navbar:not([hidden])')?.innerText || ''), null, { timeout: 15000 }).then(() => true, () => false);
   check(came, '브라우저가 빈 틈을 알려 주지 않아도 내 갈 곳의 번호와 "다음 갈 곳"이 뜬다');
   await busy.context.close();
+  // 8b-3. 전시사 자료를 첫 번에 못 받았다: 끊긴 동안 되풀이해 묻지 않고, 다시 이어지면 한 번 더 받아 번호가 선다. 지도를 다시 열어도 받는다.
+  {
+    const p = await t.phone({ route: false, serviceWorkers: 'block', init: (list) => localStorage.setItem('ces2027.interests.v1', JSON.stringify(list)), initArg: two.map((x) => ({ id: x.id, day: 1 })) });
+    let broken = true, asked = 0;
+    await p.page.route('**/data/exhibitors.json', (r) => { asked += 1; return broken ? r.abort() : r.continue(); });
+    await p.page.route('**/data/halls/*.json', (r) => (broken ? r.abort() : r.continue()));
+    const pins = () => p.page.locator('g[data-pin]').count();
+    const wait = (n) => p.page.waitForFunction((k) => document.querySelectorAll('g[data-pin]').length === k, n, { timeout: 8000 }).then(() => true, () => false);
+    await p.page.goto(`${URL}#/map`);
+    await p.page.locator('svg.map').waitFor();
+    await p.page.waitForTimeout(6000);
+    const first = asked, none = await pins();
+    broken = false;
+    await p.context.setOffline(true);
+    await p.page.waitForTimeout(300);
+    await p.context.setOffline(false);
+    const came = await wait(2);
+    check(first === 1 && none === 0 && came && asked === 2, `전시사 자료를 못 받으면 끊긴 동안 되풀이해 묻지 않고, 다시 이어지면 한 번 더 받아 번호가 선다 (물은 수 ${first} → ${asked})`);
+    broken = true;
+    await p.page.goto('about:blank');
+    await p.page.goto(`${URL}#/map`);
+    await p.page.locator('svg.map').waitFor();
+    await p.page.waitForTimeout(2500);
+    broken = false;
+    await p.page.evaluate(() => { location.hash = '#/record'; });
+    await p.page.locator('.record-page').waitFor();
+    await p.page.evaluate(() => { location.hash = '#/map'; });
+    check(await wait(2), '못 받은 뒤 다른 화면에 갔다가 지도를 다시 열어도 받는다');
+    await p.context.close();
+  }
   // 8c. 다른 화면의 "지도" 링크(#/map/at/<회사>)로 오면 그 회사 카드가 열린다
   await page.goto('about:blank');
   await page.goto(`${URL}#/map/at/${encodeURIComponent(two[1].id)}`);
@@ -266,5 +312,14 @@ await run({ title: 'map' }, async (t) => {
   // R74(2026-12-05): 긴 글("… 정식 배치도가 열리면 바뀐다")은 처음 한 번만 위에 뜨고, 한 번 본 뒤로는 지도 아래 왼쪽에 짧게 "부스 자리는 대략"으로 남는다. 여기서는 앞에서 이미 봤다.
   check(campusBoxes === 0 && roughHidden && hallBoxes >= 100 && rough.shown && ['부스 자리는 대략 · 정식 배치도가 열리면 바뀐다', '부스 자리는 대략'].includes(rough.text) && rough.px >= 13,
     `부스 칸: 캠퍼스 단계 0개 · 웨스트 홀 단계 ${hallBoxes}개, 지도에 "${rough.text}" (${rough.px}px), 캠퍼스 단계에서는 이 줄이 없다`);
+  // 8b-5. 뒤로가 있는 지도의 로고: 누를 자리가 48px 이상이고, 뒤로와 겹치거나 옆으로 밀리지 않는다.
+  for (const width of [320, 390]) {
+    const p = await t.phone({ width, route: false });
+    await p.page.goto(`${URL}#/map/day/1`);
+    await p.page.locator('svg.map').waitFor();
+    const r = await p.page.evaluate(() => { const box = (s) => { const q = document.querySelector(s).getBoundingClientRect(); return { x: q.left, r: q.right, w: q.width, h: q.height }; }; return { brand: box('.brand'), back: box('#back'), wide: document.documentElement.scrollWidth - innerWidth }; });
+    check(r.brand.w >= 48 && r.brand.h >= 48 && r.brand.x >= r.back.r && r.wide <= 0, `${width}px 지도 위 로고: 누를 자리 ${r.brand.w} x ${r.brand.h}, 뒤로와 겹치지 않는다`);
+    await p.context.close();
+  }
   check((mineN === 0 || mineEdge.length >= 1) && mineEdge.every((c) => c === accent), `관심 · 갈 곳에 넣은 회사의 칸은 강조색 테를 두른다 (노스 홀 ${mineEdge.length}칸, 담은 회사 ${mineN}곳)`);
 });

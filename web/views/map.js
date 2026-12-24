@@ -132,6 +132,8 @@ export async function render({ rest = [] } = {}) {
   let boothList = [];              // 부스 점 + 글자 자료
   const loaded = new Set();        // 받은 홀
   let fullDone = false;
+  let shown = false; // 이 지도가 화면에 붙은 적이 있다
+  const gone = () => shown && !mapx.isConnected; // 다른 화면으로 떠났다: 받은 자료를 셈하지 않는다
   let official = { places: {} };
   let three = null;                // 3D 지도(누를 때 불러온다)
   let boothHalls = new Set();      // 부스가 있는 장소
@@ -208,7 +210,7 @@ export async function render({ rest = [] } = {}) {
     const job = (async () => {
       const [doc] = await Promise.all([getHall(k), getOfficialSpots().then((o) => { official = o; })]);
       if (!doc) { await ensureFull(); return; }
-      if (fullDone) return;
+      if (fullDone || gone()) return;
       addRows(doc, k);
       loaded.add(k);
       rebuild(k);
@@ -221,13 +223,24 @@ export async function render({ rest = [] } = {}) {
   function ensureFull() {
     fullOnce ||= (async () => {
       const [doc, o] = await Promise.all([getExhibitors(), getOfficialSpots()]);
+      if (gone()) { fullOnce = null; return; }
       official = o;
       addRows(doc);
       fullDone = true;
       rebuild();
-    })().catch((e) => { fullOnce = null; throw e; });
+    })().catch((e) => { fullOnce = null; missed = true; throw e; });
     return fullOnce;
   }
+  // 못 받은 전시사 자료는 인터넷이 다시 이어졌다고 폰이 알릴 때 한 번 더 받는다. 끊긴 동안 되풀이해 묻지 않는다. 지도를 다시 열면 처음부터 받는다.
+  let missed = false; // 한 번 못 받았다
+  const back = async () => {
+    if (fullDone || !mapx.isConnected) { window.removeEventListener('online', back); return; }
+    if (!missed) return;
+    missed = false;
+    info ||= await getInfo().catch(() => null);
+    ensureFull().catch(() => {});
+  };
+  window.addEventListener('online', back);
   // 날 번호(1/6 → 1)를 알아야 넣은 동선을 찍는다.
   const infoReady = getInfo().then((i) => { info = i; if (getStops().length) afterData(); }).catch(() => {});
 
@@ -437,6 +450,7 @@ export async function render({ rest = [] } = {}) {
     // 그물 짓기는 한 번에 수십 ms가 든다. 첫 그림 · 첫 손짓과 겹치지 않게 브라우저가 쉴 때 짓는다.
     railLines = (m.rail || []).map((flat) => { const out = []; for (let i = 0; i + 1 < flat.length; i += 2) out.push([flat[i], flat[i + 1]]); return out; });
     const build = () => {
+      if (gone()) return;
       roadNet = roadGraph(m);
       mapx.dataset.roadnet = String(roadNet.edges.length / 2);
     };
@@ -2839,6 +2853,7 @@ export async function render({ rest = [] } = {}) {
 
   // 화면에 붙은 뒤에야 크기를 알 수 있다.
   requestAnimationFrame(() => {
+    shown = true;
     measure();
     sheet.setState('closed', { quiet: true });
     paintNav();
@@ -2849,7 +2864,7 @@ export async function render({ rest = [] } = {}) {
     // 3D로 열 폰이면 2D 그림을 보이지 않게 둔 채 3D를 불러 바꾼다(2D가 잠깐 비쳤다 바뀌지 않게). 못 열면 2D가 그대로 보인다.
     if (startIn3d()) { board.style.visibility = 'hidden'; mode(true, { first: true }); } else mapx.dataset.mode = '2d';
     // 관심 회사가 있으면 번호 점을 그리려고 전체 자료를 첫 그림 뒤에 받는다. 브라우저가 빈 틈을 알려 주지 않아도 기한(idleDo)이 되면 받는다.
-    if (getInterests().length || getStops().length) idleDo(() => { ensureFull().catch(() => {}); });
+    if (getInterests().length || getStops().length) idleDo(() => { if (!gone()) ensureFull().catch(() => {}); });
     // 다른 화면의 "지도" 단추로 왔으면 그 회사로 간다.
     if (rest[0] === 'at' && rest[1]) ensureFull().then(() => { const row = rows.get(rest[1]); const want = rest[2] ? decodeURIComponent(rest[2]) : null; openCompany(row, row && want && row[7].some((b) => boothKey(b) === want) ? want : undefined); }).catch(() => {});
     if (dayFocus != null) infoReady.then(() => (stopKeys().includes(dayFocus) ? openDay(dayFocus, rest[2]) : ensureFull().then(async () => { info ||= await getInfo().catch(() => null); const list = pins.filter((p) => p.day === dayFocus); paintDayBar(); drawPins(); if (list.length) goBox(pad(bbox(list.map((p) => [p.x, p.z])), 110)); }))).catch(() => {});

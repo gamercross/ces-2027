@@ -89,6 +89,15 @@ await run({ title: 'mydata', timeout: 5000 }, async (t) => {
     check(same(data.people, PEOPLE) && same(data.interests, INTERESTS) && same(data.stops, STOPS) && same(data.stopsSeen, { s1: true }), '받은 파일에 만난 사람 · 고른 회사 · 동선 · 다녀온 표시가 폰에 적힌 그대로 든다');
     check(/만난 사람 4명 · 고른 회사 2곳 · 동선 1일 치 · 다녀온 표시 2개/.test(await a.page.locator('.record-page').innerText()), '무엇이 몇 개 들었는지 말한다');
   });
+  await part('동선의 사람 이름', async () => {
+    const mates = [{ id: 'ga', 이름: '연습 가' }, { id: 'na', 이름: '연습 나' }];
+    await a.page.evaluate((v) => localStorage.setItem('ces2027.stopsPeople.v1', JSON.stringify(v)), mates);
+    const [dl] = await Promise.all([a.page.waitForEvent('download'), a.page.getByRole('button', { name: '파일로 받기' }).click()]);
+    const data = JSON.parse(await readFile(await dl.path(), 'utf8'));
+    await a.page.waitForTimeout(200);
+    check(JSON.stringify(data.stopsPeople) === JSON.stringify(mates) && /동선 1일 치\(같이 다니는 사람 2명\)/.test(await a.page.locator('.record-page').innerText()), '동선을 같이 쓰는 사람의 이름도 받은 파일에 들고, 들었다고 말한다');
+    await a.page.evaluate(() => localStorage.removeItem('ces2027.stopsPeople.v1'));
+  });
   await part('연락처 알림', async () => check(await a.page.getByText('만난 사람의 연락처도 든다').isVisible(), '만난 사람의 연락처가 든다는 말이 단추 곁에 있다'));
   await part('만난 사람', async () => {
     const rows = a.page.locator('#mine-people .stop');
@@ -249,6 +258,34 @@ await run({ title: 'mydata', timeout: 5000 }, async (t) => {
   });
   await e.context.close();
 
+  // ---- 5-2. 다른 창이 자료 칸을 붙들고 지우기가 기다리는 동안 사진을 남긴다
+  const h = await t.phone({ map: 'auto' });
+  await part('붙들린 사진 칸', async () => {
+    await goto(h.page, '#/find');
+    await h.page.locator('.fc-page').waitFor();
+    await h.page.evaluate(async () => { window.__hold = await new Promise((ok, no) => { const q = indexedDB.open('ces2027', 3); q.onupgradeneeded = () => { for (const s of ['audio', 'photo', 'plan']) q.result.createObjectStore(s); }; q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); });
+    const other = await h.context.newPage();
+    await other.goto(url);
+    await other.evaluate(() => { indexedDB.deleteDatabase('ces2027'); });
+    const w = await h.context.newPage();
+    await record(w);
+    await w.getByText('기록 쓰기', { exact: true }).first().click();
+    await w.locator('.diary-form input[type="file"]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') });
+    await w.locator('.photo-pick.filled').waitFor();
+    await w.locator('.diary-form textarea').first().fill('붙들린 동안 쓴 글');
+    await w.getByRole('button', { name: '폰에 남기기' }).click();
+    await w.waitForTimeout(8000);
+    const said = await w.locator('#record-error').innerText().catch(() => ''), kept = await w.locator('.diary-form textarea').first().inputValue().catch(() => '');
+    const free = await w.getByRole('button', { name: '폰에 남기기' }).isEnabled().catch(() => false);
+    check(/다른 창이 열려 있으면 닫고/.test(said) && kept === '붙들린 동안 쓴 글' && free, `사진 칸이 대답하지 않으면 까닭을 말하고, 쓴 글은 칸에 그대로 있고 단추가 다시 눌린다 ("${said}")`);
+    await h.page.close();
+    await w.waitForTimeout(400);
+    if (free) await w.getByRole('button', { name: '폰에 남기기' }).click();
+    const shown = await w.locator('.record-page .av-photo').waitFor().then(() => true, () => false);
+    check(shown && (await get(w, 'diary.v1')).length === 1, '다른 창을 닫고 다시 누르면 기록 하나가 사진과 함께 남는다');
+  });
+  await h.context.close();
+
   // ---- 6 · 7. 인터넷을 끊고: 링크로 들어온 명함과 ★ 되돌리기, 만난 사람 · 파일 · 지우기
   const d = await t.phone({ map: 'auto', init: NO_SHARE, acceptDownloads: true });
   await goto(d.page, '#/find');
@@ -281,6 +318,25 @@ await run({ title: 'mydata', timeout: 5000 }, async (t) => {
     await d.page.waitForTimeout(200);
     const kept = (await get(d.page, 'people.v1')).some((p) => /지어낸 약속/.test(p.note));
     check(first && kept && !(await undo.isVisible()), '처음 보는 사람도 「다음」을 적은 뒤에는 「되돌리기」가 숨어, 적은 글이 말없이 사라지지 않는다');
+    await d.page.evaluate((v) => localStorage.setItem('ces2027.people.v1', JSON.stringify(v)), PEOPLE);
+  });
+  await part('창 둘에서 되돌리기', async () => {
+    // 앞 창이 명함을 남긴 뒤, 뒤 창이 같은 명함을 연다. 뒤 창이 글을 적었으면 앞 창의 되돌리기는 그 글을 지우지 않는다.
+    const both = async (write) => {
+      await d.page.evaluate((v) => { localStorage.setItem('ces2027.people.v1', JSON.stringify(v)); sessionStorage.clear(); }, PEOPLE);
+      await goto(d.page, `#card=${noted}`);
+      await d.page.locator('.nc-kept').waitFor();
+      const two = await d.context.newPage();
+      await goto(two, `#card=${noted}`);
+      await two.locator('.nc-kept').waitFor();
+      if (write) { await two.locator('.nc-kept input[name="next"]').fill('둘째 창의 약속'); await two.locator('.nc-kept').getByRole('button', { name: '적기' }).click(); await two.waitForTimeout(200); }
+      await two.close();
+      await d.page.locator('.nc-kept').getByRole('button', { name: '되돌리기' }).click();
+      return { people: await get(d.page, 'people.v1'), text: await d.page.locator('.nc-kept').innerText() };
+    };
+    const w = await both(true), n = await both(false);
+    check(w.people.length === 5 && w.people.some((p) => /둘째 창의 약속/.test(p.note)) && /적은 글은 그대로 있다/.test(w.text), `다른 창에서 적은 글이 있으면 되돌리지 않고 까닭을 말한다 (${w.people.length}명)`);
+    check(JSON.stringify(n.people) === JSON.stringify(PEOPLE), '다른 창에서 열기만 했으면 전처럼 되돌려진다');
     await d.page.evaluate((v) => localStorage.setItem('ces2027.people.v1', JSON.stringify(v)), PEOPLE);
   });
   await part('합쳐진 사람 되돌리기', async () => {
