@@ -155,7 +155,7 @@ export async function render() {
     const text = left ? `챙길 것 ${left}개 남음` : '다 챙겼어요';
     jumpText.textContent = text;
     countLine.textContent = left ? `${left}개 남음` : '다 챙겼어요';
-    const row = (item) => { const on = !!done[item.id], d = rowDay(item); return prepRow(item, { checked: on, late: !on && !!d && d < today, expanded, onCheck: (v) => check(item.id, v) }); };
+    const row = (item) => { const on = !!done[item.id], d = rowDay(item); return prepRow(item, { checked: on, late: !on && !!d && d < today, expanded, brief: true, onCheck: (v) => check(item.id, v) }); };
     const open = groups().map((g) => ({ ...g, rows: g.rows.filter((r) => !done[r.id]) })).filter((g) => g.rows.length);
     const kept = groups().flatMap((g) => g.rows.filter((r) => done[r.id]));
     const fold = kept.length ? el('details', { class: 'more trip-done' }, el('summary', { text: `챙긴 것 ${kept.length}개` }), el('ul', { class: 'prep-list' }, kept.map(row))) : null;
@@ -169,7 +169,7 @@ export async function render() {
   const pack = el('section', { class: 'panel prep-sheet trip-pack', 'aria-labelledby': 'trip-pack-h' },
     el('div', { class: 'prep-list-head' }, el('h2', { id: 'trip-pack-h', tabindex: '-1', text: '챙길 것' }), countLine),
     packBox,
-    el('a', { class: 'prep-picks trip-edit', href: '#/prep/list' }, el('span', { text: '목록 고치기 · 내 목록 넣기' }), chevron()));
+    el('a', { class: 'prep-picks trip-edit', href: '#/prep/list' }, el('span', { text: '설명 보기 · 목록 고치기' }), chevron()));
 
   // 맨 위 한 줄: 남은 수를 바로 보고, 누르면 챙길 것으로 내려간다(누른 때만 움직인다).
   const jump = el('button', { class: 'panel prep-next-day trip-jump', type: 'button', onclick: () => { const h = pack.querySelector('h2'); pack.scrollIntoView({ block: 'start' }); h.focus({ preventScroll: true }); } }, el('span', { class: 'prep-next-what' }, jumpText), chevron());

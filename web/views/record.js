@@ -116,11 +116,13 @@ function list(go) {
   const take = el('button', { class: 'btn ghost', type: 'button', text: '파일로 받기', disabled: true });
   const contacts = el('p', { class: 'note', id: 'record-contacts', text: '만난 사람의 연락처도 들어 있어요. 남에게 건넬 때 조심하세요.' });
   const nothing = el('p', { class: 'note', text: '남긴 것이 생기면 받을 수 있어요.' });
+  const about = el('p', { class: 'note', text: '사진과 동선까지 파일 하나에 담아요(녹음은 빼고). 날마다 받아 두세요.' });
   const paintTake = () => {
     const more = extras();
     const any = all.length || Object.keys(getFuture()).length || Object.keys(more).length;
     take.disabled = !photos || !any;
     nothing.hidden = !!any;
+    about.hidden = !any; // 받을 것이 없을 때는 한 줄만
     contacts.hidden = !more.people;
   };
   const readPhotos = () => { const mine = all; photosFor(mine).catch(() => ({})).then((p) => { if (mine === all) { photos = p; paintTake(); } }); };
@@ -232,7 +234,7 @@ function list(go) {
   let dayNodes = daySections();
   const moving = el('section', { class: 'panel' },
     el('h2', { text: '기록 옮기기' }),
-    el('p', { class: 'note', text: '사진 · 만난 사람 · 고른 회사 · 동선까지 파일 하나에 담아요(녹음은 빼고). 날마다 받아 두세요.' }),
+    about,
     nothing,
     el('div', { class: 'actions' }, take),
     contacts,
