@@ -27,7 +27,7 @@ import { farText, guideTo } from '../guide.js';
 import { HALL_GROUPS, shortName } from '../hallgroups.js';
 import { insideNote, otherFloors, placeTag, roomPoly, spotTag } from '../floors.js';
 import { getMarks } from '../notify.js';
-import { getEvents } from '../store.js';
+import { dropWhere, getEvents } from '../store.js';
 import { entranceOf, findWay, floorAt, makeWorld } from '../wayfind.js';
 import { cutAt, floorOn, minutesOf, noLine, progress, rideOf, stepsOf, toward } from '../wayview.js';
 import { ROUTE_CASE, roadGraph, roadPath, routeWidth } from '../routepath.js';
@@ -59,6 +59,8 @@ const tie = (s) => s.split(/(\S*-\S*)/).filter(Boolean).map((w) => (w.includes('
 //   held: 그 가운데 적다가 못 적어 들고 있는 점 수(0이 아니면 걸은 길 칸에 알린다) · why: 못 적은 까닭('full' 옛 길이 있다 · 'empty' 적힌 길이 없다 · 'blocked' 저장이 막혀 있다)
 //   day: 사람이 날 칩을 눌러 고른 지난 날. 비어 있으면 오늘을 따라간다. 지도를 떠나면 비운다(다시 열면 오늘, 없으면 가장 최근 날부터).
 const TRAIL_KEEP = { points: [], held: 0, why: '', day: '' };
+// 「이 폰의 내 자료 지우기」를 눌렀다(store.js의 clearMine): 들고 있던 점도 버린다.
+window.addEventListener('ces-wiped', () => { TRAIL_KEEP.points.length = 0; TRAIL_KEEP.held = 0; });
 const TRAIL_FULL = {
   full: '폰 저장 공간이 꽉 차 새로 걸은 길을 폰에 적지 못하고 있다. 못 적은 길은 앱을 닫으면 사라진다. "내 기록"에서 안 쓰는 기록을 지워 자리를 내면 못 적은 길까지 적는다. "걸은 길 지우기"를 누르면 옛 길과 못 적은 길을 지우고 그 뒤의 길부터 다시 적는다.',
   empty: '폰 저장 공간이 꽉 차 걸은 길을 폰에 적지 못하고 있다. 폰에 적힌 걸은 길이 없어서 "걸은 길 지우기"로는 자리가 나지 않는다. "내 기록"에서 안 쓰는 기록을 지워 자리를 내면 못 적은 길까지 적는다. 못 적은 길은 앱을 닫으면 사라진다.',
@@ -1700,6 +1702,7 @@ export async function render({ rest = [] } = {}) {
     const where = { by: 'gps', lat, lng, accuracy: Math.round(accuracy), campus: area ? area.c : near.k, inside: near.inside, meters: Math.round(near.meters), area: area ? { ko: area.ko, places: area.places, meters: Math.round(area.meters) } : null, at: Date.now(), ...(walk ? { follow: true } : {}) };
     const before = meShown;
     setWhere(where);
+    paintClear();
     acceptedFix = { lat, lng, accuracy, at: now };
     whereNote.textContent = !near.inside ? '캠퍼스 밖이다. 현장에 가면 다시 누른다.'
       : area ? 'GPS로 본 홀 · 건물은 짐작이다 (자리가 어림값이고 실내에서는 GPS가 흔들린다). 홀 안에서는 가까운 부스 번호를 적는다.'
@@ -1935,6 +1938,8 @@ export async function render({ rest = [] } = {}) {
   }
   let clearArmed = 0;
   let clearDays = 0; // 길이 남은 날 수(지우기 단추와 묻는 글에 적는다)
+  // 길이 없어도 마지막 위치가 남아 있으면 지울 것이 있다.
+  function paintClear() { trailClear.hidden = !Object.keys(trail.days).length && !getWhere(); }
   function paintTrail() {
     const { key, keys, now, today, list } = trailDay();
     const sum = trailSummary(list);
@@ -1948,7 +1953,7 @@ export async function render({ rest = [] } = {}) {
     trailButton.hidden = sum.n < 2;
     trailButton.textContent = `${today || !key ? '오늘 걸은 길' : `${day} 걸은 길`} ${showTrail ? '숨기기' : '보기'}`;
     trailButton.setAttribute('aria-pressed', showTrail ? 'true' : 'false');
-    trailClear.hidden = !Object.keys(trail.days).length;
+    paintClear();
     // 지우기는 고른 날만이 아니라 남은 날을 모두 지운다. 날이 둘 넘으면 단추가 며칠 치인지 말한다(날을 골라 보는 중에 그 하루만 지우는 줄 알고 누르지 않게).
     clearDays = keys.length;
     if (!clearArmed) trailClear.textContent = clearDays > 1 ? `걸은 길 지우기 · ${clearDays}일 치 모두` : '걸은 길 지우기';
@@ -1969,14 +1974,20 @@ export async function render({ rest = [] } = {}) {
     }
     clearTimeout(clearArmed);
     clearArmed = 0;
+    const walked = clearDays > 0;
     trail = { days: {}, cleared: Date.now() }; // 지운 때를 남긴다: 다른 지도가 그 전에 받아 둔 점을 뒤늦게 적지 못한다
     trailNew.length = 0;
     TRAIL_KEEP.held = 0;
     save('trail.v1', trail);
     showTrail = false;
     paintTrail();
+    // 마지막 위치도 같이 지운다. 옮겨 가던 「나」도 멈춘다(안 멈추면 지운 자리가 화면에 남는다).
+    if (meMove) { cancelAnimationFrame(meMove.raf); meMove = null; three?.moveMe(null); }
+    acceptedFix = null;
+    if (dropWhere()) whereNote.textContent = `마지막 위치${walked ? '도' : '를'} 지웠다.${following ? ' 따라가기가 켜져 있어 새 위치는 다시 남는다.' : ''}`;
+    paintClear();
     drawMe();
-    trailText.textContent = '걸은 길을 지웠다.';
+    if (walked) trailText.textContent = '걸은 길을 지웠다.';
   });
   function stopFollow(note) {
     if (watchId != null) navigator.geolocation.clearWatch(watchId);
@@ -2087,6 +2098,7 @@ export async function render({ rest = [] } = {}) {
     if (!hit) return { hit: null, note: '그 부스를 찾지 못했다. 번호를 다시 본다.' };
     const from = meShown || myPoint(getWhere());
     setWhere({ by: 'booth', campus: placeBy.get(hit.place)?.c, place: hit.place, code: hit.code, x: hit.x, z: hit.z, at: Date.now() });
+    paintClear();
     return { hit, from, note: exact.length > 1 ? `같은 이름의 부스가 ${exact.length}곳 있어 첫 곳으로 맞췄다.` : exact.length ? (hit.official ? '부스 번호로 맞췄다. 자리는 정식 배치도의 것이다.' : '부스 번호로 맞췄다. 자리는 짐작이다.') : `그 번호는 자료에 없어 가장 가까운 ${hit.code}로 맞췄다.` };
   }
   // 숫자 부스 번호가 어느 홀의 것인가(공식 번호 범위). 범위 밖이거나 숫자가 아니면 null.
@@ -2187,7 +2199,7 @@ export async function render({ rest = [] } = {}) {
     trailDays,
     trailFull,
     el('div', { class: 'actions' }, trailButton, trailClear),
-    el('p', { class: 'note', text: `걸은 길은 ${MOTION.TRAIL_DAYS}일 동안 남는다. 더 오래된 길은 새로 걸을 때 지워진다.` }),
+    el('p', { class: 'note', text: `걸은 길은 ${MOTION.TRAIL_DAYS}일 동안 남는다. 더 오래된 길은 새로 걸을 때 지워진다. 「걸은 길 지우기」는 마지막 위치도 지운다.` }),
     el('p', { class: 'note', text: '위치와 걸은 길은 이 폰 안에서만 쓴다. 홀 안은 부스 번호로 맞춘다.' }));
 
 

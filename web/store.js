@@ -79,6 +79,14 @@ export function setWhere(where) {
   if (typeof window !== 'undefined') window.dispatchEvent(new Event('ces-where'));
   return ok;
 }
+// 걸은 길이 폰에 있나. 있는지 없는지만 답한다(길을 읽는 것은 지도뿐이다).
+export const hasTrail = () => Object.keys(load('trail.v1', null)?.days || {}).length > 0;
+// 마지막 위치를 지운다(「걸은 길 지우기」와 같이). 지웠으면 true.
+export function dropWhere() {
+  try { localStorage.removeItem(`${PREFIX}where.v1`); } catch { return false; }
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('ces-where'));
+  return true;
+}
 
 // 회사 일기: [{ id, date, exId, company, booth, saw, felt, problem?, for: [태그], sent }] — 폰에만 남는다. problem은 "누구의 어떤 문제를 푸나"(R64, 적었을 때만 있다).
 // sent는 보내기(또는 내보내기)를 누른 때다. 보내기를 누른 일기만 폰 밖으로 나간다.
@@ -157,6 +165,10 @@ export function clearMine() {
       for (let i = 0; i < store.length; i++) { const key = store.key(i); if (key && key.startsWith(PREFIX)) mine.push(key); }
       for (const key of mine) { store.removeItem(key); n += 1; }
     }
+    // 지운 때 하나만 남긴다(「걸은 길 지우기」와 같은 칸 · 같은 꼴, 길과 위치는 없다): 다른 창의 지도가 그 전에 받아 둔 점을 뒤늦게 적지 못한다.
+    save('trail.v1', { days: {}, cleared: Date.now() });
+    // 지도가 아직 못 적고 들고 있던 걸은 길도 버리게 알린다(views/map.js): 안 버리면 앱을 다시 열 때 지운 폰에 도로 적힌다.
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('ces-wiped'));
     return n;
   } catch {
     return null;
