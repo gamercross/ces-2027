@@ -39,6 +39,8 @@ h3 { font-size: var(--fs-body); }
 .error, .field-error { color: var(--warn); font-weight: 700; }
 .field-error { font-size: var(--fs-small); word-break: keep-all; overflow-wrap: break-word; }
 .note.warn { color: var(--warn); font-weight: 700; }
+/* 단추 줄 안에 붙는 "남기지 못했다" 한 줄 */
+.save-fail { flex: 1 1 100%; }
 .proof { display: inline-block; font-size: var(--fs-fine); color: var(--ink-2); white-space: nowrap; }
 .proof.wrap { display: block; white-space: normal; overflow-wrap: anywhere; line-height: 2; }
 .why { font-size: var(--fs-note); font-weight: 700; color: var(--ink-2); }
@@ -791,6 +793,9 @@ body.scan-open { overflow: hidden; }
 .record-page .name.clamp { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 .record-page .stop { grid-template-columns: minmax(0, 1fr); }
 .record-future { white-space: pre-line; }
+/* 빈 알림 줄도 한 줄 자리를 지킨다: 알림이 생길 때 아래 "기록 쓰기"가 밀리지 않게 */
+.record-page .record-said:empty { display: block; }
+.record-page .record-said:empty::before { content: "\a0"; }
 .record-page h2 { font-variant-numeric: tabular-nums; }
 /* 한 줄 기록이라 칸을 낮게: "폰에 남기기"가 한 화면 가까이에 있게. */
 .record-page textarea, .diary-form textarea { min-height: 0; }

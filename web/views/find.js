@@ -5,7 +5,7 @@
 
 import { chevron, el, out } from '../dom.js';
 import { getExhibitors, getFinder, getMeta, getPlaces } from '../data.js';
-import { getInterests, getPrepDone, getPrepExtra, getPrepList, setInterests, toggleInterest } from '../store.js';
+import { getInterests, getPrepDone, getPrepExtra, getPrepList, setInterests, toggleInterest, whyNotSaved } from '../store.js';
 import { failed } from '../frame.js';
 import { compareKeys, placeTable, splitBooth, walkKey } from '../route.js';
 import { GATES, gateOf, mergePicks, parsePick, routeUrl } from '../picks.js';
@@ -37,8 +37,8 @@ export async function render() {
   try { incoming = sessionStorage.getItem(PICK_IN); sessionStorage.removeItem(PICK_IN); } catch { /* 막힌 폰 */ }
   if (incoming != null) {
     const r = mergePicks(getInterests(), parsePick(incoming), (id) => rows.has(id));
-    if (r.added) setInterests(r.list);
-    said.textContent = [`★ ${r.added}곳을 넣었다`, r.had ? `이미 있던 ${r.had}곳` : '', r.unknown ? `목록에 없는 ${r.unknown}곳은 뺐다` : ''].filter(Boolean).join(' · ');
+    const kept = !r.added || setInterests(r.list);
+    said.textContent = [kept ? `★ ${r.added}곳을 넣었다` : `★ ${r.added}곳을 넣지 못했다. ${whyNotSaved()}`, r.had ? `이미 있던 ${r.had}곳` : '', r.unknown ? `목록에 없는 ${r.unknown}곳은 뺐다` : ''].filter(Boolean).join(' · ');
   }
 
   const title = el('h1');
@@ -75,7 +75,14 @@ export async function render() {
       star.setAttribute('aria-pressed', on ? 'true' : 'false');
     };
     paint();
-    star.addEventListener('click', () => { toggleInterest(id); paint(); onToggle?.(); });
+    // 폰에 남기지 못했으면 ★가 안 켜진 까닭을 그 줄 아래에 말한다.
+    const fail = el('p', { class: 'fc-mores note warn', role: 'alert', hidden: true });
+    star.addEventListener('click', () => {
+      const ok = toggleInterest(id) !== null;
+      fail.hidden = ok;
+      fail.textContent = ok ? '' : whyNotSaved();
+      if (ok) { paint(); onToggle?.(); }
+    });
     const hallKo = where ? (placeBy.has(where.place) ? short(where.place) : '장소 모름') : '';
     // 읽는 이름은 보이는 글(이름 · 번호 · 홀)에서 저절로 만들어진다(칸마다 블록이라 붙여 읽히지 않는다). aria-label로 덮으면 점검(label-content-name-mismatch)에 걸려서, 하는 일만 안 보이는 글로 뒤에 붙인다.
     const go = el('a', { class: 'fc-go', href: mapHref(row, first) },
@@ -85,7 +92,7 @@ export async function render() {
         hallKo ? el('span', { class: 'fc-hall' }, tie(hallKo)) : null),
       el('span', { class: 'sr-only', text: ', 부스 자리 지도에서 보기' }));
     const more = booths.slice(1, 3).map((b) => { const w = splitBooth(b); return el('a', { class: 'fc-more', href: mapHref(row, b) }, el('span', {}, tie(`또 ${w.code} · ${placeBy.has(w.place) ? short(w.place) : '장소 모름'}`))); });
-    return el('li', { class: 'fc-item' }, el('div', { class: 'fc-row' }, go, star), more.length ? el('div', { class: 'fc-mores' }, more) : null);
+    return el('li', { class: 'fc-item' }, el('div', { class: 'fc-row' }, go, star), fail, more.length ? el('div', { class: 'fc-mores' }, more) : null);
   }
 
   // 구글맵 길 찾기 단추. 인터넷이 없을 때만 그 아래에 미리 받아 두라는 한 줄(app.css의 [data-offline]).
