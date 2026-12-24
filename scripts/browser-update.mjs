@@ -92,6 +92,27 @@ await run({ title: 'update' }, async (t) => {
   check(!s.fail && !s.v.includes('next') && s.band && (await page.evaluate(() => location.hash)) === '#/find', `다시 열지 않고 탭: 지도 탭이 쓰던 판 그대로 열리고 띠는 남아 있다 — ${s.text}`);
   await tabs('다시 열지 않고 탭 뒤');
 
+  // ④ 앱을 켜 둔 채(화면을 떠나지도 다시 열지도 않는다) 새 판이 올라왔다: 10분에 한 번 물어 띠가 뜬다. 쓰는 판은 그대로다.
+  {
+    await page.request.get(`${URL}__reset`);
+    const p = await t.phone();
+    await p.page.clock.install();
+    await p.page.goto(`${URL}#/card`);
+    await p.page.waitForFunction(async () => !!navigator.serviceWorker.controller && (await caches.keys()).some((k) => k.startsWith('ces2027-2')), null, { timeout: 30000 });
+    await p.page.waitForTimeout(1500);
+    const asked = () => t.net.served.filter((x) => x === '/sw.js').length;
+    const start = asked();
+    await p.page.request.get(`${URL}__switch`);
+    await p.page.clock.fastForward('05:00');
+    await p.page.waitForTimeout(800);
+    const early = asked() - start;
+    await p.page.clock.fastForward('06:00');
+    const band = await p.page.locator('#update:not([hidden])').waitFor({ timeout: 15000 }).then(() => true, () => false);
+    const v = await p.page.evaluate(() => fetch('version.json').then((r) => r.json()).then((j) => j.v));
+    check(early === 0 && band && !v.includes('next'), `켜 둔 채: 10분이 지나면 새 판을 알아보고 띠가 뜬다. 그 전에는 묻지 않고, 쓰는 판은 그대로다 (5분까지 물은 수 ${early} · 판 ${v})`);
+    await p.context.close();
+  }
+
   // 뒷정리: 시험용 서비스 워커와 담아 둔 것을 지운다
   await page.request.get(`${URL}__reset`);
   await page.evaluate(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); localStorage.clear(); sessionStorage.clear(); });

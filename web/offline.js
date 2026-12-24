@@ -33,13 +33,15 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
     if (ev.data?.ces === 'got') gotAt = Date.now();
     if (ev.data?.ces === 'full') { offline.full = true; changed(); }
   });
-  // 현장에서 낡은 판에 갇히지 않게: 화면으로 돌아올 때 새 판이 있는지 묻는다 (10분에 한 번까지).
+  // 현장에서 낡은 판에 갇히지 않게: 화면으로 돌아올 때와 켜 둔 동안 새 판이 있는지 묻는다 (10분에 한 번까지). 안 보이는 동안에는 묻지 않는다.
   let asked = Date.now();
-  document.addEventListener('visibilitychange', () => {
+  const askNew = () => {
     if (document.hidden || Date.now() - asked < 10 * 60 * 1000) return;
     asked = Date.now();
     navigator.serviceWorker.getRegistration().then((reg) => reg?.update()).catch(() => {});
-  });
+  };
+  document.addEventListener('visibilitychange', askNew);
+  setInterval(askNew, 60 * 1000);
   navigator.serviceWorker.ready.then(async () => {
     try {
       const res = await fetch('version.json');
