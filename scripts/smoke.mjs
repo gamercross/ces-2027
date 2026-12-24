@@ -727,6 +727,15 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   {
     const views = [...app.matchAll(/^  (\w+): \(\) => import\('\.\/views\/(\w+)\.js'\),$/gm)].map((m) => m[1]);
     const tabOf = Object.fromEntries([...(app.match(/const TAB_OF = \{([^}]*)\}/)?.[1] || '').matchAll(/(\w+): '(\w+)'/g)].map((m) => [m[1], m[2]]));
+    {
+      const tripV = await readFile(join(dist, 'views/trip.js'), 'utf8');
+      const prepV = await readFile(join(dist, 'views/prep.js'), 'utf8');
+      const { parsePrepList, DEFAULT_PREP } = await import('../web/prep.js');
+      const only = parsePrepList(JSON.stringify({ 일정: [{ id: 'a', 날: '2027-01-06', 제목: '연습', 줄: [{ 글: '연습 줄' }] }] }));
+      check(only.ok && only.doc.일정.length === 1 && only.doc.묶음.length === DEFAULT_PREP.묶음.length && !parsePrepList('{"이름":"빈"}').ok
+        && tripV.includes("text: filled ? '일정 파일 다시 넣기' : '일정 파일 넣기'") && tripV.includes('savePrepImport(res)') && prepV.includes('savePrepImport(res)') && !/fetch\(/.test(tripV),
+        '일정 파일 넣기: 일정·준비 탭에서 바로 파일을 골라 넣는다. 일정만 든 파일도 받고(챙길 것은 기본 목록 그대로) 아무 갈래도 없는 파일은 받지 않는다. 적는 길은 가기 전 준비와 같다(prepsave.js)');
+    }
     const want = { find: 'map', prep: 'map', map: 'map', record: 'record', interpret: 'record', trip: 'trip', card: 'card', got: 'card' };
     const gone = ['views/topics.js', 'views/askall.js', 'views/apply.js', 'views/onsite.js', 'views/info.js', 'askall.js', 'onsite.js', 'separate.js', 'topics.js', 'data/separate.json', 'data/onsite.json', 'data/topics.json', 'data/faq.json'];
     const stillThere = [];
