@@ -1242,6 +1242,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   const moSrc = await readFile(join(dist, 'motion.js'), 'utf8');
   const mapSrc83 = await readFile(join(dist, 'views/map.js'), 'utf8');
   const m3Src83 = await readFile(join(dist, 'map3d.js'), 'utf8');
+  check(/const calm = scene\.route && !scene\.quiet;/.test(m3Src83) && /if \(calm && item\.b && !item\.b\.covers\.some\(\(k\) => goPlaces\.has\(k\)\)\) continue;/.test(m3Src83) && /calm \? \[\] : rides/.test(m3Src83), '3D 지도: 그 날 차례만 볼 때는 둘레 건물과 타는 곳 표시를 그리지 않는다. 가는 장소가 든 건물과 CES 장소는 남는다');
   const M = mo.MOTION;
   // 곧은 길: 초속 v로 n번, every초마다, 정확도 acc.
   const road = (n, v, { every = 3, acc = 8, x0 = 0, t0 = 0 } = {}) => Array.from({ length: n }, (_, i) => ({ x: x0 + v * every * i, z: 0, acc, t: t0 + 1000 * every * i }));
