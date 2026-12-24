@@ -167,6 +167,8 @@ await run({ title: 'names', timeout: 15000 }, async (t) => {
   // ---- 5. 인터넷 없이
   {
     const { page, context } = await phoneWith({ width: 390, height: 844, plan: PLAN });
+    // 처음 한 번 위에 뜨는 긴 글(6초)이 사라지면서 지도 가운데가 옮겨 간다. 두 번을 같은 모습으로 견주려고 이미 본 폰으로 연다.
+    await page.addInitScript(() => localStorage.setItem('ces2027.mapRough.v1', '1'));
     await open(page, '#/map/day/3');
     await until(page, () => page.evaluate(async () => !!navigator.serviceWorker?.controller && (await caches.keys()).length > 0), 12000);
     await page.waitForTimeout(2500); // 담아 두기가 끝나기를
