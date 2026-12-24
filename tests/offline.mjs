@@ -164,7 +164,7 @@ await step('끊기', '시험이 맞는지: 서버로 직접 묻는 것은 실패
 const someIds = (re, n) => page.evaluate(async ({ src, n }) => { const d = await (await fetch('data/exhibitors.json')).json(); const r = new RegExp(src); return d.ex.filter((x) => (x[7] || []).length && r.test(x[7][0])).slice(0, n).map((x) => x[0]); }, { src: re.source, n });
 
 // ================= 3. 지도 탭 첫 화면: 고른 회사 =================
-await step('고른 회사', '앱을 열면(주소만) 지도 탭 첫 화면이다. 고른 회사가 없으면 "갈 회사 고르기" · 찾기 칸 · 전체 목록(이름순 40곳씩) · 홀까지 길 다섯이 보이고, 아래 탭은 지도 · 내 기록 · 명함 셋이다', async () => {
+await step('고른 회사', '앱을 열면(주소만) 지도 탭 첫 화면이다. 고른 회사가 없으면 "갈 회사 고르기" · 찾기 칸 · 전체 목록(이름순 40곳씩) · 홀까지 길 다섯이 보이고, 아래 탭은 지도 · 일정·준비 · 내 기록 · 링크드인 넷이다', async () => {
   await go('', '첫 화면');
   await page.waitForFunction(() => location.hash === '#/find' && !!document.querySelector('.fc-page .fc-choose .fc-item'), null, { timeout: 10000 });
   const r = await page.evaluate(() => ({
@@ -175,7 +175,7 @@ await step('고른 회사', '앱을 열면(주소만) 지도 탭 첫 화면이�
     tabs: [...document.querySelectorAll('.tabs a')].map((a) => a.textContent.trim()).join(' '),
     cur: document.querySelector('.tabs a[aria-current=page]')?.dataset.tab,
   }));
-  const ok = r.h1 === '갈 회사 고르기' && r.input && r.items === 40 && r.gates === 5 && r.tabs === '지도 일정·준비 내 기록 명함' && r.cur === 'map';
+  const ok = r.h1 === '갈 회사 고르기' && r.input && r.items === 40 && r.gates === 5 && r.tabs === '지도 일정·준비 내 기록 링크드인' && r.cur === 'map';
   return { status: ok ? '됨' : '안 됨', note: `제목 "${r.h1}" · 줄 ${r.items} · 홀까지 길 ${r.gates} · 탭 "${r.tabs}"` };
 });
 await step('고른 회사', '찾기: 회사 이름(samsung) · 부스 번호(14731) · 한글(삼성)로 찾는다', async () => {
@@ -327,7 +327,7 @@ await step('지도', '지도 위의 내 위치 · 부스 번호로 맞추기', a
 
 // ================= 5. 명함 =================
 await step('명함', '명함 탭: 명함이 없으면 "명함부터 만든다" 칸이 열린다. 글자 크기는 명함 화면 구석에만 남는다', async () => {
-  await page.locator('.tabs a[data-tab="card"]').click();
+  await page.evaluate(() => { location.hash = '#/card'; });
   await page.locator('form.nc-form').waitFor({ timeout: 8000 });
   return /명함부터 만든다/.test(await view());
 });
