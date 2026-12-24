@@ -2213,6 +2213,12 @@ if (await exists('data/meta.json')) {
       `날마다의 동선(R85): 동선만 든 파일도 받고 때 차례로 세우며(때 없는 줄은 앞 줄을 따라간다: ${rows.map((r) => r.id).join(' ')}), 틀린 꼴 ${bads.length}가지는 한 줄로 거절한다. 동선이 없는 파일은 동선을 말하지 않는다`);
     check(pins.length === 4 && pins.map((p) => p.no).join() === '1,2,3,4' && pins.every((p) => p.day === 1) && pins[0].x === 5 && pins[1].x === 7 && pins[1].seen && !pins[0].seen && Math.abs(pins[2].x) < 1 && Math.abs(pins[2].z) < 1 && !ST.placed(pins[3]) && ST.underground(rows[1]) && !ST.underground(rows[0]),
       '날마다의 동선(R85): 부스 · 장소 · 위도 경도가 지도의 점이 되고, 자리를 모르는 줄은 번호만 받는다');
+    // 건너뛰기(R94): 건너뛴 곳은 다음 갈 곳에서 빠지되(seen) 다녀온 것과 갈린다(skip). 다녀온 곳을 건너뛴 표시가 덮지 않는다.
+    {
+      const sk = ST.stopPins(good.stops, { info, places, spotOf: () => ({ x: 5, z: 6, w: 3, d: 3 }), placeOf: () => null, seen: { b: true }, skip: { a: true, b: true } });
+      check(sk[0].seen && sk[0].skip && sk[1].seen && !sk[1].skip && !sk[2].seen && !sk[2].skip && pins.every((p) => p.skip === false) && sk.map((p) => p.no).join() === '1,2,3,4',
+        '건너뛰기(R94): 건너뛴 정류장은 다음 갈 곳에서 빠지고 다녀온 곳과 갈린다. 다녀온 곳은 그대로 다녀온 곳이고 번호는 바뀌지 않는다');
+    }
     // 자료에 없는 부스: 파일이 준 위치가 있으면 거기에 찍고 「홀 가운데」라고 하지 않는다. 위치도 없을 때만 홀 가운데다.
     const lost = ST.stopPins([{ 날: '2027-01-06', 줄: [{ id: 'p', 글: '연습', 부스: '99998@LVCC_N', 위치: [36.13, -115.16] }, { id: 'q', 글: '연습', 부스: '99999@LVCC_N' }] }], { info, places, spotOf: () => null, placeOf: () => ({ center: [7, 8] }) });
     check(Math.abs(lost[0].x) < 1 && lost[0].given && !lost[0].rough && lost[1].x === 7 && lost[1].rough && !lost[1].given && !pins.some((p) => p.given || p.rough), '날마다의 동선(R85): 자료에 없는 부스는 파일의 위치에 찍고, 위치도 없을 때만 홀 가운데에 찍었다고 말한다');
