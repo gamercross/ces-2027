@@ -45,7 +45,7 @@ await run({ title: 'settings' }, async (t) => {
     await t.shot(page, `처음-${width}`);
     await broken('첫 화면');
     await page.locator('.tabs a[data-tab="card"]').click();
-    await page.getByRole('heading', { name: '명함부터 만든다' }).waitFor();
+    await page.getByRole('heading', { name: '명함부터 만들어요' }).waitFor();
     const intro = await state();
     check(intro.hash === '#/card' && intro.tab === 'intro' && intro.current === '', `${W} 처음 연 폰: 명함 탭 → 첫 실행 명함 화면(탭 표시 없음) (${JSON.stringify(intro)})`);
     await t.shot(page, `명함만들기-${width}`);

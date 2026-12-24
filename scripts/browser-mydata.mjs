@@ -98,7 +98,7 @@ await run({ title: 'mydata', timeout: 5000 }, async (t) => {
     check(JSON.stringify(data.stopsPeople) === JSON.stringify(mates) && /동선 1일 치\(같이 다니는 사람 2명\)/.test(await a.page.locator('.record-page').innerText()), '동선을 같이 쓰는 사람의 이름도 받은 파일에 들고, 들었다고 말한다');
     await a.page.evaluate(() => localStorage.removeItem('ces2027.stopsPeople.v1'));
   });
-  await part('연락처 알림', async () => check(await a.page.getByText('만난 사람의 연락처도 든다').isVisible(), '만난 사람의 연락처가 든다는 말이 단추 곁에 있다'));
+  await part('연락처 알림', async () => check(await a.page.getByText('만난 사람의 연락처도 들어 있어요').isVisible(), '만난 사람의 연락처가 든다는 말이 단추 곁에 있다'));
   await part('만난 사람', async () => {
     const rows = a.page.locator('#mine-people .stop');
     const few = await rows.count();
@@ -354,7 +354,7 @@ await run({ title: 'mydata', timeout: 5000 }, async (t) => {
     await t.shot(d.page, 'pick-undo');
     await d.page.locator('#pick-undo').click();
     const text = await d.page.locator('.fc-page .head').innerText();
-    check(put === 4 && JSON.stringify(await get(d.page, 'interests.v1')) === JSON.stringify(INTERESTS) && /내가 고른 회사 2곳/.test(text) && /링크로 들어온 2곳을 뺐다/.test(text), '끊은 채 링크로 들어온 ★만 「되돌리기」로 빠지고, 전부터 있던 ★와 다녀온 표시는 그대로다');
+    check(put === 4 && JSON.stringify(await get(d.page, 'interests.v1')) === JSON.stringify(INTERESTS) && /내가 고른 회사 2곳/.test(text) && /링크로 들어온 2곳을 뺐어요/.test(text), '끊은 채 링크로 들어온 ★만 「되돌리기」로 빠지고, 전부터 있던 ★와 다녀온 표시는 그대로다');
   });
   await part('끊은 채 보기 · 받기 · 지우기', async () => {
     await record(d.page);

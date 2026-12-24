@@ -154,8 +154,8 @@ function form(profile, done, go, moved = null) {
   const tools = el('div', { class: 'nc-tools' }, langSegs(lang, (k) => { lang = k; drawRows(); refresh(); paintQr(); }), accents);
   const node = el('form', { class: first ? 'form big nc-form nc-first' : 'form big nc-form', novalidate: true },
     el('div', { class: 'nc-head' },
-      first ? el('p', { class: 'welcome', text: '환영한다. CES 2027 준비 지도다.' }) : null,
-      el('h1', { text: profile ? '명함 고치기' : '명함부터 만든다' })),
+      first ? el('p', { class: 'welcome', text: '환영해요. CES 2027 준비 지도예요.' }) : null,
+      el('h1', { text: profile ? '명함 고치기' : '명함부터 만들어요' })),
     live,
     first ? null : tools,
     el('div', { class: 'panel nc-fields' },

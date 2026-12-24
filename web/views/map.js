@@ -1260,9 +1260,9 @@ export async function render({ rest = [] } = {}) {
     if (at != null) box.style.overflowAnchor = 'none';
     const name = who ? getStopsPeople().find((x) => x.id === who)?.이름 : '';
     stopsPart.replaceChildren(...[el('h2', { text: name ? `${dayName(day)} 동선 · ${name} ${list.filter(mine).length}곳 (모두 ${list.length}곳)` : `${dayName(day)} 동선 ${list.length}곳` }),
-      todo.length ? el('div', { class: 'pick-list' }, todo.map(rowOf)) : el('p', { class: 'note', text: '이 날 차례를 다 돌았다.' }),
+      todo.length ? el('div', { class: 'pick-list' }, todo.map(rowOf)) : el('p', { class: 'note', text: '이 날 갈 곳을 모두 돌았어요.' }),
       done.length ? el('details', { class: 'more stops-done', open: wasOpen }, el('summary', { text: `다녀온 곳 ${done.length}곳` }), el('div', { class: 'pick-list' }, done.map(rowOf))) : null,
-      stopsMine ? null : el('p', { class: 'note stops-from' }, '앱에 들어 있는 차례다. 모이는 때와 곳은 ', el('a', { href: '#/prep/list', text: '내 목록' }), '에 파일을 넣으면 보인다.')].filter(Boolean));
+      stopsMine ? null : el('p', { class: 'note stops-from' }, '앱에 들어 있는 차례예요. 모이는 때와 곳은 ', el('a', { href: '#/prep/list', text: '내 목록' }), '에 파일을 넣으면 보여요.')].filter(Boolean));
     if (at != null) {
       box.scrollTop += next.getBoundingClientRect().top - at;
       requestAnimationFrame(() => requestAnimationFrame(() => { box.style.overflowAnchor = ''; }));

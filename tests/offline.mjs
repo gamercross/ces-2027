@@ -198,7 +198,7 @@ await step('고른 회사', '?pick=<id>,<id>로 열면 그 회사들이 ★로 �
   await page.locator('.fc-said').waitFor({ timeout: 10000 });
   const r = await page.evaluate(() => ({ said: document.querySelector('.fc-said').textContent, url: location.search + location.hash, groups: [...document.querySelectorAll('.fc-picks .fc-group')].map((g) => g.getAttribute('aria-label')).join(', ') }));
   const saved = (await store('interests.v1')).map((it) => it.id);
-  const ok = ids.length === 3 && ids.every((id) => saved.includes(id)) && saved.length === 4 && /★ 3곳을 넣었다/.test(r.said) && /목록에 없는 1곳/.test(r.said) && r.url === '#/find';
+  const ok = ids.length === 3 && ids.every((id) => saved.includes(id)) && saved.length === 4 && /★ 3곳을 넣었어요/.test(r.said) && /목록에 없는 1곳/.test(r.said) && r.url === '#/find';
   return { status: ok ? '됨' : '안 됨', note: `"${r.said}" · 주소 ${r.url} · 묶음 ${r.groups}` };
 });
 await step('고른 회사', '고른 회사 줄의 글자: 회사 이름 18px 넘게, 부스 번호는 이름보다 크고, 줄은 44px 넘게 눌린다', async () => {
@@ -326,10 +326,10 @@ await step('지도', '지도 위의 내 위치 · 부스 번호로 맞추기', a
 });
 
 // ================= 5. 명함 =================
-await step('명함', '명함 탭: 명함이 없으면 "명함부터 만든다" 칸이 열린다. 글자 크기는 명함 화면 구석에만 남는다', async () => {
+await step('명함', '명함 탭: 명함이 없으면 "명함부터 만들어요" 칸이 열린다. 글자 크기는 명함 화면 구석에만 남는다', async () => {
   await page.locator('.tabs a[data-tab="card"]').click();
   await page.locator('form.nc-form').waitFor({ timeout: 8000 });
-  return /명함부터 만든다/.test(await view());
+  return /명함부터 만들어요/.test(await view());
 });
 await step('명함', '별명 · 나 · 깃허브 · 전화를 적고 "명함 만들기" → 명함과 QR이 폰 안에서 그려진다. 명함은 이 폰에 남는다', async () => {
   await page.getByLabel('별명').fill('시험');
@@ -427,7 +427,7 @@ await step('내 기록', '아무것도 안 적고 "폰에 남기기"를 누르�
   await page.getByRole('button', { name: '그만두기' }).click();
   await recList();
   const n = (await store('diary.v1')).length;
-  return { status: said === '사진을 넣거나 한 칸은 적는다.' && back === '적다 만 글' && n === 1 ? '됨' : '안 됨', note: `"${said}" · "${back}" · 기록 ${n}` };
+  return { status: said === '사진을 넣거나 한 칸은 적어 주세요.' && back === '적다 만 글' && n === 1 ? '됨' : '안 됨', note: `"${said}" · "${back}" · 기록 ${n}` };
 });
 await step('내 기록', '"내 미래에 뭐가 달라지나" 하루 한 줄은 적는 대로 폰에 남고, 끊은 채 새로 열어도 있다', async () => {
   await page.locator('.record-page textarea').fill('시험: 만드는 순서가 바뀐다');

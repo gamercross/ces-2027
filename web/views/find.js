@@ -39,13 +39,13 @@ export async function render() {
   if (incoming != null) {
     const r = mergePicks(getInterests(), parsePick(incoming), (id) => rows.has(id));
     const kept = !r.added || setInterests(r.list);
-    said.textContent = [kept ? `★ ${r.added}곳을 넣었다` : `★ ${r.added}곳을 넣지 못했다. ${whyNotSaved()}`, r.had ? `이미 있던 ${r.had}곳` : '', r.unknown ? `목록에 없는 ${r.unknown}곳은 뺐다` : ''].filter(Boolean).join(' · ');
+    said.textContent = [kept ? `★ ${r.added}곳을 넣었어요` : `★ ${r.added}곳을 넣지 못했어요. ${whyNotSaved()}`, r.had ? `이미 있던 ${r.had}곳` : '', r.unknown ? `목록에 없는 ${r.unknown}곳은 뺐어요` : ''].filter(Boolean).join(' · ');
   }
   // 링크로 들어온 ★는 바로 남긴다(R79). 이번에 들어온 것만 한 번에 도로 뺀다. 전부터 있던 ★는 그대로다.
   const came = incoming == null ? [] : getInterests().map((it) => it.id).filter((id) => !before.has(id));
   const undo = came.length ? el('button', { class: 'btn ghost', type: 'button', id: 'pick-undo', text: '되돌리기', onclick: () => {
-    if (!setInterests(getInterests().filter((it) => !came.includes(it.id)))) { said.textContent = '이 폰에 저장하지 못해 되돌리지 못했다.'; return; }
-    said.textContent = `되돌렸다. 링크로 들어온 ${came.length}곳을 뺐다.`;
+    if (!setInterests(getInterests().filter((it) => !came.includes(it.id)))) { said.textContent = '이 폰에 저장하지 못해 되돌리지 못했어요.'; return; }
+    said.textContent = `되돌렸어요. 링크로 들어온 ${came.length}곳을 뺐어요.`;
     undo.remove();
     paintPicks();
     paintList();
@@ -134,7 +134,7 @@ export async function render() {
     picksBox.replaceChildren(...list.map((g) => el('section', { class: 'panel fc-group', 'aria-label': g.ko },
       el('div', { class: 'fc-group-head' },
         el('h2', {}, g.ko, el('span', { class: 'fc-count', text: ` ${g.rows.length}곳` })),
-        g.k === '?' ? el('p', { class: 'note', text: '공식 지도에서 자리를 확인한다.' }) : routeBtn(g.k, g.ko)),
+        g.k === '?' ? el('p', { class: 'note', text: '공식 지도에서 자리를 확인해 주세요.' }) : routeBtn(g.k, g.ko)),
       el('ul', { class: 'fc-list' }, g.rows.map((row) => line(row))))));
     otherRoutes();
   }
@@ -177,7 +177,7 @@ export async function render() {
   }
   function paintList() {
     const show = hits.slice(0, state.shown);
-    found.textContent = state.q ? (hits.length ? `${hits.length}곳` : '맞는 회사가 없다. 영어 이름이나 부스 번호 앞자리로 찾아 본다.') : `전체 ${ex.length}곳 · 이름순`;
+    found.textContent = state.q ? (hits.length ? `${hits.length}곳` : '맞는 회사가 없어요. 영어 이름이나 부스 번호 앞자리로 찾아 보세요.') : `전체 ${ex.length}곳 · 이름순`;
     clearBtn.hidden = !state.q || hits.length > 0;
     listBox.replaceChildren(...show.map((row) => line(row, { onToggle: paintPicks })));
     moreBtn.hidden = hits.length <= show.length;
