@@ -286,6 +286,27 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
   });
   await h.context.close();
 
+  // ---- 5-2-1. 다른 창 없이 폰이 6초 넘게 멈췄다 풀렸다: 사진 칸은 멀쩡하니 "대답하지 않는다"고 말하지 않고 사진을 담는다
+  const z = await t.phone({ map: 'auto', init: () => {
+    const open = IDBFactory.prototype.open;
+    // 화면과 저장소가 같이 멈췄다 풀린다: 6.5초 뒤에야 저장소에 묻는다
+    IDBFactory.prototype.open = function slow(...a) { if (window.__freeze) { window.__freeze = false; const end = performance.now() + 6500; while (performance.now() < end); } return open.apply(this, a); };
+  } });
+  await part('멈춘 화면', async () => {
+    await record(z.page);
+    await z.page.getByText('기록 쓰기', { exact: true }).first().click();
+    await z.page.locator('.diary-form input[type="file"]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') });
+    await z.page.locator('.photo-pick.filled').waitFor();
+    await z.page.locator('.diary-form textarea').first().fill('멈춘 동안 남긴 글');
+    await z.page.evaluate(() => { window.__freeze = true; });
+    await z.page.getByRole('button', { name: '폰에 남기기' }).click({ timeout: 15000 });
+    const shown = await z.page.locator('.record-page .av-photo').waitFor({ timeout: 12000 }).then(() => true, () => false);
+    const said = await z.page.locator('#record-error').innerText({ timeout: 500 }).catch(() => '');
+    const froze = await z.page.evaluate(() => window.__freeze === false);
+    check(froze && shown && !said, `다른 창 없이 폰이 6초 넘게 멈췄으면 풀린 뒤 사진을 담는다 ("${said}")`);
+  });
+  await z.context.close();
+
   // ---- 5-3. 사진(Blob)을 못 담는 브라우저(WebKit의 사생활 보호 창 흉내): 까닭을 말하고, 사진을 빼면 글은 남는다
   const v = await t.phone({ map: 'auto', init: () => {
     const put = IDBObjectStore.prototype.put;
