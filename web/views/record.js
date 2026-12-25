@@ -419,12 +419,7 @@ function form(entry, done) {
 
   const del = entry ? el('button', { class: 'btn ghost warn-btn', type: 'button', text: '이 기록 지우기' }) : null;
   del?.addEventListener('click', async () => {
-    if (!del.dataset.ask) {
-      del.dataset.ask = '1';
-      del.textContent = '정말 지우기';
-      setTimeout(() => { delete del.dataset.ask; del.textContent = '이 기록 지우기'; }, 4000);
-      return;
-    }
+    if (!sure(del, '정말 지우기')) return;
     if (!setDiary(getDiary().filter((x) => x.id !== entry.id))) return fail(whyNotSaved());
     setEdit(entry.id, null);
     lock(true); // 사진 칸이 대답하지 않으면 몇 초 걸린다. 그 사이 또 눌리지 않게

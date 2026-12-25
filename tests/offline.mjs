@@ -481,6 +481,7 @@ await step('내 기록', '"이 기록 지우기"는 두 번 눌러야 지우고,
   await page.locator('form.diary-form').waitFor({ timeout: 8000 });
   await page.getByRole('button', { name: '이 기록 지우기' }).click();
   const still = (await store('diary.v1')).length;
+  await sleep(700); // 0.6초 안의 둘째 누름은 치지 않는다
   await page.getByRole('button', { name: '정말 지우기' }).click();
   await recList();
   const n = (await store('diary.v1')).length, photos = await idbPhotos();

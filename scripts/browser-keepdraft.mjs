@@ -289,6 +289,24 @@ await run({ title: 'keepdraft', timeout: 6000, lasting: true }, async (t) => {
     await list(page);
     check(asked === 1 && (await edits(page)) === 0 && (await raw(page, 'diary.v1')) === was, '고치기는 안 바꿨으면 한 번에, 바꿨으면 두 번에 그만두고, 남긴 기록은 그대로다');
   });
+  await part('빠르게 두 번 · 지우기', async () => {
+    const page = c.page;
+    for (const ms of [80, 300, 500]) {
+      await edit(page, 'old-1');
+      await twice(page, button(page, '이 기록 지우기'), ms);
+      await page.waitForTimeout(300);
+      check((await get(page, 'diary.v1')).length === DIARY.length, `「이 기록 지우기」 자리를 ${ms}밀리초 사이로 두 번 눌러도 안 지워진다`);
+      await open(page, '#/record', '.record-page');
+      await page.getByRole('button', { name: '지어낸 사람 1 카드 열기' }).click();
+      await page.waitForTimeout(400);
+      await twice(page, page.locator('.pcard').getByRole('button', { name: '지우기' }), ms);
+      await page.waitForTimeout(300);
+      check((await get(page, 'people.v1')).length === 1, `만난 사람의 「지우기」도 ${ms}밀리초 사이로는 안 지워진다`);
+    }
+    await page.waitForTimeout(500);
+    await page.locator('.pcard').getByRole('button', { name: '정말 지우기' }).click();
+    check((await get(page, 'people.v1')).length === 0, '틈을 두고 한 번 더 누르면 지워진다');
+  });
   await c.context.close();
   // 좁은 폰 · 큰 글자: 첫 누름에 단추 글이 길어져도 「폰에 남기기」가 손가락 밑으로 오지 않고, 옆으로 밀리지 않는다
   for (const [w, h, size] of [[390, 844, 1], [360, 640, 1], [360, 640, 4], [320, 568, 4]]) await part(`단추 자리 ${w} · ${size}`, async () => {

@@ -2,7 +2,7 @@
 // 모두 이 폰 안에서만 읽고 지운다. 만난 사람은 이 파일에만 들어가고, 일기 보내기 묶음(diary.js의 bundle)에는 넣지 않는다.
 
 import { dropAllAudio } from './audio-store.js';
-import { el } from './dom.js';
+import { el, TWICE_MS } from './dom.js';
 import { isBusy, run } from './idb.js';
 import { getPeople } from './people-store.js';
 import { personCard, personRow } from './people-ui.js';
@@ -11,7 +11,6 @@ import { clearMine, getDiary, getEvents, getFuture, getInterests, getMyStops, ge
 
 const FEW = 3; // 만난 사람은 최근 몇 명만 먼저 보인다
 const ASK_MS = 5000; // 한 번 누른 뒤 이만큼 안에 한 번 더 눌러야 지운다
-const TWICE_MS = 600; // 손가락이 튀어 두 번 눌린 것은 두 번째 누름으로 치지 않는다
 
 // "파일로 받기"에 더 담는 것: 만난 사람 · 고른 회사(다녀온 표시 seen 포함) · 폰에 넣은 동선 · 동선을 같이 쓰는 사람(동선의 「누구」가 이 id를 가리킨다) · 다녀온 정류장. 폰에 적힌 꼴 그대로이고, 없는 것은 칸도 없다.
 export function extras() {
