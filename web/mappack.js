@@ -80,7 +80,7 @@ export async function packState() {
 }
 
 // 파일을 넣는다. { ok: true, info } 또는 { ok: false, error(한 줄) }. 하나라도 꼴이 다르면 받지 않고, 넣어 둔 것은 그대로다.
-export async function putPack(file) {
+export async function putPack(file, { ship = 0 } = {}) {
   const no = (error) => ({ ok: false, error });
   if (!cacheOk() || typeof DecompressionStream === 'undefined') return no('이 폰의 브라우저는 지도 파일을 넣지 못해요.');
   if (!file || !file.size) return no('빈 파일이에요.');
@@ -95,7 +95,8 @@ export async function putPack(file) {
   const n = headLength(await blob.slice(0, 4).arrayBuffer());
   const read = n > 0 && n < blob.size ? readHead(await blob.slice(0, 4 + n).arrayBuffer()) : null;
   if (!read) return no('지도 파일이 아니에요.');
-  const info = { ...packInfo(read.meta), bytes: blob.size, name: String(file.name || '').slice(0, 80) };
+  // bytes는 푼 뒤의 크기다. ship은 이 배포에 실린 파일(풀기 전)의 크기: 배포의 지도가 바뀌었는지 볼 때 이것과 견준다.
+  const info = { ...packInfo(read.meta), bytes: blob.size, name: String(file.name || '').slice(0, 80), ...(ship ? { ship } : {}) };
   try {
     const cache = await caches.open(KEEP);
     await cache.put(KEY, new Response(blob, { headers: { 'content-type': 'application/octet-stream' } }));
@@ -135,7 +136,7 @@ export async function takeShipped(ship, said = () => {}) {
     }
     blob = new Blob(parts);
   } catch { return { ok: false, error: '지도를 받지 못했어요. 인터넷이 될 때 다시 열어요.' }; }
-  return putPack(blob);
+  return putPack(blob, { ship: ship.bytes });
 }
 // 앱을 열 때 한 번: 이 배포에 묶음이 실려 있으면 지도 탭의 지도를 층 지도로 둔다(true). 그 배포에서는 지도가 층 지도 하나다.
 // 하루에 한 번만 묻는다(공개판에는 없어서 날마다 한 번 헛물음이 된다). 인터넷이 없어 못 물은 날은 적지 않는다.

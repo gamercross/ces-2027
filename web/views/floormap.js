@@ -362,14 +362,14 @@ export async function render({ rest = [], replace = (h) => location.replace(h) }
   const kept = await packState();
   if (kept) {
     const first = open();
-    // 이 배포에서 받은 지도인데 배포의 지도가 바뀌었으면(크기가 다르다) 새것으로 바꾼다. 파일로 넣은 지도(이름이 있다)는 건드리지 않는다.
+    // 이 배포에서 받은 지도인데 배포의 지도가 바뀌었으면(실린 파일의 크기가 받을 때와 다르다) 새것으로 바꾼다. 파일로 넣은 지도(이름이 있다)는 건드리지 않는다.
     // 메모리를 아끼려고 그리던 지도를 먼저 내리고 받는다. 받지 못하면 넣어 둔 지도는 그대로다.
     if (!kept.name) shipped().then(async (ship) => {
-      if (!ship || ship.bytes === kept.bytes) return;
+      if (!ship || ship.bytes === kept.ship) return;
       await first;
       if (!root.isConnected || root.dataset.state === 'busy') return;
       if (root.fmap) { root.fmap.map.remove(); root.fmap = null; }
-      intake(root, { ship })();
+      intake(root, { ship, open })();
     });
     return root;
   }
