@@ -220,6 +220,8 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     await writeFile(files[0], JSON.stringify({ v: 1, file: 'map-pack.gz', bytes: pack.gz.length }));
     const b = await t.phone({ width: 390, height: 844, hasTouch: true });
     const before = t.outside.length;
+    let pulls = 0; // 실린 묶음을 받은 횟수
+    b.page.on('request', (r) => { if (r.url().includes('map-pack.gz')) pulls += 1; });
     await cold(b.page, '#/find');
     const turnedOn = await until(b.page, async () => (await kind(b.page))[0] === '"pack"', 6000);
     await cold(b.page, '#/map');
@@ -247,6 +249,10 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     const off = (await ready(b.page)) && (await b.page.evaluate(() => location.hash)) === '#/floormap';
     t.net.up = true;
     check(off, '받아 둔 뒤에는 인터넷을 끊고 열어도 지도가 층 지도로 열린다');
+    await cold(b.page, '#/floormap');
+    await ready(b.page);
+    await b.page.waitForTimeout(1500);
+    check(pulls === 1 && (await state(b.page)).state === 'ready', `배포의 지도가 그대로면 다시 열어도 다시 받지 않는다 (받은 횟수 ${pulls})`);
     // 배포의 지도가 바뀌면: 이 배포에서 받은 폰은 다음에 열 때 새것으로 바뀐다. 파일로 넣은 폰은 그대로다.
     const gotDay = (pg) => pg.evaluate(() => document.querySelector('.fmap-more summary')?.textContent || '');
     const next = fakePack({ pack: { v: 1, got: '2026-12-25', credit: '지어낸 배치도, 둘째 판' } });
