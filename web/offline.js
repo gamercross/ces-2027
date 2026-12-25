@@ -89,9 +89,13 @@ async function ask(what) {
 // 띠를 닫으면 그 판에 대해서는 다시 띄우지 않는다. 더 새 판을 받으면 다시 뜬다. 닫아도 설정의 "인터넷 없이" 줄에는 새 판과 "다시 열기"가 남는다.
 const CLOSED = 'ces2027.updateClosed.v1';
 function closedFor() { try { return localStorage.getItem(CLOSED); } catch { return null; } }
+// 폰이 바빠 답을 놓쳤으면 5초 뒤에 다시 묻는다(여섯 번까지). 묻는 때가 새 판이 켜지는 순간 한 번뿐이라, 놓치면 앱을 다시 열 때까지 띠가 안 뜬다.
+let missed = 0, retry = 0;
 async function look() {
+  clearTimeout(retry);
   const s = await ask('state').catch(() => null);
-  if (!s) return;
+  if (!s) { if (missed < 6) { missed += 1; clearTimeout(retry); retry = setTimeout(look, 5000); } return; }
+  missed = 0;
   const update = s.latest !== s.using;
   const band = update && closedFor() !== s.latest;
   if (update !== offline.update || band !== offline.band || s.latest !== offline.latest) { offline.update = update; offline.band = band; offline.latest = s.latest; changed(); }

@@ -113,6 +113,36 @@ await run({ title: 'update' }, async (t) => {
     await p.context.close();
   }
 
+  // ⑤ 폰이 바빠, 새 판이 켜지는 순간에 물은 것의 답을 놓쳤다(새 판의 첫 답 하나를 버린다): 다시 물어 띠가 뜬다.
+  {
+    await page.request.get(`${URL}__reset`);
+    const p = await t.phone();
+    await p.page.clock.install();
+    await p.page.goto(`${URL}#/card`);
+    await p.page.waitForFunction(async () => !!navigator.serviceWorker.controller && (await caches.keys()).some((k) => k.startsWith('ces2027-2')), null, { timeout: 30000 });
+    await p.page.waitForTimeout(1500);
+    const swap = t.net.swap;
+    const gate = 'if (!what || !port) return;';
+    let cut = false;
+    t.net.swap = async (path, body) => {
+      const out = await swap(path, body);
+      if (path !== '/sw.js' || !turn) return out;
+      cut = String(out).includes(gate);
+      return String(out).replace(gate, `${gate} if (!self.lost) { self.lost = true; return; }`);
+    };
+    await p.page.request.get(`${URL}__switch`);
+    await p.page.evaluate(() => { window.__turned = false; navigator.serviceWorker.addEventListener('controllerchange', () => { window.__turned = true; }); });
+    await p.page.clock.fastForward('11:00');
+    await p.page.waitForFunction(() => window.__turned, null, { timeout: 15000 });
+    await p.page.waitForTimeout(700);
+    const at = await p.page.locator('#update').isVisible();
+    for (let i = 0; i < 3; i++) { await p.page.clock.fastForward('00:05'); await p.page.waitForTimeout(400); }
+    const band = await p.page.locator('#update').isVisible();
+    t.net.swap = swap;
+    check(cut && !at && band, `답을 놓친 폰: 다시 물어 띠가 뜬다 (놓친 직후 ${at ? '뜸' : '없음'} · 15초 뒤 ${band ? '뜸' : '없음'})`);
+    await p.context.close();
+  }
+
   // 뒷정리: 시험용 서비스 워커와 담아 둔 것을 지운다
   await page.request.get(`${URL}__reset`);
   await page.evaluate(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); localStorage.clear(); sessionStorage.clear(); });
