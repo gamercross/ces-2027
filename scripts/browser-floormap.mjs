@@ -10,6 +10,7 @@
 //   8. 넣은 뒤 지도(#/map)는 층 지도다. 「앱 지도」를 누르면 앱 지도로 가고 그대로 남는다.
 //   9. 인터넷을 끊고 다시 열어도 열린다. 밖으로 나가는 요청이 없다. 빼면 처음으로 돌아간다. 360px에서 위 줄이 넘치지 않는다.
 //  10. 배포에 묶음이 실려 있으면(map-pack.json) 파일을 고르지 않아도 지도(#/map)가 바로 층 지도로 열리고, 끊고 다시 열어도 열린다. 안 실린 배포는 앱 지도 그대로다.
+//      배포의 지도가 바뀌면 거기서 받은 폰은 다음에 열 때 새것으로 바뀐다. 파일로 넣은 폰은 그대로다.
 // 지도 묶음은 지어낸 것이다(scripts/fake-mappack.mjs).
 // 쓰는 법: node scripts/browser-floormap.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]
 
@@ -209,6 +210,25 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     const off = (await ready(b.page)) && (await b.page.evaluate(() => location.hash)) === '#/floormap';
     t.net.up = true;
     check(off, '받아 둔 뒤에는 인터넷을 끊고 열어도 지도가 층 지도로 열린다');
+    // 배포의 지도가 바뀌면: 이 배포에서 받은 폰은 다음에 열 때 새것으로 바뀐다. 파일로 넣은 폰은 그대로다.
+    const gotDay = (pg) => pg.evaluate(() => document.querySelector('.fmap-more summary')?.textContent || '');
+    const next = fakePack({ pack: { v: 1, got: '2026-12-25', credit: '지어낸 배치도, 둘째 판' } });
+    const c = await t.phone({ width: 390, height: 844, hasTouch: true });
+    await cold(c.page, '#/find');
+    await c.page.evaluate(() => localStorage.setItem('ces2027.mapKind.v1', '"app"'));
+    await cold(c.page, '#/floormap');
+    await c.page.locator('.fmap-get').waitFor();
+    await put(c.page, pack.gz, 'mine.gz');
+    await writeFile(files[1], next.gz);
+    await writeFile(files[0], JSON.stringify({ v: 1, file: 'map-pack.gz', bytes: next.gz.length }));
+    await cold(b.page, '#/floormap');
+    const swapped = await until(b.page, async () => (await state(b.page)).state === 'ready' && /12\/25/.test(await gotDay(b.page)));
+    await cold(c.page, '#/floormap');
+    await ready(c.page);
+    await c.page.waitForTimeout(1500);
+    const mine = (await state(c.page)).state === 'ready' && /12\/1$/.test(await gotDay(c.page));
+    check(next.gz.length !== pack.gz.length && swapped && (await kept(b.page)) === 2 && mine, `배포의 지도가 바뀌면 거기서 받은 폰은 다음에 열 때 새 지도로 바뀌고(${await gotDay(b.page)}), 파일로 넣은 폰은 그대로다(${await gotDay(c.page)})`);
+    await c.context.close();
     // 뺀 폰: 저절로 다시 받지 않고 「지도 받기」 단추가 보인다.
     await cold(b.page, '#/floormap');
     await ready(b.page);
