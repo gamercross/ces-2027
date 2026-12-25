@@ -305,7 +305,7 @@ export async function render({ rest = [] } = {}) {
       ...(ind.steps || []).map(([, , [x0, z0, x1, z1]]) => mark('steps', (x0 + x1) / 2, (z0 + z1) / 2)),
       ...(m?.elevators || []).filter(([, x, z]) => near(x, z)).map(([, x, z]) => mark('lift', x, z)),
       ...(ind.elevators || []).map(([, x, z]) => mark('lift', x, z)),
-      ...(ind.entrances || []).map(([, x, z]) => mark('door', x, z)));
+      ...(ind.entrances || []).filter((e) => e[3] !== 'guess').map(([, x, z]) => mark('door', x, z)));
     mapx.dataset.indoor = String(indoorRooms.length + indoorMarks.length);
     lastUnit = 0;
     if (mapx.isConnected) sizeMarks();

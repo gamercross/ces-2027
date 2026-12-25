@@ -249,10 +249,37 @@ check(fixProblem(null, { lat: 36.1324, lng: -115.1523, accuracy: 80, at: 1000 })
     check(ends.length > 8 && doors > 4 && bare.length === 0 && gate.length === 1 && go.legs.slice(i + 1).every((l) => l.kind === 'rise' || !l.known) && linesOf(go).some((l) => l.style === 'solid'),
       `짐작 문마다 점선과 「대략」: 홀 · 호텔 ${ends.length}곳을 오가는 길의 짐작 문 ${doors}자리 가운데 실선이거나 말이 없는 자리 ${bare.length}${bare.length ? ` (${bare.map((b) => b.join(' ')).slice(0, 6).join(' · ')})` : ''}. 퐁텐블로는 적힌 문으로 들어가고 그 안은 점선이다(${gate.length})`);
   }
+  // 사우스 홀 1 · 2 · 3은 한 건물이다: 어느 두 홀 사이도 건물 밖으로 멀리 돌지 않는다. 홀 1과 2 사이의 문 자리는 모르는 것이라 「대략」이라고 말하고, 지도에 문으로 그리지 않는다.
+  {
+    const S = ['LVCC_S1', 'LVCC_S2', 'LVCC_S3'], cells = new Map();
+    for (const k of S) {
+      const p = L.list.find((q) => q.k === k), xs = p.world.map((q) => q[0]), zs = p.world.map((q) => q[1]);
+      let n = 1000;
+      for (let z = Math.min(...zs) + 8; z < Math.max(...zs) - 8; z += 6) for (let x = Math.min(...xs) + 8; x < Math.max(...xs) - 8; x += 9) if ([[-5, -4], [5, -4], [5, 4], [-5, 4]].every(([dx, dz]) => inside([x + dx, z + dz], p.world))) cells.set(`${k}|${(n += 1)}`, { x, z, w: 6, d: 3 });
+    }
+    const south = makeWorld({ places: placesAll, osm, guess: paths, boxes: cells }), eye = judgeOf({ places: placesAll, osm, guess: paths, boxes: cells });
+    const spot = (k, f) => { const all = [...cells].filter(([key]) => key.startsWith(`${k}|`)).sort((a, b) => a[1].x - b[1].x), [key, b] = all[Math.floor((all.length - 1) * f)]; return { at: [b.x, b.z], place: k, code: key.split('|')[1] }; };
+    let n = 0, cut = 0, most = 0; const round = [], silent = [];
+    for (const a of S) for (const b of S) if (a !== b) for (const f of [0.1, 0.4, 0.7, 0.95]) for (const g of [0.1, 0.4, 0.7, 0.95]) {
+      const from = spot(a, f), to = spot(b, g), way = findWay(south, from, to);
+      n += 1;
+      if (!way) { round.push(`${a} → ${b} 길 없음`); continue; }
+      // 홀 3과 맞닿은 벽에서는 문 자리를 벽 가운데로 어림한다(잣대는 그것을 벽으로 센다): 그 줄은 부스 · 방만 센다
+      cut += linesOf(way).reduce((m, l) => { const hit = eye(l.pts, from.at, to.at); return m + hit.booths.size + hit.rooms.size + (a === S[2] || b === S[2] ? 0 : hit.walls.length); }, 0);
+      const outside = way.legs.filter((l) => l.kind === 'road').reduce((m, l) => m + l.pts.reduce((q, p, i) => (i ? q + Math.hypot(p[0] - l.pts[i - 1][0], p[1] - l.pts[i - 1][1]) : 0), 0), 0);
+      most = Math.max(most, way.meters);
+      if (outside > 100) round.push(`${a} → ${b} ${Math.round(way.meters)}m`);
+      const seams = way.legs.filter((l) => l.kind === 'door' && Math.hypot(l.pts[0][0] - 915, l.pts[0][1] - 176) < 5);
+      if (seams.length && !(seams.every((l) => !l.known) && stepsOf(way).some((x) => x.k === 'door' && /문 자리는 대략/.test(x.text) && Math.hypot(x.at[0] - 915, x.at[1] - 176) < 5))) silent.push(`${a} → ${b}`);
+    }
+    const guessed = placesAll.indoor.entrances.filter((e) => e[3] === 'guess');
+    check(n === 96 && !round.length && !cut && !silent.length, `사우스 홀 1 · 2 · 3 사이의 걸음 ${n}개: 건물 밖으로 100m 넘게 도는 길 ${round.length}${round.length ? ` (${round.slice(0, 4).join(' · ')})` : ''} · 뚫은 곳 ${cut} · 홀 1과 2 사이를 지나며 「대략」을 말하지 않는 길 ${silent.length} · 가장 긴 길 ${Math.round(most)}m`);
+    check(guessed.length === 1 && (await Promise.all(['views/map.js', 'map3d.js'].map((f) => readFile(new URL(`../web/${f}`, import.meta.url), 'utf8')))).every((s) => /ind\.entrances \|\| \[\]\)\.filter\(\(e\) => e\[3\] !== 'guess'\)/.test(s)), '이어진다는 것만 아는 곳은 2D에도 3D에도 문으로 그리지 않는다');
+  }
   // 방만 그린 건물(윈 회의장)에서도 나가는 길이 있다.
   {
     const far = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]), mid = (k) => ({ at: L.list.find((p) => p.k === k).center, place: k }), long = (l) => l.pts.reduce((m, q, i) => (i ? m + far(q, l.pts[i - 1]) : 0), 0);
-    const doors = [...osm.entrances, ...placesAll.indoor.entrances.map(([k, x, z]) => L.W(L.list.find((p) => p.k === k).c, x, z))];
+    const doors = [...osm.entrances, ...placesAll.indoor.entrances.filter((e) => e[3] !== 'guess').map(([k, x, z]) => L.W(L.list.find((p) => p.k === k).c, x, z))];
     const curb = placesAll.landmarks.find((m) => /^윈 사우스 게이트/.test(m.ko)), trips = [['WYNN_C', { at: L.W(curb.c, ...curb.at) }], ['WYNN_C', at('LVCC_W', 0.5)], ['WYNN_L', at('VEN_AD', 0.5)]].map(([k, to]) => ({ to, way: findWay(world, mid(k), to) }));
     const bad = trips.filter(({ to, way }) => { const holes = way.legs.filter((l) => l.kind === 'gap'); return !way.legs.some((l) => l.kind === 'road' && l.known) || holes.length !== 1 || long(holes[0]) > 40 || !doors.some((d) => far(d, holes[0].pts.at(-1)) < 1) || way.meters > 3 * far(way.legs[0].pts[0], to.at); });
     const climb = findWay(world, mid('WYNN_L'), mid('WYNN_C'));
