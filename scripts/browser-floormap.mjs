@@ -7,10 +7,11 @@
 //   6. 찾기: 이름으로 찾아 누르면 그 부스로 가고(그 층의 높이), 이름과 부스 번호가 뜬다.
 //      카드에는 전시사의 분야 · 소개가 같이 뜨고, 이름 없는 칸은 「배정 전」, 옛 목록에만 이름이 있는 칸은 「짐작」이다.
 //   7. 지도 HTML 파일로 넣어도 같다. 파일 안의 코드는 돌리지 않는다.
-//   8. 넣은 뒤 지도(#/map)는 층 지도다. 「앱 지도」를 누르면 앱 지도로 가고 그대로 남는다.
-//   9. 인터넷을 끊고 다시 열어도 열린다. 밖으로 나가는 요청이 없다. 빼면 처음으로 돌아간다. 360px에서 위 줄이 넘치지 않는다.
+//   8. 넣은 뒤 지도는 층 지도 하나다(R98): 지도(#/map)도, 회사를 골라 온 주소(#/map/at/…)도 층 지도에서 열린다. 「앱 지도」로 고르는 단추는 없다.
+//      층 지도에 없는 회사와 날의 동선(#/map/day/…)만 앱 지도가 받는다.
+//   9. 인터넷을 끊고 다시 열어도 열린다. 밖으로 나가는 요청이 없다. 파일로 넣은 지도는 뺄 수 있고, 빼면 넣기 전으로 돌아간다. 360px에서 위 줄이 넘치지 않는다.
 //  10. 배포에 묶음이 실려 있으면(map-pack.json) 파일을 고르지 않아도 지도(#/map)가 바로 층 지도로 열리고, 끊고 다시 열어도 열린다. 안 실린 배포는 앱 지도 그대로다.
-//      배포의 지도가 바뀌면 거기서 받은 폰은 다음에 열 때 새것으로 바뀐다. 파일로 넣은 폰은 그대로다.
+//      배포의 지도가 바뀌면 거기서 받은 폰은 다음에 열 때 새것으로 바뀐다. 파일로 넣은 폰은 그대로다. 배포에서 받은 지도에는 빼는 단추도 없다.
 // 지도 묶음은 지어낸 것이다(scripts/fake-mappack.mjs).
 // 쓰는 법: node scripts/browser-floormap.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]
 
@@ -141,26 +142,41 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   check(offline, '인터넷을 끊고 다시 열어도 층 지도가 열린다');
   check(t.outside.length === 0, `밖으로 나가는 요청이 없다 (${t.outside.slice(0, 2).join(' ') || '없음'})`);
 
-  // 8. 지도 탭의 지도
+  // 8. 지도는 층 지도 하나
   await cold(page, '#/map');
   await page.locator('.fmap').waitFor();
   const turned = await page.evaluate(() => location.hash);
   await ready(page);
   await page.locator('.fmap-more summary').click();
-  await page.locator('.fmap-more a[href="#/map"]').click();
+  const choice = await page.evaluate(() => ({ app: !!document.querySelector('.fmap a[href="#/map"]'), drop: document.querySelector('.fmap-more button')?.textContent || '' }));
+  check(turned === '#/floormap' && !choice.app && choice.drop === '지도 파일 빼기', `넣은 폰의 지도는 층 지도이고, 「앱 지도」로 고르는 단추가 없다 (${turned})`);
+  // 회사를 골라 온 길: 층 지도에서 그 부스가 열린다
+  await cold(page, `#/map/at/x40/${encodeURIComponent('VENETIAN|4001')}`);
+  await page.locator('.fmap').waitFor();
+  await ready(page);
+  const atCard = await until(page, () => page.evaluate((n) => { const c = document.querySelector('.fmap-card'); return !!c && !c.hidden && c.textContent.includes(n) && c.textContent.includes('4001'); }, NAMES[4][0]));
+  await settled(page);
+  const atLv = await map(page, (m) => Math.round(m.getCenterElevation()));
+  check(atCard && (await page.evaluate(() => location.hash)).startsWith('#/floormap/at/x40') && atLv === 240, `회사를 골라 지도로 오면 층 지도에서 그 부스가 열린다 (높이 ${atLv})`);
+  // 층 지도에 없는 회사 · 날의 동선은 앱 지도가 받는다
+  await cold(page, '#/map/at/no-such-company');
   await page.locator('.map-frame .map, .map-frame canvas').first().waitFor();
-  const back = await page.evaluate(() => ({ hash: location.hash, kind: localStorage.getItem('ces2027.mapKind.v1') }));
-  await cold(page, '#/map');
+  const missed = await page.evaluate(() => location.hash);
+  await cold(page, '#/map/day/0');
   await page.locator('.map-frame .map, .map-frame canvas').first().waitFor();
-  check(turned === '#/floormap' && back.hash === '#/map' && back.kind === '"app"' && (await page.evaluate(() => location.hash)) === '#/map', '넣은 폰의 지도는 층 지도이고, 「앱 지도」를 누르면 앱 지도로 가서 그대로 남는다');
+  const dayHash = await page.evaluate(() => location.hash);
+  check(/^#\/map\/at\/no-such-company\/.*\/app$/.test(missed) && dayHash === '#/map/day/0' && !(await page.evaluate(() => !!document.querySelector('.fmap'))), `층 지도에 없는 회사와 날의 동선은 앱 지도에서 열린다 (${missed} · ${dayHash})`);
 
-  // 9-나. 빼기
+  // 9-나. 빼기 (파일로 넣은 지도)
   await cold(page, '#/floormap');
   await ready(page);
   await page.locator('.fmap-more summary').click();
   await page.locator('.fmap-more button').click();
   await until(page, async () => (await state(page)).state === 'empty');
-  check((await kept(page)) === 0 && /뺐다/.test(await said(page)) && !(await page.evaluate(() => !!document.querySelector('.fmap canvas'))), '지도 파일을 빼면 폰에서 지워지고 넣는 곳으로 돌아간다');
+  const dropped = (await kept(page)) === 0 && /뺐다/.test(await said(page)) && !(await page.evaluate(() => !!document.querySelector('.fmap canvas')));
+  await cold(page, '#/map');
+  await page.locator('.map-frame .map, .map-frame canvas').first().waitFor();
+  check(dropped && (await page.evaluate(() => location.hash)) === '#/map', '지도 파일을 빼면 폰에서 지워지고, 지도는 넣기 전처럼 앱 지도로 열린다');
 
   // 7. 지도 HTML 파일로 넣기 (360px)
   const small = await t.phone({ width: 360, height: 740, hasTouch: true });
@@ -187,6 +203,11 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   await a.page.locator('.map-frame .map, .map-frame canvas').first().waitFor();
   check(plain[0] === null && plain[1] !== null && (await a.page.evaluate(() => location.hash)) === '#/map', '묶음이 안 실린 배포: 지도는 앱 지도 그대로이고, 물은 날을 적어 하루에 한 번만 묻는다');
   await a.context.close();
+  // 파일로 넣은 폰(c): 묶음이 실리기 전에 넣어 둔다.
+  const c = await t.phone({ width: 390, height: 844, hasTouch: true });
+  await cold(c.page, '#/floormap');
+  await c.page.locator('.fmap').waitFor();
+  await put(c.page, pack.gz, 'mine.gz');
   const files = [join(t.dist, 'map-pack.json'), join(t.dist, 'map-pack.gz')];
   try {
     await writeFile(files[1], pack.gz);
@@ -213,12 +234,6 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     // 배포의 지도가 바뀌면: 이 배포에서 받은 폰은 다음에 열 때 새것으로 바뀐다. 파일로 넣은 폰은 그대로다.
     const gotDay = (pg) => pg.evaluate(() => document.querySelector('.fmap-more summary')?.textContent || '');
     const next = fakePack({ pack: { v: 1, got: '2026-12-25', credit: '지어낸 배치도, 둘째 판' } });
-    const c = await t.phone({ width: 390, height: 844, hasTouch: true });
-    await cold(c.page, '#/find');
-    await c.page.evaluate(() => localStorage.setItem('ces2027.mapKind.v1', '"app"'));
-    await cold(c.page, '#/floormap');
-    await c.page.locator('.fmap-get').waitFor();
-    await put(c.page, pack.gz, 'mine.gz');
     await writeFile(files[1], next.gz);
     await writeFile(files[0], JSON.stringify({ v: 1, file: 'map-pack.gz', bytes: next.gz.length }));
     await cold(b.page, '#/floormap');
@@ -229,18 +244,17 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     const mine = (await state(c.page)).state === 'ready' && /12\/1$/.test(await gotDay(c.page));
     check(next.gz.length !== pack.gz.length && swapped && (await kept(b.page)) === 2 && mine, `배포의 지도가 바뀌면 거기서 받은 폰은 다음에 열 때 새 지도로 바뀌고(${await gotDay(b.page)}), 파일로 넣은 폰은 그대로다(${await gotDay(c.page)})`);
     await c.context.close();
-    // 뺀 폰: 저절로 다시 받지 않고 「지도 받기」 단추가 보인다.
+    // 배포에서 받은 지도: 고르거나 빼는 단추가 없다. 예전에 「앱 지도」를 골라 둔 폰도 층 지도로 열린다.
     await cold(b.page, '#/floormap');
     await ready(b.page);
     await b.page.locator('.fmap-more summary').click();
-    await b.page.locator('.fmap-more button').click();
-    await until(b.page, async () => (await state(b.page)).state === 'empty');
-    await cold(b.page, '#/floormap');
-    await b.page.locator('.fmap-get').waitFor();
-    await b.page.waitForTimeout(800);
-    const held = (await state(b.page)).state === 'empty' && (await kept(b.page)) === 0;
-    await b.page.locator('.fmap-get').click();
-    check(held && (await ready(b.page)), '지도를 뺀 폰에서는 저절로 다시 받지 않고, 「지도 받기」를 누르면 받는다');
+    const only = await b.page.evaluate(() => !document.querySelector('.fmap a[href="#/map"]') && !document.querySelector('.fmap-more button'));
+    await b.page.evaluate(() => { localStorage.setItem('ces2027.mapKind.v1', '"app"'); localStorage.removeItem('ces2027.mapShipAsked.v1'); });
+    await cold(b.page, '#/find');
+    const again = await until(b.page, async () => (await kind(b.page))[0] === '"pack"', 6000);
+    await cold(b.page, '#/map');
+    await b.page.locator('.fmap').waitFor();
+    check(only && again && (await ready(b.page)), '배포에서 받은 지도에는 「앱 지도」 · 「지도 파일 빼기」가 없고, 예전에 앱 지도를 골라 둔 폰도 층 지도로 열린다');
     await t.shot(b.page, 'floormap-shipped');
     await b.context.close();
   } finally {

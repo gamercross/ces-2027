@@ -6,7 +6,7 @@
 
 import { getCategories } from '../data.js';
 import { cross, el } from '../dom.js';
-import { load, save } from '../store.js';
+import { save } from '../store.js';
 import { T } from '../tokens.js';
 import { KIND, dropPack, openPack, packState, putPack, shipped, takeShipped } from '../mappack.js';
 
@@ -58,6 +58,12 @@ export function cardOf(meta, p, where, ko = {}) {
   const e = meta.exh?.[p.exhid] || {};
   const cats = (Array.isArray(e.cats) ? e.cats : []).slice(0, 3).map((c) => ko[c] || c).join(' · ');
   return { title: name, lines: [at, cats].filter(Boolean), desc: String(e.desc || '') };
+}
+
+// 회사 id(와 부스 번호)로 찾기 줄을 고른다. 부스 번호가 맞는 줄이 먼저이고, 없으면 그 회사의 첫 줄. 이 지도에 없으면 null.
+export function rowOf(meta, { id, code = '' }) {
+  const rows = (meta.search || []).filter((r) => r[5] === id);
+  return rows.find((r) => String(r[1]) === code) || rows[0] || null;
 }
 
 // 묶음의 그림 규칙을 이 화면의 것으로 다듬는다: 동선 층(stops · route)은 빼고, 동선에 든 부스를 빼던 거름도 걷는다(모든 부스를 같은 꼴로). 장소 이름표는 누를 때만.
@@ -114,12 +120,12 @@ function intake(root, { said = '', ship = null } = {}) {
   root.replaceChildren(el('div', { class: 'fmap-empty stack' },
     el('h1', { text: '층 지도' }),
     el('p', { class: 'note', text: ship ? '지도를 한 번 받으면 층마다의 부스를 인터넷 없이 본다. 받은 것은 이 폰에만 남는다.' : '지도 파일을 한 번 넣으면 층마다의 부스를 인터넷 없이 본다. 파일은 이 폰에만 남는다.' }),
-    el('div', { class: 'actions' }, get, pick, el('a', { class: 'btn ghost', href: '#/map', text: '앱 지도', onclick: () => save(KIND, 'app') })),
+    el('div', { class: 'actions' }, get, pick),
     file, status));
   return take;
 }
 
-async function viewer(root) {
+async function viewer(root, { at = null, miss = () => {}, giveUp = () => {} } = {}) {
   root.dataset.state = 'opening';
   root.replaceChildren(el('p', { class: 'note fmap-wait', role: 'status', text: '지도를 여는 중이다' }));
   let gl, pack;
@@ -127,6 +133,10 @@ async function viewer(root) {
   if (!gl) { intake(root, { said: '지도 그리는 조각을 받지 못했다. 인터넷이 될 때 한 번 다시 연다.' }); return; }
   if (!pack) { intake(root, { said: (await packState()) ? '넣어 둔 지도 파일을 읽지 못했다. 다시 넣는다.' : '' }); return; }
   const { meta, piece, info } = pack;
+  // 회사를 골라 지도로 온 길(#/floormap/at/…): 이 지도에 그 회사의 칸이 없으면(호텔 방 등) 그리지 않고 넘긴다.
+  const atRow = at ? rowOf(meta, at) : null;
+  if (at && !atRow) { miss(); return; }
+  const fromFile = !!(await packState())?.name; // 사람이 파일로 넣은 지도인가(이 배포에서 받은 지도는 이름이 없다)
   save(KIND, 'pack');
   pieceNow = piece;
   const floors = floorsOf(meta);
@@ -144,9 +154,10 @@ async function viewer(root) {
   const more = el('details', { class: 'more fmap-more' },
     el('summary', { text: `공식 배치도 · 받은 날 ${dayOf(info.got)}` }),
     el('p', { class: 'note', text: `${info.credit || 'CES 공식 플로어플랜'} · © OpenStreetMap 기여자. 층 사이는 보기 쉽게 벌린 것이고 실제 높이가 아니다. 세로 기둥은 오르내리는 곳이고, 옅은 기둥은 짐작한 자리다.` }),
-    el('div', { class: 'actions' }, el('a', { class: 'btn ghost', href: '#/map', text: '앱 지도', onclick: () => save(KIND, 'app') }), drop));
+    // 지도는 이것 하나다(앱 지도와 고르지 않는다). 사람이 파일로 넣은 지도만 뺄 수 있다: 빼면 지도를 넣기 전으로 돌아간다.
+    fromFile ? el('div', { class: 'actions' }, drop) : null);
   root.replaceChildren(mapBox, tags, el('div', { class: 'fmap-top' }, q, hits, el('div', { class: 'fmap-bar' }, segs, gapBtn)), card, more);
-  drop.addEventListener('click', async () => { await dropPack().catch(() => {}); save(KIND, 'app'); if (root.fmap) { root.fmap.map.remove(); root.fmap = null; } intake(root, { said: '지도 파일을 뺐다.' }); });
+  drop.addEventListener('click', async () => { await dropPack().catch(() => {}); save(KIND, ''); if (root.fmap) { root.fmap.map.remove(); root.fmap = null; } intake(root, { said: '지도 파일을 뺐다.' }); });
 
   // 지도 칸이 화면에 붙은 뒤에 만든다(크기를 알아야 한다).
   for (let i = 0; i < 200 && !(root.isConnected && mapBox.clientWidth); i++) await new Promise((r) => requestAnimationFrame(r));
@@ -157,7 +168,7 @@ async function viewer(root) {
   try {
     map = new gl.Map({ container: mapBox, style: styleOf(meta), center: start.center, zoom: start.zoom, bearing: start.bearing ?? BEAR, pitch: start.pitch ?? PITCH, maxPitch: 72, maxZoom: 21, minZoom: 11, attributionControl: false,
       localIdeographFontFamily: "'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif" });
-  } catch { intake(root, { said: '이 폰에서는 층 지도를 그리지 못한다. 앱 지도를 쓴다.' }); return; }
+  } catch { save(KIND, 'cant'); if (at) miss(); else giveUp(); return; } // 이 폰은 층 지도를 그리지 못한다: 적어 두고 앱 지도로 보낸다
   map.setCenterClampedToGround(false); // 위층의 부스로 갈 때 그 높이를 가운데에 둔다
   root.fmap = { map };
   const leave = setInterval(() => {
@@ -325,13 +336,17 @@ async function viewer(root) {
     root.dataset.state = 'ready';
   };
   if (map.isStyleLoaded()) ready(); else map.once('load', ready);
+  if (atRow) map.once('idle', () => goRow(atRow));
 }
 
-export async function render() {
+export async function render({ rest = [], replace = (h) => location.replace(h) } = {}) {
   const root = el('section', { class: 'fmap', 'aria-label': '층 지도' });
+  // 회사를 골라 온 길: #/floormap/at/<회사 id>/<장소|부스 번호>. 이 지도에 없는 곳은 앱 지도가 받는다(끝의 app은 다시 이리로 돌리지 말라는 표시).
+  const at = rest[0] === 'at' && rest[1] ? { id: rest[1], code: decodeURIComponent(rest[2] || '').split('|').pop().split('@')[0] } : null;
+  const miss = () => replace(`#/map/at/${rest[1]}/${rest[2] || '-'}/app`);
   const kept = await packState();
   if (kept) {
-    const first = viewer(root);
+    const first = viewer(root, { at, miss, giveUp: () => replace('#/map') });
     // 이 배포에서 받은 지도인데 배포의 지도가 바뀌었으면(크기가 다르다) 새것으로 바꾼다. 파일로 넣은 지도(이름이 있다)는 건드리지 않는다.
     // 메모리를 아끼려고 그리던 지도를 먼저 내리고 받는다. 받지 못하면 넣어 둔 지도는 그대로다.
     if (!kept.name) shipped().then(async (ship) => {
@@ -343,12 +358,12 @@ export async function render() {
     });
     return root;
   }
+  if (at) { miss(); return root; }
   intake(root);
-  // 이 배포에 지도가 실려 있으면 파일을 고르지 않고 받는다. 「앱 지도」를 고른 폰(지도 파일을 뺀 폰)에서는 단추만 보이고 저절로 받지 않는다.
+  // 이 배포에 지도가 실려 있으면 파일을 고르지 않고 받는다: 그 배포에서는 지도가 층 지도 하나다.
   shipped().then((ship) => {
     if (!ship || root.dataset.state !== 'empty') return;
-    const take = intake(root, { ship });
-    if (load(KIND, '') !== 'app') take();
+    intake(root, { ship })();
   });
   return root;
 }

@@ -102,8 +102,12 @@ async function show() {
     replaceTo('#/find');
     return;
   }
-  // 지도 묶음을 넣은 폰(mapKind가 pack)에서는 지도가 층 지도다. 부스 자리로 바로 가는 주소(#/map/…)와 길 안내 중인 지도는 앱 지도 그대로다.
-  if (name === 'map' && !rest.length && load('mapKind.v1', '') === 'pack' && !getNav()) { replaceTo('#/floormap'); return; }
+  // 지도 묶음을 넣은 폰(mapKind가 pack)에서는 지도가 층 지도다. 회사를 골라 온 주소(#/map/at/…)도 층 지도에서 그 부스를 연다.
+  // 층 지도에 없는 곳은 층 지도가 끝에 app을 붙여 돌려보낸다(#/map/at/…/app). 날의 동선(#/map/day/…) · 길 안내(#/map/go/… · 안내 중)는 앱 지도 그대로다.
+  if (name === 'map' && load('mapKind.v1', '') === 'pack' && !getNav()) {
+    if (!rest.length) { replaceTo('#/floormap'); return; }
+    if (rest[0] === 'at' && rest[1] && rest[3] !== 'app') { replaceTo(`#/floormap/at/${rest[1]}${rest[2] ? `/${rest[2]}` : ''}`); return; }
+  }
   // 글자 크기를 바꾼 뒤 지도 · QR이 읽어 둔 옛 값이 남아 있으면, 다른 화면으로 갈 때 한 번만 다시 연다.
   // 인터넷도 없고 담아 둔 것도 없으면 다시 열지 않는다(열리지 않을 수 있다).
   if (window.cesColorsStale && name !== 'card') {
