@@ -223,6 +223,16 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     const drawn = opened && await map(b.page, (m) => [1, 2, 4].map((lv) => new Set(m.queryRenderedFeatures({ layers: [`x-b${lv}`] }).map((f) => f.properties.id)).size).join());
     check(turnedOn && opened && (await b.page.evaluate(() => location.hash)) === '#/floormap' && drawn === rules.drawn && (await kept(b.page)) === 2 && t.outside.length === before,
       `묶음이 실린 배포: 파일을 고르지 않아도 지도가 층 지도로 열리고 폰에 남는다. 밖으로 나가는 요청은 없다 (${drawn})`);
+    // 아직 지도를 받지 않은 폰이 회사를 골라 지도로 오면: 받은 뒤 그 부스가 열린다.
+    const d = await t.phone({ width: 390, height: 844, hasTouch: true });
+    await cold(d.page, '#/find');
+    await until(d.page, async () => (await kind(d.page))[0] === '"pack"', 6000);
+    await cold(d.page, `#/map/at/x40/${encodeURIComponent('VENETIAN|4001')}`);
+    await d.page.locator('.fmap').waitFor({ state: 'attached' });
+    const dReady = await ready(d.page);
+    const dCard = await until(d.page, () => d.page.evaluate((n) => { const c = document.querySelector('.fmap-card'); return !!c && !c.hidden && c.textContent.includes(n); }, NAMES[4][0]));
+    check(dReady && dCard && (await kept(d.page)) === 2, '지도를 아직 받지 않은 폰이 회사를 골라 지도로 오면, 지도를 받은 뒤 그 부스가 열린다');
+    await d.context.close();
     await until(b.page, () => b.page.evaluate(async () => !!(await navigator.serviceWorker?.getRegistration())?.active));
     await until(b.page, () => b.page.evaluate(async () => (await caches.keys()).some((k) => k.startsWith('ces2027-'))));
     await b.page.waitForTimeout(2500);
