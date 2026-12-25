@@ -106,7 +106,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     await a.page.waitForTimeout(200);
     const after = await a.page.locator('.record-page').innerText();
     check(JSON.stringify(names.stopsPeople) === JSON.stringify(mates) && !names.stops && /같이 다니는 사람 2명/.test(after), '「사람」만 넣은 폰에서도 이름이 파일에 들었다고 말한다');
-    check(/[개명곳치)]\. 모두 파일 하나로 (건넸다|내려받는다)\./.test(after) && !/[명곳]를/.test(after), '끝에 무엇이 오든 토씨가 어긋나지 않는다');
+    check(/[개명곳치)]\. 모두 파일 하나로 (건넸어요|내려받아요)\./.test(after) && !/[명곳]를/.test(after), '끝에 무엇이 오든 토씨가 어긋나지 않는다');
     check(/같이 다니는 사람의 이름/.test(before), `같이 다니는 사람의 이름이 든다는 말이 받기 전에 있다 ("${before}")`);
     await a.page.evaluate((was) => { localStorage.setItem('ces2027.stops.v1', was); localStorage.removeItem('ces2027.stopsPeople.v1'); }, stops);
     await record(a.page);
@@ -291,7 +291,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     await record(w);
     // 녹음과 배치도를 세지 못했다: 0개로 치지 않고, 있으면 파일에 안 든다고 말한다
     await w.locator('#mine-left').waitFor({ timeout: 9000 }).catch(() => {});
-    const left = await w.locator('#mine-left').innerText();
+    const left = await w.locator('#mine-left').evaluate((n) => n.textContent); // 접어 둔 칸 안이라 보이는 글(innerText)은 비어 있다
     check(/배치도\u2060?\(있으면\) · 녹음\u2060?\(있으면\)/.test(left), `사진 칸이 붙들려 있어도 녹음과 배치도를 「파일에 안 든다」 줄에서 빼지 않는다 ("${left}")`);
     // 가장 큰 글자에서도 「배치도(있으면)」이 두 줄로 갈리지 않는다
     const cut = [];
@@ -370,7 +370,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     check(shut.length === 2 && shut.every(Boolean), '지우기를 기다리는 동안 「폰에 남기기」와 「그만두기」가 잠긴다');
     await page.locator('.record-page').waitFor({ timeout: 9000 });
     const said = await page.locator('.record-page .head').innerText();
-    check(/기록은 지웠다\. 사진은 지우지 못해 이 폰에 남아 있다/.test(said) && !(await get(page, 'diary.v1')).some((x) => x.id === 'old-1'), `사진을 못 지웠으면 그렇다고 말한다 ("${said.split('\n').at(-1)}")`);
+    check(/기록은 지웠어요\. 사진은 지우지 못해 이 폰에 남아 있어요/.test(said) && !(await get(page, 'diary.v1')).some((x) => x.id === 'old-1'), `사진을 못 지웠으면 그렇다고 말한다 ("${said.split('\n').at(-1)}")`);
     // 지우기를 기다리는 동안 다른 화면으로 갔으면 그 화면을 뒤로 넘기지 않는다
     await page.evaluate((list) => localStorage.setItem('ces2027.diary.v1', JSON.stringify(list)), DIARY);
     await press(page);
@@ -399,7 +399,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     await v.page.getByRole('button', { name: '폰에 남기기' }).click();
     await v.page.locator('.record-page').waitFor();
     const list = await get(v.page, 'diary.v1');
-    check(/사진을 이 폰에 담지 못했다/.test(said) && none === 0 && list.length === 1 && list[0].saw === '사진 없이 남는 글' && !list[0].photo, `사진을 못 담는 창이면 까닭을 말하고, 사진을 빼면 글은 남는다 ("${said}")`);
+    check(/사진을 이 폰에 담지 못했어요/.test(said) && none === 0 && list.length === 1 && list[0].saw === '사진 없이 남는 글' && !list[0].photo, `사진을 못 담는 창이면 까닭을 말하고, 사진을 빼면 글은 남는다 ("${said}")`);
   });
   await v.context.close();
 
