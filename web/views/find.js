@@ -1,7 +1,7 @@
 // 지도 탭의 첫 화면: 내가 고른 회사(★). 현장에서 "다음 회사가 몇 홀 몇 번이지?"를 한눈에 읽게 한다.
 // 홀마다 묶고, 묶음 머리에 그 홀까지 가는 구글맵 길 찾기(바깥 길은 구글맵, 홀 안은 우리 지도).
 // 줄을 누르면 그 홀 지도에서 부스 자리가 열린다(#/map/at/<id>/<부스>). 고른 것은 폰에만 남는다(store.js의 관심 목록).
-// 전시 날에는 맨 위에 「다음 갈 곳」 한 칸이 선다(R95, 셈은 nextup.js). 그 아래는 다른 날과 같다.
+// 전시 날에는 맨 위에 「다음 갈 곳」 한 칸이 선다(R97, 셈은 nextup.js). 그 아래는 다른 날과 같다.
 // 고른 것이 없으면 찾기 칸 + 전체 목록이 먼저 보인다. ?pick=<id>,<id>로 열면 그 회사들이 ★로 들어간다(app.js가 받아 두고 여기서 넣는다).
 
 import { chevron, el, out } from '../dom.js';
@@ -22,7 +22,7 @@ const PICK_IN = 'ces2027.pickIn';
 // 붙임표가 든 낱말(날짜 · "A-D")은 붙임표 뒤에서 줄이 바뀌지 않게 한 칸으로 묶는다(app.css의 .fc-tie). 글자는 그대로다.
 const tie = (s) => s.split(/(\S*-\S*)/).filter(Boolean).map((w) => (w.includes('-') ? el('span', { class: 'fc-tie', text: w }) : w));
 
-// ---- 전시 날의 「다음 갈 곳」 칸(R95)
+// ---- 전시 날의 「다음 갈 곳」 칸(R97)
 // 앱이 뒤에 가 있다가 돌아왔나: 켜 둔 채 날이 바뀌었을 때 보던 글을 밀어도 되는지 가른다.
 let away = false;
 document.addEventListener('visibilitychange', () => { if (document.hidden) away = true; });

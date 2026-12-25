@@ -1341,8 +1341,8 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   const turnSrc = await readFile(join(dist, 'dayturn.js'), 'utf8');
   const mapTurn = mapSrc83.slice(mapSrc83.indexOf("watchDayTurn('map', () => {"), mapSrc83.indexOf("watchDayTurn('map', () => {") + 540);
   check(/^const DAY_TURN = \{ looks: new Map\(\), timer: 0, on: false \};$/m.test(turnSrc) && /addEventListener\('visibilitychange'/.test(turnSrc) && /addEventListener\('pageshow', dayTurn\)/.test(turnSrc) && /addEventListener\('focus', dayTurn\)/.test(turnSrc)
-    && /setTimeout\(dayTurn, Math\.max\(1000, next - now\.getTime\(\)\) \+ 500, true\)/.test(turnSrc) && !/setInterval/.test(turnSrc) && !/setInterval/.test(mapSrc83) && !/^import /m.test(turnSrc) && !/localStorage|fetch\(|scroll/.test(turnSrc)
-    && /const now = dayKey\(Date\.now\(\)\);\s+if \(now !== turnedDay\) \{\s+turnedDay = now;/.test(mapTurn) && /holdStill = true;\s+try \{\s+paintTrail\(\);\s+turnStops\(\);\s+drawPins\(\);\s+if \(meMove\) dayHeld = true; else drawMe\(\);\s+\} finally \{ holdStill = false; \}/.test(mapTurn) && (mapSrc83.match(/holdStill = true;/g) || []).length === 4 && (mapSrc83.match(/finally \{ holdStill = false; \}/g) || []).length === 2 && (mapSrc83.match(/holdStill = still;/g) || []).length === 2 /* 날이 바뀔 때 · 층 줄이 설 때 · 길 안내 중 글줄이 늘거나 줄 때(R89) · 걷는 중에 날이 바뀐 뒤 그릴 때 */
+    && /setTimeout\(dayTurn, Math\.max\(1000, Math\.min\(next, vegas\) - now\.getTime\(\)\) \+ 500, true\)/.test(turnSrc) && !/setInterval/.test(turnSrc) && !/setInterval/.test(mapSrc83) && (turnSrc.match(/^import .*$/gm) || []).join() === "import { vegasNow } from './alerts.js';" && !/localStorage|fetch\(|scroll/.test(turnSrc)
+    && /const now = daysNow\(\);\s+if \(now !== turnedDay\) \{\s+turnedDay = now;/.test(mapTurn) && /holdStill = true;\s+try \{\s+paintTrail\(\);\s+turnStops\(\);\s+drawPins\(\);\s+if \(meMove\) dayHeld = true; else drawMe\(\);\s+\} finally \{ holdStill = false; \}/.test(mapTurn) && (mapSrc83.match(/holdStill = true;/g) || []).length === 4 && (mapSrc83.match(/finally \{ holdStill = false; \}/g) || []).length === 2 && (mapSrc83.match(/holdStill = still;/g) || []).length === 2 /* 날이 바뀔 때 · 층 줄이 설 때 · 길 안내 중 글줄이 늘거나 줄 때(R89) · 걷는 중에 날이 바뀐 뒤 그릴 때 */
     && /onclick: \(\) => pickTrailDay\(dayChips\.get\(k\)\?\.today \? '' : k\)/.test(mapSrc83) && !/goBox|goTo|scroll|recenter|setCam/.test(mapTurn),
     '지도 화면: 켠 채 자정을 넘기면 「오늘」을 다시 센다(화면으로 돌아올 때 · 다음 자정에 한 번 울리는 시계, 되풀이 시계 없음, web/dayturn.js 한 곳). 그때 걸은 길 글과 갈 곳의 오늘 차례를 다시 적고 지도는 옮기지 않으며, 「오늘」이라고 적힌 칩을 누른 것은 오늘을 따라간다');
   // 하루 한 줄 · 가기 전 준비도 같은 길로 날짜를 다시 본다. 하루 한 줄의 칸은 한 날을 맡고, 날이 바뀌면 어제 줄을 건드리지 않고 새 날로 옮긴다(쓰는 중이면 쓰기 시작한 날에 남긴다).
@@ -2241,23 +2241,37 @@ if (await exists('data/meta.json')) {
         '사람별 동선(R92): 지금 · 다음과 바로 앞 곳은 다른 사람만의 정류장을 건너뛴다');
     }
   }
-  // 전시 날의 「다음 갈 곳」(R95): 날은 라스베이거스 날짜, 차례는 지도와 같은 셈(stops.js의 goalOf).
+  // 전시 날의 「다음 갈 곳」(R97): 날은 라스베이거스 날짜, 차례는 지도와 같은 셈(stops.js의 goalOf).
   {
     const NX = await import('../web/nextup.js');
     const { OUR_ROUTE } = await import('../web/ourroute.js');
     const info = await json('data/info.json'), places = await json('data/places.json');
     const at = (date, o = {}) => NX.nextToday({ date, info, places, stops: OUR_ROUTE, ...o });
     const all = (d) => Object.fromEntries(OUR_ROUTE[d].줄.map((s) => [s.id, true]));
-    check(NX.todayIn(new Date('2027-01-07T16:59:00+09:00')) === '2027-01-06' && NX.todayIn(new Date('2027-01-07T17:01:00+09:00')) === '2027-01-07' && NX.mayBeFair('2027-01-06') && !NX.mayBeFair('2027-01-04') && !NX.mayBeFair('2027-01-10'), '전시 날의 다음 갈 곳(R95): 날은 라스베이거스 자정에 바뀐다(한국 시간 17시)');
+    check(NX.todayIn(new Date('2027-01-07T16:59:00+09:00')) === '2027-01-06' && NX.todayIn(new Date('2027-01-07T17:01:00+09:00')) === '2027-01-07' && NX.mayBeFair('2027-01-06') && !NX.mayBeFair('2027-01-04') && !NX.mayBeFair('2027-01-10'), '전시 날의 다음 갈 곳(R97): 날은 라스베이거스 자정에 바뀐다(한국 시간 17시)');
     const firsts = OUR_ROUTE.map((d) => at(d.날));
     check(firsts.every((n, i) => n.kind === 'stop' && n.id === OUR_ROUTE[i].줄[0].id && n.code && n.hall && n.no === 1 && n.total === OUR_ROUTE[i].줄.length && n.href === `#/map/day/${i + 1}/${n.id}`) && ['2027-01-04', '2027-01-05', '2027-01-09', '2027-01-10'].every((d) => at(d) === null),
-      `전시 날의 다음 갈 곳(R95): 사흘 다 첫 곳 · 부스 · 홀이 나오고(${firsts.map((n) => `${n.name} ${n.code} ${n.hall}`).join(' / ')}), 볼 것이 없는 날은 비운다`);
+      `전시 날의 다음 갈 곳(R97): 사흘 다 첫 곳 · 부스 · 홀이 나오고(${firsts.map((n) => `${n.name} ${n.code} ${n.hall}`).join(' / ')}), 볼 것이 없는 날은 비운다`);
     const pick = { interests: [{ id: 'x', day: 1 }], rows: new Map([['x', ['x', '연습 회사', '', '', '', '', '', ['12345@LVCC_N']]]]) };
     const two = at('2027-01-06', { seen: { [OUR_ROUTE[0].줄[0].id]: true } }), done = at('2027-01-06', { seen: all(0) }), left = at('2027-01-06', { seen: all(0), ...pick });
     const own = [{ 날: '2027-01-06', 줄: [{ id: 'a', 때: '09:00', 글: '자리 없는 곳' }, { id: 'b', 때: '10:00', 글: '가', 부스: '12345@LVCC_N', 누구: ['A'] }, { id: 'c', 때: '11:00', 글: '나', 장소: 'LVCC_W', 누구: ['B'] }] }];
     check(two.no === 2 && done.kind === 'done' && done.total === OUR_ROUTE[0].줄.length && left.kind === 'pick' && left.href === '#/map/at/x/LVCC_N%7C12345' && at('2027-01-06', { stops: [] }) === null
       && at('2027-01-06', { stops: own }).id === 'b' && at('2027-01-06', { stops: own, who: 'B' }).id === 'c' && at('2027-01-06', { stops: own, seen: { b: true, c: true } }).id === 'a',
-      '전시 날의 다음 갈 곳(R95): 다녀온 곳은 건너뛰고, 고른 사람의 것에서 고르며, 자리를 모르는 곳이 남았으면 다 돌았다고 하지 않는다. 다 돌았으면 그 날로 고른 회사, 그것도 없으면 다 돌았다고 말한다');
+      '전시 날의 다음 갈 곳(R97): 다녀온 곳은 건너뛰고, 고른 사람의 것에서 고르며, 자리를 모르는 곳이 남았으면 다 돌았다고 하지 않는다. 다 돌았으면 그 날로 고른 회사, 그것도 없으면 다 돌았다고 말한다');
+  }
+  // 「오늘」은 한 가지다(R97): 일정을 고르는 화면은 전시 기간에 라스베이거스의 날을 쓰고, 걸은 길 · 기록의 날짜는 폰의 날 그대로다.
+  {
+    const NX = await import('../web/nextup.js');
+    const P = await import('../web/prep.js');
+    const src = async (f) => readFile(join(dist, f), 'utf8');
+    const at = (s) => NX.fairNow(new Date(s));
+    const out = new Date(2027, 0, 4, 9, 30), late = new Date(2027, 0, 12, 9, 30); // 폰의 1/4 · 1/12 아침(라스베이거스는 어디서 돌려도 기간 밖)
+    check(at('2027-01-06T10:00:00-08:00').date === '2027-01-06' && at('2027-01-06T10:00:00-08:00').min === 600 && at('2027-01-06T23:59:00-08:00').date === '2027-01-06' && at('2027-01-07T00:00:00-08:00').date === '2027-01-07' && at('2027-01-07T00:00:00-08:00').min === 0
+      && NX.fairNow(out).date === '2027-01-04' && NX.fairNow(out).min === 570 && NX.fairNow(late).date === '2027-01-12' && P.todayKey(new Date('2027-01-08T12:00:00-08:00')) === '2027-01-08',
+      '오늘(R97): 라스베이거스가 1/5 ~ 1/9이면 그 날과 시각, 아니면 폰의 날과 시각이다');
+    const m = await src('views/map.js'), tr = await src('views/trip.js'), rec = await src('views/record.js'), mo = await src('motion.js');
+    check(/const nowDay = \(\) => \(info \? dayKeyOf\(info, fairNow\(\)\.date\) : null\);/.test(m) && !/new Date\(\)/.test(m) && /const minuteNow = \(\) => fairNow\(\)\.min;/.test(tr) && !/new Date\(\)/.test(tr)
+      && /const today = dayKey\(Date\.now\(\)\);/.test(m) && !/fairNow|vegasNow/.test(rec + mo), '오늘(R97): 지도의 차례와 일정·준비는 fairNow로 세고, 걸은 길과 내 기록은 폰의 날짜 그대로다');
   }
   // 앱에 든 차례(R93): 저장소와 앱은 누구나 본다. 날 · 회사 · 부스 · 차례 밖의 것(때 · 모이는 곳 · 식사 · 숙소 · 차)은 칸도 낱말도 없다.
   {

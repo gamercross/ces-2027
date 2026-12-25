@@ -15,6 +15,7 @@ import { boothSpots, spotOf } from '../spots.js';
 import { mapsLink } from '../maps.js';
 import { findBooth, fixProblem, nearBooth, nearestArea, nearestCampus } from '../locate.js';
 import { nextStop, splitBooth } from '../route.js';
+import { fairNow } from '../nextup.js';
 import { dayByKey, dayKeyOf, dayList, dayRank } from '../days.js';
 import { beforeFor, forWho, goalOf, peopleIn, placed, stopPins, whoText } from '../stops.js';
 import { companyAt, introOf, stopIntro } from '../intros.js';
@@ -917,11 +918,11 @@ export async function render({ rest = [] } = {}) {
     const list = getInterests();
     let day = dayFocus;
     if (day == null) { try { const saved = sessionStorage.getItem('ces2027.planDay'); if (saved !== null && Number.isFinite(Number(saved))) day = Number(saved); } catch { /* 저장이 막혀도 지도는 된다 */ } }
-    if (day == null) { const d = new Date(); day = info ? dayKeyOf(info, `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`) : null; }
+    if (day == null) day = nowDay();
     if (day == null) day = [...stopList.filter((p) => placed(p) && mine(p)), ...list].filter((it) => !it.seen).map((it) => it.day || 0).sort((a, b) => dayRank(a) - dayRank(b))[0] ?? null;
     return day == null ? null : stopList.find((p) => p.day === day && !p.seen && placed(p) && mine(p)) || nextStop(list, day);
   }
-  const nowDay = () => (info ? dayKeyOf(info, dayKey(Date.now())) : null); // 폰의 오늘이 전시 날이면 그 번호
+  const nowDay = () => (info ? dayKeyOf(info, fairNow().date) : null); // 오늘이 전시 날이면 그 번호. 라스베이거스의 날이다(걸은 길의 날은 폰의 날 그대로)
   function todayIndex() {
     if (dayFocus != null) return dayFocus;
     const key = nowDay();
@@ -1233,7 +1234,7 @@ export async function render({ rest = [] } = {}) {
     const keys = stopKeys();
     if (keys.includes(dayFocus)) return dayFocus;
     if (keys.includes(nowDay())) return nowDay();
-    const iso = dayKey(Date.now());
+    const iso = fairNow().date;
     return keys.find((k) => dayByKey(info, k).date >= iso) ?? keys[keys.length - 1];
   }
   function paintStops() {
@@ -2237,10 +2238,11 @@ export async function render({ rest = [] } = {}) {
   // 날이 바뀌었으면 걸은 길의 글 · 칩 · 단추를 다시 적고, 갈 곳의 굵은 선(오늘 차례)과 「다음 갈 곳」도 새 날로 다시 센다. 지도는 옮기지 않는다.
   // 새 날에 갈 곳이 없어 아래 띠가 사라지거나 새로 생겨도 지도는 화면에서 그 자리다(holdStill). 걷는 모습 중에는 내 자리 · 아래 띠를 그 끝에 그린다(끝날 때 drawMe가 dayHeld를 보고 지도를 붙든 채 그린다).
   // 넘긴 날은 여기서만 적는다: 걸은 길의 글(paintTrail)은 위치가 올 때마다 다시 적혀서, 그것을 보면 위치가 먼저 온 날에 골라 둔 「오늘 동선」이 어제에 남는다.
-  let turnedDay = dayKey(Date.now());
+  const daysNow = () => `${dayKey(Date.now())} ${fairNow().date}`; // 폰의 날(걸은 길)과 라스베이거스의 날(차례) 가운데 하나라도 바뀌면
+  let turnedDay = daysNow();
   watchDayTurn('map', () => {
     if (!mapx.isConnected) return false;
-    const now = dayKey(Date.now());
+    const now = daysNow();
     if (now !== turnedDay) {
       turnedDay = now;
       holdStill = true;

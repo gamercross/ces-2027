@@ -1,4 +1,4 @@
-// 전시 날의 「다음 갈 곳」 한 곳(R95): 고른 회사 화면(views/find.js)의 맨 위 칸이 보일 것을 고른다. 여기는 셈만 있다(화면과 따로 두어 Node에서도 시험한다).
+// 전시 날의 「다음 갈 곳」 한 곳(R97): 고른 회사 화면(views/find.js)의 맨 위 칸이 보일 것을 고른다. 여기는 셈만 있다(화면과 따로 두어 Node에서도 시험한다).
 // 새 셈을 짓지 않는다: 날은 라스베이거스 날짜(alerts.js의 vegasNow), 차례의 다음 곳은 지도의 「차례」와 같은 것(stops.js의 goalOf), 차례가 없거나 다 돌았으면 그 날로 고른 회사(route.js의 nextStop).
 
 import { vegasNow } from './alerts.js';
@@ -9,6 +9,13 @@ import { nextStop, splitBooth } from './route.js';
 import { ROUTE_FROM, ROUTE_TO, forWho, goalOf, placed, stopPins } from './stops.js';
 
 export const todayIn = (now) => vegasNow(now).date;
+// 일정을 고를 때의 「지금」: { date, min }. 라스베이거스가 전시 기간(1/5 ~ 1/9)이면 폰의 시간대와 상관없이 라스베이거스의 날과 시각이고, 아니면 폰의 것이다.
+//   떠나는 날처럼 한국에 있는 동안의 일정은 폰의 날짜로 읽어야 맞아서 기간을 가른다. 첫 화면의 칸 · 지도의 차례 · 일정·준비 · 가기 전 준비가 같이 쓴다. 걸은 길과 기록에 적는 날짜는 이것을 쓰지 않는다.
+export function fairNow(now = new Date()) {
+  const vegas = vegasNow(now);
+  if (mayBeFair(vegas.date)) return vegas;
+  return { date: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`, min: now.getHours() * 60 + now.getMinutes() };
+}
 // 전시 날일 수 있나: 자료를 받기 전에 먼저 거른다. 다른 날에는 아무것도 더 받지 않는다.
 export const mayBeFair = (date) => date >= ROUTE_FROM && date <= ROUTE_TO;
 
