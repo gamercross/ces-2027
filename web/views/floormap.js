@@ -60,6 +60,17 @@ export function cardOf(meta, p, where, ko = {}) {
   return { title: name, lines: [at, cats].filter(Boolean), desc: String(e.desc || '') };
 }
 
+// 누른 자리에 걸린 것들에서 눈에 보이는 부스를 고른다. levels는 위층부터.
+// 위층부터 그 층의 부스가 걸렸으면 그것이고, 부스 없이 그 층의 바닥판만 걸렸으면 아래층은 가려진 것이라 고르지 않는다(null).
+export function topHit(feats, levels) {
+  for (const lv of levels) {
+    const booth = feats.find((f) => f.layer.id === `x-b${lv}`);
+    if (booth) return booth;
+    if (feats.some((f) => f.layer.id === `slab${lv}`)) return null;
+  }
+  return null;
+}
+
 // 묶음의 그림 규칙을 이 화면의 것으로 다듬는다: 동선 층(stops · route)은 빼고, 동선에 든 부스를 빼던 거름도 걷는다(모든 부스를 같은 꼴로). 장소 이름표는 누를 때만.
 const dataOf = (meta, s) => (typeof s?.data === 'string' && s.data[0] === '@' ? meta.geo?.[s.data.slice(1)] || { type: 'FeatureCollection', features: [] } : s?.data);
 export function styleOf(meta) {
@@ -294,8 +305,10 @@ async function viewer(root) {
     showBooth({ booth: row[1], exhname: row[0], exhid: row[5] }, hallOf(row));
   };
   map.on('click', (e) => {
-    const ids = [...floors].reverse().map((f) => `x-b${f.lv}`).concat('ko-pts').filter((id) => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none');
-    const f = map.queryRenderedFeatures(e.point, { layers: ids })[0];
+    const tops = [...floors].reverse().map((f) => f.lv);
+    const ids = tops.flatMap((lv) => [`x-b${lv}`, `slab${lv}`]).concat('ko-pts').filter((id) => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none');
+    const feats = map.queryRenderedFeatures(e.point, { layers: ids });
+    const f = feats[0]?.layer.id === 'ko-pts' ? feats[0] : topHit(feats, tops);
     if (!f) return;
     const p = f.properties;
     if (f.layer.id === 'ko-pts') { showCard(String(p.name || ''), [String(p.description || '')]); return; }

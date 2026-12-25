@@ -2404,6 +2404,11 @@ if (await exists('data/meta.json')) {
     && cL.title === 'Old List Co' && cL.lines.join('|') === '1층 · 부스 1091 · 짐작 (11/30 목록)'
     && cN.title === 'Practice Beta' && cN.lines.join('|') === '1층 · 부스 1002' && !cN.desc,
     `층 지도의 카드: 전시사는 건물 · 부스 번호에 분야 셋까지와 소개, 이름 없는 칸은 「배정 전」, 옛 목록에만 이름이 있는 칸은 그 이름과 「짐작」 (${cE.lines[0]} / ${cL.lines[0]})`);
+  // 누르기: 위층 바닥판에 가린 아래층 부스는 고르지 않는다.
+  const hit = (...ids) => ids.map((id) => ({ layer: { id } }));
+  check(FM.topHit(hit('x-b1', 'slab2'), [4, 2, 1]) === null && FM.topHit(hit('slab2', 'x-b2', 'x-b1'), [4, 2, 1])?.layer.id === 'x-b2' && FM.topHit(hit('x-b1'), [4, 2, 1])?.layer.id === 'x-b1'
+    && FM.topHit(hit('x-b2', 'slab4'), [4, 2, 1]) === null && FM.topHit(hit('x-b1', 'slab2'), [1]) ?.layer.id === 'x-b1' && FM.topHit([], [4, 2, 1]) === null,
+    '층 지도의 누르기: 위층부터 보아 그 층의 부스를 고르고, 부스 없이 위층 바닥판만 걸린 자리에서는 아래층 부스를 고르지 않는다');
   const noneColor = (await import('../web/tokens.js')).T.none;
   const faint = FM.styleOf(fm).layers.filter((l) => /^x-b\d+$/.test(l.id)).map((l) => l.paint['fill-extrusion-color']);
   check(faint.length === 3 && faint.every((c) => c[0] === 'case' && JSON.stringify(c[1]) === JSON.stringify(['==', ['coalesce', ['get', 'exhname'], ''], '']) && c[2] === noneColor && c[3] === '#8899aa') && fm.layers.find((l) => l.id === 'x-b1').paint['fill-extrusion-color'] === '#8899aa',
