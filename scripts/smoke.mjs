@@ -1816,6 +1816,13 @@ if (await exists('data/meta.json')) {
     check(me.kind === 'mecard' && me.fields.nick === 'Robo Kim' && me.fields.company === 'Fake Robotics' && me.fields.title === 'CTO' && me.fields.email === 'robo@example.com'
       && me.fields.links[0]?.key === 'github:robo' && me.fields.note === 'booth 1234;LVCC' && me.dropped.join() === '전화',
       'QR 글 읽기(MECARD): 이름(성,이름) · 회사 · 직함 · 메일 · 링크 · 메모(이스케이프한 쌍반점), 전화는 넣지 않는다');
+    // 뒤돌아보기 정규식((?<= · (?<!)은 iOS 16.4 아래의 사파리가 못 읽는다: 그 글이 든 파일과 그것을 부르는 화면(내 기록)이 통째로 안 뜬다. 쌍반점 나누기는 전과 같다.
+    const esc = R.readCardText(['BEGIN:VCARD', 'VERSION:3.0', `ORG:Fake${B}; Robotics;R&D`, `N:Kim${B};Lee;Robo;;;`, 'END:VCARD'].join('\n')), esc2 = R.readCardText(`MECARD:N:Kim;NOTE:a${B};${B};b${B}${B};c;ORG:Fake;;`);
+    const scripts = (await readdir(dist, { recursive: true })).map((f) => f.replaceAll('\\', '/')).filter((f) => f.endsWith('.js') && !/^(vendor|lab|board)\//.test(f));
+    const behind = [];
+    for (const f of scripts) if (/\(\?<[=!]/.test(await readFile(join(dist, f), 'utf8'))) behind.push(f);
+    check(scripts.length > 60 && !behind.length && esc.fields.company === 'Fake; Robotics' && esc.fields.nick === 'Robo Kim;Lee' && esc2.fields.note === `a;;b${B};c` && esc2.fields.company === 'Fake',
+      `옛 아이폰(iOS 16.4 아래)도 읽는 글이다: 앱의 파일 ${scripts.length}개에 뒤돌아보기 정규식이 없다 (${behind.join(' ') || '없음'}). 이스케이프한 쌍반점은 그대로 안 나눈다`);
     const li = R.readCardText('https://www.linkedin.com/in/booth-lee'), txt = R.readCardText('Hello from booth 5'), tel = R.readCardText('tel:+15550100'), wifi = R.readCardText('WIFI:T:WPA;S:fake;P:secret;;'), mail = R.readCardText('mailto:robo@example.com?subject=hi');
     check(li.kind === 'link' && li.fields.links[0].kind === 'linkedin' && txt.kind === 'text' && txt.fields.note === 'Hello from booth 5' && R.hasAny(txt.fields)
       && !R.hasAny(tel.fields) && tel.dropped.join() === '전화' && !R.hasAny(wifi.fields) && !JSON.stringify(wifi).includes('secret') && mail.fields.email === 'robo@example.com' && R.readCardText('  ').kind === 'empty',
