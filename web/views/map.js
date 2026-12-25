@@ -1586,10 +1586,10 @@ export async function render({ rest = [] } = {}) {
     onHide: () => { if (sheet.kind() === 'find') sheet.close(); },
     ranges: places.boothRules?.numbers || [],
     onPlace: (p) => pickPlace(placeBy.get(p.k)),
-    onCompany: async (row, f) => {
+    onCompany: async (row, f, booth) => {
       // 찾은 자료로 지도 자료를 채운다(전체), 그 부스로 날아가 카드를 연다.
       try { await ensureFull(); } catch { /* 전체를 못 받아도 줄은 있다 */ }
-      openCompany(rows.get(row[0]) || row);
+      openCompany(rows.get(row[0]) || row, booth ? boothKey(booth) : undefined);
     },
   });
   const chips = el('div', { class: 'chips', role: 'group', 'aria-label': '홀 바로 가기' });

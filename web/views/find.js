@@ -7,7 +7,7 @@ import { chevron, el, out } from '../dom.js';
 import { getExhibitors, getFinder, getMeta, getPlaces } from '../data.js';
 import { getInterests, getPrepDone, getPrepExtra, getPrepList, getProfile, setInterests, toggleInterest, whyNotSaved } from '../store.js';
 import { failed } from '../frame.js';
-import { compareKeys, placeTable, splitBooth, walkKey } from '../route.js';
+import { boothFor, compareKeys, placeTable, splitBooth, walkKey } from '../route.js';
 import { GATES, gateOf, mergePicks, parsePick, routeUrl } from '../picks.js';
 import { activePrep, prepCounts } from '../prep.js';
 import { offline, reopen, savedState } from '../offline.js';
@@ -72,10 +72,11 @@ export async function render() {
   window.addEventListener('ces-offline', paintSaved);
 
   // 줄 하나: 왼쪽 큰 칸(이름 · 부스 번호 · 홀, 누르면 지도) + 오른쪽 ★.
-  function line(row, { onToggle } = {}) {
+  // q: 찾는 말. 부스가 여럿인 회사를 번호로 찾았으면 그 부스가 앞에 선다.
+  function line(row, { onToggle, q = '' } = {}) {
     const [id, name] = row;
     const booths = row[7] || [];
-    const first = booths[0];
+    const first = boothFor(row, q);
     const where = first ? splitBooth(first) : null;
     const code = where?.code || '';
     // ★ 단추의 이름은 늘 "<회사> 고르기"이고, 골랐는지는 aria-pressed가 알린다(이름과 눌림을 둘 다 바꾸면 거꾸로 읽힌다).
@@ -102,7 +103,10 @@ export async function render() {
         code ? el('b', { class: /^\d{3,6}[A-Za-z]?$/.test(code) ? 'fc-booth' : 'fc-booth long', text: code }) : el('b', { class: 'fc-booth long', text: '부스 미정' }),
         hallKo ? el('span', { class: 'fc-hall' }, tie(hallKo)) : null),
       el('span', { class: 'sr-only', text: ', 부스 자리 지도에서 보기' }));
-    const more = booths.slice(1, 3).map((b) => { const w = splitBooth(b); return el('a', { class: 'fc-more', href: mapHref(row, b) }, el('span', {}, tie(`또 ${w.code} · ${placeBy.has(w.place) ? short(w.place) : '장소 모름'}`))); });
+    const others = booths.filter((b) => b !== first);
+    const more = others.slice(0, 2).map((b) => { const w = splitBooth(b); return el('a', { class: 'fc-more', href: mapHref(row, b) }, el('span', {}, tie(`또 ${w.code} · ${placeBy.has(w.place) ? short(w.place) : '장소 모름'}`))); });
+    // 셋까지만 적는다. 더 있으면 몇 곳인지 말하고, 누르면 모두 적힌 카드로 간다.
+    if (others.length > 2) more.push(el('a', { class: 'fc-more', href: mapHref(row, first) }, el('span', { text: `외 ${others.length - 2}곳` }), el('span', { class: 'sr-only', text: `, ${name} 부스 모두 보기` })));
     return el('li', { class: 'fc-item' }, el('div', { class: 'fc-row' }, go, star), fail, more.length ? el('div', { class: 'fc-mores' }, more) : null);
   }
 
@@ -180,7 +184,7 @@ export async function render() {
     const show = hits.slice(0, state.shown);
     found.textContent = state.q ? (hits.length ? `${hits.length}곳` : '맞는 회사가 없다. 영어 이름이나 부스 번호 앞자리로 찾아 본다.') : `전체 ${ex.length}곳 · 이름순`;
     clearBtn.hidden = !state.q || hits.length > 0;
-    listBox.replaceChildren(...show.map((row) => line(row, { onToggle: paintPicks })));
+    listBox.replaceChildren(...show.map((row) => line(row, { onToggle: paintPicks, q: state.q })));
     moreBtn.hidden = hits.length <= show.length;
   }
   input.addEventListener('input', () => { state.shown = STEP; search(); });
