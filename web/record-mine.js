@@ -39,7 +39,7 @@ async function notInFile() {
   const say = (n, name) => (n === null ? `${name}\u2060(있으면)` : n && name);
   const [audio, plan] = await Promise.all([count('audio'), count('plan')]);
   const names = [getProfile() && '내 명함', getEvents().length && '내 일정', (getPrepList() || getPrepExtra().length || Object.keys(getPrepDone()).length) && '준비 목록', getTopics().length && '주제',
-    (getWhere() || hasTrail()) && '걸은 길과 위치', say(plan, '배치도'), say(audio, '녹음'), load('recordDraft.v1', null) && '쓰던 글'].filter(Boolean);
+    (getWhere() || hasTrail()) && '걸은 길과 위치', say(plan, '배치도'), say(audio, '녹음'), (load('recordDraft.v1', null) || load('recordEdit.v1', null)) && '쓰던 글'].filter(Boolean);
   return names.length ? `이것들은 파일에 안 든다: ${names.join(' · ')}.` : '';
 }
 
