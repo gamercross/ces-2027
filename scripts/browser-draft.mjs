@@ -138,6 +138,32 @@ await run({ title: 'draft', timeout: 15000 }, async (t) => {
   await page.waitForTimeout(200);
   card.push(await band(page));
   check(card.every(Boolean), `명함 고치기: 들어가면 띠가 숨고 나오면 다시 뜬다 (${card.map(Number).join('')})`);
+  // 처음 만드는 명함: 빈 칸이면 띠를 보이고, 적거나 고르거나 링크로 채웠으면 숨긴다. 다시 열어도 적던 것이 있으면 숨는다
+  await go('#/record', '.record-page');
+  await page.evaluate(() => { localStorage.removeItem('ces2027.profile.v1'); });
+  await go('#/card', '.nc-first');
+  await typing('처음 명함의 이름', '.nc-first input[name="nick"]');
+  await typing('명함 링크 붙이기 전의 메일', '.nc-first input[name="mail"]');
+  await page.locator('.nc-first .nc-bring button').press('Enter');
+  await typing('명함 링크 붙이는 칸(못 읽는 글)', '.nc-bring input');
+  await page.locator('.nc-bring input').fill(`${url}#card=${code}`);
+  await page.locator('.nc-first input[name="nick"]').waitFor();
+  const filled = [await page.locator('.nc-first input[name="nick"]').inputValue() === '새로 만난 이', !(await band(page))];
+  await go('#/record', '.record-page');
+  filled.push(await band(page));
+  await go('#/card', '.nc-first');
+  filled.push(!(await band(page)));
+  check(filled.every(Boolean), `처음 명함을 링크로 채우면 띠가 숨고, 나가면 뜨고, 돌아오면 숨는다 (${filled.map(Number).join('')})`);
+  const tag = page.locator('.nc-first .choice').first();
+  await page.evaluate(() => { sessionStorage.clear(); });
+  await go('#/record', '.record-page');
+  await go('#/card', '.nc-first');
+  const chose = [await band(page)];
+  await tag.click();
+  await page.waitForTimeout(100);
+  chose.push(!(await band(page)));
+  check(chose.every(Boolean), `처음 명함에서 「나」만 골라도 띠가 숨는다 (${chose.map(Number).join('')})`);
+  await page.evaluate(() => { sessionStorage.clear(); });
   // 하루 한 줄은 적는 대로 남는다: 남았으면 띠를 가리지 않고, 폰이 꽉 차 못 남겼을 때만 가린다
   await go('#/record', '.record-page');
   const mine = page.locator('.record-page textarea').first();
