@@ -228,15 +228,17 @@ export async function render({ rest = [] } = {}) {
       addRows(doc);
       fullDone = true;
       rebuild();
-    })().catch((e) => { fullOnce = null; missed = true; throw e; });
+    })().catch((e) => { fullOnce = null; missed = true; if (owed) back(); throw e; });
     return fullOnce;
   }
   // 못 받은 전시사 자료는 인터넷이 다시 이어졌다고 폰이 알릴 때 한 번 더 받는다. 끊긴 동안 되풀이해 묻지 않는다. 지도를 다시 열면 처음부터 받는다.
+  // 받는 도중에 이어졌다고 알리면 적어 두었다가, 그 받기가 실패했을 때 한 번 더 받는다.
   let missed = false; // 한 번 못 받았다
+  let owed = false; // 받는 도중에 이어졌다
   const back = async () => {
     if (fullDone || !mapx.isConnected) { window.removeEventListener('online', back); return; }
-    if (!missed) return;
-    missed = false;
+    if (!missed) { owed = !!fullOnce; return; }
+    missed = owed = false;
     info ||= await getInfo().catch(() => null);
     ensureFull().catch(() => {});
   };

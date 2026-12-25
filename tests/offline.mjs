@@ -11,7 +11,8 @@
 
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
-import { readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join, extname } from 'node:path';
 import { resum } from '../scripts/sums.mjs';
 
@@ -75,10 +76,14 @@ const launchOptions = {};
 if (browserName === 'chromium') { launchOptions.executablePath = process.env.PW_CHROMIUM || `${process.env.HOME}/Library/Caches/ms-playwright/chromium-1243/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing`; launchOptions.args = ['--headless=new']; }
 if (browserName === 'webkit' && process.env.PW_WEBKIT) launchOptions.executablePath = process.env.PW_WEBKIT;
 // 받아 둔 실행 파일이 없는 곳(CI의 리눅스)에서는 Playwright가 받은 Chromium을 새 헤드리스로 띄운다(channel: 'chromium'). 그것도 없으면 기본으로.
-const browser = await pw[browserName].launch(launchOptions)
-  .catch(() => (browserName === 'chromium' ? pw.chromium.launch({ channel: 'chromium' }) : Promise.reject(new Error('없다'))))
-  .catch(() => pw[browserName].launch());
-let ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, acceptDownloads: true, permissions: browserName === 'chromium' ? ['geolocation', 'clipboard-read', 'clipboard-write'] : ['geolocation'], geolocation: { latitude: 36.1338, longitude: -115.1577, accuracy: 20 } });
+let picked = launchOptions;
+let browser = await pw[browserName].launch(picked)
+  .catch(() => (browserName === 'chromium' ? pw.chromium.launch(picked = { channel: 'chromium' }) : Promise.reject(new Error('없다'))))
+  .catch(() => pw[browserName].launch(picked = {}));
+const openLasting = async (options) => { await browser.close(); return pw[browserName].launchPersistentContext(home, { ...picked, ...options }); };
+// 폰의 보통 창처럼 오래 가는 창(persistent context)으로 연다: WebKit의 임시 창은 사진(Blob)을 못 담는다. 켜지는 것은 위에서 고른 그 브라우저다.
+const home = await mkdtemp(join(tmpdir(), 'ces-phone-'));
+let ctx = await openLasting({ viewport: { width: 390, height: 780 }, acceptDownloads: true, permissions: browserName === 'chromium' ? ['geolocation', 'clipboard-read', 'clipboard-write'] : ['geolocation'], geolocation: { latitude: 36.1338, longitude: -115.1577, accuracy: 20 } });
 // 복사한 글을 시험이 읽을 수 있게 writeText를 한 겹 싼다(WebKit은 클립보드 읽기를 막아 둔다). 원래 복사도 그대로 부른다.
 await ctx.addInitScript(() => {
   try {
@@ -95,7 +100,8 @@ const failedOffline = new Map(); // 끊은 뒤 못 받은 것 → 어느 화면�
 let where = '처음 열기';
 let offlineNow = false;
 page.on('request', (r) => { const u = r.url(); if (!u.startsWith(ORIGIN) && !/^(data|blob|about|chrome-error):/.test(u)) external.add(u.slice(0, 120)); });
-page.on('requestfailed', (r) => { if (offlineNow && r.url().startsWith(ORIGIN)) if (!r.url().includes('__nope')) failedOffline.set(new URL(r.url()).pathname, where); });
+// 다른 화면으로 떠나면서 브라우저가 스스로 그만둔 받기(ERR_ABORTED)는 못 받은 것이 아니다. 인터넷이 없어 못 받은 것은 다른 이름으로 온다.
+page.on('requestfailed', (r) => { if (offlineNow && r.url().startsWith(ORIGIN) && r.failure()?.errorText !== 'net::ERR_ABORTED') if (!r.url().includes('__nope')) failedOffline.set(new URL(r.url()).pathname, where); });
 const errors = [];
 page.on('pageerror', (e) => errors.push(`${where}: ${String(e.message).slice(0, 120)}`));
 
@@ -143,7 +149,14 @@ await step('처음 열기', '지도 탭 첫 화면 제목 아래 한 줄이 "인
   return true;
 });
 await step('처음 열기', '바깥 주소를 스스로 부르지 않는다(글꼴 · 라이브러리 · 분석)', () => ({ status: external.size === 0 ? '됨' : '안 됨', note: [...external].join(' ') }));
-await step('처음 열기', '새로 고침하면 서비스 워커가 화면을 맡는다(controller)', async () => { await page.reload(); await sleep(500); return page.evaluate(() => !!navigator.serviceWorker.controller); });
+await step('처음 열기', '새로 고침하면 서비스 워커가 화면을 맡는다(controller)', async () => {
+  await page.reload();
+  // 서비스 워커가 처음 맡으면 앱이 저절로 한 번 더 열린다(index.html 맨 위의 작은 글). 그것까지 끝난 뒤에 끊는다: 도중에 끊으면 받다 만 것이 "못 받은 주소"로 잡힌다.
+  await page.evaluate(() => { window.__first = true; }).catch(() => {});
+  await page.waitForFunction(() => !window.__first && document.readyState === 'complete' && !!document.querySelector('.fc-page'), null, { timeout: 8000 }).catch(() => {});
+  await sleep(500);
+  return page.evaluate(() => !!navigator.serviceWorker.controller);
+});
 
 // ================= 2. 네트워크를 끊는다 =================
 await ctx.setOffline(true);
@@ -229,7 +242,7 @@ await step('고른 회사', '고른 회사 줄을 누르면 그 홀 지도에서
   await page.waitForFunction(() => location.hash === '#/find' && !!document.querySelector('.fc-picks .fc-group'), null, { timeout: 8000 });
   return { status: /^#\/map\/at\/[^/]+\/[A-Z0-9_]+\|/.test(at.hash) && at.svg && at.card ? '됨' : '안 됨', note: `${at.hash} · ${at.card}` };
 });
-await step('가기 전 준비', '끊은 채 첫 화면 맨 위 "가기 전 준비 · 22개 남음"을 누르면 준비 쪽(#/prep)이 열려 남은 날과 다음 할 것이 보이고, 체크하면 폰에 남으며, 일정 갈래도 열리고, 뒤로 가면 "21개 남음"으로 보인다', async () => {
+await step('가기 전 준비', '끊은 채 첫 화면 맨 위 "가기 전 준비 · 24개 남음"을 누르면 준비 쪽(#/prep)이 열려 남은 날과 다음 할 것이 보이고, 체크하면 폰에 남으며, 일정 갈래도 열리고, 뒤로 가면 "23개 남음"으로 보인다', async () => {
   const before = await page.locator('.fc-prep-text').textContent();
   await page.locator('.fc-prep').click();
   await page.locator('.prep-page .prep-item').first().waitFor({ timeout: 8000 });
@@ -243,7 +256,7 @@ await step('가기 전 준비', '끊은 채 첫 화면 맨 위 "가기 전 준�
   await page.locator('#back').click();
   await page.waitForFunction(() => location.hash === '#/find' && !!document.querySelector('.fc-prep'), null, { timeout: 8000 });
   const after = await page.locator('.fc-prep-text').textContent();
-  const ok = before === '가기 전 준비 · 22개 남음' && count === '22개 가운데 1개 했어요' && after === '가기 전 준비 · 21개 남음' && dday.trim().length > 0 && days >= 4;
+  const ok = before === '가기 전 준비 · 24개 남음' && count === '24개 가운데 1개 했어요' && after === '가기 전 준비 · 23개 남음' && dday.trim().length > 0 && days >= 4;
   return { status: ok ? '됨' : '안 됨', note: `"${before}" → "${dday}" · "${count}" · 일정 ${days}날 → "${after}"` };
 });
 
@@ -377,9 +390,9 @@ await step('명함', '끊은 채 받은 명함 주소(#card=…)를 열면 같�
 const recToday = await page.evaluate(() => { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; });
 const idbPhotos = () => page.evaluate(() => new Promise((resolve) => { const req = indexedDB.open('ces2027'); req.onsuccess = () => { const db = req.result; if (!db.objectStoreNames.contains('photo')) { db.close(); resolve(0); return; } const c = db.transaction('photo').objectStore('photo').count(); c.onsuccess = () => { db.close(); resolve(c.result); }; }; req.onerror = () => resolve(-1); }));
 const recList = () => page.locator('.record-page').waitFor({ timeout: 8000 });
-// WebKit의 임시 창(시험 · 사생활 보호 창)은 IndexedDB에 사진(Blob)을 못 담는다. 그런 곳에서는 "까닭을 말한다"만 보고 사진 없이 이어 간다. 아이폰의 보통 창은 담는다.
+// WebKit의 임시 창(사생활 보호 창)은 IndexedDB에 사진(Blob)을 못 담는다. 이 시험은 오래 가는 창이라 담지만, 그래도 못 담는 곳에서는 "까닭을 말한다"만 보고 사진 없이 이어 간다. 아이폰의 보통 창은 담는다.
 const canPhoto = await page.evaluate(() => new Promise((resolve) => { const req = indexedDB.open('ces-probe', 1); req.onupgradeneeded = () => req.result.createObjectStore('b'); req.onsuccess = () => { const db = req.result; try { const tx = db.transaction('b', 'readwrite'); tx.objectStore('b').put(new Blob(['x']), 1); tx.oncomplete = () => { db.close(); resolve(true); }; tx.onerror = tx.onabort = () => { db.close(); resolve(false); }; } catch { db.close(); resolve(false); } }; req.onerror = () => resolve(false); }));
-fact('이 시험 브라우저가 사진(Blob)을 폰 저장소에 담는가', canPhoto ? '담는다' : '못 담는다(임시 창)');
+fact('이 시험 브라우저가 사진(Blob)을 폰 저장소에 담는가', canPhoto ? '담는다' : '못 담는다');
 await step('내 기록', '끊은 채 아래 탭 한 번으로 "내 기록"에 들어간다', async () => {
   await go('#/find', '내 기록 탭');
   await page.locator('.tabs a[data-tab="record"]').click();
@@ -618,6 +631,8 @@ await step('판 바뀜', '새 판으로 바꾼 뒤 끊은 채 화면들이 열�
 // ================= 9. 처음 담는 도중에 끊기면 =================
 // 새 폰처럼 빈 상태로 처음 연다. 담는 도중(홀 자료가 올 때) 연결이 끊긴다 → 서비스 워커는 "전부 아니면 하나도 아니다"로 담는다.
 await ctx.close();
+await rm(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
+browser = await pw[browserName].launch(picked);
 ctx = await browser.newContext({ viewport: { width: 390, height: 780 } });
 page = await ctx.newPage();
 offlineNow = false; net.up = true; net.variant = 0; net.failed.length = 0;
