@@ -291,7 +291,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     await record(w);
     // 녹음과 배치도를 세지 못했다: 0개로 치지 않고, 있으면 파일에 안 든다고 말한다
     await w.locator('#mine-left').waitFor({ timeout: 9000 }).catch(() => {});
-    const left = await w.locator('#mine-left').innerText();
+    const left = await w.locator('#mine-left').evaluate((n) => n.textContent); // 접어 둔 칸 안이라 보이는 글(innerText)은 비어 있다
     check(/배치도\u2060?\(있으면\) · 녹음\u2060?\(있으면\)/.test(left), `사진 칸이 붙들려 있어도 녹음과 배치도를 「파일에 안 든다」 줄에서 빼지 않는다 ("${left}")`);
     // 가장 큰 글자에서도 「배치도(있으면)」이 두 줄로 갈리지 않는다
     const cut = [];
