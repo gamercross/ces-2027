@@ -115,7 +115,13 @@ function form(profile, done, go, moved = null) {
   const live = el('div', { class: 'nc-live' }, flip.node);
   let idle = 0;
   function paintQr() { clearTimeout(idle); const c = shown(); flip.set({ qr: qrOf({ ...c, lang }, p.qr) }); }
+  // 처음 만들 때: 빈 칸이면 새 판 띠를 보이고, 적거나 고른 것이 있으면 숨긴다(app.js). 고칠 때는 늘 숨긴다.
+  function mark() {
+    const { lang: _l, accent, qr: _q, phoneEn: _p, path: _r, ...words } = read();
+    node.toggleAttribute('data-unsaved', path.length > 0 || lang !== 'ko' || accent !== 'sun' || Object.values(words).some(Boolean));
+  }
   function refresh() {
+    mark();
     flip.set({ card: shown(), lang });
     keepDraft({ ...read(), path });
     clearTimeout(idle);
@@ -199,6 +205,7 @@ function form(profile, done, go, moved = null) {
     done(next, first);
   });
   drawRows();
+  mark();
   tell();
   setTimeout(paintQr, 0);
   return node;

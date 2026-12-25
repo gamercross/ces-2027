@@ -210,6 +210,24 @@ await run({ title: 'map' }, async (t) => {
     check(await wait(2), '못 받은 뒤 다른 화면에 갔다가 지도를 다시 열어도 받는다');
     await p.context.close();
   }
+  // 8b-3-1. 받는 도중에 「이어짐」 알림이 왔는데 그 받기가 실패했다: 알림을 잊지 않고 한 번 더 받는다. 그것도 못 받으면 다음 알림까지 묻지 않는다.
+  for (const again of [true, false]) {
+    const p = await t.phone({ route: false, serviceWorkers: 'block', init: (list) => localStorage.setItem('ces2027.interests.v1', JSON.stringify(list)), initArg: two.map((x) => ({ id: x.id, day: 1 })) });
+    let asked = 0, drop;
+    const held = new Promise((ok) => { drop = ok; });
+    await p.page.route('**/data/exhibitors.json', async (r) => { asked += 1; if (asked === 1) await held; return asked === 1 || !again ? r.abort() : r.continue(); });
+    await p.page.route('**/data/halls/*.json', (r) => r.abort());
+    await p.page.goto(`${URL}#/map`);
+    await p.page.locator('svg.map').waitFor();
+    for (const end = Date.now() + 8000; !asked && Date.now() < end;) await p.page.waitForTimeout(50);
+    const first = asked;
+    await p.page.evaluate(() => { window.dispatchEvent(new Event('online')); window.dispatchEvent(new Event('online')); });
+    await p.page.waitForTimeout(200);
+    drop();
+    const came = again ? await p.page.waitForFunction(() => document.querySelectorAll('g[data-pin]').length === 2, null, { timeout: 8000 }).then(() => true, () => false) : (await p.page.waitForTimeout(3000), false);
+    check(first === 1 && asked === 2 && came === again, again ? `받는 도중에 다시 이어졌고 그 받기가 실패하면 한 번 더 받아 번호가 선다 (물은 수 ${asked})` : `한 번 더 받은 것도 실패하면 되풀이해 묻지 않는다 (물은 수 ${asked})`);
+    await p.context.close();
+  }
   // 8c. 다른 화면의 "지도" 링크(#/map/at/<회사>)로 오면 그 회사 카드가 열린다
   await page.goto('about:blank');
   await page.goto(`${URL}#/map/at/${encodeURIComponent(two[1].id)}`);
