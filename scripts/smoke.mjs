@@ -2413,7 +2413,7 @@ if (await exists('data/meta.json')) {
   const ids = style.layers.map((l) => l.id);
   const floors = FM.floorsOf(pack.meta);
   check(!ids.some((id) => /^(stops|route)/.test(id)) && !('stops' in style.sources) && ['x-b1', 'x-b2', 'x-b4'].every((id) => !style.layers.find((l) => l.id === id).filter)
-    && style.layers.find((l) => l.id === 'ko-lbl').layout.visibility === 'none' && style.sources.booths.data.features.length === 4 && pack.meta.layers.find((l) => l.id === 'x-b1').filter,
+    && style.layers.find((l) => l.id === 'ko-lbl').layout.visibility === 'none' && style.sources.booths.data.features.length === pack.meta.geo.b1.features.length && pack.meta.layers.find((l) => l.id === 'x-b1').filter,
     '층 지도의 그림 규칙: 동선 층과 그 자료는 빼고, 모든 부스를 그리며, 장소 이름표는 숨긴다. 묶음의 원래 규칙은 고치지 않는다');
   check(floors.map((f) => f.lv).join() === '1,2,4' && floors.map((f) => FM.liftOf(f, 1)).join() === '0,120,240' && floors.map((f) => FM.liftOf(f, 0)).join() === '0,16,34' && FM.liftOf(floors[1], 0.5) === 68,
     '층 벌리기: 벌리면 층 차례대로 120m씩, 닫으면 실제 높이(0 · 16 · 34m)다');
@@ -2427,6 +2427,22 @@ if (await exists('data/meta.json')) {
   const onlyShip = fetches.length === 3 && fetches.filter((f) => f === "fetch(SHIP, { cache: 'no-store' })").length === 2 && fetches.includes("fetch(`./${ship.file}`, { cache: 'no-store' })") && /const SHIP = '\.\/map-pack\.json';/.test(src);
   check(onlyShip && !/XMLHttpRequest|sendBeacon|WebSocket|geolocation|GeolocateControl|innerHTML|https?:\/\/|method:/.test(src) && !first.includes('vendor/maplibre') && libOk,
     '층 지도는 스스로 어디로도 보내지 않고 위치를 묻지 않는다. 받는 것은 같은 주소에 실린 지도 묶음뿐이다. 지도 엔진(vendor/maplibre 5.24.2, 받은 그대로 · 라이선스 글과 함께)은 그 화면을 열 때만 불러온다');
+  // 카드: 전시사의 분야 · 소개, 빈 칸은 빈 칸이라고, 옛 목록의 이름은 짐작이라고.
+  const fm = fakePack().meta;
+  const b1 = (id) => fm.geo.b1.features.find((f) => f.properties.id === id).properties;
+  const cA = FM.cardOf(fm, b1('1001'), 'Practice Hall, Level 1', { Robotics: '로봇', Audio: '오디오' });
+  const cE = FM.cardOf(fm, b1('1090'), '1층');
+  const cL = FM.cardOf(fm, b1('1091'), '1층');
+  const cN = FM.cardOf({ ...fm, exh: undefined }, b1('1002'), '1층');
+  check(cA.title === 'Practice Alpha' && cA.lines.join('|') === 'Practice Hall, Level 1 · 부스 1001|로봇 · Made Up Field · 오디오' && cA.desc.startsWith('A made-up company')
+    && cE.title === '부스 1090' && cE.lines.join('|') === '1층 · 부스 1090 · 배정 전' && !cE.desc
+    && cL.title === 'Old List Co' && cL.lines.join('|') === '1층 · 부스 1091 · 짐작 (11/30 목록)'
+    && cN.title === 'Practice Beta' && cN.lines.join('|') === '1층 · 부스 1002' && !cN.desc,
+    `층 지도의 카드: 전시사는 건물 · 부스 번호에 분야 셋까지와 소개, 이름 없는 칸은 「배정 전」, 옛 목록에만 이름이 있는 칸은 그 이름과 「짐작」 (${cE.lines[0]} / ${cL.lines[0]})`);
+  const noneColor = (await import('../web/tokens.js')).T.none;
+  const faint = FM.styleOf(fm).layers.filter((l) => /^x-b\d+$/.test(l.id)).map((l) => l.paint['fill-extrusion-color']);
+  check(faint.length === 3 && faint.every((c) => c[0] === 'case' && JSON.stringify(c[1]) === JSON.stringify(['==', ['coalesce', ['get', 'exhname'], ''], '']) && c[2] === noneColor && c[3] === '#8899aa') && fm.layers.find((l) => l.id === 'x-b1').paint['fill-extrusion-color'] === '#8899aa',
+    '층 지도의 빈 칸: 전시사 이름이 없는 칸은 옅은 색 하나로 그리고, 이름이 있는 칸은 묶음의 색 그대로다');
   const ship = (o) => MP.readShip(o);
   check(ship({ v: 1, file: 'map-pack.gz', bytes: 30000000 })?.file === 'map-pack.gz' && [{ v: 1, file: '../map-pack.gz', bytes: 9 }, { v: 1, file: 'a/b.gz', bytes: 9 }, { v: 1, file: '//x.test/a.gz', bytes: 9 }, { v: 1, file: 'https://x.test/a.gz', bytes: 9 }, { v: 1, file: '.hidden', bytes: 9 }, { v: 2, file: 'a.gz', bytes: 9 }, { v: 1, file: 'a.gz', bytes: 0 }, { v: 1, file: 'a.gz', bytes: MP.MAX_PACK_BYTES + 1 }, { v: 1, file: 5, bytes: 9 }, null, 'a.gz'].every((o) => ship(o) === null),
     '실린 지도 묶음의 이름표: 같은 폴더의 파일 이름만 받고, 다른 폴더 · 다른 주소 · 너무 큰 것은 받지 않는다');

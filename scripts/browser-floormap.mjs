@@ -5,6 +5,7 @@
 //   4. 층 벌리기: 켜면 층 사이가 벌어지고(0 · 120 · 240), 끄면 실제 높이(0 · 16 · 34)다. 오르내리는 기둥은 지도에 있는 층끼리만 잇는다.
 //   5. 층 고르기: 고른 층의 부스만 보이고, 보는 가운데가 그 층의 높이로 간다.
 //   6. 찾기: 이름으로 찾아 누르면 그 부스로 가고(그 층의 높이), 이름과 부스 번호가 뜬다.
+//      카드에는 전시사의 분야 · 소개가 같이 뜨고, 이름 없는 칸은 「배정 전」, 옛 목록에만 이름이 있는 칸은 「짐작」이다.
 //   7. 지도 HTML 파일로 넣어도 같다. 파일 안의 코드는 돌리지 않는다.
 //   8. 넣은 뒤 지도(#/map)는 층 지도다. 「앱 지도」를 누르면 앱 지도로 가고 그대로 남는다.
 //   9. 인터넷을 끊고 다시 열어도 열린다. 밖으로 나가는 요청이 없다. 빼면 처음으로 돌아간다. 360px에서 위 줄이 넘치지 않는다.
@@ -64,7 +65,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   // 3. 그림 규칙
   const rules = await map(page, (m) => ({ stops: !!m.getLayer('stops-lo'), src: !!m.getSource('stops'), filter: m.getFilter('x-b1') ?? null, lbl: m.getLayoutProperty('ko-lbl', 'visibility'), drawn: [1, 2, 4].map((lv) => new Set(m.queryRenderedFeatures({ layers: [`x-b${lv}`] }).map((f) => f.properties.id)).size).join() }));
   check(!rules.stops && !rules.src && rules.filter === null && rules.lbl === 'none', '동선 층은 걷어 내고 부스를 빼던 거름도 걷는다. 장소 이름표는 숨긴다');
-  check(rules.drawn === `${NAMES[1].length},${NAMES[2].length},${NAMES[4].length}`, `세 층의 부스가 모두 그려진다 (${rules.drawn})`);
+  check(rules.drawn === `${pack.meta.geo.b1.features.length},${NAMES[2].length},${NAMES[4].length}`, `세 층의 부스가 모두 그려진다. 빈 칸도 그린다 (${rules.drawn})`);
 
   // 4. 층 벌리기
   const heights = (page2) => map(page2, (m) => ({ slab: [2, 4].map((lv) => m.getPaintProperty(`slab${lv}`, 'fill-extrusion-height')).join(), booth: [2, 4].map((lv) => m.getPaintProperty(`x-b${lv}`, 'fill-extrusion-base')).join(), posts: m.getLayoutProperty('fm-posts', 'visibility'), rises: m.getSource('fm-rises').serialize().data.features.map((f) => `${f.properties.kind}${f.properties.a}${f.properties.b}${f.properties.guess}`).join() }));
@@ -102,6 +103,31 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   await page.locator('.fmap-close').click();
   check(await page.evaluate(() => document.querySelector('.fmap-card').hidden && !document.querySelector('.fmap-pin')), '카드를 닫으면 찾은 곳 표시도 사라진다');
   await t.shot(page, 'floormap-found');
+
+  // 6-나. 카드의 정보: 전시사의 분야 · 소개, 빈 칸은 「배정 전」, 옛 목록에만 있는 이름은 「짐작」. 빈 칸은 옅은 색.
+  await page.locator('.fmap-q').fill('practice alpha');
+  await page.locator('.fmap-hit').first().click();
+  await settled(page);
+  const cardNow = () => page.evaluate(() => ({ title: document.querySelector('.fmap-card h2')?.textContent, notes: [...document.querySelectorAll('.fmap-card .note')].map((n) => n.textContent), desc: document.querySelector('.fmap-desc')?.textContent || '', open: document.querySelector('.fmap-desc')?.getAttribute('aria-expanded') || '', h: Math.round(document.querySelector('.fmap-desc')?.getBoundingClientRect().height || 0) }));
+  const rich = await cardNow();
+  await page.locator('.fmap-desc').click();
+  const richOpen = await cardNow();
+  check(rich.title === NAMES[1][0] && rich.notes.join('|') === 'Practice Hall, Level 1 · 부스 1001|로봇 · Made Up Field · 오디오' && rich.desc.startsWith('A made-up company') && rich.open === 'false' && richOpen.open === 'true' && richOpen.h > rich.h,
+    `전시사 카드에 분야(한글 이름, 셋까지)와 소개가 뜨고, 소개는 석 줄로 접혀 있다가 누르면 펴진다 (${rich.notes[1]} · ${rich.h}→${richOpen.h}px)`);
+  const tap = async (id) => {
+    const at = await map(page, (m, id) => { const f = m.getSource('booths').serialize().data.features.find((x) => x.properties.id === id); const r = f.geometry.coordinates[0]; const p = m.project([(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2]); const b = m.getCanvas().getBoundingClientRect(); return [b.left + p.x, b.top + p.y]; }, id);
+    await page.mouse.click(at[0], at[1]);
+    await page.waitForTimeout(200);
+    return cardNow();
+  };
+  await page.locator('.fmap-close').click();
+  await settled(page);
+  const hold = await tap('1090');
+  const old = await tap('1091');
+  const paint = await map(page, (m) => JSON.stringify(m.getPaintProperty('x-b1', 'fill-extrusion-color')));
+  check(hold.title === '부스 1090' && hold.notes.join('|') === '1층 · 부스 1090 · 배정 전' && !hold.desc && old.title === 'Old List Co' && old.notes.join('|') === '1층 · 부스 1091 · 짐작 (11/30 목록)' && /^\["case",\["==",\["coalesce",\["get","exhname"\],""\],""\],/.test(paint),
+    `이름 없는 칸을 누르면 「배정 전」, 옛 목록에만 이름이 있는 칸은 그 이름과 「짐작」이 뜨고, 빈 칸은 옅은 색으로 그린다 (${hold.notes[0]} / ${old.notes[0]})`);
+  await page.locator('.fmap-close').click();
 
   // 9-가. 인터넷 없이 · 밖으로 나가는 요청
   await until(page, () => page.evaluate(async () => !!(await navigator.serviceWorker?.getRegistration())?.active));

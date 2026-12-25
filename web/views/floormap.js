@@ -4,6 +4,7 @@
 // 층 사이는 보기 쉽게 벌린 것이고 실제 높이가 아니다. 오르내리는 자리(에스컬레이터 · 승강기)는 세로 기둥으로 잇고, 짐작한 자리는 옅게 그린다.
 // 동선 · 사람 이름은 그리지 않는다(묶음에 들어 있어도 읽지 않는다).
 
+import { getCategories } from '../data.js';
 import { cross, el } from '../dom.js';
 import { load, save } from '../store.js';
 import { T } from '../tokens.js';
@@ -42,12 +43,29 @@ function lib() {
   return libP;
 }
 
+// 전시사가 아직 정해지지 않은 칸(공식 지도의 on hold). 옅게 그려서 누르기 전에도 빈 칸인 줄 안다.
+const EMPTY = ['==', ['coalesce', ['get', 'exhname'], ''], ''];
+// 카드에 보일 것. p는 누른 칸의 속성, where는 건물(없으면 층). 묶음에 전시사의 분야 · 소개가 있으면 같이 보인다.
+// 이름이 없는 칸은 「배정 전」이고, 더 일찍 받은 공식 목록에 이름이 있던 칸은 그 이름을 「짐작」으로 보인다(pack.listed가 그 목록을 받은 날).
+export function cardOf(meta, p, where, ko = {}) {
+  const code = String(p.booth || p.id || '');
+  const at = `${where} · 부스 ${code}`;
+  const name = String(p.exhname || '');
+  if (!name) {
+    const day = /^\d{4}-(\d\d)-(\d\d)/.exec(String(meta.pack?.listed || ''));
+    return p.listed ? { title: String(p.listed), lines: [`${at} · 짐작${day ? ` (${Number(day[1])}/${Number(day[2])} 목록)` : ''}`], desc: '' } : { title: `부스 ${code}`, lines: [`${at} · 배정 전`], desc: '' };
+  }
+  const e = meta.exh?.[p.exhid] || {};
+  const cats = (Array.isArray(e.cats) ? e.cats : []).slice(0, 3).map((c) => ko[c] || c).join(' · ');
+  return { title: name, lines: [at, cats].filter(Boolean), desc: String(e.desc || '') };
+}
+
 // 묶음의 그림 규칙을 이 화면의 것으로 다듬는다: 동선 층(stops · route)은 빼고, 동선에 든 부스를 빼던 거름도 걷는다(모든 부스를 같은 꼴로). 장소 이름표는 누를 때만.
 const dataOf = (meta, s) => (typeof s?.data === 'string' && s.data[0] === '@' ? meta.geo?.[s.data.slice(1)] || { type: 'FeatureCollection', features: [] } : s?.data);
 export function styleOf(meta) {
   const layers = meta.layers.filter((l) => !/^(stops|route)/.test(l.id) && (l.type === 'background' || meta.sources[l.source])).map((l) => {
     const c = { ...l };
-    if (/^x-b\d+$/.test(c.id)) delete c.filter;
+    if (/^x-b\d+$/.test(c.id)) { delete c.filter; c.paint = { ...c.paint, 'fill-extrusion-color': ['case', EMPTY, T.none, c.paint?.['fill-extrusion-color'] ?? T.plain] }; }
     if (c.id === 'ko-lbl') c.layout = { ...c.layout, visibility: 'none' };
     return c;
   });
@@ -258,18 +276,22 @@ async function viewer(root) {
 
   // 누른 곳 · 찾은 곳의 카드
   const levelKo = (lv) => (lv ? `${lv}층` : '');
-  const showCard = (title, lines) => {
+  const showCard = (title, lines, desc = '') => {
     card.replaceChildren(el('button', { class: 'icon-btn fmap-close', type: 'button', 'aria-label': '닫기', onclick: () => { card.hidden = true; st.find = null; buildTags(); if (!st.lv) fly({ elev: 0 }); } }, cross()),
-      el('h2', { text: title }), ...lines.filter(Boolean).map((t) => el('p', { class: 'note', text: t })));
+      el('h2', { text: title }), ...lines.filter(Boolean).map((t) => el('p', { class: 'note', text: t })),
+      ...(desc ? [el('button', { class: 'fmap-desc', type: 'button', text: desc, 'aria-expanded': 'false', onclick: (e) => { const b = e.currentTarget; b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true')); } })] : []));
     card.hidden = false;
   };
+  let ko = {};
+  getCategories().then((d) => { ko = d?.ko || {}; }).catch(() => { /* 분야의 한글 이름이 없으면 받은 이름 그대로 */ });
+  const showBooth = (p, where) => { const c = cardOf(meta, p, where, ko); showCard(c.title, c.lines, c.desc); };
   const hallOf = (row) => String(meta.viewNames?.[row[2]] || '').split(', ').slice(0, 3).join(', ');
   const goRow = (row) => {
     const lv = Number(meta.viewLevel?.[row[2]]) || floors[0].lv;
     st.find = { n: String(row[1]), c: [row[3], row[4]], lv: floors.some((f) => f.lv === lv) ? lv : floors[0].lv };
     if (st.lv && st.lv !== st.find.lv) setLv(st.find.lv); else buildTags();
     fly({ center: st.find.c, elev: zOf(st.find.lv), zoom: Math.max(map.getZoom(), 17.6) });
-    showCard(row[0], [`${hallOf(row)} · 부스 ${row[1]}`]);
+    showBooth({ booth: row[1], exhname: row[0], exhid: row[5] }, hallOf(row));
   };
   map.on('click', (e) => {
     const ids = [...floors].reverse().map((f) => `x-b${f.lv}`).concat('ko-pts').filter((id) => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none');
@@ -279,7 +301,7 @@ async function viewer(root) {
     if (f.layer.id === 'ko-pts') { showCard(String(p.name || ''), [String(p.description || '')]); return; }
     const code = String(p.booth || p.id || '');
     const row = (meta.search || []).find((r) => String(r[1]) === code && (!p.exhname || r[0] === p.exhname));
-    showCard(String(p.exhname || `부스 ${code}`), [row ? `${hallOf(row)} · 부스 ${code}` : `${levelKo(Number(p.featureLevel))} · 부스 ${code}`]);
+    showBooth(p, row ? hallOf(row) : levelKo(Number(p.featureLevel)));
   });
   q.addEventListener('input', () => {
     const s = q.value.trim().toLowerCase();
