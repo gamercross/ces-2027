@@ -93,14 +93,14 @@ export function floorsOf(meta) {
 export const liftOf = (f, g) => f.real + (f.i * GAP - f.real) * g;
 
 // 넣는 곳. ship(이 배포에 실린 묶음)이 있으면 「지도 받기」가 먼저 온다. 받기를 시작하는 함수를 돌려준다(없으면 null).
-function intake(root, { said = '', ship = null } = {}) {
+function intake(root, { said = '', ship = null, open = () => viewer(root) } = {}) {
   const status = el('p', { class: 'note', role: 'status', text: said });
   const file = el('input', { type: 'file', accept: '.html,.htm,.gz,text/html,application/gzip', class: 'file-hidden', tabindex: '-1', 'aria-label': '지도 파일 고르기' });
   const pick = el('button', { class: ship ? 'btn ghost' : 'btn', type: 'button', text: '지도 파일 고르기', onclick: () => file.click() });
   const mb = (n) => Math.max(1, Math.round(n / 1e6));
   const get = ship ? el('button', { class: 'btn fmap-get', type: 'button', text: `지도 받기 (${mb(ship.bytes)}MB)` }) : null;
   const busy = (on) => { pick.disabled = on; if (get) get.disabled = on; root.dataset.state = on ? 'busy' : 'empty'; };
-  const done = (res) => { if (!res.ok) { busy(false); status.textContent = res.error; return; } viewer(root); };
+  const done = (res) => { if (!res.ok) { busy(false); status.textContent = res.error; return; } open(); };
   file.addEventListener('change', async () => {
     const f = file.files?.[0];
     file.value = '';
@@ -344,9 +344,10 @@ export async function render({ rest = [], replace = (h) => location.replace(h) }
   // 회사를 골라 온 길: #/floormap/at/<회사 id>/<장소|부스 번호>. 이 지도에 없는 곳은 앱 지도가 받는다(끝의 app은 다시 이리로 돌리지 말라는 표시).
   const at = rest[0] === 'at' && rest[1] ? { id: rest[1], code: decodeURIComponent(rest[2] || '').split('|').pop().split('@')[0] } : null;
   const miss = () => replace(`#/map/at/${rest[1]}/${rest[2] || '-'}/app`);
+  const open = () => viewer(root, { at, miss, giveUp: () => replace('#/map') });
   const kept = await packState();
   if (kept) {
-    const first = viewer(root, { at, miss, giveUp: () => replace('#/map') });
+    const first = open();
     // 이 배포에서 받은 지도인데 배포의 지도가 바뀌었으면(크기가 다르다) 새것으로 바꾼다. 파일로 넣은 지도(이름이 있다)는 건드리지 않는다.
     // 메모리를 아끼려고 그리던 지도를 먼저 내리고 받는다. 받지 못하면 넣어 둔 지도는 그대로다.
     if (!kept.name) shipped().then(async (ship) => {
@@ -358,12 +359,13 @@ export async function render({ rest = [], replace = (h) => location.replace(h) }
     });
     return root;
   }
-  if (at) { miss(); return root; }
-  intake(root);
-  // 이 배포에 지도가 실려 있으면 파일을 고르지 않고 받는다: 그 배포에서는 지도가 층 지도 하나다.
+  intake(root, { open });
+  // 이 배포에 지도가 실려 있으면 파일을 고르지 않고 받는다: 그 배포에서는 지도가 층 지도 하나다. 회사를 골라 왔으면 받은 뒤 그 부스를 연다.
+  // 실려 있지 않고 폰에도 없는데 회사를 골라 왔으면 앱 지도로 넘긴다.
   shipped().then((ship) => {
-    if (!ship || root.dataset.state !== 'empty') return;
-    intake(root, { ship })();
+    if (root.dataset.state !== 'empty') return;
+    if (ship) intake(root, { ship, open })();
+    else if (at) miss();
   });
   return root;
 }
