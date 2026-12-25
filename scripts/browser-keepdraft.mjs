@@ -215,4 +215,26 @@ await run({ title: 'keepdraft', timeout: 6000, lasting: true }, async (t) => {
     check(during === 1 && (await a.page.evaluate(() => [localStorage, sessionStorage].every((s) => !Object.keys(s).some((k) => /recordEdit/.test(k))))), '「이 폰의 내 자료 지우기」가 고치다 만 글도 지운다');
   });
   await a.context.close();
+
+  // ---- 2. 새 기록: 글은 돌아오고 사진은 안 돌아온다고 말한다
+  const b = await phone();
+  await part('새 기록의 사진', async () => {
+    const page = b.page;
+    await open(page, '#/record/new', '.diary-form');
+    const quiet = await page.locator('#record-revived').count();
+    await photo(page);
+    await box(page, 'saw').fill('사진과 같이 쓰던 글');
+    await page.locator('.tabs a[data-tab="map"]').click();
+    await page.locator('.fc-page').waitFor();
+    await open(page, '#/record/new', '.diary-form');
+    const said = await page.locator('.photo-field').innerText();
+    check(!quiet && (await box(page, 'saw').inputValue()) === '사진과 같이 쓰던 글' && /쓰던 글을 되살렸다\. 고른 사진은 "폰에 남기기" 전이면 돌아오지 않는다/.test(said), `새 기록의 글이 돌아오면 사진 칸 아래에서 사진은 안 돌아온다고 말한다 ("${said.split('\n').at(-1)}")`);
+    await t.shot(page, 'new-revived');
+    await button(page, '폰에 남기기').click();
+    await list(page);
+    const n = (await get(page, 'diary.v1')).filter((x) => x.saw === '사진과 같이 쓰던 글').length;
+    await open(page, '#/record/new', '.diary-form');
+    check(n === 1 && !(await box(page, 'saw').inputValue()) && !(await page.locator('#record-revived').count()), `되살린 글을 남기면 기록은 하나(${n})이고, 다음 새 기록은 빈 칸이다`);
+  });
+  await b.context.close();
 });

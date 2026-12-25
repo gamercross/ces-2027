@@ -311,7 +311,7 @@ function form(entry, done) {
   const base = entry ? texts() : null; // 고치기 전 글
   const kept = entry ? getEdits()[entry.id] : null; // 지난번에 고치다 만 글
   const left = [...(kept?.left || [])];
-  let revived = false;
+  let revived = !entry && !!draft;
   if (kept?.now && !same(kept.now, base)) {
     if (kept.of === markOf(base)) { for (const { k } of FIELDS) inputs[k].value = kept.now[k] || ''; revived = true; } else {
       left.push(kept.now);
@@ -334,7 +334,7 @@ function form(entry, done) {
   const ask = el('span', { class: 'photo-ask', text: '사진 넣기' });
   const pick = el('button', { class: 'photo-pick', type: 'button', onclick: () => file.click() }, img, ask);
   const drop = el('button', { class: 'pick', type: 'button', text: '사진 빼기', hidden: true });
-  const revivedNote = revived ? el('p', { class: 'note', id: 'record-revived', text: '아직 안 남긴 글을 되살렸다. 새로 고른 사진은 "폰에 남기기" 전이면 돌아오지 않는다.' }) : null;
+  const revivedNote = revived ? el('p', { class: 'note', id: 'record-revived', text: `${entry ? '아직 안 남긴 글을 되살렸다. 새로 고른' : '쓰던 글을 되살렸다. 고른'} 사진은 "폰에 남기기" 전이면 돌아오지 않는다.` }) : null;
   const showPhoto = (blob) => {
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     photoUrl = blob ? URL.createObjectURL(blob) : '';
