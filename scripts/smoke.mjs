@@ -2269,6 +2269,10 @@ if (await exists('data/meta.json')) {
     check(at('2027-01-06T10:00:00-08:00').date === '2027-01-06' && at('2027-01-06T10:00:00-08:00').min === 600 && at('2027-01-06T23:59:00-08:00').date === '2027-01-06' && at('2027-01-07T00:00:00-08:00').date === '2027-01-07' && at('2027-01-07T00:00:00-08:00').min === 0
       && NX.fairNow(out).date === '2027-01-04' && NX.fairNow(out).min === 570 && NX.fairNow(late).date === '2027-01-12' && P.todayKey(new Date('2027-01-08T12:00:00-08:00')) === '2027-01-08',
       '오늘(R97): 라스베이거스가 1/5 ~ 1/9이면 그 날과 시각, 아니면 폰의 날과 시각이다');
+    // 서울 시간대인 폰(이 시험이 어느 시간대에서 돌든 같다)
+    const seoul = (s) => { const d = new Date(s), k = new Date(d.getTime() + 9 * 3600000); d.getFullYear = () => k.getUTCFullYear(); d.getMonth = () => k.getUTCMonth(); d.getDate = () => k.getUTCDate(); d.getHours = () => k.getUTCHours(); d.getMinutes = () => k.getUTCMinutes(); const f = NX.fairNow(d); return `${f.date.slice(5)} ${f.min}`; };
+    const says = ['05T16:59', '05T17:00', '05T18:00', '05T23:59', '06T00:00', '06T17:00'].map((x) => seoul(`2027-01-${x}:00+09:00`)).join();
+    check(says === '01-05 1019,01-05 1020,01-05 1080,01-05 1439,01-05 420,01-06 0', `오늘(R97): 한국 1/5에는 밤까지 폰의 시각이고, 한국이 1/6이 되면 라스베이거스 시각이다 (${says})`);
     const m = await src('views/map.js'), tr = await src('views/trip.js'), rec = await src('views/record.js'), mo = await src('motion.js');
     check(/const nowDay = \(\) => \(info \? dayKeyOf\(info, fairNow\(\)\.date\) : null\);/.test(m) && !/new Date\(\)/.test(m) && /const minuteNow = \(\) => fairNow\(\)\.min;/.test(tr) && !/new Date\(\)/.test(tr)
       && /const today = dayKey\(Date\.now\(\)\);/.test(m) && !/fairNow|vegasNow/.test(rec + mo), '오늘(R97): 지도의 차례와 일정·준비는 fairNow로 세고, 걸은 길과 내 기록은 폰의 날짜 그대로다');

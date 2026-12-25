@@ -11,10 +11,12 @@ import { ROUTE_FROM, ROUTE_TO, forWho, goalOf, placed, stopPins } from './stops.
 export const todayIn = (now) => vegasNow(now).date;
 // 일정을 고를 때의 「지금」: { date, min }. 라스베이거스가 전시 기간(1/5 ~ 1/9)이면 폰의 시간대와 상관없이 라스베이거스의 날과 시각이고, 아니면 폰의 것이다.
 //   떠나는 날처럼 한국에 있는 동안의 일정은 폰의 날짜로 읽어야 맞아서 기간을 가른다. 첫 화면의 칸 · 지도의 차례 · 일정·준비 · 가기 전 준비가 같이 쓴다. 걸은 길과 기록에 적는 날짜는 이것을 쓰지 않는다.
+//   전시 기간의 첫 날(1/5)은 한국의 저녁 17:00에 라스베이거스도 1/5가 된다. 두 곳이 다 1/5인 동안에는 폰의 시각으로 센다(한국의 저녁 일정이 아침으로 돌아가지 않게).
 export function fairNow(now = new Date()) {
   const vegas = vegasNow(now);
-  if (mayBeFair(vegas.date)) return vegas;
-  return { date: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`, min: now.getHours() * 60 + now.getMinutes() };
+  const phone = { date: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`, min: now.getHours() * 60 + now.getMinutes() };
+  const bothFirst = vegas.date === ROUTE_FROM && phone.date === ROUTE_FROM;
+  return mayBeFair(vegas.date) && !bothFirst ? vegas : phone;
 }
 // 전시 날일 수 있나: 자료를 받기 전에 먼저 거른다. 다른 날에는 아무것도 더 받지 않는다.
 export const mayBeFair = (date) => date >= ROUTE_FROM && date <= ROUTE_TO;

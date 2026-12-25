@@ -1,6 +1,6 @@
 // 브라우저 시험: 폰의 시간대가 서울이든 라스베이거스든 첫 화면의 칸 · 지도의 차례 · 「일정·준비」 · 「가기 전 준비」가 같은 날을 보인다(R97). 크롬 · WebKit 둘 다.
 //   1. 1/5 낮부터 1/9까지와 자정 앞뒤.  2. 때가 있는 차례의 「지금 · 다음」.  3. 켜 둔 채 라스베이거스의 자정을 넘긴다.
-//   4. 전시 기간 밖(떠나는 날 한국 아침)은 폰의 날짜다.  5. 내 기록과 걸은 길의 날짜는 폰의 날짜 그대로다.
+//   4. 한국의 1/4 아침과 1/5 하루는 폰의 날과 시각이다(한국 1/5 17:00에 라스베이거스도 1/5가 된다). 한국이 1/6이 되면 라스베이거스 시각이다.  5. 내 기록과 걸은 길의 날짜는 폰의 날짜 그대로다.
 // 넣는 일정은 지어낸 것이다(이 저장소는 공개다).
 // 쓰는 법: node scripts/browser-sameday.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]
 
@@ -72,7 +72,36 @@ await run({ title: 'sameday', timeout: 15000 }, async (t) => {
     await open(page, '2027-01-04T09:30:00+09:00', '#/trip');
     const says = await tripSays(page);
     check(says === '2027-01-04 오늘', `서울 폰 · 한국 1/4 아침: 떠나는 날의 일정은 한국 날짜다 (${says})`);
+    // 한국 1/5 저녁: 라스베이거스도 1/5가 되었지만 아직 한국 시각으로 센다
+    const five = ['09:00', '19:00'].map((from, i) => ({ id: `f${i}`, date: '2027-01-05', from, to: '', name: '지어낸 일정', place: '' }));
+    await set(page, 'events.v1', five);
+    const marks = (p) => p.evaluate(() => [...document.querySelectorAll('.trip-now-line')].map((x) => x.textContent.match(/^(지금|다음).*?(\d\d:\d\d)/)?.slice(1).join(' ')).join(' · '));
+    const both = '지금 09:00 · 다음 19:00';
+    for (const time of ['16:50', '17:10', '18:00', '18:59']) {
+      await open(page, `2027-01-05T${time}:00+09:00`, '#/trip');
+      const got = await marks(page), day = await tripSays(page);
+      check(got === both && day === '2027-01-05 오늘', `서울 폰 · 한국 1/5 ${time}: 지금 · 다음이 한국 시각이다 (${day} · ${got || '없음'})`);
+    }
+    await open(page, '2027-01-05T16:59:55+09:00', '#/trip');
+    const was = await marks(page);
+    await page.waitForTimeout(8000); // 17:00의 시계(web/dayturn.js)가 울리고도 남는다
+    check(was === both && (await marks(page)) === both, `서울 폰: 켜 둔 채 한국 1/5 17:00을 넘겨도 그대로다 (${was} → ${await marks(page)})`);
+    // 한국이 1/6이 되면(라스베이거스 1/5 07:00) 라스베이거스 시각으로 넘어간다: 날은 1/5 그대로다
+    await open(page, '2027-01-05T23:59:55+09:00', '#/trip');
+    const late = await marks(page);
+    const turned = await until(async () => (await marks(page)) === '다음 09:00', 8000);
+    check(late === '지금 19:00' && turned && (await tripSays(page)) === '2027-01-05 오늘', `서울 폰: 켜 둔 채 한국 1/6 00:00을 넘기면 라스베이거스 1/5 07:00으로 센다 (${late} → ${await marks(page)} · ${await tripSays(page)})`);
     await context.close();
+    // 라스베이거스 폰의 1/5: 때가 앞으로만 간다
+    const v = await phone('America/Los_Angeles');
+    await v.page.goto(t.url);
+    await set(v.page, 'events.v1', five);
+    for (const [time, want] of [['00:10', '다음 09:00'], ['07:00', '다음 09:00'], ['09:00', both], ['19:00', '지금 19:00'], ['23:50', '지금 19:00']]) {
+      await open(v.page, `2027-01-05T${time}:00-08:00`, '#/trip');
+      const got = await marks(v.page), day = await tripSays(v.page);
+      check(got === want && day === '2027-01-05 오늘', `라스베이거스 폰 · 1/5 ${time}: 라스베이거스 시각이다 (${day} · ${got || '없음'})`);
+    }
+    await v.context.close();
   }
 
   // ---- 5. 적는 날짜는 폰의 날짜 그대로다
