@@ -190,3 +190,5 @@ navigator.serviceWorker?.addEventListener('message', (ev) => { if (typeof ev.dat
 
 window.addEventListener('hashchange', show);
 show();
+// 이 배포에 지도 묶음이 실려 있으면(공개판에는 없다) 처음부터 지도 탭의 지도가 층 지도다. 묻는 사이에 이미 지도 탭에 와 있으면 그리로 옮긴다.
+import('./mappack.js').then((m) => m.noteShipped()).then((on) => { if (on && location.hash === '#/map' && !getNav()) replaceTo('#/floormap'); }).catch(() => {});

@@ -3,7 +3,16 @@
 // 넣는 파일은 두 가지다: 묶음을 품은 지도 HTML 파일(그 안의 묶음만 꺼내고, 파일의 코드는 돌리지 않는다) · 묶음만 든 gzip 파일.
 // 묶음의 꼴(풀고 나면): [4바이트: 머리의 길이][머리 JSON][조각들]. 머리의 index가 조각의 자리 { 이름: [어디부터, 몇 바이트] }다.
 //   머리: { layers, sources, index, geo?, search?, exh?, viewNames?, viewLevel?, pack?: { v, got(받은 날), credit }, rises?: [[탈것, 경도, 위도, 층, 층, 짐작?]] }
+// 배포에 묶음이 같이 실려 있으면(map-pack.json이 그 파일을 가리킨다) 파일을 고르지 않고 같은 주소에서 받아 넣는다.
+//   공개판에는 싣지 않는다. 저작권 자료를 둘 수 있는 곳(로그인해야 열리는 확인용 주소)에 배포하는 쪽이 지은 뒤에 두 파일을 놓는다.
+//   map-pack.json: { "v": 1, "file": "map-pack.gz", "bytes": 묶음의 크기 }. file은 같은 폴더의 파일 이름만 된다.
 // 여기는 넣기 · 읽기 · 빼기만 있고, 그리는 것은 views/floormap.js가 한다.
+
+import { load, save } from './store.js';
+
+export const KIND = 'mapKind.v1'; // 'pack' = 지도 탭의 지도는 층 지도 · 'app' = 앱 지도 · 없음 = 아직 고른 적 없다
+const ASKED = 'mapShipAsked.v1'; // 실린 묶음이 있는지 물어본 날
+const SHIP = './map-pack.json';
 
 export const KEEP = 'ces2027keep-map-v1';
 export const MAX_PACK_BYTES = 150 * 1024 * 1024;
@@ -93,6 +102,54 @@ export async function putPack(file) {
     await cache.put(INFO, new Response(JSON.stringify(info), { headers: { 'content-type': 'application/json' } }));
   } catch { return no('이 폰에 남기지 못했어요. 폰 공간이 모자란지 봐요.'); }
   return { ok: true, info };
+}
+
+// 배포에 실린 묶음의 이름표를 읽는다. 꼴이 다르면 null. 다른 폴더나 다른 주소를 가리키는 이름은 받지 않는다.
+export function readShip(o) {
+  if (!o || o.v !== 1 || typeof o.file !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,60}$/.test(o.file)) return null;
+  const bytes = Number(o.bytes);
+  return bytes > 0 && bytes <= MAX_PACK_BYTES ? { file: o.file, bytes } : null;
+}
+// 이 배포에 묶음이 실려 있는가. { file, bytes } 또는 null(없다 · 인터넷이 없다).
+export async function shipped() {
+  try {
+    const res = await fetch(SHIP, { cache: 'no-store' });
+    return res.ok ? readShip(await res.json()) : null;
+  } catch { return null; }
+}
+// 실린 묶음을 받아 넣는다. said(받은 바이트)는 받는 동안 불린다. 돌려주는 것은 putPack과 같다.
+export async function takeShipped(ship, said = () => {}) {
+  let blob;
+  try {
+    const res = await fetch(`./${ship.file}`, { cache: 'no-store' });
+    if (!res.ok || !res.body) throw new Error('no-pack');
+    const parts = [];
+    let got = 0;
+    for (const reader = res.body.getReader(); ;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+      got += value.byteLength;
+      if (got > MAX_PACK_BYTES) throw new Error('too-big');
+      said(got);
+    }
+    blob = new Blob(parts);
+  } catch { return { ok: false, error: '지도를 받지 못했어요. 인터넷이 될 때 다시 열어요.' }; }
+  return putPack(blob);
+}
+// 앱을 열 때 한 번: 지도를 아직 고른 적 없는 폰이고 이 배포에 묶음이 실려 있으면 지도 탭의 지도를 층 지도로 둔다(true).
+// 하루에 한 번만 묻는다(공개판에는 없어서 날마다 한 번 헛물음이 된다). 인터넷이 없어 못 물은 날은 적지 않는다.
+export async function noteShipped() {
+  if (load(KIND, '') !== '') return false;
+  const day = new Date().toISOString().slice(0, 10);
+  if (load(ASKED, '') === day) return false;
+  let res;
+  try { res = await fetch(SHIP, { cache: 'no-store' }); } catch { return false; }
+  save(ASKED, day);
+  const ship = res.ok ? readShip(await res.json().catch(() => null)) : null;
+  if (!ship || load(KIND, '') !== '') return false;
+  save(KIND, 'pack');
+  return true;
 }
 
 // 넣어 둔 묶음을 연다. { meta, piece(이름) → ArrayBuffer | null, info } 또는 null(안 넣었거나 읽지 못했다).

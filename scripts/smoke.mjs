@@ -2422,8 +2422,14 @@ if (await exists('data/meta.json')) {
   const { createHash } = await import('node:crypto');
   const shaOf = async (f) => createHash('sha256').update(await readFile(join(dist, f))).digest('hex');
   const libOk = (await shaOf('vendor/maplibre/maplibre-gl-csp.js')) === '14a009703ef66cf393b25ceebec2a2ecaf29d3bca09141b811a94c68bc008ad1' && (await shaOf('vendor/maplibre/maplibre-gl-csp-worker.js')) === '46c0bbcf88ecb561572360061be97f9dead0e97f2f3acb0f5b4d84e90ffb586c' && /Redistribution and use/.test(await readFile(join(dist, 'vendor/maplibre/LICENSE.txt'), 'utf8'));
-  check(!/fetch\(|XMLHttpRequest|sendBeacon|WebSocket|geolocation|GeolocateControl|innerHTML|https?:\/\//.test(src) && !first.includes('vendor/maplibre') && libOk,
-    '층 지도는 스스로 어디로도 보내지 않고 위치를 묻지 않는다. 지도 엔진(vendor/maplibre 5.24.2, 받은 그대로 · 라이선스 글과 함께)은 그 화면을 열 때만 불러온다');
+  // 받는 곳은 같은 주소에 실린 묶음 둘뿐이다(이름표 map-pack.json과 그것이 가리키는 파일). 보내는 것은 없다.
+  const fetches = src.match(/fetch\([^)]*\)/g) || [];
+  const onlyShip = fetches.length === 3 && fetches.filter((f) => f === "fetch(SHIP, { cache: 'no-store' })").length === 2 && fetches.includes("fetch(`./${ship.file}`, { cache: 'no-store' })") && /const SHIP = '\.\/map-pack\.json';/.test(src);
+  check(onlyShip && !/XMLHttpRequest|sendBeacon|WebSocket|geolocation|GeolocateControl|innerHTML|https?:\/\/|method:/.test(src) && !first.includes('vendor/maplibre') && libOk,
+    '층 지도는 스스로 어디로도 보내지 않고 위치를 묻지 않는다. 받는 것은 같은 주소에 실린 지도 묶음뿐이다. 지도 엔진(vendor/maplibre 5.24.2, 받은 그대로 · 라이선스 글과 함께)은 그 화면을 열 때만 불러온다');
+  const ship = (o) => MP.readShip(o);
+  check(ship({ v: 1, file: 'map-pack.gz', bytes: 30000000 })?.file === 'map-pack.gz' && [{ v: 1, file: '../map-pack.gz', bytes: 9 }, { v: 1, file: 'a/b.gz', bytes: 9 }, { v: 1, file: '//x.test/a.gz', bytes: 9 }, { v: 1, file: 'https://x.test/a.gz', bytes: 9 }, { v: 1, file: '.hidden', bytes: 9 }, { v: 2, file: 'a.gz', bytes: 9 }, { v: 1, file: 'a.gz', bytes: 0 }, { v: 1, file: 'a.gz', bytes: MP.MAX_PACK_BYTES + 1 }, { v: 1, file: 5, bytes: 9 }, null, 'a.gz'].every((o) => ship(o) === null),
+    '실린 지도 묶음의 이름표: 같은 폴더의 파일 이름만 받고, 다른 폴더 · 다른 주소 · 너무 큰 것은 받지 않는다');
 }
 
 const table = ['무엇 | 본 것', '--- | ---', ...lines].join('\n');
