@@ -1,6 +1,6 @@
 // 브라우저 시험: 가까운 부스 번호로 맞춘 자리는 그곳을 떠나면 「지금 자리」가 아니다.
 //   1. 「다음」을 누르면 번호를 안 넣었을 때와 똑같이 앞 곳에서 재고, 번호 칸이 다시 열린다. 다시 맞추면 그 자리에서 잰다.   2. 맞춘 지 오래됐으면(다음 날) 모르는 자리로 본다: 띠 · 카드 · 지도의 점이 같다.
-//   3. 적어 둔 자리는 지우지 않는다.   4. 방금 맞춘 자리는 다른 탭에 갔다 와도 그대로 쓴다.
+//   3. 적어 둔 자리는 지우지 않는다.   4. 방금 맞춘 자리는 다른 탭에 갔다 와도 그대로 쓴다.   5. 명함 이벤트 부스 「가까이에 있다」 알림도 같은 가름을 쓴다.
 // 위치를 거절한 폰(실내에서 GPS가 안 잡히는 폰)으로 본다. 차례는 앱에 든 것이다.
 // 쓰는 법: node scripts/browser-fitted.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]  (틀: scripts/lib-browser.mjs)
 
@@ -83,5 +83,29 @@ await run({ title: 'fitted', timeout: 15000 }, async (t) => {
   await page.evaluate(() => { const w = JSON.parse(localStorage.getItem('ces2027.where.v1')); localStorage.setItem('ces2027.where.v1', JSON.stringify({ ...w, at: Date.now() - 2 * 3600e3 })); document.dispatchEvent(new Event('visibilitychange')); });
   const pocket = await look();
   check(pocket.form && pocket.me === 0, `지도를 켜 둔 채 두 시간 뒤에 돌아와도 옛 자리로 재지 않는다 ("${pocket.bar}")`);
+
+  // ---- 5. 명함 이벤트 부스 「가까이에 있다」 알림도 지난 자리로 울리지 않는다. 폰의 알림 자리에 받아 적는 것을 끼운다.
+  const ring = (w) => page.evaluate(async ([spot, key]) => {
+    const put = (k, v) => localStorage.setItem(`ces2027.${k}`, JSON.stringify(v));
+    const said = [], had = Object.getOwnPropertyDescriptor(window, 'Notification');
+    const { alerts, checkAlerts } = await import('./notify.js');
+    await checkAlerts(); // 앱이 하던 확인이 있으면 먼저 끝낸다
+    put('where.v1', spot);
+    put('eventBooths.v1', { [key]: { by: 'me' } });
+    localStorage.removeItem('ces2027.alerts.v1');
+    Object.defineProperty(window, 'Notification', { configurable: true, value: { permission: 'granted' } });
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { ready: Promise.resolve({ showNotification: async (title, o) => { said.push(o.tag); } }) } });
+    try { await checkAlerts(); return { near: alerts.near.join(), said: said.filter((x) => x.startsWith('ces-near-')).join(), wrong: alerts.error }; } finally {
+      delete navigator.serviceWorker;
+      if (had) Object.defineProperty(window, 'Notification', had); else delete window.Notification;
+      for (const k of ['eventBooths.v1', 'alerts.v1']) localStorage.removeItem(`ces2027.${k}`);
+    }
+  }, [w, `${was.place}|${was.code}`]);
+  const key = `${was.place}|${was.code}`, now = Date.now();
+  const fitted = await ring({ ...was, at: now }), left = await ring({ ...was, at: now, passed: true }), stale = await ring({ ...was, at: now - 14 * 3600e3 });
+  const gps = await ring({ by: 'gps', campus: was.campus, area: { places: [was.place] }, at: now });
+  check(fitted.near === key && fitted.said === `ces-near-${key}` && gps.said === fitted.said, `방금 맞춘 자리와 GPS 자리에서는 가까운 명함 이벤트 부스를 알린다 ("${fitted.said}" · "${gps.said}")`);
+  check(!left.near && !left.said && !left.wrong, `「다음」으로 떠난 자리로는 「가까이에 있다」고 알리지 않는다 ("${left.said}")`);
+  check(!stale.near && !stale.said && !stale.wrong, `어제 맞춘 자리로도 알리지 않는다 ("${stale.said}")`);
   await context.close();
 });
