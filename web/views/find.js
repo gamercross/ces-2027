@@ -5,12 +5,13 @@
 
 import { chevron, el, out } from '../dom.js';
 import { getExhibitors, getFinder, getMeta, getPlaces } from '../data.js';
-import { getInterests, getPrepDone, getPrepExtra, getPrepList, setInterests, toggleInterest, whyNotSaved } from '../store.js';
+import { getInterests, getPrepDone, getPrepExtra, getPrepList, getProfile, setInterests, toggleInterest, whyNotSaved } from '../store.js';
 import { failed } from '../frame.js';
 import { compareKeys, placeTable, splitBooth, walkKey } from '../route.js';
 import { GATES, gateOf, mergePicks, parsePick, routeUrl } from '../picks.js';
 import { activePrep, prepCounts } from '../prep.js';
 import { offline, reopen, savedState } from '../offline.js';
+import { tipBox } from '../tips.js';
 
 const STEP = 40;
 // 찾던 글자와 펼친 수는 회사 지도를 보고 "뒤로" 와도 남는다. 폰 저장소에는 두지 않는다.
@@ -205,5 +206,6 @@ export async function render() {
   const head = el('section', { class: 'head' }, prepLink, title, saved, said.textContent ? said : null, undo,
     el('a', { class: 'fc-all-map', href: '#/map', text: '전체 지도 보기' }));
   // 고른 것이 있으면: 고른 회사 → 다른 홀까지 길 → 더 고르기. 없으면: 찾기 → 홀까지 길.
-  return el('div', { class: 'page fc-page' }, head, ...(has ? [picksBox, routesBox, chooser] : [picksBox, chooser, routesBox]));
+  // 머리 바로 아래: 카카오톡 안의 창이나 브라우저 탭으로 열었을 때만 「Safari로 연다 · 홈 화면에 추가한다」(R72, 닫을 수 있다). 홈 화면 앱 · 컴퓨터에서는 없다.
+  return el('div', { class: 'page fc-page' }, head, tipBox(getProfile() ? 'after' : 'before'), ...(has ? [picksBox, routesBox, chooser] : [picksBox, chooser, routesBox]));
 }

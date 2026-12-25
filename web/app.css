@@ -824,7 +824,7 @@ body.scan-open { overflow: hidden; }
 /* 글자 단추들이 360px 한 줄에 들게 옆 여백을 줄인다 */
 .setrow-btns .pick { padding: 0 var(--s2); }
 
-/* 안내 칸(web/tips.js). 홈에만 선다. 지금은 아이폰 Safari 탭에서만 보이는 "홈 화면에 추가" 하나다. 색은 무채색만 쓴다. */
+/* 안내 칸(web/tips.js). 지도 탭의 첫 화면에만 선다. 지금은 폰의 브라우저 탭과 앱 안 창에서만 보이는 "홈 화면에 추가" 하나다. 색은 무채색만 쓴다. */
 .tip-box { display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s1) var(--s1) var(--s4); border-radius: var(--radius); background: var(--panel); font-size: var(--fs-small); }
 .tip-box p { flex: 1 1 auto; min-width: 0; word-break: keep-all; overflow-wrap: break-word; }
 .tip-box .pick { flex: none; }
