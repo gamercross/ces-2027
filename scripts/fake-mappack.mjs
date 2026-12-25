@@ -11,10 +11,11 @@ const fc = (features) => ({ type: 'FeatureCollection', features });
 
 export const NAMES = { 1: ['Practice Alpha', 'Practice Beta', 'Practice Gamma', 'Practice Delta'], 2: ['Upstairs One', 'Upstairs Two'], 4: ['Top Floor Lab'] };
 
-export function fakePack({ pack = { v: 1, got: '2026-12-01', credit: '지어낸 배치도' } } = {}) {
+export function fakePack({ pack = { v: 1, got: '2026-12-01', listed: '2026-11-30', credit: '지어낸 배치도' } } = {}) {
   const booths = (lv, names, first) => names.map((n, i) => feat({ id: String(first + i), booth: String(first + i), exhid: `x${lv}${i}`, exhname: n, objecttype: 'booth', featureLevel: String(lv) }, box(-60 + i * 30, -20 + (lv - 1) * 4, 22, 22)));
   const geo = {
-    b1: fc(booths(1, NAMES[1], 1001)), b2: fc(booths(2, NAMES[2], 2001)), b4: fc(booths(4, NAMES[4], 4001)),
+    // 1층에는 빈 칸 둘도 둔다: 배정 전인 칸(1090)과, 더 일찍 받은 목록에 이름이 있던 칸(1091).
+    b1: fc([...booths(1, NAMES[1], 1001), feat({ id: '1090', booth: '1090', exhid: '', exhname: '', objecttype: 'booth', featureLevel: '1' }, box(-60, 20, 22, 22)), feat({ id: '1091', booth: '1091', exhid: '', exhname: '', listed: 'Old List Co', objecttype: 'booth', featureLevel: '1' }, box(-30, 20, 22, 22))]), b2: fc(booths(2, NAMES[2], 2001)), b4: fc(booths(4, NAMES[4], 4001)),
     slabs: fc([feat({ featureLevel: '2' }, box(-80, -40, 160, 80)), feat({ featureLevel: '4' }, box(-70, -35, 120, 70))]),
     stops: fc([feat({ sid: 's1', base: 0, top: 13 }, box(-60, -20, 22, 22))]),
     ko: fc([{ type: 'Feature', properties: { name: '지어낸 역', description: '연습', color: '#555555' }, geometry: { type: 'Point', coordinates: [C[0] + 90 * M[0], C[1]] } }]),
@@ -38,7 +39,7 @@ export function fakePack({ pack = { v: 1, got: '2026-12-01', credit: '지어낸 
     ],
     viewNames: ['Practice Hall, Level 1', 'Practice Hall, Level 2', 'Practice Tower, Level 4'], viewLevel: [1, 2, 4],
     search: [1, 2, 4].flatMap((lv, v) => NAMES[lv].map((n, i) => { const c = geo[`b${lv}`].features[i].geometry.coordinates[0]; return [n, String(lv * 1000 + 1 + i), v, (c[0][0] + c[2][0]) / 2, (c[0][1] + c[2][1]) / 2, `x${lv}${i}`]; })),
-    exh: {}, plan: { people: { A: { name: '지어낸 사람' } }, days: [] },
+    exh: { x10: { name: NAMES[1][0], cats: ['Robotics', 'Made Up Field', 'Audio', 'Biotech'], desc: 'A made-up company that builds practice robots for tests. '.repeat(6).trim() }, x40: { name: NAMES[4][0] } }, plan: { people: { A: { name: '지어낸 사람' } }, days: [] },
     rises: [['esc', C[0] - 70 * M[0], C[1] - 30 * M[1], 1, 2, 0], ['lift', C[0] + 40 * M[0], C[1] + 20 * M[1], 2, 4, 1], ['esc', C[0], C[1], 2, 3, 0]],
   };
   if (pack) meta.pack = { ...pack, start: { center: C, zoom: 15.7 } };
