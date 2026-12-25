@@ -329,7 +329,20 @@ async function viewer(root) {
 
 export async function render() {
   const root = el('section', { class: 'fmap', 'aria-label': '층 지도' });
-  if (await packState()) { viewer(root); return root; }
+  const kept = await packState();
+  if (kept) {
+    const first = viewer(root);
+    // 이 배포에서 받은 지도인데 배포의 지도가 바뀌었으면(크기가 다르다) 새것으로 바꾼다. 파일로 넣은 지도(이름이 있다)는 건드리지 않는다.
+    // 메모리를 아끼려고 그리던 지도를 먼저 내리고 받는다. 받지 못하면 넣어 둔 지도는 그대로다.
+    if (!kept.name) shipped().then(async (ship) => {
+      if (!ship || ship.bytes === kept.bytes) return;
+      await first;
+      if (!root.isConnected || root.dataset.state === 'busy') return;
+      if (root.fmap) { root.fmap.map.remove(); root.fmap = null; }
+      intake(root, { ship })();
+    });
+    return root;
+  }
   intake(root);
   // 이 배포에 지도가 실려 있으면 파일을 고르지 않고 받는다. 「앱 지도」를 고른 폰(지도 파일을 뺀 폰)에서는 단추만 보이고 저절로 받지 않는다.
   shipped().then((ship) => {
