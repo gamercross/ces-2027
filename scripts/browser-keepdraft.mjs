@@ -309,7 +309,8 @@ await run({ title: 'keepdraft', timeout: 6000, lasting: true }, async (t) => {
   });
   await c.context.close();
   // 좁은 폰 · 큰 글자: 첫 누름에 단추 글이 길어져도 「폰에 남기기」가 손가락 밑으로 오지 않고, 옆으로 밀리지 않는다
-  for (const [w, h, size] of [[390, 844, 1], [360, 640, 1], [360, 640, 4], [320, 568, 4]]) await part(`단추 자리 ${w} · ${size}`, async () => {
+  const SIZES = [[390, 844, 1], [360, 640, 1], [320, 568, 2], [320, 568, 3], [320, 568, 4], [360, 640, 3], [360, 640, 4], [375, 667, 4], [390, 844, 4], [393, 852, 4]];
+  for (const [w, h, size] of SIZES) await part(`단추 자리 ${w} · ${size}`, async () => {
     const d = await phone(w, h, size);
     await open(d.page, '#/record/new', '.diary-form');
     await box(d.page, 'saw').fill('자리를 보는 글');
@@ -320,6 +321,28 @@ await run({ title: 'keepdraft', timeout: 6000, lasting: true }, async (t) => {
     const over = await d.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     await t.shot(d.page, `quit-${w}-${size}`);
     check(under === '쓰던 것 버리기' && over <= 0, `${w}px · 글자 ${size}단계: 누른 자리에 그대로 그 단추가 있고 옆으로 밀리지 않는다 ("${under}" · ${over}px)`);
+    await d.context.close();
+  });
+  // 남긴 기록을 고치다가 같은 자리를 두 번: 묻기 전과 뒤에 단추 줄의 꼴이 같아서, 버리려던 글이 남긴 기록을 덮지 않는다
+  for (const [w, h, size] of SIZES) await part(`고치다가 두 번 ${w} · ${size}`, async () => {
+    const d = await phone(w, h, size), page = d.page;
+    await edit(page, 'old-2');
+    const was = await raw(page, 'diary.v1');
+    await box(page, 'learned').fill('버리려던 글');
+    await button(page, '그만두기').evaluate((b) => b.scrollIntoView({ block: 'center' }));
+    const row = () => page.locator('.diary-form .dock .btn').evaluateAll((l) => l.map((b) => { const q = b.getBoundingClientRect(); return [q.left, q.top, q.width, q.height].map(Math.round).join(' '); }).join(' | '));
+    const before = await row();
+    const at = await button(page, '그만두기').evaluate((b) => { const q = b.getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2]; });
+    await page.mouse.click(...at);
+    const after = await row();
+    await page.waitForTimeout(150);
+    await page.mouse.click(...at);
+    await page.waitForTimeout(500);
+    const quick = (await raw(page, 'diary.v1')) === was && await page.locator('.diary-form').count() === 1 && (await box(page, 'learned').inputValue()) === '버리려던 글';
+    check(before === after, `${w}px · 글자 ${size}단계: 묻기 전과 뒤에 단추 줄의 꼴이 같다 (${before} → ${after})`);
+    check(quick, `${w}px · 글자 ${size}단계: 「그만두기」 자리를 빠르게 두 번 눌러도 남긴 기록이 그대로고 고치던 글도 칸에 있다`);
+    if (quick) { await page.mouse.click(...at); await list(page); }
+    check((await raw(page, 'diary.v1')) === was && (await edits(page)) === 0, `${w}px · 글자 ${size}단계: 틈을 두고 같은 자리를 한 번 더 누르면 버리고, 남긴 기록은 글자까지 그대로다`);
     await d.context.close();
   });
 });

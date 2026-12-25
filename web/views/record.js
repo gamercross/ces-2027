@@ -453,7 +453,8 @@ function form(entry, done) {
     ...FIELDS.map(({ k, label, hint }) => el('label', { class: 'field' }, el('span', { class: 'label', text: label }), inputs[k], hint ? el('span', { class: 'hint', text: hint }) : null)),
     old.length ? el('div', {}, old.map(([label, v]) => el('p', { class: 'note' }, el('span', { class: 'label', text: label }), ` ${v}`))) : null,
     error,
-    el('div', { class: 'dock' },
+    // 한 줄에 하나씩 세운다: 「그만두기」의 글이 「쓰던 것 버리기」로 길어져도 줄이 접히지 않아, 누른 자리에 「폰에 남기기」가 오지 않는다.
+    el('div', { class: 'dock stack' },
       submit,
       quit),
     del);
