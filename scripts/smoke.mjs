@@ -727,11 +727,11 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   {
     const views = [...app.matchAll(/^  (\w+): \(\) => import\('\.\/views\/(\w+)\.js'\),$/gm)].map((m) => m[1]);
     const tabOf = Object.fromEntries([...(app.match(/const TAB_OF = \{([^}]*)\}/)?.[1] || '').matchAll(/(\w+): '(\w+)'/g)].map((m) => [m[1], m[2]]));
-    const want = { find: 'map', prep: 'map', map: 'map', record: 'record', interpret: 'record', trip: 'trip', card: 'card', got: 'card' };
+    const want = { find: 'map', prep: 'map', map: 'map', floormap: 'map', record: 'record', interpret: 'record', trip: 'trip', card: 'card', got: 'card' };
     const gone = ['views/topics.js', 'views/askall.js', 'views/apply.js', 'views/onsite.js', 'views/info.js', 'askall.js', 'onsite.js', 'separate.js', 'topics.js', 'data/separate.json', 'data/onsite.json', 'data/topics.json', 'data/faq.json'];
     const stillThere = [];
     for (const f of gone) if (await exists(f)) stillThere.push(f);
-    check(Object.entries(want).every(([k, v]) => tabOf[k] === v) && views.length === Object.keys(want).length && /replaceTo\('#\/find'\)/.test(app) && /new Set\(\['find', 'map', 'trip', 'record', 'card'\]\)/.test(app) && html.includes('<a class="brand" href="#/find">') && /<a href="#\/find" data-tab="map">[\s\S]*?<a href="#\/record" data-tab="record">[\s\S]*?<a href="#\/card" data-tab="card">/.test(html)
+    check(Object.entries(want).every(([k, v]) => tabOf[k] === v) && views.length === Object.keys(want).length && /replaceTo\('#\/find'\)/.test(app) && /new Set\(\['find', 'map', 'floormap', 'trip', 'record', 'card'\]\)/.test(app) && html.includes('<a class="brand" href="#/find">') && /<a href="#\/find" data-tab="map">[\s\S]*?<a href="#\/record" data-tab="record">[\s\S]*?<a href="#\/card" data-tab="card">/.test(html)
       && !/views\/(home|plan|diary|settings|listen|talk|people|collect|rec|days|sessions|list|transit)\.js/.test(app) && stillThere.length === 0,
       `탭 틀(앱 줄이기): 아래 탭은 지도 · 일정·준비 · 내 기록 · 명함 넷(일정·준비는 12/20, R87). 앱을 열면 지도 탭의 "내가 고른 회사"이고 머리의 앱 이름도 그리로 간다. 화면은 ${views.length}개(고른 회사 · 가기 전 준비 · 홀 지도 · 일정과 챙길 것 · 내 기록 · 통역 · 명함 · 받은 명함)뿐이고 홈 · 갈 곳 · 옛 일기 화면 · 설정으로 가는 길이 없다. 옛 회사 · 주제 판 · 알아둘 것 · 따로 신청 · 현장 안내 · 물어보기의 코드와 자료는 지은 것에 없다 (남은 것 ${stillThere.join(' ') || '없음'})`);
     const planV = await readFile(join(dist, 'views/plan.js'), 'utf8');
@@ -1349,7 +1349,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   // 폰에 적는 꼴({ 날짜: 글 })은 그대로다: 지난 날의 줄을 지우거나 옮겨 적는 코드가 없다(적는 곳은 칸이 맡은 날 하나).
   const recSrc = await readFile(join(dist, 'views/record.js'), 'utf8'), prepSrc = await readFile(join(dist, 'views/prep.js'), 'utf8');
   const users = [];
-  for (const f of swFiles.filter((x) => x.endsWith('.js'))) { const src = await readFile(join(dist, f), 'utf8').catch(() => ''); if (/watchDayTurn\(/.test(src) && f !== 'dayturn.js') users.push(f); }
+  for (const f of swFiles.filter((x) => x.endsWith('.js') && !x.startsWith('vendor/maplibre/'))) { const src = await readFile(join(dist, f), 'utf8').catch(() => ''); if (/watchDayTurn\(/.test(src) && f !== 'dayturn.js') users.push(f); }
   check(users.sort().join() === 'views/map.js,views/prep.js,views/record.js,views/trip.js' && swFiles.includes('dayturn.js')
     && /let day = today\(\);/.test(recSrc) && /for \(const kind of \['focus', 'pointerdown', 'blur'\]\) mine\.addEventListener\(kind, turn\);/.test(recSrc) && !/addEventListener\('(keydown|beforeinput)'/.test(recSrc.slice(0, recSrc.indexOf('function form(')))
     && /if \(unsaved && !keepLine\(\)\) \{ paintMine\(now\); return; \}/.test(recSrc) && /if \(now !== day && Date\.now\(\) - typedAt >= WRITING && !getFuture\(\)\[now\]\) \{/.test(recSrc) && (recSrc.match(/\bday = /g) || []).length === 3 && /day = now;\s+typedAt = 0;\s+mine\.value = getFuture\(\)\[day\] \|\| '';/.test(recSrc) && (recSrc.match(/setFuture\(/g) || []).length === 1 && (recSrc.match(/delete future\[/g) || []).length === 1 && /else delete future\[day\];/.test(recSrc)
@@ -1368,7 +1368,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   // 누르기 전에는 위치를 묻지 않는다: 지켜보기를 거는 곳은 하나, 그것을 켜는 곳은 따라가기 단추와 길 안내 시작뿐.
   const asks = (mapSrc83.match(/watchPosition\(/g) || []).length, starts = (mapSrc83.match(/startFollow\(\)/g) || []).length;
   let askers = 0;
-  for (const f of swFiles.filter((x) => x.endsWith('.js'))) { const src = await readFile(join(dist, f), 'utf8').catch(() => ''); if (/watchPosition\(/.test(src)) askers += 1; }
+  for (const f of swFiles.filter((x) => x.endsWith('.js') && !x.startsWith('vendor/maplibre/'))) { const src = await readFile(join(dist, f), 'utf8').catch(() => ''); if (/watchPosition\(/.test(src)) askers += 1; }
   check(asks === 1 && askers === 1 && starts === 3 && /followButton\.addEventListener\('click', \(\) => \(following \? followQuit\(\) : nav \? followNav\(true\) : startFollow\(\)\)\)/.test(mapSrc83) && mapSrc83.includes("followOff.addEventListener('click', () => followQuit())") && /function followQuit\(\) \{\s+stopFollow\(/.test(mapSrc83),
     `위치 지켜보기를 거는 곳은 한 곳(views/map.js)이고, 켜는 것은 따라가기 단추와 길 안내 시작뿐이다. 끄기는 한 번(지도 위 끄기 · 판 속 단추)`);
   check(mapSrc83.includes("const ROUGH_NOTE = '안쪽은 어림 — 가까운 부스 번호를 적으면 맞춰요'") && mapSrc83.includes('화면을 끄거나 다른 앱으로 가면 따라가기가 멈춘다') && mapSrc83.includes("document.addEventListener('visibilitychange'") && /prefers-reduced-motion: reduce/.test(mapSrc83),
@@ -2348,6 +2348,47 @@ if (await exists('data/meta.json')) {
   const dead = [];
   for (const f of tests) { const src = await readFile(new URL(f, dir), 'utf8'); if (!/^import /m.test(src) || !/await run\(|process\.exit/.test(src)) dead.push(f); }
   check(tests.length > 0 && dead.length === 0, `브라우저 시험 ${tests.length}개는 모두 node로 돌면 실제로 도는 꼴이다 ${dead.join(' ')}`);
+}
+
+// 층 지도(R97): 폰에 넣는 지도 묶음을 읽는 셈과 그림 규칙 다듬기. 묶음은 지어낸 것이다(scripts/fake-mappack.mjs).
+{
+  const MP = await import('../web/mappack.js');
+  const FM = await import('../web/views/floormap.js');
+  const { fakePack } = await import('./fake-mappack.mjs');
+  const pack = fakePack();
+  const buf = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+  const head = MP.readHead(buf(pack.raw));
+  const broken = [new ArrayBuffer(3), buf(Buffer.concat([Buffer.from([255, 255, 255, 127]), Buffer.from('{}')])), buf(Buffer.concat([Buffer.from([2, 0, 0, 0]), Buffer.from('{}xx')])), buf(Buffer.concat([Buffer.from([9, 0, 0, 0]), Buffer.from('not json!')]))];
+  check(head && head.meta.layers.length === pack.meta.layers.length && head.base === 4 + pack.raw.readUInt32LE(0) && broken.every((b) => MP.readHead(b) === null)
+    && MP.packInfo(head.meta).got === '2026-12-01' && MP.packInfo({ pack: { got: '12월 1일', credit: 7 } }).got === '' && MP.packInfo({}).credit === '',
+    '지도 묶음: 머리를 읽고, 꼴이 다른 것은 받지 않는다. 받은 날이 날짜 꼴이 아니면 모름으로 둔다');
+  // 지도 HTML 파일에서 묶음만 꺼내기: 파일이 어디서 끊겨 오든(표시 한가운데 · base64 네 글자 사이) 같은 바이트가 나온다.
+  const take = async (bytes, cuts) => {
+    const parts = []; let at = 0;
+    for (const c of [...cuts, bytes.length]) { if (c > at) parts.push(new Uint8Array(bytes.subarray(at, c))); at = Math.max(at, c); }
+    const stream = new ReadableStream({ start(c) { for (const x of parts) c.enqueue(x); c.close(); } });
+    try { return Buffer.from(await new Response(stream.pipeThrough(MP.payloadOf())).arrayBuffer()); } catch { return null; }
+  };
+  const mark = pack.html.indexOf('id="payload"');
+  const outs = [];
+  for (const cuts of [[], [mark + 5], [mark - 3, mark + 11, mark + 60, mark + 61, mark + 63], Array.from({ length: 40 }, (_, i) => 50 + i * 57)]) outs.push(await take(pack.html, cuts));
+  check(outs.every((o) => o && Buffer.compare(o, pack.gz) === 0) && (await take(Buffer.from('<!doctype html><p>지도 아님</p>'), [9])) === null,
+    '지도 HTML 파일에서 묶음만 꺼낸다: 파일이 어디서 끊겨 와도 같고, 묶음이 없는 파일은 거절한다');
+  const style = FM.styleOf(pack.meta);
+  const ids = style.layers.map((l) => l.id);
+  const floors = FM.floorsOf(pack.meta);
+  check(!ids.some((id) => /^(stops|route)/.test(id)) && !('stops' in style.sources) && ['x-b1', 'x-b2', 'x-b4'].every((id) => !style.layers.find((l) => l.id === id).filter)
+    && style.layers.find((l) => l.id === 'ko-lbl').layout.visibility === 'none' && style.sources.booths.data.features.length === 4 && pack.meta.layers.find((l) => l.id === 'x-b1').filter,
+    '층 지도의 그림 규칙: 동선 층과 그 자료는 빼고, 모든 부스를 그리며, 장소 이름표는 숨긴다. 묶음의 원래 규칙은 고치지 않는다');
+  check(floors.map((f) => f.lv).join() === '1,2,4' && floors.map((f) => FM.liftOf(f, 1)).join() === '0,120,240' && floors.map((f) => FM.liftOf(f, 0)).join() === '0,16,34' && FM.liftOf(floors[1], 0.5) === 68,
+    '층 벌리기: 벌리면 층 차례대로 120m씩, 닫으면 실제 높이(0 · 16 · 34m)다');
+  const src = (await readFile(join(dist, 'views/floormap.js'), 'utf8')) + (await readFile(join(dist, 'mappack.js'), 'utf8'));
+  const first = (await readFile(join(dist, 'index.html'), 'utf8')) + (await readFile(join(dist, 'app.js'), 'utf8')) + (await readFile(join(dist, 'views/map.js'), 'utf8'));
+  const { createHash } = await import('node:crypto');
+  const shaOf = async (f) => createHash('sha256').update(await readFile(join(dist, f))).digest('hex');
+  const libOk = (await shaOf('vendor/maplibre/maplibre-gl-csp.js')) === '14a009703ef66cf393b25ceebec2a2ecaf29d3bca09141b811a94c68bc008ad1' && (await shaOf('vendor/maplibre/maplibre-gl-csp-worker.js')) === '46c0bbcf88ecb561572360061be97f9dead0e97f2f3acb0f5b4d84e90ffb586c' && /Redistribution and use/.test(await readFile(join(dist, 'vendor/maplibre/LICENSE.txt'), 'utf8'));
+  check(!/fetch\(|XMLHttpRequest|sendBeacon|WebSocket|geolocation|GeolocateControl|innerHTML|https?:\/\//.test(src) && !first.includes('vendor/maplibre') && libOk,
+    '층 지도는 스스로 어디로도 보내지 않고 위치를 묻지 않는다. 지도 엔진(vendor/maplibre 5.24.2, 받은 그대로 · 라이선스 글과 함께)은 그 화면을 열 때만 불러온다');
 }
 
 const table = ['무엇 | 본 것', '--- | ---', ...lines].join('\n');

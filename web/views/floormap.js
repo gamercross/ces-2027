@@ -1,0 +1,302 @@
+// 층 지도(#/floormap): 폰에 넣은 지도 묶음(web/mappack.js)을 3D로 그린다. 건물의 층을 위아래로 벌려, 어느 층에 무엇이 있고 어디로 오르내리는지 한눈에 본다.
+// 지도 묶음은 공식 플로어플랜을 받아 둔 것이라 저장소 · 공개판에는 없다. 안 넣은 폰에서는 「지도 파일 고르기」 한 줄만 보인다.
+// 그리는 엔진은 MapLibre GL JS(vendor/maplibre, BSD 3-Clause)다. 이 화면을 열 때만 불러오고, 인터넷으로 아무것도 받지 않는다(묶음의 조각을 off:// 로 준다).
+// 층 사이는 보기 쉽게 벌린 것이고 실제 높이가 아니다. 오르내리는 자리(에스컬레이터 · 승강기)는 세로 기둥으로 잇고, 짐작한 자리는 옅게 그린다.
+// 동선 · 사람 이름은 그리지 않는다(묶음에 들어 있어도 읽지 않는다).
+
+import { cross, el } from '../dom.js';
+import { load, save } from '../store.js';
+import { T } from '../tokens.js';
+import { dropPack, openPack, packState, putPack } from '../mappack.js';
+
+const LIB = 'vendor/maplibre/maplibre-gl-csp.js';
+const WORKER = 'vendor/maplibre/maplibre-gl-csp-worker.js';
+export const KIND = 'mapKind.v1'; // 'pack' = 지도 탭의 지도는 층 지도 · 'app' = 앱 지도
+const GAP = 120; // 벌렸을 때 층 사이(미터). 실제 높이가 아니다.
+const BEAR = -15, PITCH = 58;
+const dayOf = (got) => (got ? `${Number(got.slice(5, 7))}/${Number(got.slice(8, 10))}` : '모름');
+
+let libP = null;
+let pieceNow = () => null;
+function lib() {
+  libP ||= new Promise((ok, no) => {
+    const done = () => {
+      const gl = window.maplibregl;
+      gl.setWorkerUrl(new URL(WORKER, document.baseURI).href);
+      gl.addProtocol('off', async (req) => {
+        let k = req.url.slice(6);
+        if (k.startsWith('sprite/')) k = k.replace('@2x', '');
+        if (k.startsWith('g/')) { const p = k.split('/'); k = `g/${decodeURIComponent(p[1]).split(',')[0]}/${p[2].replace('.pbf', '')}`; }
+        const d = pieceNow(k);
+        if (req.type === 'json') return { data: d ? JSON.parse(new TextDecoder().decode(d)) : {} };
+        return { data: d || new ArrayBuffer(0) };
+      });
+      ok(gl);
+    };
+    if (window.maplibregl) { done(); return; }
+    const s = el('script', { src: LIB });
+    s.addEventListener('load', done);
+    s.addEventListener('error', () => { libP = null; s.remove(); no(new Error('lib')); });
+    document.head.append(s);
+  });
+  return libP;
+}
+
+// 묶음의 그림 규칙을 이 화면의 것으로 다듬는다: 동선 층(stops · route)은 빼고, 동선에 든 부스를 빼던 거름도 걷는다(모든 부스를 같은 꼴로). 장소 이름표는 누를 때만.
+const dataOf = (meta, s) => (typeof s?.data === 'string' && s.data[0] === '@' ? meta.geo?.[s.data.slice(1)] || { type: 'FeatureCollection', features: [] } : s?.data);
+export function styleOf(meta) {
+  const layers = meta.layers.filter((l) => !/^(stops|route)/.test(l.id) && (l.type === 'background' || meta.sources[l.source])).map((l) => {
+    const c = { ...l };
+    if (/^x-b\d+$/.test(c.id)) delete c.filter;
+    if (c.id === 'ko-lbl') c.layout = { ...c.layout, visibility: 'none' };
+    return c;
+  });
+  const used = new Set(layers.map((l) => l.source));
+  const sources = {};
+  for (const [k, s] of Object.entries(meta.sources)) if (used.has(k)) sources[k] = s.type === 'geojson' ? { ...s, data: dataOf(meta, s) } : { ...s };
+  const style = { version: 8, sources, layers };
+  if (meta.index['sprite/sprite.json']) style.sprite = 'off://sprite/sprite';
+  if (Object.keys(meta.index).some((k) => k.startsWith('g/'))) style.glyphs = 'off://g/{fontstack}/{range}.pbf';
+  if (meta.light) style.light = meta.light;
+  return style;
+}
+// 층: 부스 층(x-b1 · x-b2 …)이 있는 층 번호와 그 층의 실제 높이.
+export function floorsOf(meta) {
+  return meta.layers.map((l) => /^x-b(\d+)$/.exec(l.id)).filter(Boolean).map((m) => Number(m[1])).sort((a, b) => a - b)
+    .map((lv, i) => ({ lv, i, real: Number(meta.floor?.[lv]) || 0 }));
+}
+// 층의 바닥 높이: g가 0이면 실제 높이, 1이면 벌린 높이.
+export const liftOf = (f, g) => f.real + (f.i * GAP - f.real) * g;
+
+function intake(root, { said = '' } = {}) {
+  const status = el('p', { class: 'note', role: 'status', text: said });
+  const file = el('input', { type: 'file', accept: '.html,.htm,.gz,text/html,application/gzip', class: 'file-hidden', tabindex: '-1', 'aria-label': '지도 파일 고르기' });
+  const pick = el('button', { class: 'btn', type: 'button', text: '지도 파일 고르기', onclick: () => file.click() });
+  file.addEventListener('change', async () => {
+    const f = file.files?.[0];
+    file.value = '';
+    if (!f) return;
+    pick.disabled = true;
+    status.textContent = '넣는 중이다. 30초쯤 걸린다.';
+    const res = await putPack(f);
+    pick.disabled = false;
+    if (!res.ok) { status.textContent = res.error; return; }
+    viewer(root);
+  });
+  root.dataset.state = 'empty';
+  root.replaceChildren(el('div', { class: 'fmap-empty stack' },
+    el('h1', { text: '층 지도' }),
+    el('p', { class: 'note', text: '지도 파일을 한 번 넣으면 층마다의 부스를 인터넷 없이 본다. 파일은 이 폰에만 남는다.' }),
+    el('div', { class: 'actions' }, pick, el('a', { class: 'btn ghost', href: '#/map', text: '앱 지도', onclick: () => save(KIND, 'app') })),
+    file, status));
+}
+
+async function viewer(root) {
+  root.dataset.state = 'opening';
+  root.replaceChildren(el('p', { class: 'note fmap-wait', role: 'status', text: '지도를 여는 중이다' }));
+  let gl, pack;
+  try { [gl, pack] = await Promise.all([lib(), openPack()]); } catch { gl = null; }
+  if (!gl) { intake(root, { said: '지도 그리는 조각을 받지 못했다. 인터넷이 될 때 한 번 다시 연다.' }); return; }
+  if (!pack) { intake(root, { said: (await packState()) ? '넣어 둔 지도 파일을 읽지 못했다. 다시 넣는다.' : '' }); return; }
+  const { meta, piece, info } = pack;
+  save(KIND, 'pack');
+  pieceNow = piece;
+  const floors = floorsOf(meta);
+  const st = { lv: 0, gap: 1, g: 1, find: null };
+  const zOf = (lv) => { const f = floors.find((x) => x.lv === lv); return f ? liftOf(f, st.g) : 0; };
+
+  const mapBox = el('div', { class: 'fmap-map', role: 'group', 'aria-roledescription': '지도', 'aria-label': `층 지도. 공식 배치도, 받은 날 ${dayOf(info.got)}` });
+  const tags = el('div', { class: 'fmap-tags' });
+  const q = el('input', { class: 'fmap-q', type: 'search', placeholder: '회사 · 부스 번호', 'aria-label': '회사나 부스 번호로 찾기', autocomplete: 'off', enterkeyhint: 'search' });
+  const hits = el('div', { class: 'fmap-hits', hidden: true });
+  const segs = el('div', { class: 'segs fmap-floors', role: 'group', 'aria-label': '층 고르기' });
+  const gapBtn = el('button', { class: 'seg fmap-gap', type: 'button', text: '벌리기', 'aria-pressed': 'true', 'aria-label': '층 벌려 보기' });
+  const card = el('div', { class: 'fmap-card panel', hidden: true });
+  const drop = el('button', { class: 'btn ghost', type: 'button', text: '지도 파일 빼기' });
+  const more = el('details', { class: 'more fmap-more' },
+    el('summary', { text: `공식 배치도 · 받은 날 ${dayOf(info.got)}` }),
+    el('p', { class: 'note', text: `${info.credit || 'CES 공식 플로어플랜'} · © OpenStreetMap 기여자. 층 사이는 보기 쉽게 벌린 것이고 실제 높이가 아니다. 세로 기둥은 오르내리는 곳이고, 옅은 기둥은 짐작한 자리다.` }),
+    el('div', { class: 'actions' }, el('a', { class: 'btn ghost', href: '#/map', text: '앱 지도', onclick: () => save(KIND, 'app') }), drop));
+  root.replaceChildren(mapBox, tags, el('div', { class: 'fmap-top' }, q, hits, el('div', { class: 'fmap-bar' }, segs, gapBtn)), card, more);
+  drop.addEventListener('click', async () => { await dropPack().catch(() => {}); save(KIND, 'app'); if (root.fmap) { root.fmap.map.remove(); root.fmap = null; } intake(root, { said: '지도 파일을 뺐다.' }); });
+
+  // 지도 칸이 화면에 붙은 뒤에 만든다(크기를 알아야 한다).
+  for (let i = 0; i < 200 && !(root.isConnected && mapBox.clientWidth); i++) await new Promise((r) => requestAnimationFrame(r));
+  if (!root.isConnected) return;
+  const cam = (() => { try { return JSON.parse(sessionStorage.getItem('ces2027.fmapCam') || 'null'); } catch { return null; } })();
+  const start = cam || meta.pack?.start || { center: [-115.1518, 36.1325], zoom: 15.6 };
+  let map;
+  try {
+    map = new gl.Map({ container: mapBox, style: styleOf(meta), center: start.center, zoom: start.zoom, bearing: start.bearing ?? BEAR, pitch: start.pitch ?? PITCH, maxPitch: 72, maxZoom: 21, minZoom: 11, attributionControl: false,
+      localIdeographFontFamily: "'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif" });
+  } catch { intake(root, { said: '이 폰에서는 층 지도를 그리지 못한다. 앱 지도를 쓴다.' }); return; }
+  map.setCenterClampedToGround(false); // 위층의 부스로 갈 때 그 높이를 가운데에 둔다
+  root.fmap = { map };
+  const leave = setInterval(() => {
+    if (root.isConnected) return;
+    clearInterval(leave);
+    try { const c = map.getCenter(); sessionStorage.setItem('ces2027.fmapCam', JSON.stringify({ center: [c.lng, c.lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() })); } catch { /* 못 남겨도 된다 */ }
+    map.remove();
+  }, 700);
+
+  // 묶음의 작은 그림(화장실 · 에스컬레이터 표시 …)
+  const imgs = {};
+  await Promise.all(Object.entries(meta.imgs || {}).map(async ([id, o]) => { const d = piece(`ri/${id}`); if (!d) return; try { imgs[id] = { bmp: await createImageBitmap(new Blob([d], { type: 'image/png' })), o }; } catch { /* 그림 하나는 없어도 된다 */ } }));
+  const addImgs = () => { for (const [id, r] of Object.entries(imgs)) if (!map.hasImage(id)) { try { map.addImage(id, r.bmp, r.o); } catch { /* 이미 있다 */ } } };
+  map.on('styleimagemissing', (e) => { if (map.hasImage(e.id)) return; const r = imgs[e.id]; if (r) map.addImage(e.id, r.bmp, r.o); else map.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) }); });
+
+  // 높이가 있는 점을 화면 자리로(층 이름표 · 찾은 곳 표시)
+  let M = null;
+  const cap = { id: 'fm-cap', type: 'custom', renderingMode: '3d', onAdd() {}, render(_, args) { M = args?.defaultProjectionData?.mainMatrix || args?.modelViewProjectionMatrix || null; } };
+  const project = (lng, lat, alt) => {
+    if (!M) { const p = map.project([lng, lat]); return [p.x, p.y, 1]; }
+    const mc = gl.MercatorCoordinate.fromLngLat([lng, lat], alt || 0), v = [mc.x, mc.y, mc.z, 1], c = [0, 0, 0, 0];
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) c[i] += M[j * 4 + i] * v[j];
+    return [(c[0] / c[3] + 1) / 2 * tags.clientWidth, (1 - c[1] / c[3]) / 2 * tags.clientHeight, c[3]];
+  };
+
+  // 층 판의 네 귀: 가는 기둥을 세우고 층 이름표를 단다.
+  const plates = [];
+  const slabs = dataOf(meta, meta.sources.slabs);
+  for (const f of slabs?.features || []) {
+    const lv = Number(f.properties.featureLevel);
+    if (lv < 2 || !floors.some((x) => x.lv === lv)) continue;
+    for (const poly of f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates) {
+      const a = (-BEAR * Math.PI) / 180, kx = Math.cos((36.13 * Math.PI) / 180);
+      const uv = poly[0].map((p) => { const x = p[0] * kx, y = p[1]; return [x * Math.cos(a) + y * Math.sin(a), -x * Math.sin(a) + y * Math.cos(a), p]; });
+      const pick = (g) => uv.reduce((m, p) => (g(p) > g(m) ? p : m))[2];
+      const w = (Math.max(...uv.map((p) => p[0])) - Math.min(...uv.map((p) => p[0]))) * 110574;
+      if (w > 45) plates.push({ lv, w, at: [pick((p) => p[0] + p[1]), pick((p) => p[0] - p[1]), pick((p) => -p[0] + p[1]), pick((p) => -p[0] - p[1])] });
+    }
+  }
+  const sq = (c, r) => { const x = r / 89900, y = r / 110574; return [[[c[0] - x, c[1] - y], [c[0] + x, c[1] - y], [c[0] + x, c[1] + y], [c[0] - x, c[1] + y], [c[0] - x, c[1] - y]]]; };
+  const near = (a, b) => Math.hypot((a[0] - b[0]) * 89900, (a[1] - b[1]) * 110574);
+  const fc = (features) => ({ type: 'FeatureCollection', features });
+  const rises = (Array.isArray(meta.rises) ? meta.rises : []).filter((r) => Array.isArray(r) && floors.some((x) => x.lv === r[3]) && floors.some((x) => x.lv === r[4]));
+  const byLv = (key, add = 0) => ['match', ['get', key], ...floors.flatMap((f) => [f.lv, liftOf(f, st.g) + add]), 0];
+
+  let pins = [];
+  const place = () => {
+    for (const p of pins) {
+      const [x, y, w] = project(p.c[0], p.c[1], p.lv ? zOf(p.lv) + (p.up || 0) : 0);
+      const hide = !(w > 0) || (p.tag && map.getZoom() < 14.6);
+      p.el.hidden = hide;
+      if (!hide) p.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+    }
+  };
+  const buildTags = () => {
+    tags.replaceChildren(); pins = [];
+    const seen = Object.fromEntries(floors.map((f) => [f.lv, []]));
+    const tag = (lv, at) => {
+      if (!seen[lv] || seen[lv].some((p) => near(p, at) < 260)) return;
+      seen[lv].push(at);
+      const b = el('button', { class: `fmap-tag${st.lv && st.lv !== lv ? ' dim' : ''}`, type: 'button', text: `${lv}층`, onclick: () => setLv(st.lv === lv ? 0 : lv) });
+      tags.append(b); pins.push({ el: b, c: at, lv, tag: true });
+    };
+    if (st.gap && !st.lv) for (const p of [...plates].sort((a, b) => b.w - a.w)) { tag(p.lv, p.at[3]); tag(floors[0].lv, p.at[3]); }
+    if (st.find) { const b = el('div', { class: 'fmap-pin', text: st.find.n }); tags.append(b); pins.push({ el: b, c: st.find.c, lv: st.find.lv, up: 5 }); }
+    place();
+  };
+  const paint = () => {
+    for (const f of floors) {
+      const z = liftOf(f, st.g), on = !st.lv || st.lv === f.lv;
+      if (f.i > 0) {
+        if (map.getLayer(`slab${f.lv}`)) { map.setPaintProperty(`slab${f.lv}`, 'fill-extrusion-base', z - 0.8); map.setPaintProperty(`slab${f.lv}`, 'fill-extrusion-height', z); map.setPaintProperty(`slab${f.lv}`, 'fill-extrusion-opacity', 0.88); map.setLayoutProperty(`slab${f.lv}`, 'visibility', on ? 'visible' : 'none'); }
+        map.setPaintProperty(`x-b${f.lv}`, 'fill-extrusion-base', z); map.setPaintProperty(`x-b${f.lv}`, 'fill-extrusion-height', z + 4);
+      }
+      map.setLayoutProperty(`x-b${f.lv}`, 'visibility', on ? 'visible' : 'none');
+    }
+    const ground = !st.lv || st.lv === floors[0].lv;
+    for (const id of ['icon_Points', 'label_Points', 'boothLabel_Points']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', ground ? 'visible' : 'none');
+    const stack = !st.lv && st.g > 0.05;
+    map.setLayoutProperty('fm-posts', 'visibility', stack ? 'visible' : 'none');
+    map.setPaintProperty('fm-posts', 'fill-extrusion-height', byLv('lv'));
+    for (const id of ['fm-rises', 'fm-rises-guess']) {
+      map.setLayoutProperty(id, 'visibility', st.lv ? 'none' : 'visible');
+      map.setPaintProperty(id, 'fill-extrusion-base', byLv('a'));
+      map.setPaintProperty(id, 'fill-extrusion-height', byLv('b', 5));
+    }
+    root.dataset.lv = String(st.lv); root.dataset.gap = st.gap ? '1' : '0';
+    root.dataset.z = floors.map((f) => Math.round(liftOf(f, st.g))).join(',');
+  };
+  let anim = 0;
+  const glide = (to) => {
+    cancelAnimationFrame(anim);
+    const from = st.g, t0 = performance.now(), ms = still() ? 0 : 450;
+    if (st.lv) fly({ elev: liftOf(floors.find((f) => f.lv === st.lv), to) });
+    const step = (now) => { const k = ms ? Math.min(1, (now - t0) / ms) : 1; st.g = from + (to - from) * (1 - (1 - k) ** 3); paint(); place(); if (k < 1) anim = requestAnimationFrame(step); else buildTags(); };
+    anim = requestAnimationFrame(step);
+  };
+  // 보는 가운데를 층의 높이에 맞춰 옮긴다(위층을 고르면 그 층이 화면 가운데에 온다). 엔진의 움직임은 높이를 같이 옮기지 못해 여기서 한 장씩 옮긴다.
+  let camAnim = 0;
+  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const fly = ({ center, zoom, elev }) => {
+    cancelAnimationFrame(camAnim);
+    const c0 = map.getCenter(), z0 = map.getZoom(), e0 = map.getCenterElevation(), t0 = performance.now(), ms = still() ? 0 : 700;
+    const to = center || [c0.lng, c0.lat], z1 = zoom ?? z0;
+    const step = (now) => {
+      const k = ms ? Math.min(1, (now - t0) / ms) : 1, e = 1 - (1 - k) ** 3;
+      map.jumpTo({ center: [c0.lng + (to[0] - c0.lng) * e, c0.lat + (to[1] - c0.lat) * e], zoom: z0 + (z1 - z0) * e, elevation: e0 + (elev - e0) * e });
+      if (k < 1) camAnim = requestAnimationFrame(step);
+    };
+    camAnim = requestAnimationFrame(step);
+  };
+  function setLv(lv) { st.lv = lv; fly({ elev: lv ? liftOf(floors.find((f) => f.lv === lv), st.gap) : 0 }); for (const b of segs.children) b.setAttribute('aria-pressed', String(Number(b.dataset.lv) === lv)); paint(); buildTags(); }
+  segs.append(el('button', { class: 'seg', type: 'button', text: '모두', 'data-lv': '0', 'aria-pressed': 'true', onclick: () => setLv(0) }),
+    ...floors.map((f) => el('button', { class: 'seg', type: 'button', text: `${f.lv}층`, 'data-lv': String(f.lv), 'aria-pressed': 'false', onclick: () => setLv(f.lv) })));
+  gapBtn.addEventListener('click', () => { st.gap = st.gap ? 0 : 1; gapBtn.setAttribute('aria-pressed', String(!!st.gap)); glide(st.gap); });
+
+  // 누른 곳 · 찾은 곳의 카드
+  const levelKo = (lv) => (lv ? `${lv}층` : '');
+  const showCard = (title, lines) => {
+    card.replaceChildren(el('button', { class: 'icon-btn fmap-close', type: 'button', 'aria-label': '닫기', onclick: () => { card.hidden = true; st.find = null; buildTags(); if (!st.lv) fly({ elev: 0 }); } }, cross()),
+      el('h2', { text: title }), ...lines.filter(Boolean).map((t) => el('p', { class: 'note', text: t })));
+    card.hidden = false;
+  };
+  const hallOf = (row) => String(meta.viewNames?.[row[2]] || '').split(', ').slice(0, 3).join(', ');
+  const goRow = (row) => {
+    const lv = Number(meta.viewLevel?.[row[2]]) || floors[0].lv;
+    st.find = { n: String(row[1]), c: [row[3], row[4]], lv: floors.some((f) => f.lv === lv) ? lv : floors[0].lv };
+    if (st.lv && st.lv !== st.find.lv) setLv(st.find.lv); else buildTags();
+    fly({ center: st.find.c, elev: zOf(st.find.lv), zoom: Math.max(map.getZoom(), 17.6) });
+    showCard(row[0], [`${hallOf(row)} · 부스 ${row[1]}`]);
+  };
+  map.on('click', (e) => {
+    const ids = [...floors].reverse().map((f) => `x-b${f.lv}`).concat('ko-pts').filter((id) => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none');
+    const f = map.queryRenderedFeatures(e.point, { layers: ids })[0];
+    if (!f) return;
+    const p = f.properties;
+    if (f.layer.id === 'ko-pts') { showCard(String(p.name || ''), [String(p.description || '')]); return; }
+    const code = String(p.booth || p.id || '');
+    const row = (meta.search || []).find((r) => String(r[1]) === code && (!p.exhname || r[0] === p.exhname));
+    showCard(String(p.exhname || `부스 ${code}`), [row ? `${hallOf(row)} · 부스 ${code}` : `${levelKo(Number(p.featureLevel))} · 부스 ${code}`]);
+  });
+  q.addEventListener('input', () => {
+    const s = q.value.trim().toLowerCase();
+    hits.replaceChildren();
+    const found = s.length < 2 ? [] : (meta.search || []).filter((r) => String(r[0]).toLowerCase().includes(s) || String(r[1]).toLowerCase() === s).slice(0, 30);
+    for (const r of found) hits.append(el('button', { class: 'fmap-hit', type: 'button', onclick: () => { hits.hidden = true; q.blur(); goRow(r); } }, el('b', { text: r[0] }), el('span', { class: 'note', text: `부스 ${r[1]} · ${levelKo(Number(meta.viewLevel?.[r[2]]))}` })));
+    hits.hidden = !found.length;
+  });
+
+  const ready = () => {
+    addImgs();
+    const before = floors[1] && map.getLayer(`slab${floors[1].lv}`) ? `slab${floors[1].lv}` : undefined;
+    map.addSource('fm-posts', { type: 'geojson', data: fc(plates.flatMap((p) => p.at.map((c) => ({ type: 'Feature', properties: { lv: p.lv }, geometry: { type: 'Polygon', coordinates: sq(c, 0.7) } })))) });
+    map.addLayer({ id: 'fm-posts', type: 'fill-extrusion', source: 'fm-posts', paint: { 'fill-extrusion-color': T.link, 'fill-extrusion-base': 0, 'fill-extrusion-height': 0 } }, before);
+    map.addSource('fm-rises', { type: 'geojson', data: fc(rises.map((r) => ({ type: 'Feature', properties: { kind: r[0], a: Math.min(r[3], r[4]), b: Math.max(r[3], r[4]), guess: r[5] ? 1 : 0 }, geometry: { type: 'Polygon', coordinates: sq([r[1], r[2]], 2.2) } }))) });
+    map.addLayer({ id: 'fm-rises', type: 'fill-extrusion', source: 'fm-rises', filter: ['==', ['get', 'guess'], 0], paint: { 'fill-extrusion-color': T.accent, 'fill-extrusion-base': 0, 'fill-extrusion-height': 0 } });
+    map.addLayer({ id: 'fm-rises-guess', type: 'fill-extrusion', source: 'fm-rises', filter: ['==', ['get', 'guess'], 1], paint: { 'fill-extrusion-color': T.accent, 'fill-extrusion-base': 0, 'fill-extrusion-height': 0, 'fill-extrusion-opacity': 0.45 } });
+    map.addLayer(cap);
+    map.on('render', place);
+    paint(); buildTags();
+    root.dataset.state = 'ready';
+  };
+  if (map.isStyleLoaded()) ready(); else map.once('load', ready);
+}
+
+export async function render() {
+  const root = el('section', { class: 'fmap', 'aria-label': '층 지도' });
+  if (await packState()) viewer(root); else intake(root);
+  return root;
+}

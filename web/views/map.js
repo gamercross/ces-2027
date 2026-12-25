@@ -2810,6 +2810,8 @@ export async function render({ rest = [] } = {}) {
       el('div', { class: 'segs', role: 'group', 'aria-label': '부스 점 칠하기' }, colorButtons),
       legendBox,
       finePointer ? null : zoomRow,
+      // 층 지도(#/floormap): 폰에 넣은 지도 묶음으로 층을 벌려 본다. 안 넣은 폰에서는 넣는 곳이 열린다.
+      el('a', { class: 'btn ghost floormap-link', href: '#/floormap', text: '층 지도' }),
       // 다니는 길의 세 꼴(지하 · 땅 위 · 고가): 지도의 줄과 같은 꼴로 그린 본보기
       el('p', { class: 'note way-key' }, ['under', 'ground', 'high'].map((k) => el('span', { class: 'swatch', 'data-way': k }, waySample(svg, k, T), `${WAYS[k].ko} (${WAYS[k].who})`))),
       el('p', { class: 'note' }, tie(plan ? `부스 · 벽 · 화장실 자리: 이 폰에 넣은 정식 배치도 · 받은 날 ${planDay} (${plan.credit}). 붉은 테두리는 명함 넣는 부스.` : `부스 자리는 짐작이다 (${places.edition}판, 정식 배치도 전). 붉은 테두리는 명함 넣는 부스.`)),
