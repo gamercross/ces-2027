@@ -7,11 +7,11 @@
 import { cross, el } from '../dom.js';
 import { load, save } from '../store.js';
 import { T } from '../tokens.js';
-import { dropPack, openPack, packState, putPack } from '../mappack.js';
+import { KIND, dropPack, openPack, packState, putPack, shipped, takeShipped } from '../mappack.js';
 
 const LIB = 'vendor/maplibre/maplibre-gl-csp.js';
 const WORKER = 'vendor/maplibre/maplibre-gl-csp-worker.js';
-export const KIND = 'mapKind.v1'; // 'pack' = 지도 탭의 지도는 층 지도 · 'app' = 앱 지도
+export { KIND };
 const GAP = 120; // 벌렸을 때 층 사이(미터). 실제 높이가 아니다.
 const BEAR = -15, PITCH = 58;
 const dayOf = (got) => (got ? `${Number(got.slice(5, 7))}/${Number(got.slice(8, 10))}` : '모름');
@@ -68,27 +68,37 @@ export function floorsOf(meta) {
 // 층의 바닥 높이: g가 0이면 실제 높이, 1이면 벌린 높이.
 export const liftOf = (f, g) => f.real + (f.i * GAP - f.real) * g;
 
-function intake(root, { said = '' } = {}) {
+// 넣는 곳. ship(이 배포에 실린 묶음)이 있으면 「지도 받기」가 먼저 온다. 받기를 시작하는 함수를 돌려준다(없으면 null).
+function intake(root, { said = '', ship = null } = {}) {
   const status = el('p', { class: 'note', role: 'status', text: said });
   const file = el('input', { type: 'file', accept: '.html,.htm,.gz,text/html,application/gzip', class: 'file-hidden', tabindex: '-1', 'aria-label': '지도 파일 고르기' });
-  const pick = el('button', { class: 'btn', type: 'button', text: '지도 파일 고르기', onclick: () => file.click() });
+  const pick = el('button', { class: ship ? 'btn ghost' : 'btn', type: 'button', text: '지도 파일 고르기', onclick: () => file.click() });
+  const mb = (n) => Math.max(1, Math.round(n / 1e6));
+  const get = ship ? el('button', { class: 'btn fmap-get', type: 'button', text: `지도 받기 (${mb(ship.bytes)}MB)` }) : null;
+  const busy = (on) => { pick.disabled = on; if (get) get.disabled = on; root.dataset.state = on ? 'busy' : 'empty'; };
+  const done = (res) => { if (!res.ok) { busy(false); status.textContent = res.error; return; } viewer(root); };
   file.addEventListener('change', async () => {
     const f = file.files?.[0];
     file.value = '';
     if (!f) return;
-    pick.disabled = true;
+    busy(true);
     status.textContent = '넣는 중이다. 30초쯤 걸린다.';
-    const res = await putPack(f);
-    pick.disabled = false;
-    if (!res.ok) { status.textContent = res.error; return; }
-    viewer(root);
+    done(await putPack(f));
   });
+  const take = get ? async () => {
+    if (root.dataset.state === 'busy') return;
+    busy(true);
+    status.textContent = '지도를 받는 중이다';
+    done(await takeShipped(ship, (got) => { status.textContent = `지도를 받는 중이다 · ${mb(got)} / ${mb(ship.bytes)}MB`; }));
+  } : null;
+  if (get) get.addEventListener('click', take);
   root.dataset.state = 'empty';
   root.replaceChildren(el('div', { class: 'fmap-empty stack' },
     el('h1', { text: '층 지도' }),
-    el('p', { class: 'note', text: '지도 파일을 한 번 넣으면 층마다의 부스를 인터넷 없이 본다. 파일은 이 폰에만 남는다.' }),
-    el('div', { class: 'actions' }, pick, el('a', { class: 'btn ghost', href: '#/map', text: '앱 지도', onclick: () => save(KIND, 'app') })),
+    el('p', { class: 'note', text: ship ? '지도를 한 번 받으면 층마다의 부스를 인터넷 없이 본다. 받은 것은 이 폰에만 남는다.' : '지도 파일을 한 번 넣으면 층마다의 부스를 인터넷 없이 본다. 파일은 이 폰에만 남는다.' }),
+    el('div', { class: 'actions' }, get, pick, el('a', { class: 'btn ghost', href: '#/map', text: '앱 지도', onclick: () => save(KIND, 'app') })),
     file, status));
+  return take;
 }
 
 async function viewer(root) {
@@ -297,6 +307,13 @@ async function viewer(root) {
 
 export async function render() {
   const root = el('section', { class: 'fmap', 'aria-label': '층 지도' });
-  if (await packState()) viewer(root); else intake(root);
+  if (await packState()) { viewer(root); return root; }
+  intake(root);
+  // 이 배포에 지도가 실려 있으면 파일을 고르지 않고 받는다. 「앱 지도」를 고른 폰(지도 파일을 뺀 폰)에서는 단추만 보이고 저절로 받지 않는다.
+  shipped().then((ship) => {
+    if (!ship || root.dataset.state !== 'empty') return;
+    const take = intake(root, { ship });
+    if (load(KIND, '') !== 'app') take();
+  });
   return root;
 }

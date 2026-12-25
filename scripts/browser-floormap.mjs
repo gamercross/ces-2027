@@ -8,9 +8,12 @@
 //   7. 지도 HTML 파일로 넣어도 같다. 파일 안의 코드는 돌리지 않는다.
 //   8. 넣은 뒤 지도(#/map)는 층 지도다. 「앱 지도」를 누르면 앱 지도로 가고 그대로 남는다.
 //   9. 인터넷을 끊고 다시 열어도 열린다. 밖으로 나가는 요청이 없다. 빼면 처음으로 돌아간다. 360px에서 위 줄이 넘치지 않는다.
+//  10. 배포에 묶음이 실려 있으면(map-pack.json) 파일을 고르지 않아도 지도(#/map)가 바로 층 지도로 열리고, 끊고 다시 열어도 열린다. 안 실린 배포는 앱 지도 그대로다.
 // 지도 묶음은 지어낸 것이다(scripts/fake-mappack.mjs).
 // 쓰는 법: node scripts/browser-floormap.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]
 
+import { rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { run } from './lib-browser.mjs';
 import { fakePack, NAMES } from './fake-mappack.mjs';
 
@@ -146,4 +149,55 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   const fit = await p2.evaluate(() => { const bar = document.querySelector('.fmap-bar').getBoundingClientRect(), q = document.querySelector('.fmap-q').getBoundingClientRect(); const taps = [...document.querySelectorAll('.fmap-bar .seg')].map((b) => b.getBoundingClientRect()); return { over: Math.max(bar.right, q.right) > innerWidth || bar.left < 0, small: taps.filter((r) => r.height < 44 || r.width < 44).length, scroll: document.querySelector('.fmap-floors').scrollWidth - document.querySelector('.fmap-floors').clientWidth }; });
   check(!fit.over && fit.small === 0 && fit.scroll <= 1, `360px: 찾기 칸과 층 단추가 화면 안에 있고 단추는 44px보다 작지 않다 (작은 것 ${fit.small} · 밀림 ${fit.scroll})`);
   await t.shot(p2, 'floormap-360');
+
+  // 10. 배포에 실린 묶음
+  const kind = (pg) => pg.evaluate(() => [localStorage.getItem('ces2027.mapKind.v1'), localStorage.getItem('ces2027.mapShipAsked.v1')]);
+  const a = await t.phone({ width: 390, height: 844, hasTouch: true });
+  await cold(a.page, '#/find');
+  await until(a.page, async () => (await kind(a.page))[1] !== null, 6000);
+  const plain = await kind(a.page);
+  await cold(a.page, '#/map');
+  await a.page.locator('.map-frame .map, .map-frame canvas').first().waitFor();
+  check(plain[0] === null && plain[1] !== null && (await a.page.evaluate(() => location.hash)) === '#/map', '묶음이 안 실린 배포: 지도는 앱 지도 그대로이고, 물은 날을 적어 하루에 한 번만 묻는다');
+  await a.context.close();
+  const files = [join(t.dist, 'map-pack.json'), join(t.dist, 'map-pack.gz')];
+  try {
+    await writeFile(files[1], pack.gz);
+    await writeFile(files[0], JSON.stringify({ v: 1, file: 'map-pack.gz', bytes: pack.gz.length }));
+    const b = await t.phone({ width: 390, height: 844, hasTouch: true });
+    const before = t.outside.length;
+    await cold(b.page, '#/find');
+    const turnedOn = await until(b.page, async () => (await kind(b.page))[0] === '"pack"', 6000);
+    await cold(b.page, '#/map');
+    await b.page.locator('.fmap').waitFor();
+    const opened = await ready(b.page);
+    await settled(b.page);
+    const drawn = opened && await map(b.page, (m) => [1, 2, 4].map((lv) => new Set(m.queryRenderedFeatures({ layers: [`x-b${lv}`] }).map((f) => f.properties.id)).size).join());
+    check(turnedOn && opened && (await b.page.evaluate(() => location.hash)) === '#/floormap' && drawn === rules.drawn && (await kept(b.page)) === 2 && t.outside.length === before,
+      `묶음이 실린 배포: 파일을 고르지 않아도 지도가 층 지도로 열리고 폰에 남는다. 밖으로 나가는 요청은 없다 (${drawn})`);
+    await until(b.page, () => b.page.evaluate(async () => !!(await navigator.serviceWorker?.getRegistration())?.active));
+    await until(b.page, () => b.page.evaluate(async () => (await caches.keys()).some((k) => k.startsWith('ces2027-'))));
+    await b.page.waitForTimeout(2500);
+    t.net.up = false;
+    await cold(b.page, '#/map').catch(() => {});
+    const off = (await ready(b.page)) && (await b.page.evaluate(() => location.hash)) === '#/floormap';
+    t.net.up = true;
+    check(off, '받아 둔 뒤에는 인터넷을 끊고 열어도 지도가 층 지도로 열린다');
+    // 뺀 폰: 저절로 다시 받지 않고 「지도 받기」 단추가 보인다.
+    await cold(b.page, '#/floormap');
+    await ready(b.page);
+    await b.page.locator('.fmap-more summary').click();
+    await b.page.locator('.fmap-more button').click();
+    await until(b.page, async () => (await state(b.page)).state === 'empty');
+    await cold(b.page, '#/floormap');
+    await b.page.locator('.fmap-get').waitFor();
+    await b.page.waitForTimeout(800);
+    const held = (await state(b.page)).state === 'empty' && (await kept(b.page)) === 0;
+    await b.page.locator('.fmap-get').click();
+    check(held && (await ready(b.page)), '지도를 뺀 폰에서는 저절로 다시 받지 않고, 「지도 받기」를 누르면 받는다');
+    await t.shot(b.page, 'floormap-shipped');
+    await b.context.close();
+  } finally {
+    for (const f of files) await rm(f, { force: true });
+  }
 });
