@@ -36,16 +36,11 @@ await run({ title: 'draft', timeout: 15000 }, async (t) => {
     await p.page.waitForTimeout(500);
     return p;
   };
-  // 새 판이 올라오고 켜 둔 앱의 10분 물음이 온다. 다 받고 화면이 알 때까지 기다린다.
+  // 새 판이 올라오고 켜 둔 앱의 10분 물음이 온다. 앱이 새 판을 알 때까지 기다린다(모르는 채로 재면 띠가 없는 것이 당연하다).
   const arrive = async (page) => {
     fresh = true;
     await page.clock.fastForward('11:00');
-    await page.waitForFunction(async (v) => {
-      const worker = (await navigator.serviceWorker.getRegistration())?.active;
-      if (!worker) return false;
-      const s = await new Promise((ok) => { const pipe = new MessageChannel(); pipe.port1.onmessage = (ev) => ok(ev.data); worker.postMessage({ ces: 'state' }, [pipe.port2]); });
-      return s.latest === v;
-    }, next.version, { timeout: 20000 });
+    await page.waitForFunction(async (v) => { const { offline } = await import(`${location.origin}/offline.js`); return offline.band && offline.latest === v; }, next.version, { timeout: 30000 });
     await page.waitForTimeout(700);
   };
 
