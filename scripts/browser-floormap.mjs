@@ -127,6 +127,22 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   const hold = await tap('1090');
   const old = await tap('1091');
   const paint = await map(page, (m) => JSON.stringify(m.getPaintProperty('x-b1', 'fill-extrusion-color')));
+  // 6-다. 위층 바닥판에 가린 아래층 부스는 눌리지 않는다. 1층만 보면 눌린다.
+  await page.locator('.fmap-close').click();
+  const over = async () => { // 1층 넷째 칸(위에 2 · 4층 바닥판만 있고 부스는 없다)을 바로 위에서 내려다보고 한가운데를 누른다
+    const at = await map(page, (m) => { const f = m.getSource('booths').serialize().data.features.find((x) => x.properties.id === '1004'); const r = f.geometry.coordinates[0]; m.jumpTo({ center: [(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2], zoom: 18.5, pitch: 0, bearing: 0, elevation: 0 }); const b = m.getCanvas().getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
+    await settled(page);
+    await page.mouse.click(at[0], at[1]);
+    await page.waitForTimeout(300);
+    return page.evaluate(() => { const c = document.querySelector('.fmap-card'); return c.hidden ? '' : c.querySelector('h2')?.textContent || '?'; });
+  };
+  const through = await over();
+  await page.locator('.fmap-floors .seg[data-lv="1"]').click();
+  await settled(page);
+  const alone = await over();
+  check(through === '' && alone === NAMES[1][3], `위층 바닥판에 가린 아래층 부스는 눌리지 않고(${through || '안 눌림'}), 1층만 보면 눌린다(${alone})`);
+  await page.locator('.fmap-floors .seg[data-lv="0"]').click();
+  await settled(page);
   check(hold.title === '부스 1090' && hold.notes.join('|') === '1층 · 부스 1090 · 배정 전' && !hold.desc && old.title === 'Old List Co' && old.notes.join('|') === '1층 · 부스 1091 · 짐작 (11/30 목록)' && /^\["case",\["==",\["coalesce",\["get","exhname"\],""\],""\],/.test(paint),
     `이름 없는 칸을 누르면 「배정 전」, 옛 목록에만 이름이 있는 칸은 그 이름과 「짐작」이 뜨고, 빈 칸은 옅은 색으로 그린다 (${hold.notes[0]} / ${old.notes[0]})`);
   await page.locator('.fmap-close').click();
