@@ -114,7 +114,7 @@ function list(go) {
   let photos = null;
   const got = el('p', { class: 'note', role: 'status' });
   const take = el('button', { class: 'btn ghost', type: 'button', text: '파일로 받기', disabled: true });
-  const contacts = el('p', { class: 'note', id: 'record-contacts', text: '만난 사람의 연락처도 든다. 남에게 건넬 때 조심한다.' });
+  const contacts = el('p', { class: 'note', id: 'record-contacts' });
   const nothing = el('p', { class: 'note', text: '남긴 것이 생기면 받을 수 있다.' });
   const about = el('p', { class: 'note', text: '사진과 동선까지 파일 하나에 담는다(녹음은 빼고). 날마다 받아 둔다.' });
   const paintTake = () => {
@@ -123,7 +123,9 @@ function list(go) {
     take.disabled = !photos || !any;
     nothing.hidden = !!any;
     about.hidden = !any; // 받을 것이 없을 때는 한 줄만
-    contacts.hidden = !more.people;
+    const names = [more.people && '만난 사람의 연락처', more.stopsPeople && '같이 다니는 사람의 이름'].filter(Boolean);
+    contacts.textContent = `${names.join('와 ')}도 든다. 남에게 건넬 때 조심한다.`;
+    contacts.hidden = !names.length;
   };
   const readPhotos = () => { const mine = all; photosFor(mine).catch(() => ({})).then((p) => { if (mine === all) { photos = p; paintTake(); } }); };
   readPhotos();
@@ -137,7 +139,7 @@ function list(go) {
     const how = await handFile(fileName(getProfile()), JSON.stringify(payload, null, 2));
     if (how === 'cancel') { got.textContent = '받지 않았다. 기록은 폰에 그대로 있다.'; return; }
     const lost = entries.filter((e) => e.photo && !photos[e.id]).length;
-    got.textContent = `기록 ${entries.length}개 · 하루 한 줄 ${Object.keys(future).length}개${extrasText(more)}를 파일 하나로 ${how === 'shared' ? '건넸다.' : '내려받는다. 파일이 생겼는지 "파일" 앱이나 다운로드에서 확인한다.'}${lost ? ` 사진 ${lost}장은 이 폰에서 꺼내지 못해 빠졌다.` : ''}`;
+    got.textContent = `기록 ${entries.length}개 · 하루 한 줄 ${Object.keys(future).length}개${extrasText(more)}. 모두 파일 하나로 ${how === 'shared' ? '건넸다.' : '내려받는다. 파일이 생겼는지 "파일" 앱이나 다운로드에서 확인한다.'}${lost ? ` 사진 ${lost}장은 이 폰에서 꺼내지 못해 빠졌다.` : ''}`;
   });
 
   // 칸의 글을 칸이 맡은 날의 줄로 폰에 적는다.
@@ -145,6 +147,7 @@ function list(go) {
     const future = getFuture();
     if (mine.value.trim()) future[day] = mine.value; else delete future[day];
     unsaved = !setFuture(future);
+    mine.toggleAttribute('data-unsaved', unsaved); // 못 남긴 글이 있는 동안 새 판 띠를 숨긴다(app.js)
     return !unsaved;
   };
   // 머리와 알림: 칸이 맡은 날이 오늘이 아니면 머리에 그 날짜를 적는다.
@@ -367,9 +370,15 @@ function form(entry, done) {
       return;
     }
     if (!setDiary(getDiary().filter((x) => x.id !== entry.id))) return fail(whyNotSaved());
-    if (entry.photo) await dropPhoto(entry.id).catch(() => {});
-    if (entry.audio) await import('../audio-store.js').then(({ dropAudio }) => dropAudio(entry.id)).catch(() => {});
-    done('기록을 지웠다.');
+    lock(true); // 사진 칸이 대답하지 않으면 몇 초 걸린다. 그 사이 또 눌리지 않게
+    quit.disabled = true; // 끝나는 순간과 겹치면 두 번 뒤로 간다
+    const stuck = (await Promise.all([
+      entry.photo && dropPhoto(entry.id).then(() => '', () => '사진'),
+      entry.audio && import('../audio-store.js').then(({ dropAudio }) => dropAudio(entry.id)).then(() => '', () => '녹음'),
+    ])).filter(Boolean);
+    const said = stuck.length ? `기록은 지웠다. ${stuck.join(' · ')}은 지우지 못해 이 폰에 남아 있다.` : '기록을 지웠다.';
+    // 그 사이 다른 화면으로 갔으면 그 화면을 뒤로 넘기지 않는다.
+    if (node.isConnected) done(said); else tellList(said);
   });
 
   // 머리의 날짜는 저장될 날짜다: 새 기록은 남기는 날로 저장되니, 쓰는 중에 날이 바뀌면 머리만 새 날로 다시 적는다.
@@ -377,6 +386,7 @@ function form(entry, done) {
   const paintWhen = () => { when.textContent = `${entry?.date || today()} · 이 폰에만 남는다`; };
   paintWhen();
 
+  const quit = el('button', { class: 'btn ghost', type: 'button', text: '그만두기', onclick: () => { if (!entry) setDraft(null); done(); } });
   const node = el('form', { class: 'panel form diary-form', novalidate: true },
     el('h1', { text: entry ? '기록 고치기' : '기록 쓰기' }),
     when,
@@ -386,7 +396,7 @@ function form(entry, done) {
     error,
     el('div', { class: 'dock' },
       submit,
-      el('button', { class: 'btn ghost', type: 'button', text: '그만두기', onclick: () => { if (!entry) setDraft(null); done(); } })),
+      quit),
     del);
 
   node.addEventListener('submit', async (ev) => {
