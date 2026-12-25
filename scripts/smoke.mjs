@@ -2336,7 +2336,7 @@ if (await exists('data/meta.json')) {
       && /getInfo\(\)/.test(prepViewS) && /prep-src/.test(prepViewS),
       `가기 전 준비(기본 일정): 공개판의 일정은 CES 공식 날짜(data/info.json, ${info.show.from} ~ ${info.show.to}) ${official.length}날뿐이고 남은 날 셈도 그 날짜와 같다. 확인한 날짜와 출처 줄을 같이 보인다`);
     // 공개판 코드에 개인 일정이 박혀 있지 않다: 공항 · 편명 · 숙소 · 여권 번호 꼴의 낱말이 준비 쪽 코드에 없다.
-    check(!/인천공항|청사|카운터|KE ?\d{3}|Luxor|Sonesta|Residence Inn|ESTA 승인|[A-Z]\d{8}/.test(prepS + prepViewS),
+    check(!/공항|청사|터미널|카운터|탑승|편명|(?<![A-Za-z])[A-Z]{2} ?\d{3}(?!\d)|호텔|Hotel|Inn\b|Suites|숙소|체크인|로비|ESTA 승인|[A-Z]\d{8}/.test(prepS + prepViewS),
       '가기 전 준비(공개판): 모이는 곳 · 편명 · 숙소 같은 개인 일정은 코드에 없다(폰에서 내 목록으로 넣는다)');
   }
 }
