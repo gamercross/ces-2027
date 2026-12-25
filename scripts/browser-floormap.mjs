@@ -158,6 +158,12 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   await settled(page);
   const atLv = await map(page, (m) => Math.round(m.getCenterElevation()));
   check(atCard && (await page.evaluate(() => location.hash)).startsWith('#/floormap/at/x40') && atLv === 240, `회사를 골라 지도로 오면 층 지도에서 그 부스가 열린다 (높이 ${atLv})`);
+  // 묶음에 그 회사 이름의 칸이 없어도 부스 번호가 있으면 그 칸이 열린다(여럿이 함께 쓰는 관)
+  await cold(page, `#/map/at/no-such-company/${encodeURIComponent('LVCC_N|1001')}`);
+  await page.locator('.fmap').waitFor({ state: 'attached' });
+  await ready(page);
+  const byCode = await until(page, () => page.evaluate((n) => { const c = document.querySelector('.fmap-card'); return !!c && !c.hidden && c.textContent.includes(n) && c.textContent.includes('1001'); }, NAMES[1][0]));
+  check(byCode && (await page.evaluate(() => location.hash)).startsWith('#/floormap/at/no-such-company'), '묶음에 그 회사 이름의 칸이 없으면 부스 번호가 같은 칸이 열린다');
   // 층 지도에 없는 회사 · 날의 동선은 앱 지도가 받는다
   await cold(page, '#/map/at/no-such-company');
   await page.locator('.map-frame .map, .map-frame canvas').first().waitFor();

@@ -4,7 +4,7 @@
 // 층 사이는 보기 쉽게 벌린 것이고 실제 높이가 아니다. 오르내리는 자리(에스컬레이터 · 승강기)는 세로 기둥으로 잇고, 짐작한 자리는 옅게 그린다.
 // 동선 · 사람 이름은 그리지 않는다(묶음에 들어 있어도 읽지 않는다).
 
-import { getCategories } from '../data.js';
+import { getCategories, getExhibitors } from '../data.js';
 import { cross, el } from '../dom.js';
 import { save } from '../store.js';
 import { T } from '../tokens.js';
@@ -51,6 +51,8 @@ export function cardOf(meta, p, where, ko = {}) {
   const code = String(p.booth || p.id || '');
   const at = `${where} · 부스 ${code}`;
   const name = String(p.exhname || '');
+  // 앱의 회사 목록에서 골라 왔는데 칸의 이름은 다른 곳일 때(여럿이 함께 쓰는 관): 고른 회사를 제목에, 칸의 이름과 목록을 받은 날을 아래에 둔다.
+  if (p.guest) return { title: String(p.guest.name), lines: [at, [name, p.guest.day ? `${p.guest.day} 목록` : ''].filter(Boolean).join(' · ')].filter(Boolean), desc: '' };
   if (!name) {
     const day = /^\d{4}-(\d\d)-(\d\d)/.exec(String(meta.pack?.listed || ''));
     return p.listed ? { title: String(p.listed), lines: [`${at} · 짐작${day ? ` (${Number(day[1])}/${Number(day[2])} 목록)` : ''}`], desc: '' } : { title: `부스 ${code}`, lines: [`${at} · 배정 전`], desc: '' };
@@ -60,10 +62,12 @@ export function cardOf(meta, p, where, ko = {}) {
   return { title: name, lines: [at, cats].filter(Boolean), desc: String(e.desc || '') };
 }
 
-// 회사 id(와 부스 번호)로 찾기 줄을 고른다. 부스 번호가 맞는 줄이 먼저이고, 없으면 그 회사의 첫 줄. 이 지도에 없으면 null.
+// 회사 id(와 부스 번호)로 찾기 줄을 고른다. 그 회사의 줄 가운데 부스 번호가 맞는 줄이 먼저이고, 없으면 그 회사의 첫 줄.
+// 그 회사의 줄이 없으면 부스 번호가 같은 줄(다른 이름의 칸: 여럿이 함께 쓰는 관)을 준다. 이 지도에 없으면 null.
 export function rowOf(meta, { id, code = '' }) {
-  const rows = (meta.search || []).filter((r) => r[5] === id);
-  return rows.find((r) => String(r[1]) === code) || rows[0] || null;
+  const all = meta.search || [];
+  const rows = id ? all.filter((r) => r[5] === id) : [];
+  return rows.find((r) => String(r[1]) === code) || rows[0] || (code && all.find((r) => String(r[1]) === code)) || null;
 }
 
 // 묶음의 그림 규칙을 이 화면의 것으로 다듬는다: 동선 층(stops · route)은 빼고, 동선에 든 부스를 빼던 거름도 걷는다(모든 부스를 같은 꼴로). 장소 이름표는 누를 때만.
@@ -134,7 +138,17 @@ async function viewer(root, { at = null, miss = () => {}, giveUp = () => {} } = 
   if (!pack) { intake(root, { said: (await packState()) ? '넣어 둔 지도 파일을 읽지 못했다. 다시 넣는다.' : '' }); return; }
   const { meta, piece, info } = pack;
   // 회사를 골라 지도로 온 길(#/floormap/at/…): 이 지도에 그 회사의 칸이 없으면(호텔 방 등) 그리지 않고 넘긴다.
-  const atRow = at ? rowOf(meta, at) : null;
+  let atRow = at ? rowOf(meta, at) : null;
+  let guest = null;
+  if (at && atRow?.[5] !== at.id) {
+    // 묶음에 그 회사 이름의 칸이 없다: 여럿이 함께 쓰는 관 안일 수 있다. 앱의 회사 목록에 적힌 부스 번호로 그 칸을 찾는다.
+    const doc = await getExhibitors().catch(() => null);
+    const ex = doc?.ex?.find((r) => r[0] === at.id);
+    if (ex) {
+      atRow ||= (ex[7] || []).map((b) => rowOf(meta, { id: '', code: String(b).slice(0, String(b).lastIndexOf('@')) })).find(Boolean) || null;
+      if (atRow) guest = { name: String(ex[1]), day: doc.fetchedAt ? dayOf(doc.fetchedAt) : '' };
+    }
+  }
   if (at && !atRow) { miss(); return; }
   const fromFile = !!(await packState())?.name; // 사람이 파일로 넣은 지도인가(이 배포에서 받은 지도는 이름이 없다)
   save(KIND, 'pack');
@@ -297,12 +311,12 @@ async function viewer(root, { at = null, miss = () => {}, giveUp = () => {} } = 
   getCategories().then((d) => { ko = d?.ko || {}; }).catch(() => { /* 분야의 한글 이름이 없으면 받은 이름 그대로 */ });
   const showBooth = (p, where) => { const c = cardOf(meta, p, where, ko); showCard(c.title, c.lines, c.desc); };
   const hallOf = (row) => String(meta.viewNames?.[row[2]] || '').split(', ').slice(0, 3).join(', ');
-  const goRow = (row) => {
+  const goRow = (row, guest = null) => {
     const lv = Number(meta.viewLevel?.[row[2]]) || floors[0].lv;
     st.find = { n: String(row[1]), c: [row[3], row[4]], lv: floors.some((f) => f.lv === lv) ? lv : floors[0].lv };
     if (st.lv && st.lv !== st.find.lv) setLv(st.find.lv); else buildTags();
     fly({ center: st.find.c, elev: zOf(st.find.lv), zoom: Math.max(map.getZoom(), 17.6) });
-    showBooth({ booth: row[1], exhname: row[0], exhid: row[5] }, hallOf(row));
+    showBooth({ booth: row[1], exhname: row[0], exhid: row[5], guest }, hallOf(row));
   };
   map.on('click', (e) => {
     const ids = [...floors].reverse().map((f) => `x-b${f.lv}`).concat('ko-pts').filter((id) => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none');
@@ -334,9 +348,9 @@ async function viewer(root, { at = null, miss = () => {}, giveUp = () => {} } = 
     map.on('render', place);
     paint(); buildTags();
     root.dataset.state = 'ready';
+    if (atRow) goRow(atRow, guest);
   };
   if (map.isStyleLoaded()) ready(); else map.once('load', ready);
-  if (atRow) map.once('idle', () => goRow(atRow));
 }
 
 export async function render({ rest = [], replace = (h) => location.replace(h) } = {}) {

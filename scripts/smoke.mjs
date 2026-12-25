@@ -2407,10 +2407,13 @@ if (await exists('data/meta.json')) {
   // 지도는 하나(R98): 회사를 골라 온 길은 층 지도의 그 부스로, 층 지도에 없는 회사는 앱 지도로. 「앱 지도」로 고르는 단추는 없다.
   const appSrc = await readFile(join(dist, 'app.js'), 'utf8');
   const fmSrc = await readFile(join(dist, 'views', 'floormap.js'), 'utf8');
+  const cG = FM.cardOf(fm, { booth: '1001', exhname: 'Practice Alpha', exhid: 'x10', guest: { name: 'Small Guest Co', day: '11/30' } }, '1층');
   check(FM.rowOf(fm, { id: 'x40', code: '4001' })?.[1] === '4001' && FM.rowOf(fm, { id: 'x40', code: 'no' })?.[5] === 'x40' && FM.rowOf(fm, { id: 'none' }) === null && FM.rowOf({}, { id: 'x40' }) === null
+    && FM.rowOf(fm, { id: 'none', code: '1001' })?.[5] === 'x10' && FM.rowOf(fm, { id: '', code: '4001' })?.[5] === 'x40' && FM.rowOf(fm, { id: '', code: '' }) === null
+    && cG.title === 'Small Guest Co' && cG.lines.join('|') === '1층 · 부스 1001|Practice Alpha · 11/30 목록' && !cG.desc
     && appSrc.includes("if (rest[0] === 'at' && rest[1] && rest[3] !== 'app') { replaceTo(`#/floormap/at/${rest[1]}${rest[2] ? `/${rest[2]}` : ''}`); return; }")
     && !fmSrc.includes("text: '앱 지도'") && !fmSrc.includes("save(KIND, 'app')") && fmSrc.includes("fromFile ? el('div', { class: 'actions' }, drop) : null"),
-    '지도는 하나: 묶음이 있는 폰에서 회사를 골라 지도로 오면 층 지도의 그 부스가 열리고, 층 지도에 없는 회사만 앱 지도로 넘긴다. 「앱 지도」로 고르는 단추는 없고 빼기는 파일로 넣은 지도에만 있다');
+    '지도는 하나: 묶음이 있는 폰에서 회사를 골라 지도로 오면 층 지도의 그 부스가 열리고(다른 이름의 칸 안에 있는 회사는 부스 번호로 찾아 그 회사 이름을 제목에 둔다), 층 지도에 없는 회사만 앱 지도로 넘긴다. 「앱 지도」로 고르는 단추는 없고 빼기는 파일로 넣은 지도에만 있다');
   const noneColor = (await import('../web/tokens.js')).T.none;
   const faint = FM.styleOf(fm).layers.filter((l) => /^x-b\d+$/.test(l.id)).map((l) => l.paint['fill-extrusion-color']);
   check(faint.length === 3 && faint.every((c) => c[0] === 'case' && JSON.stringify(c[1]) === JSON.stringify(['==', ['coalesce', ['get', 'exhname'], ''], '']) && c[2] === noneColor && c[3] === '#8899aa') && fm.layers.find((l) => l.id === 'x-b1').paint['fill-extrusion-color'] === '#8899aa',
