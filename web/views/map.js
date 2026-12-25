@@ -2853,6 +2853,8 @@ export async function render({ rest = [] } = {}) {
       viewTitle,
       el('div', { class: 'segs', role: 'group', 'aria-label': '부스 점 칠하기' }, colorButtons),
       finePointer ? null : zoomRow,
+      // 층 지도(#/floormap): 폰에 넣은 지도 묶음으로 층을 벌려 본다. 안 넣은 폰에서는 넣는 곳이 열린다.
+      el('a', { class: 'btn ghost floormap-link', href: '#/floormap', text: '층 지도' }),
       // 표시의 뜻과 자료의 출처: 날마다 볼 글이 아니라서 접어 둔다. 출처와 받은 날짜는 여기 다 있다.
       el('details', { class: 'more map-about' }, el('summary', { text: '표시 뜻과 자료 출처' }),
         // 다니는 길의 세 꼴(지하 · 땅 위 · 고가): 지도의 줄과 같은 꼴로 그린 본보기
