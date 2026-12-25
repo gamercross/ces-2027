@@ -237,4 +237,71 @@ await run({ title: 'keepdraft', timeout: 6000, lasting: true }, async (t) => {
     check(n === 1 && !(await box(page, 'saw').inputValue()) && !(await page.locator('#record-revived').count()), `되살린 글을 남기면 기록은 하나(${n})이고, 다음 새 기록은 빈 칸이다`);
   });
   await b.context.close();
+
+  // ---- 3. 그만두기
+  const c = await phone();
+  // 같은 자리를 빠르게 두 번(손가락이 튄 것). 두 누름 사이는 ms.
+  const twice = async (page, where, ms = 150) => {
+    const r = await where.evaluate((b) => { b.scrollIntoView({ block: 'center' }); const q = b.getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2]; });
+    await page.mouse.click(...r);
+    await page.waitForTimeout(ms);
+    await page.mouse.click(...r);
+  };
+  await part('그만두기 · 새 기록', async () => {
+    const page = c.page;
+    await open(page, '#/record/new', '.diary-form');
+    await box(page, 'saw').fill('버리지 않을 글');
+    await twice(page, button(page, '그만두기'));
+    const held = await page.locator('.diary-form').count() && (await box(page, 'saw').inputValue()) === '버리지 않을 글' && (await get(page, 'recordDraft.v1'))?.saw === '버리지 않을 글';
+    check(held && await button(page, '쓰던 것 버리기').count(), '새 기록에 글이 있으면 「그만두기」를 빠르게 두 번 눌러도 버리지 않고, 단추가 「쓰던 것 버리기」로 바뀐다');
+    await page.waitForTimeout(4200);
+    const calm = await button(page, '그만두기').count();
+    await button(page, '그만두기').click();
+    await page.waitForTimeout(700);
+    await button(page, '쓰던 것 버리기').click();
+    await list(page);
+    check(calm === 1 && !(await get(page, 'recordDraft.v1')), '가만두면 글이 「그만두기」로 돌아오고, 틈을 두고 두 번 누르면 버린다');
+    await open(page, '#/record/new', '.diary-form');
+    await photo(page);
+    await button(page, '그만두기').click();
+    check(await button(page, '쓰던 것 버리기').count() === 1 && await page.locator('.photo-pick.filled').count() === 1, '사진만 고른 새 기록도 한 번에 버리지 않는다');
+    await open(page, '#/record', '.record-page');
+    await page.getByRole('button', { name: '기록 쓰기' }).click();
+    await page.locator('.diary-form').waitFor();
+    await button(page, '그만두기').click();
+    await list(page);
+    check(true, '빈 새 기록은 한 번에 그만둔다');
+  });
+  await part('그만두기 · 고치기', async () => {
+    const page = c.page;
+    await page.locator('.stop-open', { hasText: '둘째 기록' }).click();
+    await page.locator('.diary-form').waitFor();
+    await button(page, '그만두기').click();
+    await list(page);
+    const was = await raw(page, 'diary.v1');
+    await page.locator('.stop-open', { hasText: '둘째 기록' }).click();
+    await page.locator('.diary-form').waitFor();
+    await box(page, 'learned').fill('고치다 그만둘 글');
+    await button(page, '그만두기').click();
+    const asked = await button(page, '쓰던 것 버리기').count();
+    await page.waitForTimeout(700);
+    if (asked) await button(page, '쓰던 것 버리기').click();
+    await list(page);
+    check(asked === 1 && (await edits(page)) === 0 && (await raw(page, 'diary.v1')) === was, '고치기는 안 바꿨으면 한 번에, 바꿨으면 두 번에 그만두고, 남긴 기록은 그대로다');
+  });
+  await c.context.close();
+  // 좁은 폰 · 큰 글자: 첫 누름에 단추 글이 길어져도 「폰에 남기기」가 손가락 밑으로 오지 않고, 옆으로 밀리지 않는다
+  for (const [w, h, size] of [[390, 844, 1], [360, 640, 1], [360, 640, 4], [320, 568, 4]]) await part(`단추 자리 ${w} · ${size}`, async () => {
+    const d = await phone(w, h, size);
+    await open(d.page, '#/record/new', '.diary-form');
+    await box(d.page, 'saw').fill('자리를 보는 글');
+    const quit = button(d.page, '그만두기');
+    const at = await quit.evaluate((b) => { b.scrollIntoView({ block: 'center' }); const q = b.getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2]; });
+    await d.page.mouse.click(...at);
+    const under = await d.page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.textContent, at);
+    const over = await d.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    await t.shot(d.page, `quit-${w}-${size}`);
+    check(under === '쓰던 것 버리기' && over <= 0, `${w}px · 글자 ${size}단계: 누른 자리에 그대로 그 단추가 있고 옆으로 밀리지 않는다 ("${under}" · ${over}px)`);
+    await d.context.close();
+  });
 });

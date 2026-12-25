@@ -443,7 +443,13 @@ function form(entry, done) {
   const paintWhen = () => { when.textContent = `${entry?.date || today()} · 이 폰에만 남는다`; };
   paintWhen();
 
-  const quit = el('button', { class: 'btn ghost', type: 'button', text: '그만두기', onclick: () => { dropDraft(); done(); } });
+  const quit = el('button', { class: 'btn ghost', type: 'button', text: '그만두기', onclick: () => {
+    // 남기지 않은 것이 있으면 「폰에 남기기」 바로 옆의 이 단추를 한 번 잘못 눌러 버려지지 않게 두 번 묻는다.
+    const now = texts();
+    if ((photoNew || photoGone || (entry ? !same(now, base) : Object.values(now).some(Boolean))) && !sure(quit, '쓰던 것 버리기')) return;
+    dropDraft();
+    done();
+  } });
   const node = el('form', { class: 'panel form diary-form', novalidate: true },
     el('h1', { text: entry ? '기록 고치기' : '기록 쓰기' }),
     when,
