@@ -68,12 +68,14 @@ await run({ title: 'fitted', timeout: 15000 }, async (t) => {
 
   // ---- 2. 다음 날: 다른 건물로 「길 안내 시작」
   const old = async (ms) => { await page.evaluate(([w, d]) => localStorage.setItem('ces2027.where.v1', JSON.stringify({ ...w, at: d == null ? 0 : Date.now() - d })), [was, ms]); await forget('nav.v1'); await open(`#/map/at/${encodeURIComponent(venice[0])}`); const card = (await page.locator('.card-way').innerText()).replace(/\n+/g, ' · '), dot = await page.locator('#me-layer [data-me="dot"]').count(); await page.goto('about:blank'); await page.goto(`${url}#/map/go/${encodeURIComponent(venice[0])}`); await page.waitForFunction(() => /^→/.test(document.querySelector('.navbar .nav-head b')?.textContent || '')); await page.waitForFunction(() => !/받는 중/.test(document.querySelector('.navbar .nav-sub')?.textContent || '')); return { card, dot, ...await look() }; };
+  // 맞춘 자리에서 잰 거리 · 분 · 「도착했다」가 띠에 있나. 자리를 모를 때 홀 입구에서 잰 「입구에서 약 150m · 걸어서 2분」은 맞는 말이라 빼고 본다.
+  const mine = (bar) => /\d(m|km)|걸어서 (약 )?\d+분|도착했다/.test(bar.replace(/\u00a0/g, ' ').replace(/\u2060/g, '').replace(/입구에서 약 [\d.,]+(m|km) · (루프를 탄다\. 걸으면|걸어서) \d+분/, ''));
   await forget('where.v1');
   const none = await old(14 * 3600e3);
-  check(!/\d+(\.\d+)?(m|km) · /.test(none.bar) && none.form && none.me === 0 && none.dot === 0 && /내 자리 넣기/.test(none.card), `어제 맞춘 자리로는 재지 않는다: 띠에 거리가 없고 번호 칸이 있고, 카드는 자리를 넣으라고 하고, 점도 없다 ("${none.bar}" · "${none.card}")`);
+  check(!mine(none.bar) && none.form && none.me === 0 && none.dot === 0 && /내 자리 넣기/.test(none.card), `어제 맞춘 자리로는 재지 않는다: 띠에 거리가 없고 번호 칸이 있고, 카드는 자리를 넣으라고 하고, 점도 없다 ("${none.bar}" · "${none.card}")`);
   await t.shot(page, 'fitted-nextday');
   const soon = await old(50 * 60e3);
-  check(/km|\dm/.test(soon.bar) && !soon.form && soon.dot === 1, `맞춘 지 50분이면 아직 그 자리다 ("${soon.bar}")`);
+  check(mine(soon.bar) && !soon.form && soon.dot === 1, `맞춘 지 50분이면 아직 그 자리다 ("${soon.bar}")`);
   const undated = await old(null);
   check(!undated.form && undated.dot === 1, '맞춘 때가 안 적힌 옛 기록은 전처럼 쓴다');
   // 지도를 켜 둔 채 주머니에 넣어 두었다가 꺼냈다
