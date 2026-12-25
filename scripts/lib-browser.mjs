@@ -7,8 +7,9 @@
 // 그림은 --shots를 줄 때만 남긴다(레포에 저절로 쓰지 않는다). 시험에 나오는 사람 · 주소는 지어낸 것이다.
 
 import { createServer } from 'node:http';
-import { mkdir, readFile, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 
 const need = createRequire(process.env.PLAYWRIGHT_CORE ? `${process.env.PLAYWRIGHT_CORE}/package.json` : '/opt/homebrew/lib/node_modules/@playwright/cli/package.json');
@@ -81,7 +82,9 @@ export async function serve(dist) {
 }
 
 // prepare(dist)를 주면 그것이 돌려주는 폴더를 연다(시험용으로 고친 사본). 시험이 끝나면 cleanup()을 부른다.
-export async function run({ title, timeout = 20000, prepare }, body) {
+// lasting: true면 폰마다 오래 가는 창(persistent context, 폰의 보통 창과 같다)으로 연다. 따로 말하지 않으면 임시 창(사생활 보호 창과 같다)이다.
+// WebKit의 임시 창은 IndexedDB에 사진(Blob)을 못 담으므로, 사진을 담는 시험은 lasting으로 연다. 이때 폰은 한 번에 하나씩 열고 닫는다.
+export async function run({ title, timeout = 20000, prepare, lasting = false }, body) {
   const args = process.argv.slice(2);
   const opt = (k) => (args.find((a) => a.startsWith(`--${k}=`)) || '').split('=').slice(1).join('=');
   const dist = resolve(args.find((a) => !a.startsWith('--')) || 'dist');
@@ -97,7 +100,9 @@ export async function run({ title, timeout = 20000, prepare }, body) {
     const label = ENGINES[engine];
     const browser = engine === 'chromium' ? await pw.chromium.launch({ channel: 'chrome' }) : await launchWebkit();
     if (!browser) { console.log(`건너뜀 | ${label} | ${NO_WEBKIT}`); continue; }
+    if (lasting) await browser.close(); // 켜지는지만 보았다. 폰마다 제 창을 따로 켠다
     seen += 1;
+    const homes = [];
     const site = await serve(root);
     const results = [];
     const errors = [];
@@ -122,7 +127,10 @@ export async function run({ title, timeout = 20000, prepare }, body) {
     // 지도는 3D로 먼저 열린다(R82). 2D 지도를 보는 시험이 많아, 따로 말하지 않으면 "2D를 골라 둔 폰"으로 연다(map: '2d' — 사람이 2D 단추를 누른 것과 같은 저장값). 3D로 먼저 열리는 것을 보는 시험은 map: 'auto'.
     // 앱에는 날마다 볼 차례가 들어 있어(R93) 지도에 번호가 선다. 번호와 상관없는 손짓 · 자리만 재는 시험은 route: false — 동선을 비운 폰(사람이 "동선": [] 파일을 넣은 것과 같은 저장값)으로 연다.
     const phone = async ({ width = 390, height = 844, init, initArg, map = '2d', route = true, ...rest } = {}) => {
-      const context = await browser.newContext({ viewport: { width, height }, locale: 'ko-KR', ...rest });
+      const options = { viewport: { width, height }, locale: 'ko-KR', ...rest };
+      const home = lasting ? await mkdtemp(join(tmpdir(), 'ces-phone-')) : '';
+      if (home) homes.push(home);
+      const context = home ? await pw[engine].launchPersistentContext(home, { ...(engine === 'chromium' ? { channel: 'chrome' } : {}), ...options }) : await browser.newContext(options);
       contexts.push(context);
       context.setDefaultTimeout(timeout);
       await context.exposeBinding('__violation', (_, v) => errors.push(`CSP 위반 ${v}`));
@@ -191,6 +199,7 @@ export async function run({ title, timeout = 20000, prepare }, body) {
     try { await body(t); } catch (e) { stopped = String(e.message || e).split('\n').slice(0, 3).join(' / ').slice(0, 400); }
     for (const c of contexts) await c.close().catch(() => {});
     await browser.close();
+    for (const home of homes) await rm(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
     site.close();
     for (const e of [...new Set(errors)]) console.log(`안 됨 | ${label} | ${e.slice(0, 300)}`);
     if (stopped) console.log(`멈춤 | ${label} | ${stopped}`);
