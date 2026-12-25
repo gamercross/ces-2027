@@ -848,6 +848,25 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       check(firstUse === 'ces2027-t' && kept && before.latest === 'n' && before.using === 't' && after.using === 'n' && (await usedNow()) === 'ces2027-n' && !store.has('ces2027-t') && store.has('ces2027-n')
         && /const cache = await caches\.open\(await inUse\(\)\);/.test(sw) && /await ask\('use-latest'\); await freshen\(\);/.test(offJs0),
         '서비스 워커: 처음 켜지면 그 판을 쓰는 판으로 적고, 새 판이 켜져도 쓰던 판을 그대로 주며(새 판은 받아만 두고 빈 껍데기는 지운다), "다시 열기"를 누를 때만 쓰는 판을 바꾸고 옛 판을 지운다');
+      // 새 판 둘이 바로 이어 올라온다: 앞 판(p)이 켜지며 치우는 동안 뒤 판(q)이 들어오고 있다. 뒤 판의 담음은 지우지 않고, 못 치운 것은 뒤 판이 켜질 때 치운다.
+      const reg = ctx.self.registration, mineOf = () => [...store.keys()].filter((k) => k.startsWith('ces2027-')).sort().join();
+      const seen = [];
+      for (const how of ['들어오는 중', '이름을 읽는 사이에', '다 담고 기다리는 중']) {
+        store.set('ces2027use', new Map());
+        await fakeCaches.open('ces2027use').then((c) => c.put('use', { text: async () => 'ces2027-n' }));
+        for (const k of ['ces2027-n', 'ces2027-p', 'ces2027-gone']) store.set(k, new Map());
+        const keys = fakeCaches.keys;
+        if (how === '들어오는 중') { reg.installing = {}; store.set('ces2027-q', new Map()); }
+        if (how === '다 담고 기다리는 중') { reg.waiting = {}; store.set('ces2027-q', new Map()); }
+        if (how === '이름을 읽는 사이에') fakeCaches.keys = async () => { reg.installing = {}; store.set('ces2027-q', new Map()); return keys(); };
+        await boot('p');
+        const held = store.has('ces2027-q') && store.has('ces2027-n');
+        fakeCaches.keys = keys;
+        reg.installing = reg.waiting = null;
+        await boot('q');
+        seen.push(`${how} ${held ? '남음' : '지워짐'} → ${mineOf()}`);
+      }
+      check(seen.every((s) => / 남음 → ces2027-n,ces2027-q$/.test(s)), `서비스 워커: 새 판 둘이 바로 이어 올라와도 앞 판이 뒤 판의 담음을 지우지 않고, 뒤 판이 켜지면 쓰는 판과 뒤 판만 남는다 (${seen.join(' · ')})`);
     }
     // 3단계(11/22): 처음 들어오면 명함. 환영 한 줄 → 한 화면(별명 · 나만 필수) → 만든 명함 → "지도로". 홈 · 설정에서 보여 주기 · 고치기 (R75, 12/5에 진행표 명함으로).
     const cardV = await readFile(join(dist, 'views/card.js'), 'utf8');
