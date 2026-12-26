@@ -134,6 +134,8 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
   });
   await a.context.close();
 
+  // 지우기 칸은 접혀 있다: 줄을 눌러 편다.
+  const unfold = async (page) => { if (!(await page.evaluate(() => document.querySelector('#mine-box details').open))) await page.locator('#mine-box summary').click(); };
   // ---- 4. 이 폰의 내 자료 지우기. 지도가 못 적고 들고 있던 길이 있는 채로 지운다.
   const b = await t.phone({ map: 'auto', init: GEO });
   await part('내 자료 지우기', async () => {
@@ -154,6 +156,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     await b.page.evaluate(() => { location.hash = '#/record'; });
     await b.page.locator('.record-page').waitFor();
     await b.page.evaluate(() => { window.__stuck = false; });
+    await unfold(b.page);
     const line = await b.page.locator('#mine-what').innerText();
     check(/기록 2개 · 사진 1장 · 하루 한 줄 1개 · 만난 사람 4명 · 고른 회사 2곳 · 내 명함 · 걸은 길과 위치/.test(line), `무엇이 지워지는지 누르기 전에 한 줄로 보인다 ("${line.slice(0, 60)}…")`);
     const before = await keys(b.page);
@@ -244,6 +247,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     const two = await e.context.newPage();
     await record(two);
     await two.waitForTimeout(300);
+    await unfold(two);
     const few = await two.locator('#mine-left').innerText().catch(() => '');
     // 배치도와 녹음을 넣고, 앞 창이 사진 칸을 붙든다.
     await e.page.evaluate(async () => {
@@ -253,6 +257,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     });
     await record(two);
     await two.waitForTimeout(300);
+    await unfold(two);
     const all = await two.locator('#mine-left').innerText().catch(() => '');
     check(few === '이것들은 파일에 안 든다: 내 명함 · 내 일정 · 준비 목록 · 걸은 길과 위치.' && all === '이것들은 파일에 안 든다: 내 명함 · 내 일정 · 준비 목록 · 걸은 길과 위치 · 배치도 · 녹음.', `지우기 전에 파일에 안 드는 것을, 있는 것만 말한다 ("${all}")`);
     await two.locator('#mine-wipe').click();
@@ -287,7 +292,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     await record(w);
     // 녹음과 배치도를 세지 못했다: 0개로 치지 않고, 있으면 파일에 안 든다고 말한다
     await w.locator('#mine-left').waitFor({ timeout: 9000 }).catch(() => {});
-    const left = await w.locator('#mine-left').innerText();
+    const left = await w.locator('#mine-left').evaluate((n) => n.textContent); // 접어 둔 칸 안이라 보이는 글(innerText)은 비어 있다
     check(/배치도\u2060?\(있으면\) · 녹음\u2060?\(있으면\)/.test(left), `사진 칸이 붙들려 있어도 녹음과 배치도를 「파일에 안 든다」 줄에서 빼지 않는다 ("${left}")`);
     // 가장 큰 글자에서도 「배치도(있으면)」이 두 줄로 갈리지 않는다
     const cut = [];
@@ -475,6 +480,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     await d.page.waitForFunction(() => [...document.querySelectorAll('.record-page button')].some((b) => b.textContent === '파일로 받기' && !b.disabled));
     const [dl] = await Promise.all([d.page.waitForEvent('download'), d.page.getByRole('button', { name: '파일로 받기' }).click()]);
     const data = JSON.parse(await readFile(await dl.path(), 'utf8'));
+    await unfold(d.page);
     await d.page.locator('#mine-wipe').click();
     await d.page.waitForTimeout(700);
     await d.page.locator('#mine-wipe').click();
@@ -495,6 +501,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
       await e.page.locator('.fc-page').waitFor();
       await seed(e.page, { interests: INTERESTS, values: { 'text.v1': size } });
       await record(e.page);
+      await unfold(e.page);
       await e.page.locator('#mine-wipe').scrollIntoViewIfNeeded();
       const over = await wide(e.page), box = await e.page.locator('#mine-wipe').boundingBox();
       await e.page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
