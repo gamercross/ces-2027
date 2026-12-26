@@ -66,6 +66,29 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   check(first.note === '공식 배치도 · 받은 날 12/1', `받은 날이 화면에 보인다 (${first.note})`);
 
   await t.shot(page, 'floormap-first');
+
+  // 두 손가락: 벌리면서 돌리면 키우기와 돌리기가 함께 된다(R101). 손가락 둘은 크롬에서만 흉내 낼 수 있다.
+  const cdp = await page.context().newCDPSession(page).catch(() => null);
+  if (cdp) {
+    const camOf = () => map(page, (m) => ({ center: m.getCenter().toArray(), zoom: m.getZoom(), bearing: m.getBearing(), pitch: m.getPitch() }));
+    const pinch = async (d0, d1, deg) => {
+      const at = (k) => { const d = d0 + (d1 - d0) * k, r = (deg * k * Math.PI) / 180, x = (Math.cos(r) * d) / 2, y = (Math.sin(r) * d) / 2; return [{ x: 195 - x, y: 420 - y, id: 1 }, { x: 195 + x, y: 420 + y, id: 2 }]; };
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+      for (let i = 1; i <= 20; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(i / 20) }); await page.waitForTimeout(16); }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await settled(page);
+    };
+    const c0 = await camOf();
+    await pinch(160, 260, 10);
+    const c1 = await camOf();
+    await pinch(160, 260, 0);
+    const c2 = await camOf();
+    const turn = Math.abs(c1.bearing - c0.bearing), grow = c1.zoom - c0.zoom;
+    check(grow > 0.4 && turn > 5 && turn < 10.5, `두 손가락으로 벌리면서 10도 돌리면 커지면서 함께 돈다 (크기 +${grow.toFixed(2)}, 방향 ${turn.toFixed(1)}도)`);
+    check(c2.zoom - c1.zoom > 0.4 && Math.abs(c2.bearing - c1.bearing) < 0.01, '돌리지 않고 벌리기만 하면 방향은 그대로다');
+    await map(page, (m, c) => m.jumpTo(c), c0);
+    await settled(page);
+  } else console.log('  건너뜀 | 두 손가락 흉내는 크롬에서만 한다');
   // 3. 그림 규칙
   const rules = await map(page, (m) => ({ stops: !!m.getLayer('stops-lo'), src: !!m.getSource('stops'), filter: m.getFilter('x-b1') ?? null, lbl: m.getLayoutProperty('ko-lbl', 'visibility'), drawn: [1, 2, 4].map((lv) => new Set(m.queryRenderedFeatures({ layers: [`x-b${lv}`] }).map((f) => f.properties.id)).size).join() }));
   check(!rules.stops && !rules.src && rules.filter === null && rules.lbl === 'none', '동선 층은 걷어 내고 부스를 빼던 거름도 걷는다. 장소 이름표는 숨긴다');
