@@ -12,7 +12,7 @@
 //   8. 넣은 뒤 지도는 층 지도 하나다(R98): 지도(#/map)도, 회사를 골라 온 주소(#/map/at/…)도 층 지도에서 열린다. 「앱 지도」로 고르는 단추는 없다.
 //      층 지도에 없는 회사와 날의 동선(#/map/day/…)만 앱 지도가 받는다.
 //   9. 인터넷을 끊고 다시 열어도 열린다. 밖으로 나가는 요청이 없다. 파일로 넣은 지도는 뺄 수 있고, 빼면 넣기 전으로 돌아간다. 360px에서 위 줄이 넘치지 않는다.
-//  10. 배포에 묶음이 실려 있으면(map-pack.json) 파일을 고르지 않아도 지도(#/map)가 바로 층 지도로 열리고, 끊고 다시 열어도 열린다. 안 실린 배포는 앱 지도 그대로다.
+//  10. 배포에 묶음이 실려 있으면(map-pack.json) 파일을 고르지 않아도 지도(#/map)가 바로 층 지도로 열리고, 끊고 다시 열어도 열린다. 안 실린 배포는 앱 지도 그대로이고, 묻지도 폰에 적지도 않는다. 손님 화면(#/got)에서도 묻지 않는다.
 //      배포의 지도가 바뀌면 거기서 받은 폰은 다음에 열 때 새것으로 바뀐다. 파일로 넣은 폰은 그대로다. 배포에서 받은 지도에는 빼는 단추도 없다.
 // 지도 묶음은 지어낸 것이다(scripts/fake-mappack.mjs).
 // 쓰는 법: node scripts/browser-floormap.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]
@@ -21,7 +21,7 @@ import { createHash } from 'node:crypto';
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { run } from './lib-browser.mjs';
-import { fakePack, NAMES } from './fake-mappack.mjs';
+import { fakePack, NAMES, shipSwap } from './fake-mappack.mjs';
 
 await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   const { check } = t;
@@ -311,30 +311,36 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   const seen = await map(p2, (m) => { const fs = m.getSource('ko').serialize().data.features, at = (n) => m.project(fs.find((f) => f.properties.name === n).geometry.coordinates), box = m.getContainer().getBoundingClientRect(); const inside = (p) => p.x > 0 && p.x < box.width && p.y > 0 && p.y < box.height;
     return { home: inside(at('숙소: 지어낸 호텔')), hall: inside(at('연습 홀 셔틀 승하차장')), pts: [...new Set(m.queryRenderedFeatures({ layers: ['ko-pts'] }).map((f) => f.properties.name))].sort().join(), lines: [...new Set(m.queryRenderedFeatures({ layers: ['ko-lines', 'fm-walk'] }).map((f) => `${f.layer.id}:${f.properties.name}`))].sort().join(), kept: fs.length }; });
   check(noStay && stayBtn?.text === '숙소' && stayBtn.ok && stayBtn.tag === '숙소', '숙소가 든 묶음에서만 「숙소」 단추와 숙소 이름표가 생긴다 (360px에서 44px보다 작지 않다)');
-  check(stayed.title === '숙소: 지어낸 호텔' && stayed.notes === 'Made Up Hotel|셔틀 9번 탑승 · 지어낸 버스 구역 · 20분마다' && stayed.gone && seen.home && seen.hall, `「숙소」를 누르면 숙소와 셔틀이 닿는 곳이 한 화면에 들어오고 카드에 거기서 타는 셔틀이 뜬다 (${stayed.notes})`);
-  check(seen.pts === '셔틀 9번 탑승,연습 홀 셔틀 승하차장,지어낸 역' && seen.lines === 'fm-walk:도보 약 2분,ko-lines:셔틀 9번 → 연습 홀' && seen.kept === 9, `공항 · 다른 호텔의 셔틀과 숙소의 점은 그리지 않고 걷는 길은 점선 층에 그린다. 자료는 그대로 있다 (점 ${seen.pts} · 선 ${seen.lines})`);
+  check(stayed.title === '숙소: 지어낸 호텔' && stayed.notes === 'Made Up Hotel|셔틀 99번 탑승 · 지어낸 버스 구역 · 20분마다' && stayed.gone && seen.home && seen.hall, `「숙소」를 누르면 숙소와 셔틀이 닿는 곳이 한 화면에 들어오고 카드에 거기서 타는 셔틀이 뜬다 (${stayed.notes})`);
+  check(seen.pts === '셔틀 99번 탑승,연습 홀 셔틀 승하차장,지어낸 역' && seen.lines === 'fm-walk:도보 약 2분,ko-lines:셔틀 99번 → 연습 홀' && seen.kept === 9, `공항 · 다른 호텔의 셔틀과 숙소의 점은 그리지 않고 걷는 길은 점선 층에 그린다. 자료는 그대로 있다 (점 ${seen.pts} · 선 ${seen.lines})`);
   await t.shot(p2, 'floormap-stay');
   await p2.locator('.fmap-close').click();
   await settled(p2);
   // 길을 누르면 그 길의 이름과 설명이 뜬다. 걷는 길과 겹친 자리(타는 곳 바로 옆)에서는 셔틀 길이 먼저다.
-  await map(p2, (m) => { const c = m.getSource('ko').serialize().data.features.find((f) => f.properties.name === '셔틀 9번 탑승').geometry.coordinates; m.jumpTo({ center: c, zoom: 17, pitch: 0, bearing: 0, elevation: 0 }); });
+  await map(p2, (m) => { const c = m.getSource('ko').serialize().data.features.find((f) => f.properties.name === '셔틀 99번 탑승').geometry.coordinates; m.jumpTo({ center: c, zoom: 17, pitch: 0, bearing: 0, elevation: 0 }); });
   await settled(p2);
-  const onRoad = await map(p2, (m) => { const fs = m.getSource('ko').serialize().data.features, bus = fs.find((f) => f.properties.name === '셔틀 9번 → 연습 홀').geometry.coordinates, r = m.getContainer().getBoundingClientRect(); const a = m.project(bus[0]), b = m.project(bus[1]); return [a.x + (b.x - a.x) * 0.5 + r.left, a.y + (b.y - a.y) * 0.5 + r.top]; });
+  const onRoad = await map(p2, (m) => { const fs = m.getSource('ko').serialize().data.features, bus = fs.find((f) => f.properties.name === '셔틀 99번 → 연습 홀').geometry.coordinates, r = m.getContainer().getBoundingClientRect(); const a = m.project(bus[0]), b = m.project(bus[1]); return [a.x + (b.x - a.x) * 0.5 + r.left, a.y + (b.y - a.y) * 0.5 + r.top]; });
   await p2.touchscreen.tap(onRoad[0], onRoad[1]);
   await until(p2, () => p2.evaluate(() => !document.querySelector('.fmap-card').hidden));
   const roadCard = await p2.evaluate(() => [document.querySelector('.fmap-card h2')?.textContent, ...[...document.querySelectorAll('.fmap-card .note')].map((n) => n.textContent)].join('|'));
-  check(roadCard === '셔틀 9번 → 연습 홀|셔틀 예상 경로', `길을 누르면 그 길의 이름과 설명이 뜬다 (${roadCard})`);
+  check(roadCard === '셔틀 99번 → 연습 홀|셔틀 예상 경로', `길을 누르면 그 길의 이름과 설명이 뜬다 (${roadCard})`);
   await p2.locator('.fmap-close').click();
 
   // 10. 배포에 실린 묶음
   const kind = (pg) => pg.evaluate(() => [localStorage.getItem('ces2027.mapKind.v1'), localStorage.getItem('ces2027.mapShipAsked.v1')]);
   const a = await t.phone({ width: 390, height: 844, hasTouch: true });
+  let asks = 0; // 묶음의 이름표를 물은 횟수
+  a.page.on('request', (r) => { if (r.url().includes('map-pack')) asks += 1; });
   await cold(a.page, '#/find');
-  await until(a.page, async () => (await kind(a.page))[1] !== null, 6000);
-  const plain = await kind(a.page);
+  await a.page.waitForTimeout(1500);
   await cold(a.page, '#/map');
   await a.page.locator('.map-frame .map, .map-frame canvas').first().waitFor();
-  check(plain[0] === null && plain[1] !== null && (await a.page.evaluate(() => location.hash)) === '#/map', '묶음이 안 실린 배포: 지도는 앱 지도 그대로이고, 물은 날을 적어 하루에 한 번만 묻는다');
+  const plainHash = await a.page.evaluate(() => location.hash);
+  await cold(a.page, '#/floormap');
+  await a.page.locator('.fmap').waitFor();
+  await a.page.waitForTimeout(800);
+  const plain = await kind(a.page);
+  check(plain[0] === null && plain[1] === null && plainHash === '#/map' && asks === 0, `묶음이 안 실린 배포: 지도는 앱 지도 그대로이고, 묶음이 있는지 묻지도 폰에 적지도 않는다 (물은 횟수 ${asks})`);
   await a.context.close();
   // 파일로 넣은 폰(c): 묶음이 실리기 전에 넣어 둔다.
   const c = await t.phone({ width: 390, height: 844, hasTouch: true });
@@ -345,6 +351,17 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   try {
     await writeFile(files[1], pack.gz);
     await writeFile(files[0], JSON.stringify({ v: 1, file: 'map-pack.gz', bytes: pack.gz.length }));
+    t.net.swap = await shipSwap(t.dist);
+    // 명함만 보러 온 손님: 묶음이 실린 배포여도 묻지 않고 남기지 않는다. 앱으로 넘어오면 그때 묻는다.
+    const g = await t.phone({ width: 390, height: 844, hasTouch: true });
+    let guestAsks = 0;
+    g.page.on('request', (r) => { if (r.url().includes('map-pack')) guestAsks += 1; });
+    await cold(g.page, '#/got');
+    await g.page.waitForTimeout(1500);
+    const quiet = guestAsks === 0 && (await kind(g.page)).every((v) => v === null);
+    await g.page.evaluate(() => { location.hash = '#/find'; });
+    check(quiet && (await until(g.page, async () => (await kind(g.page))[0] === '"pack"', 6000)), '묶음이 실린 배포의 손님 화면(#/got): 묻지도 적지도 않는다. 앱으로 넘어오면 그때 묻는다');
+    await g.context.close();
     const b = await t.phone({ width: 390, height: 844, hasTouch: true });
     const before = t.outside.length;
     let pulls = 0; // 실린 묶음을 받은 횟수
@@ -401,13 +418,30 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     await reopen();
     const adopted = await until(b.page, async () => (await noted(b.page)) === idNow, 4000);
     check(adopted && pulls === was && (await state(b.page)).state === 'ready', `이름표에 지문이 생겨도 이미 받은 폰은 다시 받지 않고 지문만 적는다 (받은 횟수 ${pulls - was})`);
-    // 내용이 바뀌었는데 크기가 같을 때: 지문이 다르니 새로 받는다. 그다음에는 다시 받지 않는다.
-    const idNext = createHash('sha256').update('바뀐 지도').digest('hex');
-    await writeFile(files[0], JSON.stringify({ v: 1, file: 'map-pack.gz', bytes: next.gz.length, id: idNext }));
+    // 새 이름표에 옛 파일이 섞여 온 배포(배포 직후): 받은 파일의 지문이 이름표와 다르니 넣지 않고, 갖고 있던 지도를 그대로 연다.
+    const later = fakePack({ pack: { v: 1, got: '2026-12-26', credit: '지어낸 배치도, 셋째 판' } });
+    const idLater = createHash('sha256').update(later.gz).digest('hex');
+    await writeFile(files[0], JSON.stringify({ v: 1, file: 'map-pack.gz', bytes: later.gz.length, id: idLater }));
     await cold(b.page, '#/floormap');
-    const retaken = await until(b.page, async () => pulls === was + 1 && (await state(b.page)).state === 'ready' && (await noted(b.page)) === idNext);
+    await until(b.page, async () => pulls > was, 6000);
+    await b.page.waitForTimeout(1500);
+    const stale = (await ready(b.page)) && pulls === was + 1 && (await noted(b.page)) === idNow && /12\/25/.test(await gotDay(b.page)) && (await kept(b.page)) === 2;
+    check(stale, `이름표는 새것인데 파일이 옛것이면 넣지 않고, 갖고 있던 지도를 그대로 쓴다 (적힌 지문 ${(await noted(b.page)).slice(0, 8)} · 받은 파일 ${idNow.slice(0, 8)} · 이름표 ${idLater.slice(0, 8)})`);
+    // 파일도 새것이 되면 다음에 열 때 다시 받아 바꾼다.
+    await writeFile(files[1], later.gz);
+    await cold(b.page, '#/floormap');
+    const caught = await until(b.page, async () => (await state(b.page)).state === 'ready' && (await noted(b.page)) === idLater && /12\/26/.test(await gotDay(b.page)));
+    check(caught && pulls === was + 2, `파일도 새것이 되면 다음에 열 때 새 지도로 바꾼다 (${await gotDay(b.page)})`);
+    // 내용이 바뀌었는데 크기가 같을 때: 지문이 다르니 새로 받는다. 그다음에는 다시 받지 않는다.
+    const twin = Buffer.from(later.gz);
+    twin[4] ^= 1; // gzip 머리의 때 한 자리: 크기와 푼 내용은 같고 지문만 다르다
+    const idNext = createHash('sha256').update(twin).digest('hex'), was2 = pulls;
+    await writeFile(files[1], twin);
+    await writeFile(files[0], JSON.stringify({ v: 1, file: 'map-pack.gz', bytes: twin.length, id: idNext }));
+    await cold(b.page, '#/floormap');
+    const retaken = await until(b.page, async () => pulls === was2 + 1 && (await state(b.page)).state === 'ready' && (await noted(b.page)) === idNext);
     await reopen();
-    check(retaken && pulls === was + 1 && (await kept(b.page)) === 2, `크기가 같아도 지문이 다르면 새로 받고, 그다음에는 다시 받지 않는다 (받은 횟수 ${pulls - was})`);
+    check(retaken && pulls === was2 + 1 && (await kept(b.page)) === 2, `크기가 같아도 지문이 다르면 새로 받고, 그다음에는 다시 받지 않는다 (받은 횟수 ${pulls - was2})`);
     // 배포에서 받은 지도: 고르거나 빼는 단추가 없다. 예전에 「앱 지도」를 골라 둔 폰도 층 지도로 열린다.
     await cold(b.page, '#/floormap');
     await ready(b.page);
@@ -422,6 +456,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     await t.shot(b.page, 'floormap-shipped');
     await b.context.close();
   } finally {
+    t.net.swap = null;
     for (const f of files) await rm(f, { force: true });
   }
 });

@@ -1,7 +1,18 @@
 // 시험에 쓰는 지어낸 지도 묶음(web/mappack.js의 꼴). 진짜 배치도는 저작권 자료라 저장소에 없다: 네모 칸 몇 개로 세 층(1 · 2 · 4층)을 짓는다.
 // 동선 층(stops)과 동선에 든 부스를 빼는 거름도 일부러 넣는다: 층 지도가 그것을 걷어 내는지 본다.
 
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { resum } from './sums.mjs';
+
+// 묶음 없이 지은 dist를 「묶음을 싣고 지은 배포」처럼 준다(시험 서버의 net.swap에 넣는다): scripts/stamp.mjs가 그때 적는 것 둘
+// — mappack.js의 HERE와 sw.js의 그 파일 지문 — 만 바꾼다. 묶음의 두 파일은 부르는 쪽이 놓는다.
+export async function shipSwap(dist) {
+  const js = (await readFile(join(dist, 'mappack.js'), 'utf8')).replace("const HERE = 'no'", "const HERE = 'yes'");
+  const sw = resum(await readFile(join(dist, 'sw.js'), 'utf8'), { 'mappack.js': js });
+  return async (path, body) => (path === '/mappack.js' ? Buffer.from(js) : path === '/sw.js' ? Buffer.from(sw) : body);
+}
 
 const C = [-115.15, 36.13];
 const M = [1 / 89900, 1 / 110574]; // 1미터의 경도 · 위도
@@ -13,7 +24,7 @@ export const NAMES = { 1: ['Practice Alpha', 'Practice Beta', 'Practice Gamma', 
 
 // ko를 켜면 한국어로 옮긴 것도 넣는다: 첫 회사의 이름 · 소개, 건물 이름, 옮긴 날(pack.ko). 다른 회사는 원래 이름뿐이다.
 // many를 켜면 한 회사(Practice Delta)가 칸 셋을 쓴다: 1층에 둘(1003 · 1004), 2층에 하나(2002).
-// stay를 켜면 숙소와 오가는 길도 넣는다: 숙소 하나(남쪽 1.2km), 거기서 타는 셔틀과 그 길, 걷는 길, 그리고 그리지 않을 공항 셔틀과 다른 호텔의 셔틀.
+// stay를 켜면 숙소와 오가는 길도 넣는다: 지어낸 숙소 하나, 거기서 타는 셔틀과 그 길, 걷는 길, 그리고 그리지 않을 공항 셔틀과 다른 호텔의 셔틀.
 export function fakePack({ pack = { v: 1, got: '2026-12-01', listed: '2026-11-30', credit: '지어낸 배치도' }, ko = false, many = false, stay = false } = {}) {
   const booths = (lv, names, first) => names.map((n, i) => feat({ id: String(first + i), booth: String(first + i), exhid: `x${lv}${i}`, exhname: n, objecttype: 'booth', featureLevel: String(lv) }, box(-60 + i * 30, -20 + (lv - 1) * 4, 22, 22)));
   const geo = {
@@ -53,8 +64,8 @@ export function fakePack({ pack = { v: 1, got: '2026-12-01', listed: '2026-11-30
     const at = (x, y) => [C[0] + x * M[0], C[1] + y * M[1]];
     const pt = (layer, name, description, x, y) => ({ type: 'Feature', properties: { layer, name, description, color: '#f08c00' }, geometry: { type: 'Point', coordinates: at(x, y) } });
     const line = (layer, name, description, ...xy) => ({ type: 'Feature', properties: { layer, name, description, color: '#f08c00' }, geometry: { type: 'LineString', coordinates: xy.map((c) => at(...c)) } });
-    geo.ko.features.push(pt('1 숙소·일정·장소', '숙소: 지어낸 호텔', 'Made Up Hotel', 0, -1200), pt('1 숙소·일정·장소', '셔틀 9번 탑승', '지어낸 버스 구역 · 20분마다', 60, -1130),
-      line('3 셔틀·도보 경로', '셔틀 9번 → 연습 홀', '셔틀 예상 경로', [60, -1130], [150, -1000], [150, -60]), pt('3 셔틀·도보 경로', '연습 홀 셔틀 승하차장', '셔틀 9번', 150, -60),
+    geo.ko.features.push(pt('1 숙소·일정·장소', '숙소: 지어낸 호텔', 'Made Up Hotel', 0, -1200), pt('1 숙소·일정·장소', '셔틀 99번 탑승', '지어낸 버스 구역 · 20분마다', 60, -1130),
+      line('3 셔틀·도보 경로', '셔틀 99번 → 연습 홀', '셔틀 예상 경로', [60, -1130], [150, -1000], [150, -60]), pt('3 셔틀·도보 경로', '연습 홀 셔틀 승하차장', '셔틀 99번', 150, -60),
       line('3 셔틀·도보 경로', '도보 약 2분', '도보 경로', [0, -1200], [60, -1130]),
       pt('8 기타 호텔 셔틀·공항', '공항 셔틀 탑승', '지어낸 공항행', 150, -90), line('8 기타 호텔 셔틀·공항', '셔틀 1번 다른 호텔 → 연습 홀', '다른 호텔', [400, -900], [150, -60]));
   }

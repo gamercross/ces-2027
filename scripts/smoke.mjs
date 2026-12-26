@@ -4,6 +4,7 @@
 
 import { readFile, appendFile, stat , readdir} from 'node:fs/promises';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { loadCore } from '../web/core.js';
 
 const dist = process.argv[2] || 'dist';
@@ -2593,7 +2594,7 @@ if (await exists('data/meta.json')) {
     '층 지도는 식사 자리의 점을 그리지 않는다(공식 배치도의 식당 아이콘이 있다). 자리 자료는 묶음에 그대로 있다');
   // 숙소와 오가는 길(R102): 갈래를 가르고, 공항 · 다른 호텔의 셔틀은 그리지 않고, 숙소에서 타는 셔틀을 고른다.
   {
-    const kinds = [['숙소: 지어낸 호텔', '1 숙소·일정·장소', 'home'], ['셔틀 9번 탑승', '1 숙소·일정·장소', 'bus'], ['테크 익스프레스 (9번)', '3 셔틀·도보 경로', 'bus'], ['모노레일 연습역', '2 모노레일·루프', 'rail'], ['루프 연습역', '2 모노레일·루프', 'rail'],
+    const kinds = [['숙소: 지어낸 호텔', '1 숙소·일정·장소', 'home'], ['셔틀 99번 탑승', '1 숙소·일정·장소', 'bus'], ['테크 익스프레스 (99번)', '3 셔틀·도보 경로', 'bus'], ['모노레일 연습역', '2 모노레일·루프', 'rail'], ['루프 연습역', '2 모노레일·루프', 'rail'],
       ['도보 → 연습역 약 9분', '3 셔틀·도보 경로', 'walk'], ['택시·라이드셰어', '3 셔틀·도보 경로', 'ride'], ['공항 셔틀 탑승', '3 셔틀·도보 경로', 'off'], ['셔틀 1번 탑승', '8 기타 호텔 셔틀·공항', 'off'], ['지어낸 식당', '4 식사', 'off'], ['지어낸 행사', '6 외부 행사', '']];
     const sp = FM.styleOf((await import('./fake-mappack.mjs')).fakePack({ stay: true }).meta);
     const by = (id) => sp.layers.find((l) => l.id === id);
@@ -2601,7 +2602,7 @@ if (await exists('data/meta.json')) {
     check(kinds.every(([name, layer, k]) => FM.placeKind({ name, layer }) === k) && FM.placeKind({ name: '숙소: 어디', kind: 'bus' }) === 'bus'
       && by('fm-walk')?.paint['line-dasharray'] && by('fm-bus-lbl')?.minzoom < by('fm-rail-lbl')?.minzoom && sp.layers.at(-1).id === 'fm-bus-lbl' && by('ko-lbl').layout.visibility === 'none'
       && JSON.stringify(by('ko-lines').filter).includes('"off","walk"') && by('ko-lines').paint['line-color'][0] === 'match'
-      && st?.home.properties.name === '숙소: 지어낸 호텔' && st.stops.map((f) => f.properties.name).join() === '셔틀 9번 탑승' && st.box[1] < st.home.geometry.coordinates[1] + 1e-9 && st.box[3] > st.home.geometry.coordinates[1] + 0.002
+      && st?.home.properties.name === '숙소: 지어낸 호텔' && st.stops.map((f) => f.properties.name).join() === '셔틀 99번 탑승' && st.box[1] < st.home.geometry.coordinates[1] + 1e-9 && st.box[3] > st.home.geometry.coordinates[1] + 0.002
       && FM.stayOf(FM.styleOf(fm).sources.ko.data.features) === null && !FM.styleOf({ ...fm, layers: fm.layers.filter((l) => l.id !== 'ko-lbl') }).layers.some((l) => l.id.startsWith('fm-')),
       '층 지도의 숙소와 오가는 길: 갈래를 가르고(숙소 · 셔틀 · 모노레일과 루프 · 걷는 길 · 택시), 공항과 다른 호텔의 셔틀은 그리지 않고, 숙소에서 700m 안의 셔틀 타는 곳을 고른다. 숙소가 없는 묶음에서는 아무것도 생기지 않는다');
   }
@@ -2612,6 +2613,29 @@ if (await exists('data/meta.json')) {
   const ship = (o) => MP.readShip(o);
   check(ship({ v: 1, file: 'map-pack.gz', bytes: 30000000 })?.file === 'map-pack.gz' && [{ v: 1, file: '../map-pack.gz', bytes: 9 }, { v: 1, file: 'a/b.gz', bytes: 9 }, { v: 1, file: '//x.test/a.gz', bytes: 9 }, { v: 1, file: 'https://x.test/a.gz', bytes: 9 }, { v: 1, file: '.hidden', bytes: 9 }, { v: 2, file: 'a.gz', bytes: 9 }, { v: 1, file: 'a.gz', bytes: 0 }, { v: 1, file: 'a.gz', bytes: MP.MAX_PACK_BYTES + 1 }, { v: 1, file: 5, bytes: 9 }, null, 'a.gz'].every((o) => ship(o) === null),
     '실린 지도 묶음의 이름표: 같은 폴더의 파일 이름만 받고, 다른 폴더 · 다른 주소 · 너무 큰 것은 받지 않는다');
+  // 묶음이 실렸는지는 지을 때 적는다(scripts/stamp.mjs): 두 파일을 놓고 찍은 배포만 'yes'이고, 묶음은 미리 담는 파일에 들지 않는다.
+  const { mkdtemp, mkdir, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { execFileSync } = await import('node:child_process');
+  const room = await mkdtemp(join(tmpdir(), 'ces-stamp-'));
+  const stamped = async (name, more) => {
+    const d = join(room, name);
+    await mkdir(d, { recursive: true });
+    for (const f of ['index.html', 'mappack.js', 'sw.js']) await writeFile(join(d, f), await readFile(new URL(`../web/${f}`, import.meta.url)));
+    for (const [f, body] of Object.entries(more)) await writeFile(join(d, f), body);
+    execFileSync(process.execPath, [fileURLToPath(new URL('./stamp.mjs', import.meta.url)), d], { stdio: 'pipe' });
+    return { here: (await readFile(join(d, 'mappack.js'), 'utf8')).match(/const HERE = '(\w+)'/)?.[1], list: (await readFile(join(d, 'sw.js'), 'utf8')).match(/const FILES = \[(.*)\];/)[1] };
+  };
+  const bare = await stamped('bare', {}), full = await stamped('full', { 'map-pack.json': JSON.stringify({ v: 1, file: 'floor-1.gz', bytes: 3 }), 'floor-1.gz': 'abc' });
+  const hereNow = (await readFile(join(dist, 'mappack.js'), 'utf8')).match(/const HERE = '(\w+)'/)?.[1];
+  const packHere = await readFile(join(dist, 'map-pack.json')).then(() => true, () => false);
+  check(bare.here === 'no' && full.here === 'yes' && !/map-pack|floor-1/.test(full.list) && full.list === bare.list && hereNow === (packHere ? 'yes' : 'no'),
+    `지도 묶음이 실렸는지는 판 이름을 찍을 때 적는다(이 배포: ${hereNow}). 안 실린 배포는 묻지 않고, 실린 묶음은 미리 담지 않는다`);
+  const { packsIn } = await import('./no-map-pack.mjs');
+  const ignored = (await readFile(new URL('../.gitignore', import.meta.url), 'utf8')).split('\n');
+  const flow = await readFile(new URL('../.github/workflows/pages.yml', import.meta.url), 'utf8');
+  check(packsIn(['web/map-pack.json', 'map-pack.gz', 'a/b/MAP-PACK.GZ', 'web/mappack.js', 'scripts/no-map-pack.mjs', 'docs/map-pack.json.md']).length === 3 && ['map-pack.json', 'map-pack.gz'].every((f) => ignored.includes(f)) && flow.indexOf('run: node scripts/no-map-pack.mjs') > 0 && flow.indexOf('run: node scripts/no-map-pack.mjs') < flow.indexOf('cp -R web/. dist/'),
+    '지도 묶음(저작권 자료)은 git에 넣지 않는다: .gitignore에 있고, 들어 있으면 CI가 짓기 앞에서 멈춘다');
   // 지문(R103): 이름표의 지문을 읽고, 받아 둔 지도와 지문으로 견준다. 지문이 없던 때 받은 폰은 크기가 같으면 다시 받지 않는다.
   const idA = 'a'.repeat(64), idB = 'b'.repeat(64);
   check(ship({ v: 1, file: 'a.gz', bytes: 9, id: idA })?.id === idA && ship({ v: 1, file: 'a.gz', bytes: 9, id: 'abcdef12' })?.id === 'abcdef12' && ['ABCDEF12', 'abc', 'z'.repeat(64), 'a'.repeat(65), 5, ''].every((id) => { const r = ship({ v: 1, file: 'a.gz', bytes: 9, id }); return r && !('id' in r); })
@@ -2619,6 +2643,15 @@ if (await exists('data/meta.json')) {
     && MP.sameShip({ ship: 9 }, { bytes: 9, id: idA }) === 'adopt' && MP.sameShip({ ship: 8 }, { bytes: 9, id: idA }) === 'differ'
     && MP.sameShip({ ship: 9, shipId: idA }, { bytes: 9 }) === 'same' && MP.sameShip({ ship: 8, shipId: idA }, { bytes: 9 }) === 'differ' && MP.sameShip({ ship: 9 }, { bytes: 9 }) === 'same' && MP.sameShip({}, { bytes: 9 }) === 'differ' && MP.sameShip(null, { bytes: 9 }) === 'differ',
     '실린 지도 묶음의 지문: 지문이 양쪽에 있으면 지문으로 견주고(크기가 같아도 지문이 다르면 다르다), 이름표에 지문이 없으면 크기로 견준다. 지문 없이 받아 둔 폰은 크기가 같으면 다시 받지 않고 지문만 적는다');
+  // 받은 파일이 이름표의 것인지: 지문이 있으면 앞자리로, 없으면 크기로. 'abc'의 sha256은 ba7816bf…이다.
+  const abc = createHash('sha256').update('abc').digest('hex'), body = new Blob(['abc']);
+  const sum = (o) => MP.shipSum(body, { file: 'a.gz', bytes: 3, ...o });
+  check((await sum({ id: abc })) === abc && (await sum({ id: abc.slice(0, 8) })) === abc && (await sum({})) === abc && (await sum({ id: idA })) === '' && (await sum({ id: `${abc.slice(0, 7)}0` })) === '' && (await sum({ bytes: 4 })) === ''
+    && MP.sameShip({ ship: 3, shipId: abc }, { bytes: 3, id: abc.slice(0, 8) }) === 'same' && MP.sameShip({ ship: 3, shipId: abc.slice(0, 8) }, { bytes: 3, id: abc }) === 'same' && MP.sameShip({ ship: 3, shipId: abc }, { bytes: 3, id: 'ba7816b0' }) === 'differ',
+    '실린 지도를 받은 뒤 sha256을 재어 이름표의 지문과 같을 때만 넣는다(지문은 여덟 자부터 앞자리로 견주고, 지문이 없으면 크기로 본다)');
+  const wrong = await stamped('wrong', { 'map-pack.json': JSON.stringify({ v: 1, file: 'floor-1.gz', bytes: 3, id: idA }), 'floor-1.gz': 'abc' }).then(() => false, () => true);
+  await rm(room, { recursive: true, force: true });
+  check(wrong, '이름표의 지문이 실린 파일과 다르면 판 이름을 찍다가 멈춘다');
 }
 
 const table = ['무엇 | 본 것', '--- | ---', ...lines].join('\n');
