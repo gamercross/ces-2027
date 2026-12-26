@@ -113,7 +113,7 @@ await run({ title: 'fairday', timeout: 15000 }, async (t) => {
     const onMap = async () => { await open(page, '#/map'); await until(() => page.evaluate(() => !!document.querySelector('.stop-row[aria-current="true"]'))); return page.evaluate(() => document.querySelector('.stop-row[aria-current="true"]')?.dataset.stop); };
     await open(page);
     await page.locator('.nextup .btn').tap();
-    await page.locator('.stop-card').getByRole('button', { name: '건너뛴다' }).tap();
+    await page.locator('.stop-card').getByRole('button', { name: '건너뛰어요' }).tap();
     await page.locator('#back').tap();
     await until(async () => (await box(page))?.id === b.id, 4000);
     const back = await box(page), goal = await onMap();
@@ -121,7 +121,7 @@ await run({ title: 'fairday', timeout: 15000 }, async (t) => {
     const again = await box(page);
     check(back?.id === b.id && again?.id === b.id && goal === b.id, `건너뛴다: 첫 화면도 지도도 다음 곳이 "${b.글}"다 (돌아온 첫 화면 ${back?.id} · 새로 연 첫 화면 ${again?.id} · 지도 ${goal})`);
     await open(page, `#/map/day/1/${a.id}`);
-    await page.locator('.stop-card').getByRole('button', { name: '다시 넣는다' }).tap();
+    await page.locator('.stop-card').getByRole('button', { name: '다시 넣어요' }).tap();
     await open(page);
     check((await box(page))?.id === a.id, `다시 넣는다: 첫 화면의 다음 곳이 "${a.글}"로 돌아온다 (${(await box(page))?.id})`);
     await context.close();
