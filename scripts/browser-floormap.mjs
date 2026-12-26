@@ -311,12 +311,12 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   await a.page.waitForTimeout(1500);
   await cold(a.page, '#/map');
   await a.page.locator('.map-frame .map, .map-frame canvas').first().waitFor();
-  const stayed = await a.page.evaluate(() => location.hash);
+  const plainHash = await a.page.evaluate(() => location.hash);
   await cold(a.page, '#/floormap');
   await a.page.locator('.fmap').waitFor();
   await a.page.waitForTimeout(800);
   const plain = await kind(a.page);
-  check(plain[0] === null && plain[1] === null && stayed === '#/map' && asks === 0, `묶음이 안 실린 배포: 지도는 앱 지도 그대로이고, 묶음이 있는지 묻지도 폰에 적지도 않는다 (물은 횟수 ${asks})`);
+  check(plain[0] === null && plain[1] === null && plainHash === '#/map' && asks === 0, `묶음이 안 실린 배포: 지도는 앱 지도 그대로이고, 묶음이 있는지 묻지도 폰에 적지도 않는다 (물은 횟수 ${asks})`);
   await a.context.close();
   // 파일로 넣은 폰(c): 묶음이 실리기 전에 넣어 둔다.
   const c = await t.phone({ width: 390, height: 844, hasTouch: true });
