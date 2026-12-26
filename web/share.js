@@ -139,7 +139,7 @@ export function planIcs(days, placeKo, link, pace, now = new Date()) {
         lines.push(`DTSTART:${utcStamp(from)}`, `DTEND:${utcStamp(to)}`);
       }
       lines.push(icsFold(`SUMMARY:${icsEsc(row[1])}`), icsFold(`LOCATION:${icsEsc(where)}`),
-        icsFold(`DESCRIPTION:${icsEsc(`${link ? `공식: ${link.replace('{id}', encodeURIComponent(row[0]))}\n` : ''}때와 부스 자리는 어림이다. CES 2027 준비 지도(비공식)에서 만듦.`)}`),
+        icsFold(`DESCRIPTION:${icsEsc(`${link ? `공식: ${link.replace('{id}', encodeURIComponent(row[0]))}\n` : ''}때와 부스 자리는 어림이에요. CES 2027 준비 지도(비공식)에서 만듦.`)}`),
         'END:VEVENT');
       count += 1;
     }

@@ -76,7 +76,7 @@ export function mineSections({ onChange }) {
   // 한 번 쓸까 말까 한 칸이라 접어 둔다. 펴면 무엇이 지워지는지부터 보인다.
   const wipeBox = el('section', { class: 'panel', id: 'mine-box' }, el('details', { class: 'more' }, el('summary', { text: '이 폰의 내 자료' }),
     what,
-    el('p', { class: 'note', text: '되돌릴 수 없어요. 먼저 위의 "파일로 받기"를 해요. 앱은 그대로 남아요.' }),
+    el('p', { class: 'note', text: '되돌릴 수 없어요. 먼저 위의 "파일로 받기"를 해 주세요. 앱은 그대로 남아요.' }),
     left,
     el('div', { class: 'actions' }, wipe),
     status));

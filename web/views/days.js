@@ -55,7 +55,7 @@ export async function render() {
         el('div', { class: 'name' }, d.ko, h.mine ? el('span', { class: 'tag mint', text: '내가 고침' }) : el('span', { class: 'tag', text: `공식 ${d.hours}` })),
         el('div', { class: 'times' }, from, el('span', { text: '~' }), to),
         el('label', { class: 'toggle' }, off, el('span', { text: '이 날은 안 봐요' })),
-        el('p', { class: 'note', text: h.off ? '갈 곳을 넣지 않아요.' : `한 곳 ${pace}분이면 ${cap}곳쯤 볼 수 있다${limit && limit < cap ? ` (내가 정한 ${limit}곳)` : ''}` }));
+        el('p', { class: 'note', text: h.off ? '갈 곳을 넣지 않아요.' : `한 곳 ${pace}분이면 ${cap}곳쯤 볼 수 있어요${limit && limit < cap ? ` (내가 정한 ${limit}곳)` : ''}` }));
     });
     const paceSelect = el('select', { 'aria-label': '한 곳에 쓰는 시간' }, PACES.map((p) => el('option', { value: p, selected: p === pace, text: `${p}분` })));
     paceSelect.addEventListener('change', () => { setPace(Number(paceSelect.value)); status.textContent = `한 곳 ${paceSelect.value}분으로 정했어요.`; draw(); });

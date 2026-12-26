@@ -93,14 +93,14 @@ export async function render() {
         return;
       }
       page = c.page(nowIso());
-      status.textContent = `파일 ${ok}개를 읽었어요.${ok < files.length ? ` ${files.length - ok}개는 건너뛰었다.` : ''} 이 폰에는 남기지 않아요.`;
+      status.textContent = `파일 ${ok}개를 읽었어요.${ok < files.length ? ` ${files.length - ok}개는 건너뛰었어요.` : ''} 이 폰에는 남기지 않아요.`;
       draw();
     } catch (e) {
       console.error(e);
       status.textContent = '정리 도구를 받지 못했어요. 인터넷에서 앱을 한 번 열어 두면 그 뒤로는 인터넷 없이 돼요.';
     }
   });
-  saveBtn.addEventListener('click', () => { download('한장.md', page); status.textContent = '한장.md를 내려받았어요. 별명과 일기가 들어 있으니 공개 레포에 올리지 않아요.'; });
+  saveBtn.addEventListener('click', () => { download('한장.md', page); status.textContent = '한장.md를 내려받았어요. 별명과 일기가 들어 있으니 공개 레포에 올리지 마세요.'; });
   copyBtn.addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(page); status.textContent = '한 장을 복사했어요.'; } catch { status.textContent = '복사하지 못했어요. 내려받기를 써요.'; }
   });

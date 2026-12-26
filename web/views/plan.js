@@ -415,7 +415,7 @@ export async function render() {
     setInterests(items);
     shell.close();
     status.textContent = !filled ? '날짜 없는 곳이 없어요. 가까운 곳끼리 줄만 다시 세웠어요.'
-      : `날짜 없던 ${filled}곳을 날마다 나눴어요.${moved ? ` ${moved}곳은 자리가 없어 다음 날로 넘겼다.` : ''}${over ? ` ${over}곳은 들어갈 날이 없다.` : ''}`;
+      : `날짜 없던 ${filled}곳을 날마다 나눴어요.${moved ? ` ${moved}곳은 자리가 없어 다음 날로 넘겼어요.` : ''}${over ? ` ${over}곳은 들어갈 날이 없어요.` : ''}`;
     draw();
   };
   const sort = () => {

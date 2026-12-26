@@ -30,7 +30,7 @@ export function parseScan(input, hint = 'github') {
   if (hint === 'auto') hint = /^[\w.]{2,32}$/.test(id) ? 'discord' : 'github';
   if (hint === 'discord') {
     if (/^[\w.]{2,32}$/.test(id)) return { ok: true, link: { kind: 'discord', url: '', label: id, key: `discord:${id.toLowerCase()}` } };
-    return { ok: false, why: '디스코드 아이디는 영문 · 숫자 · 밑줄 · 점 2 ~ 32자다.' };
+    return { ok: false, why: '디스코드 아이디는 영문 · 숫자 · 밑줄 · 점 2 ~ 32자예요.' };
   }
   if (/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/.test(id)) {
     const url = `https://github.com/${id}`;

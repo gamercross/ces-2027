@@ -22,9 +22,9 @@ await run({ title: 'tripwords', timeout: 15000 }, async (t) => {
 
   // 1. 「일정 파일 넣기」가 무엇을 바꿨는지 말한다
   for (const [name, doc, want] of [
-    ['묶음이 든 파일', pack('연습 새 줄', '새 목록'), '내 목록(1개)으로 바꿨다.'],
-    ['묶음과 동선', { ...pack('연습 새 줄', '새 목록'), 동선: route('연습 회사') }, '내 목록(1개)으로 바꿨다. 동선 1/6 (수) 1곳을 넣었다.'],
-    ['일정만', { 일정: PLAN }, '일정 갈래를 넣었다. 챙길 것과 체크는 그대로다.'],
+    ['묶음이 든 파일', pack('연습 새 줄', '새 목록'), '내 목록(1개)으로 바꿨어요.'],
+    ['묶음과 동선', { ...pack('연습 새 줄', '새 목록'), 동선: route('연습 회사') }, '내 목록(1개)으로 바꿨어요. 동선 1/6 (수) 1곳을 넣었어요.'],
+    ['일정만', { 일정: PLAN }, '일정 갈래를 넣었어요. 챙길 것과 체크는 그대로예요.'],
   ]) {
     const { page, context } = await t.phone({ hasTouch: true });
     await seed(page, '#/trip', { prepList: pack('연습 앞 줄') });
@@ -32,13 +32,13 @@ await run({ title: 'tripwords', timeout: 15000 }, async (t) => {
     await page.locator(WAYS[0][2]).setInputFiles(file(doc));
     await until(async () => (await raw(page)) !== before);
     await page.waitForTimeout(400);
-    const said = await page.evaluate(() => [...document.querySelectorAll('.trip-page [role="status"]')].filter((n) => n.checkVisibility() && /넣었다|바꿨다/.test(n.textContent)).map((n) => { const r = n.getBoundingClientRect(); return { text: n.textContent, seen: r.top >= 0 && r.bottom <= document.querySelector('.tabs').getBoundingClientRect().top }; }));
+    const said = await page.evaluate(() => [...document.querySelectorAll('.trip-page [role="status"]')].filter((n) => n.checkVisibility() && /넣었어요|바꿨어요/.test(n.textContent)).map((n) => { const r = n.getBoundingClientRect(); return { text: n.textContent, seen: r.top >= 0 && r.bottom <= document.querySelector('.tabs').getBoundingClientRect().top }; }));
     check(said.length === 1 && said[0].text === want && said[0].seen, `일정과 챙길 것 · ${name}: 무엇이 바뀌었는지 스크롤 없이 보이는 한 줄로 말한다 (${said[0]?.text || '말이 없다'})`);
     await page.evaluate(() => { location.hash = '#/record'; });
     await page.locator('.trip-page').waitFor({ state: 'detached' });
     await page.evaluate(() => { location.hash = '#/trip'; });
     await page.locator('.trip-page').waitFor();
-    check(!/갈래를 넣었다|으로 바꿨다/.test(await page.locator('.trip-page').innerText()), `일정과 챙길 것 · ${name}: 다른 화면에 갔다 오면 그 말은 없다`);
+    check(!/갈래를 넣었어요|으로 바꿨어요/.test(await page.locator('.trip-page').innerText()), `일정과 챙길 것 · ${name}: 다른 화면에 갔다 오면 그 말은 없다`);
     await context.close();
   }
 
@@ -64,7 +64,7 @@ await run({ title: 'tripwords', timeout: 15000 }, async (t) => {
       const left = await fill(page, values.stops ? 110 : 520);
       const before = await raw(page);
       await page.locator(input).setInputFiles(file(heavy));
-      const told = await until(async () => /저장하지 못했다/.test(await page.locator(alert).first().innerText()));
+      const told = await until(async () => /저장하지 못했어요/.test(await page.locator(alert).first().innerText()));
       const after = await raw(page);
       const changed = KEYS.filter((k, i) => JSON.parse(before)[i] !== JSON.parse(after)[i]);
       check(told && !changed.length, `${way} · 꽉 찬 폰(남은 자리 ${left}글자) · ${name}: 못 적었다고 말하고 하나도 바뀌지 않는다 (바뀐 칸: ${changed.join(' · ') || '없음'})`);
@@ -86,7 +86,7 @@ await run({ title: 'tripwords', timeout: 15000 }, async (t) => {
       }, KEYS);
       const before = await raw(page);
       await page.locator(input).setInputFiles(file(heavy));
-      if (room < 1000) await until(async () => /저장하지 못했다/.test(await page.locator(alert).first().innerText())); else await until(async () => JSON.parse(await raw(page))[3]?.includes('연습 새 줄'));
+      if (room < 1000) await until(async () => /저장하지 못했어요/.test(await page.locator(alert).first().innerText())); else await until(async () => JSON.parse(await raw(page))[3]?.includes('연습 새 줄'));
       const after = await raw(page), steps = await page.evaluate(() => window.__steps);
       await context.close();
       const kinds = [...new Set(steps.map((s) => JSON.stringify(s)))], lost = [];
