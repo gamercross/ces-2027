@@ -21,8 +21,14 @@ export const MODES = [
 
 // 그 밖: 자료에 갈래가 없거나, 일곱에 들지 않는 갈래뿐인 회사. 짐작해 채우지 않는다.
 export const ETC = { k: 'etc', ko: '그 밖' };
-// 범례의 차례: 이웃한 색이 밝기로도 크게 갈리게(tokens.css의 차례와 같다)
-const ORDER = ['mob', 'hom', 'rob', 'hea', 'sec', 'ai', 'qua'];
+// 지도의 색은 넷이다(R86, 12/25). 분야 일곱에 저마다 색을 주면 외울 수가 없어서, 가까운 분야끼리 한 색으로 묶는다. 카드의 글은 묶지 않은 분야 이름 그대로다.
+// 차례는 이웃한 색이 밝기로도 크게 갈리게(tokens.css의 차례와 같다).
+export const COLOR_SETS = [
+  { k: 'move', ko: '모빌리티·로봇', of: ['mob', 'rob'] },
+  { k: 'life', ko: '가전·헬스', of: ['hom', 'hea'] },
+  { k: 'soft', ko: 'AI·보안·양자', of: ['ai', 'sec', 'qua'] },
+];
+export const groupColor = (k) => GROUP_COLORS[COLOR_SETS.find((s) => s.of.includes(k))?.k] || GROUP_COLORS.etc;
 
 // 전시사 줄마다 분야 하나의 기호(없으면 'etc'). 묶음(data/categories.json의 boothGroups)의 step이 작은 것이 먼저이고,
 // step이 같으면 가장 많이 걸친 것, 그것도 같으면 차례가 앞선 것이다.
@@ -69,18 +75,15 @@ export function boothColorer(mode, data, table, rowsAt) {
   }
   if (mode === 'group') {
     const groupOf = boothGrouper(data, table, rowsAt);
-    return (key) => GROUP_COLORS[groupOf(key)] || GROUP_COLORS.etc;
+    return (key) => groupColor(groupOf(key));
   }
   return () => PLAIN;
 }
 
 // 그 칠하기의 범례: [{ color, ko }]
-export function legend(mode, table) {
+export function legend(mode) {
   if (mode === 'korea') return [{ color: KOREA, ko: '한국 회사' }, { color: NONE, ko: '그 밖' }];
   if (mode === 'award') return [{ color: BEST, ko: '최고 혁신상' }, { color: HONOREE, ko: '혁신상' }, { color: NONE, ko: '없음' }];
-  if (mode === 'group') {
-    const rank = (g) => { const i = ORDER.indexOf(g.k); return i < 0 ? ORDER.length : i; };
-    return [...[...(table?.boothGroups || [])].sort((p, q) => rank(p) - rank(q)), ETC].map((g) => ({ color: GROUP_COLORS[g.k] || GROUP_COLORS.etc, ko: g.ko }));
-  }
+  if (mode === 'group') return [...COLOR_SETS, ETC].map((s) => ({ color: GROUP_COLORS[s.k], ko: s.ko }));
   return [];
 }
