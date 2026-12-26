@@ -2449,6 +2449,31 @@ if (await exists('data/meta.json')) {
     && appSrc.includes("if (rest[0] === 'at' && rest[1] && rest[3] !== 'app') { replaceTo(`#/floormap/at/${rest[1]}${rest[2] ? `/${rest[2]}` : ''}`); return; }")
     && !fmSrc.includes("text: '앱 지도'") && !fmSrc.includes("save(KIND, 'app')") && fmSrc.includes("fromFile ? el('div', { class: 'actions' }, drop) : null"),
     '지도는 하나: 묶음이 있는 폰에서 회사를 골라 지도로 오면 층 지도의 그 부스가 열리고(다른 이름의 칸 안에 있는 회사는 부스 번호로 찾아 그 회사 이름을 제목에 둔다), 층 지도에 없는 회사만 앱 지도로 넘긴다. 「앱 지도」로 고르는 단추는 없고 빼기는 파일로 넣은 지도에만 있다');
+  // 한국어(R99): 묶음에 옮긴 이름 · 소개 · 건물 이름이 있으면 한국어를 앞에 두고 원래 이름을 같이 보인다. 없는 회사는 원래대로.
+  const fk = fakePack({ ko: true }).meta;
+  const koCats = { Robotics: '로봇', Audio: '오디오' };
+  const kA = FM.cardOf(fk, b1('1001'), FM.hallOf(fk, 0), koCats);
+  const kB = FM.cardOf(fk, b1('1002'), FM.hallOf(fk, 0), koCats);
+  const kG = FM.cardOf(fk, { booth: '1001', exhname: 'Practice Alpha', exhid: 'x10', guest: { name: 'Small Guest Co', day: '11/30' } }, '1층');
+  check(kA.title === '연습 알파' && kA.lines.join('|') === 'Practice Alpha|연습 홀 1층 · 부스 1001|로봇 · Made Up Field · 오디오' && kA.desc.startsWith('시험에 쓰는') && kA.orig.startsWith('A made-up company')
+    && kB.title === 'Practice Beta' && kB.lines.join('|') === '연습 홀 1층 · 부스 1002' && !kB.orig && !cA.orig && kG.lines[1] === '연습 알파 · 11/30 목록'
+    && FM.hallOf(fm, 0) === 'Practice Hall, Level 1' && FM.hallOf(fk, 2) === '연습 타워 4층' && FM.koNameOf(fm, 'x10') === '' && FM.koNameOf(fk, 'x10') === '연습 알파'
+    && FM.findRows(fk, '연습 알').map((r) => r[1]).join() === '1001' && FM.findRows(fk, 'practice a').map((r) => r[1]).join() === '1001' && FM.findRows(fk, '4001').map((r) => r[5]).join() === 'x40'
+    && FM.findRows(fk, '연').length === 0 && FM.findRows(fm, '연습 알').length === 0
+    && fmSrc.includes("class: 'fmap-orig', lang: 'en'") && fmSrc.includes('기계가 옮긴 것이라') && /\.fmap-orig \{ display: none; \}/.test(await readFile(join(dist, 'app.css'), 'utf8')),
+    '층 지도의 한국어: 옮긴 이름이 있으면 제목은 한국어, 바로 아래에 원래 이름. 건물 이름과 소개도 한국어이고 원래 소개는 폈을 때 같이 보인다. 한국어 이름으로도 찾는다. 기계가 옮겼다는 말과 옮긴 날을 보인다');
+  // 찾기는 회사마다 한 줄(R100): 칸이 여럿인 회사는 한 줄로 묶고, 고르면 건물마다 나눈다. 부스 번호로 찾은 줄은 그 칸 하나.
+  const fmany = fakePack({ many: true }).meta;
+  const hD = FM.hitsOf(fmany, 'practice');
+  const pD = FM.placesOf(hD.find((g) => g[0][5] === 'x13'));
+  const rooms = [['Co', 'Room A', 5, 0, 0, 'c'], ['Co', 'Room B', 5, 0, 0, 'c'], ['Co', '777', 3, 0, 0, 'c'], ['Co', 'Room C', 5, 0, 0, 'c'], ['Co', 'Room D', 5, 0, 0, 'c']];
+  check(hD.map((g) => `${g[0][0]}:${g.map((r) => r[1]).join('+')}`).join() === 'Practice Alpha:1001,Practice Beta:1002,Practice Delta:1003+1004+2002'
+    && FM.hitsOf(fmany, '1003').map((g) => g.map((r) => r[1]).join('+')).join() === '1003' && FM.hitsOf(fm, 'practice').every((g) => g.length === 1) && FM.hitsOf(fm, 'p').length === 0
+    && pD.map((p) => `${p.view}:${p.rows.length}`).join() === '0:2,1:1' && FM.placeLine(fmany, pD[0]) === 'Practice Hall, Level 1 · 부스 1003 · 1004'
+    && FM.placesOf(rooms).map((p) => p.view).join() === '3,5' && FM.placeLine({ viewNames: [] }, FM.placesOf(rooms)[1]) === ' · 부스 4곳'
+    && FM.zoomFor(0, 390) === 17.6 && FM.zoomFor(100, 390) > 16.5 && FM.zoomFor(100, 390) < 17.3 && FM.zoomFor(1e6, 390) === 15
+    && fmSrc.includes("class: `fmap-pin${dot ? ' dot' : ''}`") && fmSrc.includes("class: 'fmap-at'"),
+    '층 지도의 찾기: 칸이 여럿인 회사는 한 줄로 묶이고(부스 번호로 찾으면 그 칸 하나), 고르면 그 회사의 칸을 건물마다 나눈다. 전시장의 번호 부스가 있는 건물이 먼저다');
   // 누르기: 위층 바닥판에 가린 아래층 부스는 고르지 않는다.
   const hit = (...ids) => ids.map((id) => ({ layer: { id } }));
   check(FM.topHit(hit('x-b1', 'slab2'), [4, 2, 1]) === null && FM.topHit(hit('slab2', 'x-b2', 'x-b1'), [4, 2, 1])?.layer.id === 'x-b2' && FM.topHit(hit('x-b1'), [4, 2, 1])?.layer.id === 'x-b1'

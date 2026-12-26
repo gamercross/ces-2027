@@ -47,19 +47,25 @@ function lib() {
 const EMPTY = ['==', ['coalesce', ['get', 'exhname'], ''], ''];
 // 카드에 보일 것. p는 누른 칸의 속성, where는 건물(없으면 층). 묶음에 전시사의 분야 · 소개가 있으면 같이 보인다.
 // 이름이 없는 칸은 「배정 전」이고, 더 일찍 받은 공식 목록에 이름이 있던 칸은 그 이름을 「짐작」으로 보인다(pack.listed가 그 목록을 받은 날).
+// 묶음에 한국어로 옮긴 이름 · 소개(exh[id].ko)가 있으면 그것을 앞에 두고 원래 이름을 바로 아래에, 원래 소개는 orig로 같이 준다.
+export const koNameOf = (meta, id) => String(meta.exh?.[id]?.ko?.name || '');
+// 건물 이름: 한국어로 옮긴 것(viewNamesKo)이 있으면 그것, 없으면 받은 이름의 앞 세 마디.
+export const hallOf = (meta, i) => String(meta.viewNamesKo?.[i] || '') || String(meta.viewNames?.[i] || '').split(', ').slice(0, 3).join(', ');
 export function cardOf(meta, p, where, ko = {}) {
   const code = String(p.booth || p.id || '');
   const at = `${where} · 부스 ${code}`;
   const name = String(p.exhname || '');
   // 앱의 회사 목록에서 골라 왔는데 칸의 이름은 다른 곳일 때(여럿이 함께 쓰는 관): 고른 회사를 제목에, 칸의 이름과 목록을 받은 날을 아래에 둔다.
-  if (p.guest) return { title: String(p.guest.name), lines: [at, [name, p.guest.day ? `${p.guest.day} 목록` : ''].filter(Boolean).join(' · ')].filter(Boolean), desc: '' };
+  const kn = koNameOf(meta, p.exhid);
+  if (p.guest) return { title: String(p.guest.name), lines: [at, [kn || name, p.guest.day ? `${p.guest.day} 목록` : ''].filter(Boolean).join(' · ')].filter(Boolean), desc: '' };
   if (!name) {
     const day = /^\d{4}-(\d\d)-(\d\d)/.exec(String(meta.pack?.listed || ''));
     return p.listed ? { title: String(p.listed), lines: [`${at} · 짐작${day ? ` (${Number(day[1])}/${Number(day[2])} 목록)` : ''}`], desc: '' } : { title: `부스 ${code}`, lines: [`${at} · 배정 전`], desc: '' };
   }
   const e = meta.exh?.[p.exhid] || {};
   const cats = (Array.isArray(e.cats) ? e.cats : []).slice(0, 3).map((c) => ko[c] || c).join(' · ');
-  return { title: name, lines: [at, cats].filter(Boolean), desc: String(e.desc || '') };
+  const kd = String(e.ko?.desc || '');
+  return { title: kn || name, lines: [kn ? name : '', at, cats].filter(Boolean), desc: kd || String(e.desc || ''), orig: kd ? String(e.desc || '') : '' };
 }
 
 // 회사 id(와 부스 번호)로 찾기 줄을 고른다. 그 회사의 줄 가운데 부스 번호가 맞는 줄이 먼저이고, 없으면 그 회사의 첫 줄.
@@ -69,6 +75,36 @@ export function rowOf(meta, { id, code = '' }) {
   const rows = id ? all.filter((r) => r[5] === id) : [];
   return rows.find((r) => String(r[1]) === code) || rows[0] || (code && all.find((r) => String(r[1]) === code)) || null;
 }
+
+// 찾기: 두 글자부터. 회사 이름(원래 이름 · 한국어로 옮긴 이름)에 그 글자가 들었거나 부스 번호가 같은 줄. s는 소문자로 다듬은 것.
+export function findRows(meta, s) {
+  if (String(s).length < 2) return [];
+  return (meta.search || []).filter((r) => String(r[0]).toLowerCase().includes(s) || koNameOf(meta, r[5]).toLowerCase().includes(s) || String(r[1]).toLowerCase() === s);
+}
+
+// 찾은 줄을 회사마다 하나로 묶는다(칸이 여럿인 회사가 줄줄이 나오지 않게). 부스 번호로 찾은 줄은 그 칸 하나로 둔다.
+export function hitsOf(meta, s) {
+  const out = [], by = new Map();
+  for (const r of findRows(meta, s)) {
+    const key = r[5] && String(r[1]).toLowerCase() !== s ? r[5] : '';
+    if (key && by.has(key)) { by.get(key).push(r); continue; }
+    const rows = [r];
+    if (key) by.set(key, rows);
+    out.push(rows);
+  }
+  return out;
+}
+// 한 회사의 칸들을 건물마다 나눈다. 전시장의 번호 부스가 있는 건물이 먼저이고, 그다음은 칸이 많은 건물.
+export function placesOf(rows) {
+  const by = new Map();
+  for (const r of rows) { if (!by.has(r[2])) by.set(r[2], []); by.get(r[2]).push(r); }
+  const num = (rs) => Number(rs.some((r) => /^\d+$/.test(String(r[1]))));
+  return [...by].map(([view, rs]) => ({ view, rows: rs })).sort((a, b) => num(b.rows) - num(a.rows) || b.rows.length - a.rows.length);
+}
+// 건물 한 곳의 줄: 칸이 셋까지는 번호를 적고, 더 많으면 몇 곳인지만.
+export const placeLine = (meta, place) => `${hallOf(meta, place.view)} · 부스 ${place.rows.length <= 3 ? place.rows.map((r) => r[1]).join(' · ') : `${place.rows.length}곳`}`;
+// 여러 칸이 한 화면에 들어오는 확대 정도. span은 칸들이 퍼진 길이(미터), px는 지도 칸의 짧은 변.
+export const zoomFor = (span, px) => Math.max(15, Math.min(17.6, Math.log2((63200 * px * 0.5) / Math.max(span, 1))));
 
 // 누른 자리에 걸린 것들에서 눈에 보이는 부스를 고른다. levels는 위층부터.
 // 위층부터 그 층의 부스가 걸렸으면 그것이고, 부스 없이 그 층의 바닥판만 걸렸으면 아래층은 가려진 것이라 고르지 않는다(null).
@@ -181,7 +217,7 @@ async function viewer(root, { at = null, miss = () => {}, giveUp = () => {} } = 
   const drop = el('button', { class: 'btn ghost', type: 'button', text: '지도 파일 빼기' });
   const more = el('details', { class: 'more fmap-more' },
     el('summary', { text: `공식 배치도 · 받은 날 ${dayOf(info.got)}` }),
-    el('p', { class: 'note', text: `${info.credit || 'CES 공식 플로어플랜'} · © OpenStreetMap 기여자. 층 사이는 보기 쉽게 벌린 것이고 실제 높이가 아니에요. 세로 기둥은 오르내리는 곳이고, 옅은 기둥은 짐작한 자리예요.` }),
+    el('p', { class: 'note', text: `${info.credit || 'CES 공식 플로어플랜'} · © OpenStreetMap 기여자. 층 사이는 보기 쉽게 벌린 것이고 실제 높이가 아니에요. 세로 기둥은 오르내리는 곳이고, 옅은 기둥은 짐작한 자리예요.${meta.pack?.ko ? ` 한국어 이름과 소개는 기계가 옮긴 것이라(${dayOf(String(meta.pack.ko))}) 원래 글과 다를 수 있어요.` : ''}` }),
     // 지도는 이것 하나다(앱 지도와 고르지 않는다). 사람이 파일로 넣은 지도만 뺄 수 있다: 빼면 지도를 넣기 전으로 돌아간다.
     fromFile ? el('div', { class: 'actions' }, drop) : null);
   root.replaceChildren(mapBox, tags, el('div', { class: 'fmap-top' }, q, hits, el('div', { class: 'fmap-bar' }, segs, gapBtn)), card, more);
@@ -261,7 +297,11 @@ async function viewer(root, { at = null, miss = () => {}, giveUp = () => {} } = 
       tags.append(b); pins.push({ el: b, c: at, lv, tag: true });
     };
     if (st.gap && !st.lv) for (const p of [...plates].sort((a, b) => b.w - a.w)) { tag(p.lv, p.at[3]); tag(floors[0].lv, p.at[3]); }
-    if (st.find) { const b = el('div', { class: 'fmap-pin', text: st.find.n }); tags.append(b); pins.push({ el: b, c: st.find.c, lv: st.find.lv, up: 5 }); }
+    // 찾은 곳. 칸이 여럿인 회사는 칸마다 하나씩(넷부터는 번호 없이 점으로), 고른 층이 있으면 그 층의 것만.
+    if (st.find) {
+      const all = st.find.many || [st.find], dot = all.length > 3;
+      for (const f of all) { if (st.find.many && st.lv && f.lv !== st.lv) continue; const b = el('div', { class: `fmap-pin${dot ? ' dot' : ''}`, text: dot ? '' : f.n }); tags.append(b); pins.push({ el: b, c: f.c, lv: f.lv, up: 5 }); }
+    }
     place();
   };
   const paint = () => {
@@ -315,22 +355,39 @@ async function viewer(root, { at = null, miss = () => {}, giveUp = () => {} } = 
 
   // 누른 곳 · 찾은 곳의 카드
   const levelKo = (lv) => (lv ? `${lv}층` : '');
-  const showCard = (title, lines, desc = '') => {
+  const showCard = (title, lines, desc = '', orig = '') => {
     card.replaceChildren(el('button', { class: 'icon-btn fmap-close', type: 'button', 'aria-label': '닫기', onclick: () => { card.hidden = true; st.find = null; buildTags(); if (!st.lv) fly({ elev: 0 }); } }, cross()),
-      el('h2', { text: title }), ...lines.filter(Boolean).map((t) => el('p', { class: 'note', text: t })),
-      ...(desc ? [el('button', { class: 'fmap-desc', type: 'button', text: desc, 'aria-expanded': 'false', onclick: (e) => { const b = e.currentTarget; b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true')); } })] : []));
+      // 줄은 글이거나, 건물을 고르는 단추({ text, on, go }: 여러 건물에 칸이 있는 회사).
+      el('h2', { text: title }), ...lines.filter(Boolean).map((t) => (typeof t === 'string' ? el('p', { class: 'note', text: t }) : el('button', { class: 'fmap-at', type: 'button', text: t.text, 'aria-pressed': String(!!t.on), onclick: t.go }))),
+      // 소개는 석 줄로 접어 두고 누르면 편다. 한국어로 옮긴 소개는 폈을 때 원래 글을 아래에 같이 보인다.
+      ...(desc ? [el('button', { class: 'fmap-desc', type: 'button', 'aria-expanded': 'false', onclick: (e) => { const b = e.currentTarget; b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true')); } },
+        el('span', { text: desc }), orig ? el('span', { class: 'fmap-orig', lang: 'en', text: orig }) : null)] : []));
     card.hidden = false;
   };
   let ko = {};
   getCategories().then((d) => { ko = d?.ko || {}; }).catch(() => { /* 분야의 한글 이름이 없으면 받은 이름 그대로 */ });
-  const showBooth = (p, where) => { const c = cardOf(meta, p, where, ko); showCard(c.title, c.lines, c.desc); };
-  const hallOf = (row) => String(meta.viewNames?.[row[2]] || '').split(', ').slice(0, 3).join(', ');
+  const showBooth = (p, where) => { const c = cardOf(meta, p, where, ko); showCard(c.title, c.lines, c.desc, c.orig); };
   const goRow = (row, guest = null) => {
     const lv = Number(meta.viewLevel?.[row[2]]) || floors[0].lv;
     st.find = { n: String(row[1]), c: [row[3], row[4]], lv: floors.some((f) => f.lv === lv) ? lv : floors[0].lv };
     if (st.lv && st.lv !== st.find.lv) setLv(st.find.lv); else buildTags();
     fly({ center: st.find.c, elev: zOf(st.find.lv), zoom: Math.max(map.getZoom(), 17.6) });
-    showBooth({ booth: row[1], exhname: row[0], exhid: row[5], guest }, hallOf(row));
+    showBooth({ booth: row[1], exhname: row[0], exhid: row[5], guest }, hallOf(meta, row[2]));
+  };
+  // 칸이 여럿인 회사를 고르면 한 번에 고른다: 칸마다 표시를 세우고 그 건물의 칸들이 한 화면에 들어오게 간다. 여러 건물에 있으면 카드에서 건물을 고른다.
+  const lvOfView = (view) => { const lv = Number(meta.viewLevel?.[view]) || floors[0].lv; return floors.some((f) => f.lv === lv) ? lv : floors[0].lv; };
+  const goGroup = (rows, pick = 0) => {
+    if (rows.length === 1) { goRow(rows[0]); return; }
+    const places = placesOf(rows), here = places[pick] || places[0], lv = lvOfView(here.view);
+    st.find = { many: rows.map((r) => ({ n: String(r[1]), c: [r[3], r[4]], lv: lvOfView(r[2]) })), lv };
+    if (st.lv && st.lv !== lv) setLv(lv); else buildTags();
+    const xs = here.rows.map((r) => r[3]), ys = here.rows.map((r) => r[4]);
+    const span = Math.hypot((Math.max(...xs) - Math.min(...xs)) * 89900, (Math.max(...ys) - Math.min(...ys)) * 110574);
+    fly({ center: [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2], elev: zOf(lv), zoom: zoomFor(span, Math.min(mapBox.clientWidth, mapBox.clientHeight)) });
+    const at = `${hallOf(meta, here.view)} · 부스 ${here.rows[0][1]}`;
+    const c = cardOf(meta, { booth: here.rows[0][1], exhname: rows[0][0], exhid: rows[0][5] }, hallOf(meta, here.view), ko);
+    const where = places.length > 1 ? places.map((pl, i) => ({ text: placeLine(meta, pl), on: pl === here, go: () => goGroup(rows, i) })) : [placeLine(meta, here)];
+    showCard(c.title, c.lines.flatMap((l) => (l === at ? where : [l])), c.desc, c.orig);
   };
   map.on('click', (e) => {
     const tops = [...floors].reverse().map((f) => f.lv);
@@ -342,13 +399,17 @@ async function viewer(root, { at = null, miss = () => {}, giveUp = () => {} } = 
     if (f.layer.id === 'ko-pts') { showCard(String(p.name || ''), [String(p.description || '')]); return; }
     const code = String(p.booth || p.id || '');
     const row = (meta.search || []).find((r) => String(r[1]) === code && (!p.exhname || r[0] === p.exhname));
-    showBooth(p, row ? hallOf(row) : levelKo(Number(p.featureLevel)));
+    showBooth(p, row ? hallOf(meta, row[2]) : levelKo(Number(p.featureLevel)));
   });
   q.addEventListener('input', () => {
     const s = q.value.trim().toLowerCase();
     hits.replaceChildren();
-    const found = s.length < 2 ? [] : (meta.search || []).filter((r) => String(r[0]).toLowerCase().includes(s) || String(r[1]).toLowerCase() === s).slice(0, 30);
-    for (const r of found) hits.append(el('button', { class: 'fmap-hit', type: 'button', onclick: () => { hits.hidden = true; q.blur(); goRow(r); } }, el('b', { text: r[0] }), el('span', { class: 'note', text: `부스 ${r[1]} · ${levelKo(Number(meta.viewLevel?.[r[2]]))}` })));
+    const found = hitsOf(meta, s).slice(0, 30);
+    for (const rows of found) {
+      const r = rows[0], kn = koNameOf(meta, r[5]);
+      hits.append(el('button', { class: 'fmap-hit', type: 'button', onclick: () => { hits.hidden = true; q.blur(); goGroup(rows); } }, el('b', { text: kn || r[0] }),
+        el('span', { class: 'note', text: [kn ? r[0] : '', rows.length > 1 ? `부스 ${rows.length}곳` : `부스 ${r[1]}`, rows.length > 1 ? '' : levelKo(Number(meta.viewLevel?.[r[2]]))].filter(Boolean).join(' · ') })));
+    }
     hits.hidden = !found.length;
   });
 

@@ -1065,6 +1065,7 @@ h1 { letter-spacing: -0.02em; }
 .fmap-tag, .fmap-pin { position: absolute; left: 0; top: 0; margin: -14px 0 0 -18px; min-height: 28px; padding: 0 var(--s2); border: 0; border-radius: var(--radius-tag); background: var(--btn); color: var(--on-btn); font-size: var(--fs-fine); font-weight: 700; line-height: 28px; white-space: nowrap; pointer-events: auto; cursor: pointer; }
 .fmap-tag.dim { opacity: 0.4; }
 .fmap-pin { background: var(--accent); color: var(--on-accent); pointer-events: none; }
+.fmap-pin.dot { width: 14px; min-height: 0; height: 14px; margin: -7px 0 0 -7px; padding: 0; border: 2px solid var(--on-accent); border-radius: 50%; }
 .fmap-top { position: absolute; left: 0; right: 0; top: 0; display: grid; gap: var(--s2); max-width: var(--column); margin-inline: auto; padding: calc(var(--bar-h, env(safe-area-inset-top)) + var(--s2)) max(var(--s2), env(safe-area-inset-right)) 0 max(var(--s2), env(safe-area-inset-left)); pointer-events: none; }
 .fmap-top > * { pointer-events: auto; }
 .fmap-q { width: 100%; min-height: var(--tap-min); padding: 0 var(--s3); border: 2px solid transparent; border-radius: var(--radius-ctl); background: var(--panel); color: var(--ink); font-size: var(--fs-body); }
@@ -1082,6 +1083,10 @@ h1 { letter-spacing: -0.02em; }
 .fmap-card > * + * { margin-top: 2px; }
 .fmap-desc { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; width: 100%; padding: 0; border: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: var(--fs-note); text-align: left; cursor: pointer; }
 .fmap-desc[aria-expanded="true"] { display: block; max-height: 30vh; overflow-y: auto; }
+.fmap-at { display: block; width: 100%; min-height: var(--tap-min); padding: 0; border: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: var(--fs-note); text-align: left; cursor: pointer; }
+.fmap-at[aria-pressed="true"] { color: var(--ink); font-weight: 700; }
+.fmap-orig { display: none; }
+.fmap-desc[aria-expanded="true"] .fmap-orig { display: block; margin-top: var(--s2); }
 .fmap-close { position: absolute; right: 0; top: 0; display: grid; place-items: center; width: var(--tap-min); height: var(--tap-min); padding: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
 .fmap-close svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .fmap-more { position: absolute; left: var(--s2); bottom: var(--s2); max-width: calc(100% - 2 * var(--s2)); padding: 2px var(--s2); border-radius: var(--radius-tag); background: color-mix(in srgb, var(--panel) 90%, transparent); font-size: var(--fs-fine); color: var(--ink-2); }

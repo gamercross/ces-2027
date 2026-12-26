@@ -11,7 +11,9 @@ const fc = (features) => ({ type: 'FeatureCollection', features });
 
 export const NAMES = { 1: ['Practice Alpha', 'Practice Beta', 'Practice Gamma', 'Practice Delta'], 2: ['Upstairs One', 'Upstairs Two'], 4: ['Top Floor Lab'] };
 
-export function fakePack({ pack = { v: 1, got: '2026-12-01', listed: '2026-11-30', credit: '지어낸 배치도' } } = {}) {
+// ko를 켜면 한국어로 옮긴 것도 넣는다: 첫 회사의 이름 · 소개, 건물 이름, 옮긴 날(pack.ko). 다른 회사는 원래 이름뿐이다.
+// many를 켜면 한 회사(Practice Delta)가 칸 셋을 쓴다: 1층에 둘(1003 · 1004), 2층에 하나(2002).
+export function fakePack({ pack = { v: 1, got: '2026-12-01', listed: '2026-11-30', credit: '지어낸 배치도' }, ko = false, many = false } = {}) {
   const booths = (lv, names, first) => names.map((n, i) => feat({ id: String(first + i), booth: String(first + i), exhid: `x${lv}${i}`, exhname: n, objecttype: 'booth', featureLevel: String(lv) }, box(-60 + i * 30, -20 + (lv - 1) * 4, 22, 22)));
   const geo = {
     // 1층에는 빈 칸 둘도 둔다: 배정 전인 칸(1090)과, 더 일찍 받은 목록에 이름이 있던 칸(1091).
@@ -45,6 +47,16 @@ export function fakePack({ pack = { v: 1, got: '2026-12-01', listed: '2026-11-30
     rises: [['esc', C[0] - 70 * M[0], C[1] - 30 * M[1], 1, 2, 0], ['lift', C[0] + 40 * M[0], C[1] + 20 * M[1], 2, 4, 1], ['esc', C[0], C[1], 2, 3, 0]],
   };
   if (pack) meta.pack = { ...pack, start: { center: C, zoom: 15.7 } };
+  if (many) {
+    const own = { 1003: 1, 2002: 1 };
+    for (const k of ['b1', 'b2']) for (const f of geo[k].features) if (own[f.properties.id]) Object.assign(f.properties, { exhid: 'x13', exhname: NAMES[1][3] });
+    for (const r of meta.search) if (own[r[1]]) { r[0] = NAMES[1][3]; r[5] = 'x13'; }
+  }
+  if (ko) {
+    meta.exh.x10.ko = { name: '연습 알파', desc: '시험에 쓰는 연습 로봇을 만드는 지어낸 회사다.' };
+    meta.viewNamesKo = ['연습 홀 1층', '연습 홀 2층', '연습 타워 4층'];
+    if (meta.pack) meta.pack.ko = '2026-12-02';
+  }
   const head = Buffer.from(JSON.stringify(meta));
   const len = Buffer.alloc(4); len.writeUInt32LE(head.length);
   const raw = Buffer.concat([len, head, ...Object.values(pieces).map((v) => Buffer.from(v))]);
