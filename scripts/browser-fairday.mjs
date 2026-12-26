@@ -1,7 +1,7 @@
 // 브라우저 시험: 전시 날에 열면 「다음 갈 곳」이 먼저 보인다(R104). 크롬 · WebKit 둘 다.
 //   1. 전시 날 사흘: 주소 뒤에 아무것도 없이 열면 이름 · 부스 · 홀 · 지도 단추가 스크롤 없이 보이고, 회사 목록은 한 번에 닿는다. 폭 320 · 360 · 390, 기본 글자와 가장 큰 글자.
 //   2. 폰의 시계가 한국 시간이어도 라스베이거스의 날이다.
-//   3. 지도로 갔다가 뒤로 · 다녀왔다 · 새로 고침 · 다 돌았을 때 · 보던 화면의 주소.
+//   3. 지도로 갔다가 뒤로 · 다녀왔다 · 건너뛴다(R94) · 새로 고침 · 다 돌았을 때 · 보던 화면의 주소.
 //   4. 넣은 차례 · 고른 사람 · 비운 차례 · 링크로 회사 넣기(?pick=).
 //   5. 전시 날이 아니면 이 칸이 없고 아무것도 더 받지 않는다.
 //   6. 켜 둔 채 날이 바뀐다: 다른 화면으로 옮기지 않고, 보던 글은 그 자리다.
@@ -103,6 +103,27 @@ await run({ title: 'fairday', timeout: 15000 }, async (t) => {
     await open(page);
     const pick = await box(page);
     check(pick?.id === ex[0] && pick.text.includes(ex[1]) && pick.seen, `다 돌았고 그 날로 고른 회사가 있으면 그 회사다 (${pick?.text})`);
+    await context.close();
+  }
+
+  // 건너뛴다(R94): 첫 화면도 지도의 「다음 갈 곳」과 같은 곳으로 넘어가고, 다시 넣으면 돌아온다
+  {
+    const { page, context } = await phone('2027-01-06T10:30:00-08:00');
+    const [a, b] = OUR_ROUTE[0].줄;
+    const onMap = async () => { await open(page, '#/map'); await until(() => page.evaluate(() => !!document.querySelector('.stop-row[aria-current="true"]'))); return page.evaluate(() => document.querySelector('.stop-row[aria-current="true"]')?.dataset.stop); };
+    await open(page);
+    await page.locator('.nextup .btn').tap();
+    await page.locator('.stop-card').getByRole('button', { name: '건너뛰어요' }).tap();
+    await page.locator('#back').tap();
+    await until(async () => (await box(page))?.id === b.id, 4000);
+    const back = await box(page), goal = await onMap();
+    await open(page);
+    const again = await box(page);
+    check(back?.id === b.id && again?.id === b.id && goal === b.id, `건너뛴다: 첫 화면도 지도도 다음 곳이 "${b.글}"다 (돌아온 첫 화면 ${back?.id} · 새로 연 첫 화면 ${again?.id} · 지도 ${goal})`);
+    await open(page, `#/map/day/1/${a.id}`);
+    await page.locator('.stop-card').getByRole('button', { name: '다시 넣어요' }).tap();
+    await open(page);
+    check((await box(page))?.id === a.id, `다시 넣는다: 첫 화면의 다음 곳이 "${a.글}"로 돌아온다 (${(await box(page))?.id})`);
     await context.close();
   }
 

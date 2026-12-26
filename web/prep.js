@@ -162,8 +162,11 @@ export function parsePrepList(raw, byteLength) {
     if (!res.ok) return res;
     stops = res.days;
     people = who.people;
-    if (doc.묶음 == null) return { ok: true, doc: null, count: 0, stops, people };
   }
+  // 일정만 든 파일(묶음 없음, 접는 갈래가 하나라도 있음)도 받는다. keepList: 챙길 것은 폰의 것을 그대로 둔다(joinPrepList). 내 목록이 없는 폰이면 기본 목록이다.
+  const keepList = doc.묶음 == null && FOLD_KEYS.some((k) => Array.isArray(doc[k]) && doc[k].length);
+  if (stops && doc.묶음 == null && !keepList) return { ok: true, doc: null, count: 0, stops, people };
+  if (keepList) doc = { ...doc, 묶음: DEFAULT_PREP.묶음 };
   if (!Array.isArray(doc.묶음) || doc.묶음.length === 0) {
     return { ok: false, error: '"묶음"이 없어요. 한 묶음 이상 들어 있어야 해요.' };
   }
@@ -225,7 +228,14 @@ export function parsePrepList(raw, byteLength) {
     if (!res.ok) return res;
     if (res.folds.length) out[key] = res.folds;
   }
-  return { ok: true, doc: out, count, stops, people };
+  return { ok: true, doc: out, count, stops, people, keepList };
+}
+
+// 읽은 파일(res)을 폰의 내 목록(now, 없으면 null)에 맞춘 새 목록. 「묶음」이 없는 파일이면 파일에 든 갈래와 날짜만 바꾸고, 챙길 것 · 이름 · 판 · 파일에 없는 갈래는 폰의 것 그대로다.
+export function joinPrepList(now, res) {
+  if (!res.doc || !res.keepList || !now) return res.doc;
+  const { 이름, 판, 묶음, ...given } = res.doc;
+  return { ...now, ...given };
 }
 
 // 남은 날 한 줄. 내 목록에 떠나는 날이 있으면 그날까지, 없으면 CES 공식 개막(CES_FROM)까지 센다.
