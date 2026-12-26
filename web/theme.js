@@ -11,7 +11,7 @@
     root.setAttribute('data-theme', dark ? 'dark' : 'light');
     root.setAttribute('data-theme-pref', p);
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', dark ? '#161616' : '#f2f2f2');
+    if (meta) meta.setAttribute('content', dark ? '#161616' : '#ededed');
   }
   // 글자 크기: 1 기본 · 2 크게 · 3 더 크게 · 4 가장 크게 (배율은 tokens.css). 폰에만 남는다.
   function textPref() {
