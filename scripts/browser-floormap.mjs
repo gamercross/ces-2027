@@ -7,6 +7,7 @@
 //   6. 찾기: 이름으로 찾아 누르면 그 부스로 가고(그 층의 높이), 이름과 부스 번호가 뜬다.
 //      카드에는 전시사의 분야 · 소개가 같이 뜨고, 이름 없는 칸은 「배정 전」, 옛 목록에만 이름이 있는 칸은 「짐작」이다.
 //   7. 지도 HTML 파일로 넣어도 같다. 파일 안의 코드는 돌리지 않는다.
+//      묶음에 한국어로 옮긴 이름 · 소개가 있으면(R99) 한국어를 앞에 두고 원래 이름을 같이 보인다. 한국어 이름으로도 찾는다.
 //   8. 넣은 뒤 지도는 층 지도 하나다(R98): 지도(#/map)도, 회사를 골라 온 주소(#/map/at/…)도 층 지도에서 열린다. 「앱 지도」로 고르는 단추는 없다.
 //      층 지도에 없는 회사와 날의 동선(#/map/day/…)만 앱 지도가 받는다.
 //   9. 인터넷을 끊고 다시 열어도 열린다. 밖으로 나가는 요청이 없다. 파일로 넣은 지도는 뺄 수 있고, 빼면 넣기 전으로 돌아간다. 360px에서 위 줄이 넘치지 않는다.
@@ -210,7 +211,8 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   const p2 = small.page;
   await cold(p2, '#/floormap');
   await p2.locator('.fmap').waitFor();
-  await put(p2, pack.html, '지도.html', 'text/html');
+  const packKo = fakePack({ ko: true }); // 한국어로 옮긴 이름 · 소개가 든 묶음(R99)
+  await put(p2, packKo.html, '지도.html', 'text/html');
   const viaHtml = await ready(p2);
   await settled(p2);
   const same = viaHtml && await map(p2, (m) => [1, 2, 4].map((lv) => new Set(m.queryRenderedFeatures({ layers: [`x-b${lv}`] }).map((f) => f.properties.id)).size).join());
@@ -219,6 +221,32 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   const fit = await p2.evaluate(() => { const bar = document.querySelector('.fmap-bar').getBoundingClientRect(), q = document.querySelector('.fmap-q').getBoundingClientRect(); const taps = [...document.querySelectorAll('.fmap-bar .seg')].map((b) => b.getBoundingClientRect()); return { over: Math.max(bar.right, q.right) > innerWidth || bar.left < 0, small: taps.filter((r) => r.height < 44 || r.width < 44).length, scroll: document.querySelector('.fmap-floors').scrollWidth - document.querySelector('.fmap-floors').clientWidth }; });
   check(!fit.over && fit.small === 0 && fit.scroll <= 1, `360px: 찾기 칸과 층 단추가 화면 안에 있고 단추는 44px보다 작지 않다 (작은 것 ${fit.small} · 밀림 ${fit.scroll})`);
   await t.shot(p2, 'floormap-360');
+
+  // 7-나. 한국어(R99): 옮긴 이름이 있으면 제목은 한국어이고 원래 이름이 바로 아래에 있다. 한국어 이름으로도 찾는다. 원래 소개는 폈을 때 보인다.
+  await p2.locator('.fmap-q').fill('연습 알');
+  await p2.locator('.fmap-hit').first().waitFor();
+  const koHit = await p2.evaluate(() => [...document.querySelectorAll('.fmap-hit')].map((b) => [b.querySelector('b').textContent, b.querySelector('.note').textContent].join(' / ')));
+  await p2.locator('.fmap-hit').first().click();
+  await settled(p2);
+  const koCard = () => p2.evaluate(() => { const c = document.querySelector('.fmap-card'), o = c.querySelector('.fmap-orig'); return { title: c.querySelector('h2')?.textContent, notes: [...c.querySelectorAll('.note')].map((n) => n.textContent), desc: c.querySelector('.fmap-desc span')?.textContent || '', orig: o ? [o.textContent.slice(0, 17), getComputedStyle(o).display, o.lang].join() : '', over: c.scrollWidth > c.clientWidth || c.getBoundingClientRect().right > innerWidth }; });
+  const ko1 = await koCard();
+  await p2.locator('.fmap-desc').click();
+  const ko2 = await koCard();
+  check(koHit.join() === '연습 알파 / Practice Alpha · 부스 1001 · 1층' && ko1.title === '연습 알파' && ko1.notes.join('|') === 'Practice Alpha|연습 홀 1층 · 부스 1001|로봇 · Made Up Field · 오디오' && ko1.desc.startsWith('시험에 쓰는')
+    && ko1.orig === 'A made-up company,none,en' && ko2.orig === 'A made-up company,block,en' && !ko1.over && !ko2.over,
+    `한국어로 옮긴 이름이 있으면 찾은 줄과 카드의 제목은 한국어이고 원래 이름이 같이 보인다. 건물 이름과 소개도 한국어이고, 소개를 펴면 원래 글이 아래에 보인다 (${ko1.notes[0]} · ${ko1.notes[1]})`);
+  await p2.locator('.fmap-close').click();
+  await p2.locator('.fmap-q').fill('top floor');
+  await p2.locator('.fmap-hit').first().waitFor();
+  const enHit = await p2.locator('.fmap-hit').first().textContent();
+  await p2.locator('.fmap-hit').first().click();
+  await settled(p2);
+  const en1 = await koCard();
+  const saidKo = await p2.evaluate(() => document.querySelector('.fmap-more .note')?.textContent || '');
+  check(enHit === `${NAMES[4][0]}부스 4001 · 4층` && en1.title === NAMES[4][0] && en1.notes.join('|') === '연습 타워 4층 · 부스 4001' && !en1.orig && /한국어 이름과 소개는 기계가 옮긴 것이라\(12\/2\) 원래 글과 다를 수 있다/.test(saidKo)
+    && !/기계가 옮긴/.test(await page.evaluate(() => document.querySelector('.fmap-more .note')?.textContent || '')),
+    `옮긴 이름이 없는 회사는 원래 이름 그대로이고, 기계가 옮겼다는 말과 옮긴 날은 옮긴 것이 든 지도에서만 보인다 (${en1.notes[0]})`);
+  await p2.locator('.fmap-close').click();
 
   // 10. 배포에 실린 묶음
   const kind = (pg) => pg.evaluate(() => [localStorage.getItem('ces2027.mapKind.v1'), localStorage.getItem('ces2027.mapShipAsked.v1')]);
