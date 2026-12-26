@@ -1053,7 +1053,7 @@ a.prep-next-day { text-decoration: none; }
 .stop-hop[data-hop="floor"], .trip-hop[data-hop="floor"] { color: var(--accent); }
 
 /* 층 지도(#/floormap): 폰에 넣은 지도 묶음을 3D로. 지도가 화면을 가득 쓰고, 위에 찾기 칸과 층 단추, 아래에 받은 날 한 줄만 얹는다. */
-.fmap[data-state="empty"], .fmap[data-state="opening"] { padding-top: var(--s4); }
+.fmap[data-state="empty"], .fmap[data-state="busy"], .fmap[data-state="opening"] { padding-top: var(--s4); }
 .fmap[data-state="ready"], .fmap:has(.fmap-map) { position: fixed; inset: 0 0 calc(var(--tabs) + env(safe-area-inset-bottom)) 0; overflow: hidden; overflow: clip; background: var(--bg); word-break: keep-all; }
 .fmap-map { position: absolute; inset: 0; }
 .fmap-map, .fmap-map canvas, .fmap-map .maplibregl-canvas-container { touch-action: none; user-select: none; -webkit-user-select: none; }
