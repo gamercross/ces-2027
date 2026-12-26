@@ -145,7 +145,7 @@ await run({ title: 'uxhome' }, async (t) => {
     const count = () => page.evaluate(() => ({ groups: document.querySelectorAll('#view .fc-group').length, rows: document.querySelectorAll('#view .fc-row').length, pages: document.querySelectorAll('#view > .page').length }));
     const first = await count();
     for (let round = 0; round < 2; round += 1) {
-      for (const [name, wait] of [['명함', '.nc-page'], ['지도', '.fc-group']]) {
+      for (const [name, wait] of [['링크드인', '.in-view'], ['지도', '.fc-group']]) {
         const tab = page.locator('.tabs a', { hasText: new RegExp(`^${name}$`) });
         await tab.tap().catch(() => tab.click());
         await page.locator(wait).first().waitFor();
