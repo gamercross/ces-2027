@@ -46,14 +46,14 @@ export async function render({ rest = [] } = {}) {
       const left = all.filter((p) => late.has(p.id));
       countText.textContent = `링크드인 팔로우 안 한 사람 ${left.length}명`;
       q.hidden = true;
-      listBox.replaceChildren(...(left.length ? left.map((p) => personRow(p, open)) : [el('li', { class: 'note', text: '다 했다. 이틀이 지난 사람은 모두 팔로우함이다.' })]));
+      listBox.replaceChildren(...(left.length ? left.map((p) => personRow(p, open)) : [el('li', { class: 'note', text: '다 했어요. 이틀이 지난 사람은 모두 팔로우함이에요.' })]));
       return;
     }
     const k = q.value.trim().toLowerCase();
     const shown = k ? all.filter((p) => `${nameOf(p)} ${p.company} ${p.title} ${p.email} ${p.links.map((l) => l.label).join(' ')}`.toLowerCase().includes(k)) : all;
     countText.textContent = `만난 사람 ${all.length}명`;
     q.hidden = all.length < 6;
-    listBox.replaceChildren(...(shown.length ? shown.map((p) => personRow(p, open)) : [el('li', { class: 'note', text: all.length ? '찾는 사람이 없다.' : '아직 없다. 남의 명함을 받으면 여기 남는다.' })]));
+    listBox.replaceChildren(...(shown.length ? shown.map((p) => personRow(p, open)) : [el('li', { class: 'note', text: all.length ? '찾는 사람이 없어요.' : '아직 없어요. 남의 명함을 받으면 여기 남아요.' })]));
   }
   const countText = el('h2', { text: '' });
 
@@ -66,13 +66,13 @@ export async function render({ rest = [] } = {}) {
     // 우리 앱의 명함(#card=…, R75)이면 이름 · 연락처 · 명함이 통째로 남는다.
     const isCard = /#card=/.test(text);
     const card = isCard ? decodeCard(codeIn(text)) : null;
-    if (isCard && !card) { scanNote.textContent = `${by}: 명함 주소를 읽지 못했다. 잘리지 않았는지 본다.`; return false; }
+    if (isCard && !card) { scanNote.textContent = `${by}: 명함 주소를 읽지 못했어요. 잘리지 않았는지 봐요.`; return false; }
     const r = isCard ? { ok: true } : parseScan(text, hint);
     if (!r.ok) { scanNote.textContent = `${by}: ${r.why}`; return false; }
     const result = card ? keepCard(card, codeIn(text)) : upsert(getPeople(), { links: [r.link], met: today(), metAt: Date.now() });
-    if (card ? !result.ok : !setPeople(result.list)) { scanNote.textContent = '이 폰에 저장하지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다.'; return false; }
+    if (card ? !result.ok : !setPeople(result.list)) { scanNote.textContent = '이 폰에 저장하지 못했어요. 사생활 보호 창이면 보통 창으로 다시 열어요.'; return false; }
     const again = result.merged > 0;
-    scanNote.textContent = again ? `이미 있다: ${nameOf(result.person)}` : `폰에 남겼다: ${nameOf(result.person)}`;
+    scanNote.textContent = again ? `이미 있어요: ${nameOf(result.person)}` : `폰에 남겼어요: ${nameOf(result.person)}`;
     // 새 사람이면 "무슨 대화를 했나" 한 줄(R61)부터. 이미 있던 사람이면 그 사람 카드.
     shell.open(again ? personCard(result.person, after) : talkLine(result.person, after), camBtn.hidden ? pasteBtn : camBtn);
     // 붙여넣기(아이폰)는 누른 손길 안에서 바로 칸으로 옮겨야 키보드가 그대로 남는다.
@@ -88,22 +88,22 @@ export async function render({ rest = [] } = {}) {
   // 읽은 글 하나를 어디로 보낼지: 연락처 명함 · 글이면 보고 고치기, 주소 · 아이디 · 우리 명함이면 바로 남기기.
   function take(text, hint, by, from) {
     const read = readCardText(text);
-    if (read.kind === 'empty') { scanNote.textContent = `${by}: 비어 있다.`; return false; }
+    if (read.kind === 'empty') { scanNote.textContent = `${by}: 비어 있어요.`; return false; }
     if (read.kind === 'vcard' || read.kind === 'mecard') { review(read, from); return true; }
     if (read.kind === 'app-card') return keep(read.text || text, hint, by);
     if (/#card=/.test(text) || parseScan(text, hint).ok) return keep(text, hint, by);
     // 카메라로 읽은 그 밖의 글은 메모 칸으로. 붙여넣기는 지금처럼 까닭을 말한다(아이디 · 주소를 잘못 적은 것일 수 있다).
     if (by === '카메라' && hasAny(read.fields)) { review(read, from); return true; }
-    if (by === '카메라' && read.dropped.length) { scanNote.textContent = `카메라: 넣지 않는 QR이다 (${read.dropped.join(' · ')}).`; return false; }
+    if (by === '카메라' && read.dropped.length) { scanNote.textContent = `카메라: 넣지 않는 QR이에요 (${read.dropped.join(' · ')}).`; return false; }
     return keep(text, hint, by);
   }
 
   const can = cameraSupport(envOf(window));
   // 앱 안 카메라가 안 되는 폰(그림을 읽을 길이 없는 브라우저. 아이폰 사파리는 12/8부터 jsQR로 읽어 여기에 들지 않는다): 안 눌리는 단추는 감추고, 폰의 기본 카메라로 읽어 붙여 넣는 길을 한두 줄로 알린다. 붙여 넣는 칸은 펴 둔다.
   const noReader = can.kind === 'no-reader';
-  const PHONE_CAMERA = '폰의 기본 카메라로 QR을 비추고, 뜨는 주소를 길게 눌러 복사한 뒤 아래에 붙여 넣는다.';
+  const PHONE_CAMERA = '폰의 기본 카메라로 QR을 비추고, 뜨는 주소를 길게 눌러 복사한 뒤 아래에 붙여 넣어요.';
   const camBtn = el('button', { class: 'btn', type: 'button', text: 'QR 찍기', disabled: !can.ok, hidden: noReader });
-  const camNote = el('p', { class: can.ok || noReader ? 'note' : 'note warn', role: 'status', text: can.ok ? '누르면 뒤 카메라가 켜진다. 읽으면 저절로 닫힌다.' : noReader ? `${can.why} ${PHONE_CAMERA}` : `카메라로 읽을 수 없다. ${can.why} 주소를 붙여 넣는다.` });
+  const camNote = el('p', { class: can.ok || noReader ? 'note' : 'note warn', role: 'status', text: can.ok ? '누르면 뒤 카메라가 켜져요. 읽으면 저절로 닫혀요.' : noReader ? `${can.why} ${PHONE_CAMERA}` : `카메라로 읽을 수 없어요. ${can.why} 주소를 붙여 넣어요.` });
 
   // 카메라 창: 화면 가득, 가운데 네모, 아래 한 줄과 "닫기". 읽으면 저절로 닫힌다. 그림은 이 폰 안에서만 읽고 어디에도 보내거나 남기지 않는다.
   const video = el('video', { class: 'scan-video', playsinline: true, muted: true, 'aria-label': '카메라 화면' });
@@ -132,7 +132,7 @@ export async function render({ rest = [] } = {}) {
     document.body.classList.add('scan-open');
     document.addEventListener('keydown', camKey);
     camClose.focus({ preventScroll: true });
-    camSay.textContent = '카메라를 켜는 중이다. 물으면 허용한다.';
+    camSay.textContent = '카메라를 켜는 중이에요. 물으면 허용해요.';
     const r = await startScan(video, (text) => {
       // 읽으면 카메라를 끄고 창을 닫은 뒤 칸으로 넘긴다.
       closeCam();
@@ -141,16 +141,16 @@ export async function render({ rest = [] } = {}) {
     if (camSheet.hidden) { if (r.ok) r.stop(); return; }
     if (!r.ok) {
       camSheet.classList.add('failed');
-      camSay.textContent = `${r.why} 닫고 "주소 붙여넣기"로 이어간다.`;
+      camSay.textContent = `${r.why} 닫고 "주소 붙여넣기"로 이어가요.`;
       camNote.className = 'note warn';
       camNote.textContent = r.why;
       return;
     }
     scanner = r;
-    camSay.textContent = 'QR을 네모 안에 맞춘다.';
+    camSay.textContent = 'QR을 네모 안에 맞춰요.';
     // 한참 못 읽으면(어둡거나 멀다) 한 줄을 바꾼다.
     clearTimeout(slow);
-    slow = setTimeout(() => { if (scanner) camSay.textContent = '못 읽고 있다. 밝은 곳에서 QR에 더 가까이.'; }, 7000);
+    slow = setTimeout(() => { if (scanner) camSay.textContent = '못 읽고 있어요. 밝은 곳에서 QR에 더 가까이.'; }, 7000);
   }
   camBtn.addEventListener('click', openCam);
 
@@ -187,7 +187,7 @@ export async function render({ rest = [] } = {}) {
     drawList();
     holder.append(
       el('section', { class: 'head head-row' }, el('h1', { text: '만난 사람' }), el('a', { class: 'btn ghost', href: '#/people/new', text: '명함 받기' })),
-      el('section', { class: 'panel' }, countText, q, note, listBox, el('p', { class: 'note', text: '이 폰에만 남는다. 일기와 함께 가지 않는다.' })),
+      el('section', { class: 'panel' }, countText, q, note, listBox, el('p', { class: 'note', text: '이 폰에만 남아요. 일기와 함께 가지 않아요.' })),
       shell.node);
     q.addEventListener('input', drawList);
   }

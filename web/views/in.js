@@ -37,7 +37,7 @@ export function render() {
     const box = el('div', { class: 'in-qr' }, qrSvg(url, '내 링크드인 QR'));
     root.replaceChildren(
       el('h1', { text: '링크드인' }),
-      ...(kept ? [] : [el('p', { class: 'field-error in-unsaved', role: 'alert', text: `${whyNotSaved()} 이 화면을 떠나면 이 주소는 없어진다.` })]),
+      ...(kept ? [] : [el('p', { class: 'field-error in-unsaved', role: 'alert', text: `${whyNotSaved()} 이 화면을 떠나면 이 주소는 없어져요.` })]),
       box,
       el('p', { class: 'in-url', text: url.replace(/^https:\/\/www\./, '') }),
       el('button', { class: 'btn ghost in-edit', type: 'button', text: '주소 고치기', onclick: () => edit(url) }),

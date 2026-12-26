@@ -32,10 +32,10 @@ export function cleanCards(data) {
 // 지금 할 일 하나. 명함이 없으면 명함부터, 있으면 갈 곳(담은 곳이 없으면 지도에서 고르기).
 export function oneThing(profile, interests) {
   // 설명 한 줄은 두지 않는다(R77). 제목과 단추 이름으로 안다. 명함을 만들기 전에만 "이 폰에만 남는다"를 남긴다(무엇이 어디에 남는지는 꼭 알려야 한다).
-  if (!profile) return { title: '명함부터 만든다', text: '이 폰에만 남는다.', label: '명함 만들기', href: '#/card' };
+  if (!profile) return { title: '명함부터 만들어요', text: '이 폰에만 남아요.', label: '명함 만들기', href: '#/card' };
   const left = interests.filter((it) => !it.seen).length;
-  if (!interests.length) return { title: '갈 곳을 고른다', text: '', label: '지도 열기', href: '#/map' };
-  return { title: left ? `갈 곳 ${left}곳` : '담은 곳을 다 다녀왔다', text: '', label: left ? '갈 곳 열기' : '지도 열기', href: left ? '#/plan' : '#/map' };
+  if (!interests.length) return { title: '갈 곳을 골라요', text: '', label: '지도 열기', href: '#/map' };
+  return { title: left ? `갈 곳 ${left}곳` : '담은 곳을 다 다녀왔어요', text: '', label: left ? '갈 곳 열기' : '지도 열기', href: left ? '#/plan' : '#/map' };
 }
 
 const todayStr = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -43,12 +43,12 @@ const todayStr = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() +
 // 한눈에 보기의 갈 곳 줄: 오늘이 전시 날이면 오늘, 아니면 남은 곳이 있는 첫 날(갈 곳 탭이 처음 여는 날과 같은 차례).
 // 돌려주는 것: { text, nextId } — 다음 곳의 이름은 전시사 자료를 읽은 뒤에 채운다.
 export function planLine(interests, info, today = todayStr()) {
-  if (!interests.length) return { text: '아직 담은 곳이 없다', nextId: null };
+  if (!interests.length) return { text: '아직 담은 곳이 없어요', nextId: null };
   const days = info ? dayList(info).filter((d) => !d.pre) : [];
   const left = (key) => interests.filter((it) => (it.day || 0) === key && !it.seen);
   const now = days.find((d) => d.date === today);
   const day = now || days.find((d) => left(d.key).length);
-  if (!day) { const undated = left(0).length; return { text: undated ? `날짜 없는 곳 ${undated}곳` : '담은 곳을 다 다녀왔다', nextId: null }; }
+  if (!day) { const undated = left(0).length; return { text: undated ? `날짜 없는 곳 ${undated}곳` : '담은 곳을 다 다녀왔어요', nextId: null }; }
   const rest = left(day.key);
   if (!rest.length) return { text: `${now ? '오늘' : day.ko} 남은 곳 없음`, nextId: null };
   return { text: `${now ? '오늘' : day.ko} 남은 ${rest.length}곳`, nextId: rest[0].id };
@@ -56,7 +56,7 @@ export function planLine(interests, info, today = todayStr()) {
 
 // 한눈에 보기의 일기 줄: 오늘 적은 수 · 아직 보내지 않은 수(초안은 빼고 센다).
 export function diaryLine(diary, today = todayStr()) {
-  if (!diary.length) return '아직 없다';
+  if (!diary.length) return '아직 없어요';
   const ready = diary.filter((e) => !e.draft);
   return `오늘 ${diary.filter((e) => e.date === today).length}개 · 보내지 않은 ${ready.filter((e) => !e.sent).length}개`;
 }
@@ -88,7 +88,7 @@ function glance(info) {
   const rows = [
     planRow,
     goRow('일기', diaryLine(getDiary()), { href: '#/diary', say: '열기' }),
-    goRow('만난 사람', met ? `${met}명` : '아직 없다', { href: '#/people', say: '열기' }),
+    goRow('만난 사람', met ? `${met}명` : '아직 없어요', { href: '#/people', say: '열기' }),
     // 내 명함 화면(#/card)에 보여 주기 · 내려받기 · 명함 고치기가 다 있다. 12/8(항목 137) 설정의 명함 줄 셋을 빼며 여기가 들어가는 길이 됐다.
     goRow('내 명함', '', { href: '#/card', say: '열기' }),
   ];

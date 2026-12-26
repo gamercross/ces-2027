@@ -51,7 +51,7 @@ await run({ title: 'polish' }, async (t) => {
     const pick = (hall, n) => d.ex.filter((r) => r[7]?.some((b) => b.endsWith(`@${hall}`))).slice(0, n);
     return [...pick('LVCC_N', 3), ...pick('LVCC_C', 2), ...pick('VEN_G', 2)].map((r) => ({ id: r[0], day: 0 }));
   });
-  const profile = { nick: '시험', tag: 'stu', line: '로봇과 AI를 보러 간다', github: 'https://github.com/example', discord: 'example' };
+  const profile = { nick: '시험', tag: 'stu', line: '로봇과 AI를 보러 가요', github: 'https://github.com/example', discord: 'example' };
   const prepare = ({ theme, state, profile: pf, picks: pk }) => {
     localStorage.clear(); sessionStorage.clear();
     localStorage.setItem('ces2027.theme.v1', JSON.stringify(theme));

@@ -78,5 +78,5 @@ export function placeTag(p) {
 // 장소 카드 글의 출처 한 줄. 글마다 제 출처(넷째 칸)가 있으면 그것을, 없으면 CES 공식 안내를 적는다.
 export function insideNote(facts, read) {
   const own = [...new Set(facts.map((f) => f[3]).filter(Boolean))];
-  return own.length ? `${own.join(' · ')}에서 읽었다 (${read}). 현장 표지판을 본다.` : `CES 공식 안내에서 읽었다 (${read}). 어느 홀인지만 알고 그 안의 자리는 모른다. 현장 표지판을 본다.`;
+  return own.length ? `${own.join(' · ')}에서 읽었어요 (${read}). 현장 표지판을 봐요.` : `CES 공식 안내에서 읽었어요 (${read}). 어느 홀인지만 알고 그 안의 자리는 몰라요. 현장 표지판을 봐요.`;
 }

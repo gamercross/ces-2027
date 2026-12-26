@@ -247,7 +247,7 @@ await run({ title: 'map' }, async (t) => {
   check(roadWords.length >= 1 && roadWords2.length >= 3, `길 이름이 글자로 나온다: 전체 ${roadWords.length}개, LVCC 캠퍼스 ${roadWords2.length}개 (${roadWords2.slice(0, 4).join(' · ')})`);
   await api((m) => m.pickPlace(m.L.list.find((p) => p.k === 'LVCC_N')));
   await page.waitForFunction(() => /부스 번호 10000–16999/.test(document.querySelector('.sheet').innerText), null, { timeout: 15000 });
-  check(true, '노스 홀 카드에 공식 지도의 부스 번호 범위(10000–16999)가 있다');
+  check(true, '노스 홀 카드에 공식 지도의 부스 번호 범위(10000–16999)가 있어요');
   await api((m) => m.sheet.close());
   const free = await page.evaluate(async () => { const d = await (await fetch('data/exhibitors.json')).json(); const used = new Set(d.ex.flatMap((r) => r[7].map((b) => b.split('@')[0]))); for (let n = 6000; n < 7999; n++) if (!used.has(String(n))) return n; return null; });
   await page.locator('.find-field input').fill(String(free));
@@ -327,8 +327,8 @@ await run({ title: 'map' }, async (t) => {
   await page.locator('.chip-go', { hasText: /^노스$/ }).click();
   await settle(2200);
   const mineEdge = await page.evaluate(() => [...document.querySelectorAll('rect[data-mine]')].map((n) => n.getAttribute('stroke').toLowerCase())); // R86: 칸은 분야 색이고, 담은 회사는 강조색 테를 두른다
-  // R74(2026-12-05): 긴 글("… 정식 배치도가 열리면 바뀐다")은 처음 한 번만 위에 뜨고, 한 번 본 뒤로는 지도 아래 왼쪽에 짧게 "부스 자리는 대략"으로 남는다. 여기서는 앞에서 이미 봤다.
-  check(campusBoxes === 0 && roughHidden && hallBoxes >= 100 && rough.shown && ['부스 자리는 대략 · 정식 배치도가 열리면 바뀐다', '부스 자리는 대략'].includes(rough.text) && rough.px >= 13,
+  // R74(2026-12-05): 긴 글("… 정식 배치도가 열리면 바뀌어요")은 처음 한 번만 위에 뜨고, 한 번 본 뒤로는 지도 아래 왼쪽에 짧게 "부스 자리는 대략"으로 남는다. 여기서는 앞에서 이미 봤다.
+  check(campusBoxes === 0 && roughHidden && hallBoxes >= 100 && rough.shown && ['부스 자리는 대략 · 정식 배치도가 열리면 바뀌어요', '부스 자리는 대략'].includes(rough.text) && rough.px >= 13,
     `부스 칸: 캠퍼스 단계 0개 · 웨스트 홀 단계 ${hallBoxes}개, 지도에 "${rough.text}" (${rough.px}px), 캠퍼스 단계에서는 이 줄이 없다`);
   // 8b-5. 뒤로가 있는 지도의 로고: 누를 자리가 48px 이상이고, 뒤로와 겹치거나 옆으로 밀리지 않는다.
   for (const width of [320, 390]) {

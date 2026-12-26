@@ -425,7 +425,7 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
   await night(s6.page, 9 * HOUR);
   await s6.page.waitForTimeout(500);
   const s6a = await rec(s6.page);
-  check(s6a.box === '폰에 적지 못한 글' && /^1월 6일/.test(s6a.head) && /^이 폰에 (저장하지|남기지) 못했다\. .*사생활 보호 창이면 보통 창으로 다시 연다\./.test(s6a.note) && same(s6a.raw, { '2027-01-05': '그제 줄' }),
+  check(s6a.box === '폰에 적지 못한 글' && /^1월 6일/.test(s6a.head) && /^이 폰에 (저장하지|남기지) 못했어요\. .*사생활 보호 창이면 보통 창으로 다시 열어요\./.test(s6a.note) && same(s6a.raw, { '2027-01-05': '그제 줄' }),
     `하루 한 줄: 폰에 적지 못한 글은 밤을 넘겨도 칸에 남고, 어느 날의 글인지 날짜로 보인다 (칸 "${s6a.box}" · 머리 "${s6a.head.slice(0, 9)}" · 알림 "${s6a.note.slice(0, 30)}")`);
   await s6.context.close();
 
@@ -495,7 +495,7 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
   await s7.page.waitForTimeout(600);
   const saved = await savedDates(s7.page);
   check(f0.startsWith('2027-01-06') && f1ok && f2.startsWith('2027-01-08') && kept === '지어낸 새 기록' && saved.join() === '2027-01-08',
-    `기록 쓰기: 켠 채 자정을 넘기면 머리 날짜가 새 날로 바뀌고 그 날짜로 저장되며 쓰던 글은 그대로다 ("${f0.slice(0, 10)}" → "${f1.slice(0, 10)}" → "${f2.slice(0, 10)}" · 저장 ${saved.join() || '없음'})`);
+    `기록 쓰기: 켠 채 자정을 넘기면 머리 날짜가 새 날로 바뀌고 그 날짜로 저장되며 쓰던 글은 그대로예요 ("${f0.slice(0, 10)}" → "${f1.slice(0, 10)}" → "${f2.slice(0, 10)}" · 저장 ${saved.join() || '없음'})`);
   await openAt(s7.page, '#/record/edit/d0', '.diary-form');
   await night(s7.page, 24 * HOUR);
   await s7.page.waitForTimeout(400);

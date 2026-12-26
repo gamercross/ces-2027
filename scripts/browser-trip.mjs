@@ -129,7 +129,7 @@ await run({ title: 'trip', timeout: 15000 }, async (t) => {
     await page.locator('.trip-days [data-day="2027-01-12"]').click();
     const only = await look(page);
     check(/연습 마감/.test(only.head) && only.rows.length === 0 && only.empty === '', `${width}px: 제목만 적어 둔 날은 제목이 보이고 비었다고 하지 않는다 ("${only.head}")`);
-    check(order(e) === '10:00 연습 늦잠 / 13:00 연습 산책' && !e.notes && g.rows.length === 0 && g.empty === '이 날은 넣은 일정이 없다.' && /CES 전시/.test(g.official), `${width}px: 동선이 없는 날은 적어 둔 일정이 때 차례로, 아무것도 없는 날은 비었다고만 (${order(e)} / "${g.empty}")`);
+    check(order(e) === '10:00 연습 늦잠 / 13:00 연습 산책' && !e.notes && g.rows.length === 0 && g.empty === '이 날은 넣은 일정이 없어요.' && /CES 전시/.test(g.official), `${width}px: 동선이 없는 날은 적어 둔 일정이 때 차례로, 아무것도 없는 날은 비었다고만 (${order(e)} / "${g.empty}")`);
     const kept = await page.evaluate(() => ({ list: JSON.parse(localStorage.getItem('ces2027.prepList.v1')).묶음.flatMap((x) => x.줄).length, extra: JSON.parse(localStorage.getItem('ces2027.prepExtra.v1')).length, days: JSON.parse(localStorage.getItem('ces2027.stops.v1')).length, done: Object.keys(JSON.parse(localStorage.getItem('ces2027.prepDone.v1'))).sort().join() }));
     check(kept.list === 5 && kept.extra === 1 && kept.days === 2 && kept.done === 'p1,p5', `${width}px: 넣은 목록 · 체크 · 내 줄 · 동선이 그대로다 (${JSON.stringify(kept)})`);
     await context.close();

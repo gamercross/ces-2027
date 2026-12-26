@@ -35,7 +35,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   const said = (page) => page.evaluate(() => document.querySelector('.fmap [role="status"]')?.textContent || '');
   const put = async (page, buffer, name, mimeType = 'application/gzip') => {
     await page.locator('.fmap input[type="file"]').setInputFiles({ name, mimeType, buffer });
-    await until(page, async () => (await state(page)).state === 'ready' || /아니|못|빈|크다/.test(await said(page)));
+    await until(page, async () => (await state(page)).state === 'ready' || /아니|못|빈|크다|커요/.test(await said(page)));
     await page.waitForTimeout(300);
   };
   const map = (page, fn, arg) => page.evaluate(([f, a]) => new Function('map', 'a', `return (${f})(map, a)`)(document.querySelector('.fmap').fmap.map, a), [fn.toString(), arg]);
@@ -229,7 +229,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   await page.locator('.fmap-more summary').click();
   await page.locator('.fmap-more button').click();
   await until(page, async () => (await state(page)).state === 'empty');
-  const dropped = (await kept(page)) === 0 && /뺐다/.test(await said(page)) && !(await page.evaluate(() => !!document.querySelector('.fmap canvas')));
+  const dropped = (await kept(page)) === 0 && /뺐어요/.test(await said(page)) && !(await page.evaluate(() => !!document.querySelector('.fmap canvas')));
   await cold(page, '#/map');
   await page.locator('.map-frame .map, .map-frame canvas').first().waitFor();
   check(dropped && (await page.evaluate(() => location.hash)) === '#/map', '지도 파일을 빼면 폰에서 지워지고, 지도는 넣기 전처럼 앱 지도로 열린다');
@@ -271,7 +271,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   await settled(p2);
   const en1 = await koCard();
   const saidKo = await p2.evaluate(() => document.querySelector('.fmap-more .note')?.textContent || '');
-  check(enHit === `${NAMES[4][0]}부스 4001 · 4층` && en1.title === NAMES[4][0] && en1.notes.join('|') === '연습 타워 4층 · 부스 4001' && !en1.orig && /한국어 이름과 소개는 기계가 옮긴 것이라\(12\/2\) 원래 글과 다를 수 있다/.test(saidKo)
+  check(enHit === `${NAMES[4][0]}부스 4001 · 4층` && en1.title === NAMES[4][0] && en1.notes.join('|') === '연습 타워 4층 · 부스 4001' && !en1.orig && /한국어 이름과 소개는 기계가 옮긴 것이라\(12\/2\) 원래 글과 다를 수 있어요/.test(saidKo)
     && !/기계가 옮긴/.test(await page.evaluate(() => document.querySelector('.fmap-more .note')?.textContent || '')),
     `옮긴 이름이 없는 회사는 원래 이름 그대로이고, 기계가 옮겼다는 말과 옮긴 날은 옮긴 것이 든 지도에서만 보인다 (${en1.notes[0]})`);
   await p2.locator('.fmap-close').click();
@@ -506,7 +506,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     const g2 = await t.phone({ width: 390, height: 844, hasTouch: true });
     t.net.swap = async (p, body) => (p === '/map-pack.gz' ? null : ship(p, body));
     await cold(g2.page, '#/floormap');
-    await until(g2.page, async () => /받지 못했다/.test(await said(g2.page)));
+    await until(g2.page, async () => /받지 못했어요/.test(await said(g2.page)));
     check((await wayOut(g2.page)) && (await onApp(g2.page)), '지도를 받지 못했을 때도 앱 지도로 갈 수 있다');
     t.net.swap = ship;
     await g2.context.close();
@@ -531,7 +531,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     await h.context.close();
     // 11-라. 겉은 맞고 속이 깨진 묶음: 말없이 머물지 않는다. 앱 지도로 갈 수 있고, 성한 묶음을 다시 넣으면 열린다.
     for (const [what, edit] of [['칸의 모양이 없는', (m) => { m.geo.slabs.features[0].geometry = null; }], ['그림 규칙이 깨진', (m) => { m.layers[1].type = 'nope'; }], ['시작 자리가 깨진', (m) => { m.pack.start.center = ['x', 'y']; }]]) {
-      const told = what.startsWith('그림') ? /여는 데 문제가 있다/ : /깨져/; // 엔진이 오류만 알린 때에는 깨졌다고 단정하지 않는다
+      const told = what.startsWith('그림') ? /여는 데 문제가 있어요/ : /깨져/; // 엔진이 오류만 알린 때에는 깨졌다고 단정하지 않는다
       const k = await t.phone({ width: 390, height: 844, hasTouch: true });
       await lay(fakePack({ edit }));
       await cold(k.page, '#/map/app');
