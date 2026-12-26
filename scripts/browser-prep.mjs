@@ -135,7 +135,7 @@ await run({ title: 'prep', timeout: 45000 }, async (t) => {
       tabs: [...document.querySelectorAll('.tabs a')].map((x) => x.textContent.trim()).join(' '),
     };
   });
-  check(entry0.text === '가기 전 준비 · 24개 남음' && entry0.w >= 44 && entry0.h >= 44 && entry0.tabs === '지도 일정·준비 내 기록 명함',
+  check(entry0.text === '가기 전 준비 · 24개 남음' && entry0.w >= 44 && entry0.h >= 44 && entry0.tabs === '지도 일정·준비 내 기록 링크드인',
     `첫 화면 맨 위: "${entry0.text}" (${Math.round(entry0.w)}x${Math.round(entry0.h)}px), 아래 탭은 "${entry0.tabs}"`);
 
   await page.locator('.fc-prep').click();
