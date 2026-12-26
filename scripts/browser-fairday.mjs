@@ -107,10 +107,11 @@ await run({ title: 'fairday', timeout: 15000 }, async (t) => {
   }
 
   // 건너뛴다(R94): 첫 화면도 지도의 「다음 갈 곳」과 같은 곳으로 넘어가고, 다시 넣으면 돌아온다
+  // 지도는 그 날을 골라 연다: 그냥 연 지도는 앱에 든 차례를 보이지 않는다(R95)
   {
     const { page, context } = await phone('2027-01-06T10:30:00-08:00');
     const [a, b] = OUR_ROUTE[0].줄;
-    const onMap = async () => { await open(page, '#/map'); await until(() => page.evaluate(() => !!document.querySelector('.stop-row[aria-current="true"]'))); return page.evaluate(() => document.querySelector('.stop-row[aria-current="true"]')?.dataset.stop); };
+    const onMap = async () => { await open(page, '#/map/day/1'); await until(() => page.evaluate(() => !!document.querySelector('.stop-row[aria-current="true"]'))); return page.evaluate(() => document.querySelector('.stop-row[aria-current="true"]')?.dataset.stop); };
     await open(page);
     await page.locator('.nextup .btn').tap();
     await page.locator('.stop-card').getByRole('button', { name: '건너뛰어요' }).tap();
