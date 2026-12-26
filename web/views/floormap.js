@@ -206,9 +206,8 @@ function takeOnce(ship, said) {
 }
 
 // 넣는 곳. ship(이 배포에 실린 묶음)이 있으면 「지도 받기」가 먼저 온다. 받기를 시작하는 함수를 돌려준다(없으면 null).
-// back: 넣어 둔 지도를 새것으로 바꾸는 중이다. 받지 못하면 그 지도를 다시 연다.
 // out: 앱 지도로 가는 주소. 지도 탭이 층 지도인데 보일 지도가 없는 때(받는 동안 · 못 받은 때)에만 준다.
-function intake(root, { said = '', ship = null, open = () => viewer(root), back = false, out = '' } = {}) {
+function intake(root, { said = '', ship = null, open = () => viewer(root), out = '' } = {}) {
   const status = el('p', { class: 'note', role: 'status', text: said });
   const file = el('input', { type: 'file', accept: '.html,.htm,.gz,text/html,application/gzip', class: 'file-hidden', tabindex: '-1', 'aria-label': '지도 파일 고르기' });
   const pick = el('button', { class: ship ? 'btn ghost' : 'btn', type: 'button', text: '지도 파일 고르기', onclick: () => file.click() });
@@ -218,7 +217,7 @@ function intake(root, { said = '', ship = null, open = () => viewer(root), back 
   const done = (res) => {
     // 받는 사이에 이 화면을 떠났다: 보던 화면은 그대로 두고, 다음에 지도를 열 때부터 층 지도다.
     if (!root.isConnected) { if (res.ok && load(KIND, '') !== 'cant') save(KIND, 'pack'); return; }
-    if (!res.ok && !back) { busy(false); status.textContent = res.error; return; }
+    if (!res.ok) { busy(false); status.textContent = res.error; return; }
     open();
   };
   file.addEventListener('change', async () => {
@@ -304,7 +303,7 @@ async function draw(root, opts) {
   const stayBtn = stay ? el('button', { class: 'btn fmap-stay', type: 'button', text: '숙소', 'aria-label': '숙소와 오가는 길 보기' }) : null;
   const drop = el('button', { class: 'btn ghost', type: 'button', text: '지도 파일 빼기' });
   const more = el('details', { class: 'more fmap-more' },
-    el('summary', { text: `공식 배치도 · 받은 날 ${dayOf(info.got)}` }),
+    el('summary', {}, `공식 배치도 · 받은 날 ${dayOf(info.got)}`, el('span', { class: 'fmap-new' })),
     el('p', { class: 'note', text: `${info.credit || 'CES 공식 플로어플랜'} · © OpenStreetMap 기여자. 층 사이는 보기 쉽게 벌린 것이고 실제 높이가 아니다. 세로 기둥은 오르내리는 곳이고, 옅은 기둥은 짐작한 자리다.${stay ? ' 색이 있는 선은 CES 셔틀, 회색 선은 모노레일과 루프, 점선은 걷는 길이다. 셔틀 길과 걷는 길은 도로를 따라 그린 짐작이다.' : ''}${meta.pack?.ko ? ` 한국어 이름과 소개는 기계가 옮긴 것이라(${dayOf(String(meta.pack.ko))}) 원래 글과 다를 수 있다.` : ''}` }),
     // 지도는 이것 하나다(앱 지도와 고르지 않는다). 사람이 파일로 넣은 지도만 뺄 수 있다: 빼면 지도를 넣기 전으로 돌아간다.
     fromFile ? el('div', { class: 'actions' }, drop) : null);
@@ -576,15 +575,21 @@ export async function render({ rest = [], replace = (h) => location.replace(h) }
   if (kept) {
     const first = open();
     // 이 배포에서 받은 지도인데 배포의 지도가 바뀌었으면(실린 파일의 지문이 받을 때와 다르다. 지문이 없는 배포는 크기) 새것으로 바꾼다. 파일로 넣은 지도(이름이 있다)는 건드리지 않는다.
-    // 메모리를 아끼려고 그리던 지도를 먼저 내리고 받는다. 받지 못하거나 이름표의 것과 다른 파일이 오면 넣어 둔 지도를 다시 연다.
+    // 받는 동안에는 갖고 있던 지도를 그대로 본다. 다 받아 지문이 맞을 때만 바꾸고(보던 자리는 이어진다), 받지 못하거나 다른 파일이 오면 그대로 둔다.
     if (!kept.name) shipped().then(async (ship) => {
       const same = ship ? sameShip(kept, ship) : 'same';
       if (same === 'adopt') await noteShipId(ship.id);
       if (same !== 'differ') return;
       await first;
       if (!root.isConnected || root.dataset.state === 'busy') return;
-      if (root.fmap) { root.fmap.map.remove(); root.fmap = null; }
-      intake(root, { ship, open, back: true })();
+      const mb = (n) => Math.max(1, Math.round(n / 1e6));
+      const say = (text) => { const line = root.querySelector('.fmap-new'); if (line) line.textContent = text; };
+      say(' · 새 지도 받는 중');
+      const res = await takeOnce(ship, (got) => say(` · 새 지도 받는 중 ${mb(got)} / ${mb(ship.bytes)}MB`));
+      say('');
+      if (!res.ok || !root.isConnected || root.dataset.state === 'busy') return;
+      root.fmap?.close(); // 두 지도를 한꺼번에 띄우지 않는다
+      open();
     });
     return root;
   }
