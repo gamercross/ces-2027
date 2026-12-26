@@ -1042,3 +1042,9 @@ body.scan-open { overflow: hidden; }
 .trip-pack h2:focus { outline: none; }
 a.prep-next-day { text-decoration: none; }
 .prep-paste { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-body); }
+
+/* ---- 링크드인(#/in): QR을 화면 너비만큼 크게. 흰 바탕에 짙은 칸이라 어두운 판에서도 읽힌다. ---- */
+.in-qr { display: grid; justify-items: center; }
+.in-qr svg { width: min(100%, 420px, calc(100vh - 300px)); min-width: 240px; height: auto; border-radius: var(--radius); }
+.in-url { text-align: center; font-weight: 700; overflow-wrap: anywhere; }
+.in-edit { justify-self: center; }
