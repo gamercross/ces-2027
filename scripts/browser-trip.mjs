@@ -169,8 +169,8 @@ await run({ title: 'trip', timeout: 15000 }, async (t) => {
     await page.locator('.trip-page').waitFor();
     await page.waitForTimeout(300);
     const a = await look(page);
-    const hint = await page.locator('.trip-page .prep-hint a').getAttribute('href');
-    check(a.days.length === 5 && a.rows.length === 0 && a.empty && hint === '#/prep/list' && /24개 남음/.test(a.left) && a.open.length === 24 && a.foldOpen === null, `${width}px 빈 폰: 공식 날짜만 있고 비었다고 적힌다. 넣는 곳이 있고, 챙길 것은 기본 목록 ${a.open.length}줄이다 ("${a.empty}")`);
+    const hint = await page.locator('.trip-page .prep-hint .trip-file').innerText();
+    check(a.days.length === 5 && a.rows.length === 0 && a.empty && hint === '일정 파일 넣기' && /24개 남음/.test(a.left) && a.open.length === 24 && a.foldOpen === null, `${width}px 빈 폰: 공식 날짜만 있고 비었다고 적힌다. 넣는 곳이 있고, 챙길 것은 기본 목록 ${a.open.length}줄이다 ("${a.empty}")`);
     check(await page.locator('.trip-pack .prep-more').count() === 0 && (await page.locator('.trip-edit').textContent()).startsWith('설명 보기'), `${width}px 챙길 것은 제목만 서고, 설명은 「가기 전 준비」로 간다`);
     await t.shot(page, `${width}-빈폰`);
     if (width === 375) {
