@@ -15,6 +15,7 @@ const WORKER = 'vendor/maplibre/maplibre-gl-csp-worker.js';
 export { KIND };
 const GAP = 120; // 벌렸을 때 층 사이(미터). 실제 높이가 아니다.
 const BEAR = -15, PITCH = 58;
+const SLOW = 12000, WRONG = 3000; // 지도가 이만큼(밀리초) 안 열리면 앱 지도로 갈 길을 얹는다. 엔진이 오류를 알렸으면 더 일찍
 const TWIST = (3 * Math.PI) / 180; // 두 손가락을 이만큼(3도) 돌리면 지도가 따라 돈다. 손 떨림만 거른다
 const dayOf = (got) => (got ? `${Number(got.slice(5, 7))}/${Number(got.slice(8, 10))}` : '모름');
 
@@ -244,7 +245,24 @@ function intake(root, { said = '', ship = null, open = () => viewer(root), back 
   return take;
 }
 
-async function viewer(root, opts = {}) {
+// 화면에 붙을 때까지 기다린다(200장면까지). size를 주면 그 칸에 너비가 생길 때까지.
+async function attached(root, size = null) {
+  for (let i = 0; i < 200 && !(root.isConnected && (!size || size.clientWidth)); i++) await new Promise((r) => requestAnimationFrame(r));
+}
+
+// 지도를 연다. 겉은 맞는데 속이 깨진 묶음이면 말없이 멈추지 않고, 한 줄로 알리고 앱 지도로 갈 길을 둔다.
+const BROKEN = '지도 파일의 속이 깨져 그리지 못했다. 앱 지도로 보거나 지도 파일을 다시 넣는다.';
+const viewer = (root, opts = {}) => draw(root, opts).catch((e) => broken(root, opts, e));
+async function broken(root, opts, e) {
+  console.error(e);
+  root.fmap?.close();
+  await attached(root);
+  if (!root.isConnected) return; // 여는 사이에 이 화면을 떠났다: 묶음 탓이 아닐 수 있다
+  save(KIND, ''); // 지도 탭의 지도는 앱 지도로. 새 묶음을 넣어 열리면 다시 층 지도가 된다
+  intake(root, { said: BROKEN, open: () => viewer(root, opts), out: opts.out || '#/map/app' });
+}
+
+async function draw(root, opts) {
   const { at = null, miss = () => {}, giveUp = () => {}, out = '#/map/app' } = opts;
   const again = () => viewer(root, opts);
   root.dataset.state = 'opening';
@@ -252,7 +270,7 @@ async function viewer(root, opts = {}) {
   let gl, pack;
   try { [gl, pack] = await Promise.all([lib(), openPack()]); } catch { gl = null; }
   if (!gl) { intake(root, { said: '지도 그리는 조각을 받지 못했다. 인터넷이 될 때 한 번 다시 연다.', open: again, out }); return; }
-  if (!pack) { intake(root, { said: (await packState()) ? '넣어 둔 지도 파일을 읽지 못했다. 다시 넣는다.' : '' }); return; }
+  if (!pack) { const had = await packState(); save(KIND, ''); intake(root, { said: had ? '넣어 둔 지도 파일을 읽지 못했다. 다시 넣는다.' : '', open: again, out }); return; }
   const { meta, piece, info } = pack;
   // 회사를 골라 지도로 온 길(#/floormap/at/…): 이 지도에 그 회사의 칸이 없으면(호텔 방 등) 그리지 않고 넘긴다.
   let atRow = at ? rowOf(meta, at) : null;
@@ -291,10 +309,10 @@ async function viewer(root, opts = {}) {
     // 지도는 이것 하나다(앱 지도와 고르지 않는다). 사람이 파일로 넣은 지도만 뺄 수 있다: 빼면 지도를 넣기 전으로 돌아간다.
     fromFile ? el('div', { class: 'actions' }, drop) : null);
   root.replaceChildren(mapBox, tags, el('div', { class: 'fmap-top' }, q, hits, el('div', { class: 'fmap-bar' }, segs, gapBtn)), card, more, stayBtn);
-  drop.addEventListener('click', async () => { await dropPack().catch(() => {}); save(KIND, ''); if (root.fmap) { root.fmap.map.remove(); root.fmap = null; } intake(root, { said: '지도 파일을 뺐다.' }); });
+  drop.addEventListener('click', async () => { await dropPack().catch(() => {}); save(KIND, ''); root.fmap?.close(); intake(root, { said: '지도 파일을 뺐다.' }); });
 
   // 지도 칸이 화면에 붙은 뒤에 만든다(크기를 알아야 한다).
-  for (let i = 0; i < 200 && !(root.isConnected && mapBox.clientWidth); i++) await new Promise((r) => requestAnimationFrame(r));
+  await attached(root, mapBox);
   if (!root.isConnected) return;
   const cam = (() => { try { return JSON.parse(sessionStorage.getItem('ces2027.fmapCam') || 'null'); } catch { return null; } })();
   const start = cam || meta.pack?.start || { center: [-115.1518, 36.1325], zoom: 15.6 };
@@ -302,7 +320,10 @@ async function viewer(root, opts = {}) {
   try {
     map = new gl.Map({ container: mapBox, style: styleOf(meta), center: start.center, zoom: start.zoom, bearing: start.bearing ?? BEAR, pitch: start.pitch ?? PITCH, maxPitch: 72, maxZoom: 21, minZoom: 11, attributionControl: false,
       localIdeographFontFamily: "'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif" });
-  } catch { save(KIND, 'cant'); if (at) miss(); else giveUp(); return; } // 이 폰은 층 지도를 그리지 못한다: 적어 두고 앱 지도로 보낸다
+  } catch (e) {
+    if (!/webgl/i.test(String(e?.message))) throw e; // 폰이 아니라 묶음 탓이다(시작 자리가 숫자가 아니다 …)
+    save(KIND, 'cant'); if (at) miss(); else giveUp(); return; // 이 폰은 층 지도를 그리지 못한다: 적어 두고 앱 지도로 보낸다
+  }
   map.setCenterClampedToGround(false); // 위층의 부스로 갈 때 그 높이를 가운데에 둔다
   // 두 손가락으로 벌리면서 돌리면 키우기와 돌리기가 함께 된다. 지도 엔진은 손가락이 원둘레로 25px(160px 벌렸을 때 18도쯤) 돌 때까지
   // 돌리기를 버려서, 키우는 동안에는 방향이 거의 안 바뀌었다. 그 문턱만 낮춘다. 엔진의 안쪽 이름이 바뀌면 엔진의 문턱 그대로 돈다.
@@ -310,13 +331,28 @@ async function viewer(root, opts = {}) {
   if (twist && typeof twist._isBelowThreshold === 'function') {
     twist._isBelowThreshold = function (v) { const s = this._startVector; return !!s && Math.abs(Math.atan2(v.x * s.y - v.y * s.x, v.x * s.x + v.y * s.y)) < TWIST; };
   }
-  root.fmap = { map };
-  const leave = setInterval(() => {
-    if (root.isConnected) return;
+  let leave = 0, late = 0;
+  // 그리던 지도를 내린다. 보던 자리는 적어 두어 다시 열 때 이어 본다.
+  const close = () => {
     clearInterval(leave);
+    clearTimeout(late);
+    if (root.fmap?.map === map) root.fmap = null;
     try { const c = map.getCenter(); sessionStorage.setItem('ces2027.fmapCam', JSON.stringify({ center: [c.lng, c.lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() })); } catch { /* 못 남겨도 된다 */ }
     map.remove();
-  }, 700);
+  };
+  root.fmap = { map, close };
+  leave = setInterval(() => { if (!root.isConnected) close(); }, 700);
+  // 지도가 다 열렸다는 소식이 안 온다: 그림 규칙이 깨졌으면 엔진이 오류만 알리고 멈춘다. 느린 폰일 수도 있으니 지도는 내리지 않고, 한 줄과 앱 지도로 갈 길을 얹는다. 늦게라도 열리면 걷는다.
+  let stuck = null;
+  const slow = (ms, text) => { clearTimeout(late); late = setTimeout(() => {
+    if (stuck || root.dataset.state === 'ready' || !root.isConnected) return;
+    save(KIND, '');
+    stuck = el('div', { class: 'fmap-stuck panel stack' }, el('p', { class: 'note', role: 'status', text }), wayOut(out));
+    root.append(stuck);
+  }, ms); };
+  slow(SLOW, '지도가 아직 열리지 않는다. 기다리거나 앱 지도로 본다.');
+  let told = false;
+  map.on('error', (e) => { console.error(e.error || e); if (told || root.dataset.state === 'ready') return; told = true; slow(WRONG, '지도 파일의 속이 깨져 열리지 않는다. 앱 지도로 본다.'); });
 
   // 묶음의 작은 그림(화장실 · 에스컬레이터 표시 …)
   const imgs = {};
@@ -522,9 +558,11 @@ async function viewer(root, opts = {}) {
     map.on('render', place);
     paint(); buildTags();
     root.dataset.state = 'ready';
+    clearTimeout(late);
+    if (stuck) { stuck.remove(); save(KIND, 'pack'); }
     if (atRow) goRow(atRow, guest);
   };
-  if (map.isStyleLoaded()) ready(); else map.once('load', ready);
+  if (map.isStyleLoaded()) ready(); else map.once('load', () => { try { ready(); } catch (e) { broken(root, opts, e); } });
 }
 
 export async function render({ rest = [], replace = (h) => location.replace(h) } = {}) {
