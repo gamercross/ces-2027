@@ -267,7 +267,7 @@ export async function render({ rest = [] } = {}) {
     importError,
     el('div', { class: 'actions' }, applyBtn, fileBtn, closeImportBtn),
     fileInput,
-    el('p', { class: 'note', text: '넣은 목록은 이 폰에만 남아요. 챙길 것 · 일정 · 말하기 · 참관 · 정해진 것 · 동선이 한 번에 들어가요. 같은 id의 체크와 내가 더한 줄은 그대로 남아요. 동선만 든 파일은 목록을 바꾸지 않아요. 정식 배치도 파일도 여기에 넣어요.' }));
+    el('p', { class: 'note', text: '넣은 목록은 이 폰에만 남아요. 챙길 것 · 일정 · 말하기 · 참관 · 정해진 것 · 동선이 한 번에 들어가요. 같은 id의 체크와 내가 더한 줄은 그대로 남아요. 일정이나 동선만 든 파일은 챙길 것을 바꾸지 않아요. 정식 배치도 파일도 여기에 넣어요.' }));
 
   const showImportError = (msg) => {
     importError.textContent = msg;
@@ -288,18 +288,18 @@ export async function render({ rest = [] } = {}) {
       showImportError(res.error);
       return;
     }
-    // 동선만 든 파일은 챙길 것 목록을 건드리지 않는다. 동선이 없는 파일은 넣어 둔 동선을 건드리지 않는다. 같은 파일을 또 넣으면 같은 것으로 바뀔 뿐 늘지 않는다.
+    // 「묶음」이 없는 파일(동선만 · 일정만 · 둘 다)은 챙길 것 목록을 건드리지 않는다. 동선이 없는 파일은 넣어 둔 동선을 건드리지 않는다. 같은 파일을 또 넣으면 같은 것으로 바뀔 뿐 늘지 않는다.
     const ok = savePrepImport(res);
     sayBlocked(ok);
     if (!ok) {
       showImportError(BLOCKED);
       return;
     }
-    if (res.doc) custom = res.doc;
+    if (res.doc) custom = getPrepList();
     pasteInput.value = '';
     showImportError('');
     toggleImport(false);
-    importStatus.textContent = [res.doc ? `내 목록(${res.count}개)으로 바꿨어요.` : '', res.stops ? (res.stops.length ? `동선 ${res.stops.map((d) => `${dayLabel(d.날)} ${d.줄.length}곳`).join(' · ')}을 넣었어요.` : '동선을 비웠어요. 앱에 든 차례도 보이지 않아요.') : ''].filter(Boolean).join(' ');
+    importStatus.textContent = [res.doc ? (res.keepList ? `${[['일정', '일정'], ['말하기', '말하기'], ['참관', '참관'], ['정해진것', '정해진 것']].filter(([k]) => res.doc[k]).map(([, ko]) => ko).join(' · ')} 갈래를 넣었어요. 챙길 것과 체크는 그대로예요.` : `내 목록(${res.count}개)으로 바꿨어요.`) : '', res.stops ? (res.stops.length ? `동선 ${res.stops.map((d) => `${dayLabel(d.날)} ${d.줄.length}곳`).join(' · ')}을 넣었어요.` : '동선을 비웠어요. 앱에 든 차례도 보이지 않아요.') : ''].filter(Boolean).join(' ');
     importLinks.replaceChildren(...(res.stops ? stopLinks() : []));
     paint();
   }
