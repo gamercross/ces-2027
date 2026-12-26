@@ -50,7 +50,7 @@ const tellList = (message) => { if (message) noteLater(message); window.dispatch
 //   그 사이 지웠으면 그대로 둔다. 그 사이 다시 고쳤으면 새 글은 두고 못 담은 사진 표시만 뺀다.
 //   그대로이고 쓰던 화면에 있으면(open) 앞의 것으로 돌린다. 글은 칸과 초안에 있다.
 //   그대로인데 화면을 떠났으면 글은 목록에 남기고 사진 표시만 뺀다. 이번에 새로 만든 기록이 사진뿐이었으면 이 기록만 뺀다(전부터 있던 기록은 어떤 칸만 있든 빼지 않는다).
-// 돌려주는 값: 'back' 앞의 것으로 돌렸어요 · 'text' 글은 목록에 있어요 · 'none' 사진뿐이던 새 기록이라 뺐어요 · 'gone' 그 사이 지운 기록이다.
+// 돌려주는 값: 'back' 앞의 것으로 돌렸다 · 'text' 글은 목록에 있다 · 'none' 사진뿐이던 새 기록이라 뺐다 · 'gone' 그 사이 지운 기록이다.
 function undoPhoto(next, was, tag, open) {
   const list = getDiary();
   const now = list.find((x) => x.id === next.id);
