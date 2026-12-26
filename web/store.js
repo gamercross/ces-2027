@@ -24,6 +24,18 @@ export function save(name, value) {
   }
 }
 
+// 여러 칸을 한 번에 바꾼다: write()가 거짓을 주면 names의 칸을 모두 앞의 글 그대로 돌려놓고 false.
+// 먼저 다 지우고 적는다. 하나씩 덮으면 꽉 찬 폰에서 새로 적힌 칸이 자리를 차지해 앞의 것이 못 돌아온다. 없던 칸은 없는 채로 둔다.
+export function saveAll(names, write) {
+  try {
+    const was = names.map((n) => [PREFIX + n, localStorage.getItem(PREFIX + n)]);
+    if (write()) return true;
+    for (const [key] of was) localStorage.removeItem(key);
+    for (const [key, text] of was) if (text != null) localStorage.setItem(key, text);
+  } catch { /* 저장이 막혔다: 아무것도 적히지 않았다 */ }
+  return false;
+}
+
 // 저장 공간을 읽을 수 있나. 못 읽으면 막혀 있는 것이다(쿠키를 막은 폰 등). 꽉 찬 것과 다르다: 비워도 적지 못한다.
 export const storeOpen = () => { try { return localStorage.length >= 0; } catch { return false; } };
 // 남기지 못했을 때 화면에 보이는 말. 할 일이 달라 가른다.

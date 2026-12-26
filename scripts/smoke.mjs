@@ -762,6 +762,9 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       check(only.ok && only.doc.일정.length === 1 && only.doc.묶음.length === DEFAULT_PREP.묶음.length && !parsePrepList('{"이름":"빈"}').ok
         && tripV.includes("text: filled ? '일정 파일 다시 넣기' : '일정 파일 넣기'") && tripV.includes('savePrepImport(res)') && prepV.includes('savePrepImport(res)') && !/fetch\(/.test(tripV),
         '일정 파일 넣기: 일정·준비 탭에서 바로 파일을 골라 넣는다. 일정만 든 파일도 받고(챙길 것은 기본 목록 그대로) 아무 갈래도 없는 파일은 받지 않는다. 적는 길은 가기 전 준비와 같다(prepsave.js)');
+      const bad = parsePrepList(JSON.stringify({ 일정: { id: 'a' }, 동선: [{ 날: '2027-01-06', 줄: [{ id: 'a1', 때: '10:00', 글: '연습', 부스: '1@LVCC_N' }] }] }));
+      check(tripV.includes('fileSaid = importSays(res)') && prepV.includes('importSays(res)') && !bad.ok && bad.error.includes('"일정"'),
+        '파일을 넣으면 두 화면이 같은 말로 무엇이 바뀌었는지 알리고(importSays), 동선과 같이 든 일정의 꼴이 틀리면 말없이 빼지 않고 틀렸다고 한다');
       const { joinPrepList } = await import('../web/prep.js');
       const now = { 이름: '내 것', 판: 'v1', 묶음: [{ id: 'g', 제목: '묶음', 줄: [{ id: 'i', 글: '줄' }] }], 일정: [{ id: 'z', 제목: '앞', 줄: [] }], 말하기: [{ id: 's', 제목: '말', 줄: [] }] };
       const joined = joinPrepList(now, only), full = parsePrepList(JSON.stringify({ 이름: '새것', 묶음: now.묶음 }));

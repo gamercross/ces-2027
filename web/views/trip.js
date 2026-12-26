@@ -10,7 +10,7 @@ import { watchDayTurn } from '../dayturn.js';
 import { dayKeyOf } from '../days.js';
 import { shortName } from '../hallgroups.js';
 import { activePrep, dayLabel, MAX_PREP_BYTES, parsePrepList, prepCounts, rowDay, todayKey } from '../prep.js';
-import { savePrepImport } from '../prepsave.js';
+import { importSays, savePrepImport } from '../prepsave.js';
 import { fairNow } from '../nextup.js';
 import { splitBooth } from '../route.js';
 import { forWho, whoText } from '../stops.js';
@@ -19,6 +19,8 @@ import { prepRow, tie } from './prep-rows.js';
 
 const BLOCKED = '이 폰에 저장하지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다.';
 const minuteNow = () => fairNow().min;
+
+let fileSaid = ''; // 방금 넣은 파일로 바뀐 것 한 줄. 다시 그린 화면이 한 번 보이고 비운다
 
 export async function render() {
   const [info, places] = await Promise.all([getInfo().catch(() => null), getPlaces().catch(() => null)]);
@@ -103,6 +105,9 @@ export async function render() {
     if (on && chips.scrollWidth > chips.clientWidth) chips.scrollLeft = Math.max(0, on.offsetLeft - (chips.clientWidth - on.offsetWidth) / 2);
   }
   // 일정 파일 넣기: 여기서 바로 파일을 고른다(가기 전 준비까지 가지 않는다). 넣으면 이 화면을 다시 그린다. 파일은 폰 안에서만 읽는다.
+  // 넣은 뒤 다시 그린 화면은 맨 위에서 시작한다: 무엇이 바뀌었는지 제목 아래에 한 번 말한다.
+  const saidLine = el('p', { class: 'note trip-said', role: 'status', hidden: !fileSaid, text: fileSaid });
+  fileSaid = '';
   const fileError = el('p', { class: 'field-error', role: 'alert', hidden: true });
   const fileInput = el('input', { type: 'file', accept: '.json,application/json', class: 'file-hidden', tabindex: '-1', 'aria-label': '일정 JSON 파일 고르기' });
   const fileBtn = el('button', { class: filled ? 'btn ghost trip-file' : 'btn trip-file', type: 'button', text: filled ? '일정 파일 다시 넣기' : '일정 파일 넣기', onclick: () => fileInput.click() });
@@ -117,6 +122,7 @@ export async function render() {
     const res = parsePrepList(raw, file.size);
     if (!res.ok) { fileFail(res.error); return; }
     if (!savePrepImport(res)) { fileFail(BLOCKED); return; }
+    fileSaid = importSays(res);
     window.dispatchEvent(new Event('hashchange'));
   });
   const loose = folds.filter((f) => !f.날).flatMap((f) => (f.줄?.length ? f.줄 : [{ 글: f.한줄 || f.제목 }]).map((r, i) => ({ ...r, kind: 'note', id: `${f.id}-${i}` })));
@@ -176,7 +182,7 @@ export async function render() {
   paintPack();
 
   const page = el('div', { class: 'page prep-page trip-page' },
-    el('section', { class: 'head' }, el('h1', { text: '일정과 챙길 것' }), warnLine),
+    el('section', { class: 'head' }, el('h1', { text: '일정과 챙길 것' }), saidLine, warnLine),
     jump, schedule, pack,
     el('a', { class: 'panel prep-next-day', href: '#/prep' }, el('span', { class: 'prep-next-what', text: '가기 전 준비 모두 보기' }), chevron()));
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(showChip);
