@@ -2,6 +2,7 @@
 // 내 목록에는 챙길 것(묶음) 말고도 접는 갈래 넷(일정 · 말하기 · 참관 · 정해진것)과 떠나는 날을 넣을 수 있다. 모두 폰에만 남는다.
 // 화면과 따로 두어 첫 화면(남은 수 한 줄)과 Node 시험(scripts/smoke.mjs)이 함께 쓴다.
 
+import { fairNow } from './nextup.js';
 import { parsePeople, parseStops } from './stops.js';
 
 export const MAX_PREP_BYTES = 100 * 1024;
@@ -73,9 +74,9 @@ export function validDay(s) {
   const t = dayStamp(s);
   return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === s;
 }
-// 이 폰의 오늘.
+// 일정과 챙길 것의 오늘: 전시 기간에는 라스베이거스의 날, 아니면 이 폰의 날(nextup.js의 fairNow).
 export function todayKey(now = new Date()) {
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return fairNow(now).date;
 }
 // a에서 b까지 며칠 (b가 뒤면 +).
 export const daysBetween = (a, b) => Math.round((dayStamp(b) - dayStamp(a)) / 86400000);
@@ -161,8 +162,11 @@ export function parsePrepList(raw, byteLength) {
     if (!res.ok) return res;
     stops = res.days;
     people = who.people;
-    if (doc.묶음 == null) return { ok: true, doc: null, count: 0, stops, people };
   }
+  // 일정만 든 파일(묶음 없음, 접는 갈래가 하나라도 있음)도 받는다. keepList: 챙길 것은 폰의 것을 그대로 둔다(joinPrepList). 내 목록이 없는 폰이면 기본 목록이다.
+  const keepList = doc.묶음 == null && FOLD_KEYS.some((k) => Array.isArray(doc[k]) && doc[k].length);
+  if (stops && doc.묶음 == null && !keepList) return { ok: true, doc: null, count: 0, stops, people };
+  if (keepList) doc = { ...doc, 묶음: DEFAULT_PREP.묶음 };
   if (!Array.isArray(doc.묶음) || doc.묶음.length === 0) {
     return { ok: false, error: '"묶음"이 없다. 한 묶음 이상 들어 있어야 한다.' };
   }
@@ -224,7 +228,14 @@ export function parsePrepList(raw, byteLength) {
     if (!res.ok) return res;
     if (res.folds.length) out[key] = res.folds;
   }
-  return { ok: true, doc: out, count, stops, people };
+  return { ok: true, doc: out, count, stops, people, keepList };
+}
+
+// 읽은 파일(res)을 폰의 내 목록(now, 없으면 null)에 맞춘 새 목록. 「묶음」이 없는 파일이면 파일에 든 갈래와 날짜만 바꾸고, 챙길 것 · 이름 · 판 · 파일에 없는 갈래는 폰의 것 그대로다.
+export function joinPrepList(now, res) {
+  if (!res.doc || !res.keepList || !now) return res.doc;
+  const { 이름, 판, 묶음, ...given } = res.doc;
+  return { ...now, ...given };
 }
 
 // 남은 날 한 줄. 내 목록에 떠나는 날이 있으면 그날까지, 없으면 CES 공식 개막(CES_FROM)까지 센다.
