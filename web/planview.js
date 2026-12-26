@@ -4,7 +4,7 @@
 // 3D는 같은 층 상태와 같은 표시(planmarks.js)를 받아 map3d.js가 그린다.
 
 import { el } from './dom.js';
-import { GROUPS, SPOT_KO, climbText, inRing, levelSpots, nearest, spotText, stepsBetween } from './floorplan.js';
+import { GROUPS, SPOT_KO, climbText, inRing, levelSpots, nearest, spotText, stackOf, stepsBetween } from './floorplan.js';
 import { fmtDistance } from './nav.js';
 import { familyOf, rideLabel } from './planmarks.js';
 
@@ -12,7 +12,7 @@ export const PLAN_W = 900;    // 이보다 가까이 보면(칸 너비, 미터) 
 const FINE_W = 420;           // 이보다 가까이 보면 계단 무늬 · 기둥 · 난간까지
 const MORE_W = 620;           // 이보다 가까이 보면 먹을 곳 · 안내 · 타는 곳 표시까지(멀리서는 화장실 · 오르내리는 곳 · 입구만)
 // 고른 층. 지도가 주소가 바뀔 때마다 다시 그려지니 지도 밖에 둔다(앱을 닫으면 사라진다).
-const KEEP = { got: '', level: new Map(), pick: new Map() }; // pick: 사람이 층 단추를 눌러 고른 층
+const KEEP = { got: '', level: new Map(), pick: new Map(), stack: false }; // pick: 사람이 층 단추를 눌러 고른 층
 
 // 층 상태: 어느 건물의 몇 층을 보고 있나.
 export function floorState(plan) {
@@ -28,6 +28,8 @@ export function floorState(plan) {
     lv, on, set,
     // 사람이 층 단추로 고른 층인가 · 지도에 한 번이라도 켜 둔 층인가(처음 층 그대로면 아니다). 층을 모르는 GPS 자리에 쓴다.
     pick: (b, level) => { KEEP.pick.set(b, level); return set(b, level); },
+    // 3D에서 보고 있는 건물의 층을 위아래로 벌려 보나(앱을 닫으면 사라진다)
+    stack: () => KEEP.stack, setStack: (yes) => { KEEP.stack = yes; },
     unpick: () => KEEP.pick.clear(), // 다음 곳으로 넘어가면 앞 걸음에서 누른 층은 지난 일이다(켜 둔 층은 그대로)
     picked: (id) => { const f = plan.floors.get(id); return !!f && KEEP.pick.get(f.b) === f.lv; },
     kept: (id) => { const f = plan.floors.get(id); return !!f && KEEP.level.get(f.b) === f.lv; },
@@ -95,7 +97,7 @@ export function markLabel(plan, m, w) {
 }
 
 // ---- 위의 층 고르기 줄과 찾기 칩, 가까운 곳 목록
-// hooks: { onFloor(건물, 층), openCard(node), closeCard(), from(건물) → { at, ko }, goSpot(spot), extra(건물) → 루프 · 모노레일 타는 곳들, calm }
+// hooks: { onFloor(건물, 층), stacked() → 3D에서 층을 벌려 보는 중인가, onStack(), openCard(node), closeCard(), from(건물) → { at, ko }, goSpot(spot), extra(건물) → 루프 · 모노레일 타는 곳들, calm }
 export function planPanel({ plan, state, hooks }) {
   const name = el('b', { class: 'plan-name' });
   const floors = el('div', { class: 'segs plan-floors', role: 'group', 'aria-label': '층 고르기' });
@@ -110,16 +112,20 @@ export function planPanel({ plan, state, hooks }) {
     node.hidden = !b;
     if (!b) { said = ''; return; }
     const lv = state.lv(b.k), level = b.levels.find((l) => l.lv === lv);
-    const key = `${b.k}|${lv}|${only}`;
+    const stacked = hooks.stacked();
+    const key = `${b.k}|${lv}|${only}|${stacked}`;
     if (key === said) return;
     said = key;
     node.dataset.b = b.k;
     node.dataset.lv = String(lv);
     name.textContent = b.ko;
-    floors.replaceChildren(...b.levels.map((l) => el('button', { class: 'seg', type: 'button', text: l.ko, 'data-lv': String(l.lv), 'aria-pressed': l.lv === lv ? 'true' : 'false', onclick: () => { const turned = state.pick(b.k, l.lv); hooks.onFloor(b.k, l.lv, turned); paint(); } })));
+    floors.replaceChildren(...b.levels.map((l) => el('button', { class: 'seg', type: 'button', text: l.ko, 'data-lv': String(l.lv), 'aria-pressed': l.lv === lv ? 'true' : 'false', onclick: () => turn(b.k, l.lv) })));
     note.textContent = level.note ? `${level.ko} — ${level.note}` : `${level.ko} — 배치도에 적힌 설명이 없다`;
-    finds.replaceChildren(...GROUPS.map((g) => { const n = spotsOf(b.k, lv, g.k).length; return el('button', { class: `chip-go plan-find${n ? '' : ' dim'}`, type: 'button', 'data-g': g.k, 'aria-pressed': only === g.k ? 'true' : 'false', text: `${g.ko} ${n ? `${n}곳` : '모름'}`, onclick: () => { if (only === g.k) { pick(null); hooks.closeCard(); } else { pick(g.k); openNear(g.k); } } }); }));
+    const stack = b.levels.length > 1 ? el('button', { class: 'chip-go plan-stack', type: 'button', 'aria-pressed': stacked ? 'true' : 'false', text: '층 벌려 보기', onclick: () => hooks.onStack() }) : '';
+    finds.replaceChildren(stack, ...GROUPS.map((g) => { const n = spotsOf(b.k, lv, g.k).length; return el('button', { class: `chip-go plan-find${n ? '' : ' dim'}`, type: 'button', 'data-g': g.k, 'aria-pressed': only === g.k ? 'true' : 'false', text: `${g.ko} ${n ? `${n}곳` : '모름'}`, onclick: () => { if (only === g.k) { pick(null); hooks.closeCard(); } else { pick(g.k); openNear(g.k); } } }); }));
   }
+  // 층을 고른다(층 단추 · 3D에서 벌려 놓은 층)
+  function turn(b, lv) { const turned = state.pick(b, lv); hooks.onFloor(b, lv, turned); paint(); }
   function pick(g) { if (only === g) return; only = g; paint(); hooks.onOnly(g); }
   // 가까운 곳: 같은 층의 가까운 곳부터. 다른 층의 것은 어느 층인지와 오르내리는 곳을 함께 말한다.
   function openNear(g) {
@@ -140,7 +146,7 @@ export function planPanel({ plan, state, hooks }) {
       el('p', { class: 'note plan-more', text: '배치도에 적힌 것만 보인다. 더 있을 수 있으니 가까운 표지판도 본다.' }),
       el('p', { class: 'note', text: `자리: 정식 배치도 · 받은 날 ${day(plan.got)}${rides.length ? ' · 루프와 모노레일 역은 오픈스트리트맵' : ''}` })));
   }
-  return { node, paint, openNear, pick, get cur() { return cur; }, get only() { return only; }, focus: (b) => { if (cur === b) return false; cur = b; if (!b) only = null; said = ''; paint(); return true; } };
+  return { node, paint, turn, openNear, pick, get cur() { return cur; }, get only() { return only; }, focus: (b) => { if (cur === b) return false; cur = b; if (!b) only = null; said = ''; paint(); return true; } };
 }
 export const day = (iso) => { const [, m, d] = iso.split('-'); return `${Number(m)}/${Number(d)}`; };
 
@@ -170,4 +176,4 @@ export function buildingAt(plan, state, x, z) {
   }
   return best;
 }
-export { climbText, inRing, stepsBetween };
+export { SPOT_KO, climbText, inRing, stackOf, stepsBetween };

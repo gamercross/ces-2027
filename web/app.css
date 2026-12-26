@@ -509,9 +509,9 @@ a.chip-go { display: inline-flex; align-items: center; gap: 6px; text-decoration
 .plan-note { margin: 0; font-size: var(--fs-small); line-height: 1.35; color: var(--ink-2); word-break: keep-all; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .mapx[data-nav] .plan-note, .mapx[data-nav] .plan-bar:not([hidden]) ~ .daybar, .mapx[data-nav] .plan-bar:not([hidden]) ~ .whobar { display: none; }
 .plan-finds { margin-right: calc(-1 * var(--s2)); }
-.plan-find { padding: 0 var(--s3); background: var(--panel-2); }
+:is(.plan-find, .plan-stack) { padding: 0 var(--s3); background: var(--panel-2); }
 .plan-find.dim { font-weight: 400; color: var(--ink-2); }
-.plan-find[aria-pressed="true"] { background: var(--btn); color: var(--on-btn); }
+:is(.plan-find, .plan-stack)[aria-pressed="true"] { background: var(--btn); color: var(--on-btn); }
 .plan-unknown { margin: 0; padding: var(--s3); border-radius: var(--radius-ctl); background: var(--peach); color: var(--ink); word-break: keep-all; }
 .mapx[data-plan="1"] :is(.plan-cover, .indoor) { display: none; }
 /* 판의 머리 줄: 다음 갈 곳(한 줄 + 길 안내) 또는 길 안내 중(가는 곳 · 거리 · 단추). */

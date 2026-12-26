@@ -29,14 +29,15 @@ function calm(pts, tol) {
 // 꺾인 각도(도). 오른쪽이 +. 지도는 위가 북쪽이고 z가 아래로 는다.
 const bend = (a, b, c) => { const u = [b[0] - a[0], b[1] - a[1]], v = [c[0] - b[0], c[1] - b[1]]; return (Math.atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1]) * 180) / Math.PI; };
 
-// 길의 안내 차례: [{ s(시작에서 몇 m), at: [x, z], k: 'go' | 'turn' | 'door' | 'rise' | 'rough' | 'gap' | 'end', text, tag(지도에 붙일 아주 짧은 글) }]
+// 길의 안내 차례: [{ s(시작에서 몇 m), at: [x, z], k: 'go' | 'turn' | 'door' | 'rise' | 'rough' | 'gap' | 'end', text, tag(지도에 붙일 아주 짧은 글), surface(그 자리의 바닥) }]
 //   nameOf(바닥 기호) → 장소 이름 · goal: 가는 곳의 글(「부스 12345」)
 export function stepsOf(way, { nameOf = () => '', goal = '' } = {}) {
   const out = [];
-  let s = 0, told = false, last = null;
-  const put = (k, at, text, tag = '') => out.push({ k, s, at, text, tag });
+  let s = 0, told = false, last = null, surface = null;
+  const put = (k, at, text, tag = '') => out.push({ k, s, at, text, tag, surface });
   const legs = way?.legs || [];
   legs.forEach((l, i) => {
+    surface = (l.kind === 'rise' ? l.from : l.surface) || null;
     if (l.kind === 'rise') {
       const how = RISE_KO[l.how] || RISE_KO.step, name = bare(nameOf(l.into));
       const to = `${toward(how)} ${l.how === 'bridge' ? name : l.ko || (l.up > 0 ? '위층' : '아래층')}`.trim();
