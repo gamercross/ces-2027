@@ -54,7 +54,9 @@ function qpDecode(s) {
 
 // 값 안의 \n \, \; \\ 를 푼다. 쌍반점으로 나눈 조각(N · ORG)은 나눈 뒤에 푼다.
 const unescape = (s) => s.replace(/\\([nN,;:\\])/g, (_, c) => (c === 'n' || c === 'N' ? ' ' : c));
-const splitSemi = (s) => s.split(/(?<!\\);/).map(unescape);
+// 앞에 \가 없는 쌍반점에서만 나눈다. 뒤돌아보기 정규식은 쓰지 않는다: iOS 16.4 아래의 사파리는 그 글이 든 파일을 통째로 못 읽어 「내 기록」까지 안 뜬다.
+const cutSemi = (s) => s.replace(/\\;/g, '\u0001').split(';').map((x) => x.replace(/\u0001/g, '\\;'));
+const splitSemi = (s) => cutSemi(s).map(unescape);
 
 function parseVcard(text) {
   const f = { nick: '', company: '', title: '', email: '', links: [], note: '' };
@@ -106,7 +108,7 @@ function parseMecard(text) {
   const dropped = new Set();
   const notes = [];
   const body = text.replace(/^MECARD:/i, '');
-  for (const part of body.split(/(?<!\\);/)) {
+  for (const part of cutSemi(body)) {
     const at = part.indexOf(':');
     if (at < 0) continue;
     const key = part.slice(0, at).trim().toUpperCase();
