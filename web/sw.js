@@ -33,9 +33,14 @@ async function inUse() {
   return using;
 }
 // 쓰는 판과 받아 둔 판 말고는 지운다(담다 끊겨 빈 껍데기로 남은 담음도 여기서 지워진다).
+// 더 새 판이 들어오는 중이면 치우지 않는다: 새 판 둘이 바로 이어 올라오면, 이 판이 모르는 이름이라 뒤 판이 막 담은 것을 지운다. 그러면 「다시 열기」를 눌러도 쓰던 판 그대로다.
+// 못 치운 것은 그 판이 켜질 때(activate) 같이 치운다. 그 판이 못 들어오면 다음 치우기가 치운다. 이름을 읽는 사이에 들어오기 시작할 수 있어 읽은 뒤에도 본다.
+const newer = () => !!(self.registration.installing || self.registration.waiting);
 async function sweep() {
+  if (newer()) return;
   const keep = new Set([CACHE, await inUse()]);
   const names = await caches.keys();
+  if (newer()) return;
   await Promise.all(names.filter((name) => name.startsWith(PREFIX) && !keep.has(name)).map((name) => caches.delete(name)));
 }
 

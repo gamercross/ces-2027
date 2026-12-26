@@ -149,6 +149,9 @@ export const setStops = (days) => save('stops.v1', Array.isArray(days) && !days.
 export const keepStops = savedStops;
 export const getStopsSeen = () => { const v = load('stopsSeen.v1', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
 export const setStopsSeen = (map) => save('stopsSeen.v1', map);
+// 건너뛴 정류장(R94): { 정류장 id: true }. 현장에서 계획이 바뀌어 안 가기로 한 곳이다. 다녀온 것과 섞지 않는다(다녀온 표시는 기록이다).
+export const getStopsSkip = () => { const v = load('stopsSkip.v1', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
+export const setStopsSkip = (map) => save('stopsSkip.v1', map);
 // 동선을 같이 쓰는 사람들(R92, [{ id, 이름 }])과 지도에서 고른 한 사람(id, 없으면 ''). 동선과 같이 들어오고 같이 지워진다.
 export const getStopsPeople = () => { const v = load('stopsPeople.v1', []); return Array.isArray(v) ? v.filter((p) => p && typeof p.id === 'string' && typeof p.이름 === 'string') : []; };
 export const setStopsPeople = (people) => save('stopsPeople.v1', people);
@@ -160,6 +163,13 @@ export const setStopsWho = (id) => save('stopsWho.v1', id || '');
 export const NAV_KEEP = 3 * 60 * 60 * 1000;
 const NAV_SLIP = 5 * 60 * 1000; // 폰의 시계가 뒤로 맞춰져 본 때가 앞날이 된 것은 이만큼 봐준다
 export const navOld = (at) => !(Date.now() - at >= -NAV_SLIP && Date.now() - at < NAV_KEEP);
+// 부스 번호로 맞춘 자리는 걸어도 따라오지 않는다. 그래서 길 안내의 「다음」으로 그곳을 떠났거나(passed) 맞춘 지 WHERE_KEEP이 지났으면 「지금 자리」로 치지 않는다:
+// 어제 맞춘 자리에서 잰 거리와 분을 오늘 말하지 않고, 번호 칸을 다시 연다. 적어 둔 것은 지우지 않는다(다시 맞추거나 GPS가 잡히면 새로 적힌다). 맞춘 때가 안 적힌 것은 그대로 믿는다.
+export const WHERE_KEEP = 60 * 60 * 1000;
+export const whereOld = (w) => w?.by === 'booth' && (w.passed === true || (w.at > 0 && !(Date.now() - w.at >= -NAV_SLIP && Date.now() - w.at < WHERE_KEEP)));
+export const getWhereNow = () => { const w = getWhere(); return whereOld(w) ? null : w; };
+// 「다음」: 번호로 맞춘 자리를 떠났다고 표시한다. 자리가 바뀐 것이 아니라서 알리지 않는다(ces-where 없음).
+export const passWhere = () => { const w = getWhere(); if (w?.by === 'booth' && !w.passed) save('where.v1', { ...w, passed: true }); };
 export const getNav = () => { const v = load('nav.v1', null); return v && typeof v.id === 'string' && typeof v.key === 'string' && !navOld(v.at) ? v : null; };
 // 못 적었으면 옛 칸을 지운다: 앞에 가던 곳이 되살아나지 않는다.
 export function setNav(v) {
