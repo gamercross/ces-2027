@@ -14,7 +14,7 @@ export const DEFAULTS = {
   plain: ['--map-plain', '#8f8f8f'], none: ['--map-none', '#c9c9c9'],
   badge: ['--map-badge', '#5f5f5f'], shuttle: ['--map-shuttle', '#3d3d3d'], transit: ['--map-transit', '#7a7a7a'], city: ['--map-city', '#b4b4b4'],
   korea: ['--map-korea', '#5a6f96'], best: ['--map-best', '#5a6f96'], honoree: ['--map-honoree', '#9fb0cf'],
-  day0: ['--day-0', '#c4c4c4'], day1: ['--day-1', '#b9cbf6'], day2: ['--day-2', '#94aff0'], day3: ['--day-3', '#6f92e8'], day4: ['--day-4', '#4b76df'], day5: ['--day-5', '#d3defa'],
+  day0: ['--day-0', '#c4c4c4'], day1: ['--day-1', '#b9cbf6'], day2: ['--day-2', '#94aff0'], day3: ['--day-3', '#6f92e8'], day4: ['--day-4', '#477af5'], day5: ['--day-5', '#d3defa'],
   gMove: ['--group-move', '#ae8262'], gLife: ['--group-life', '#446f46'], gSoft: ['--group-soft', '#7e9ec3'], gEtc: ['--group-etc', '#c8c8c8'],
   // 3D 지도(R82): 길 지도 꼴의 땅 · 길(작은 길 · 큰길과 그 테) · 둘레 건물 · CES 장소(홀 · 회의실 · 호텔 · 야외) · 모노레일
   m3Land: ['--m3-land', '#f2f0e9'], m3Road: ['--m3-road', '#fcfcfa'], m3RoadEdge: ['--m3-road-edge', '#c6cacd'],

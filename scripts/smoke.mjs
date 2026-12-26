@@ -1300,6 +1300,15 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   const accentHue = (hex) => { const n = parseInt(hex.slice(1), 16); const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255]; return b > g && g >= r; };
   check(!/--tab-/.test(tokCss) && !/body\[data-tab=/.test(tokCss) && !/--tab:/.test(appCss) && strayChroma.length === 0 && m3Users.length === 0 && ['accent', 'accent-soft', 'mint', 'map-korea', 'map-best', 'map-honoree', 'day-1', 'day-2', 'day-3', 'day-4', 'day-5'].every((n) => accentHue(tokVal(lightCss, n))) && tokCss.includes('--btn:') && tokCss.includes('--on-btn:') && app.includes('document.body.dataset.tab'),
     `무채색 테마: 탭마다 다른 강조색이 없고, 회색이 아닌 색은 강조색 하나의 계열 · 상태색 · 분야 칠하기(고를 때만) · 3D 지도 그림의 길 지도 색(m3-, map3d.js만 쓴다 — 다른 파일 ${m3Users.join(' ') || '없음'})뿐이다 (그 밖의 색 ${strayChroma.join(' ') || '없음'}), 단추는 검정 칠한 단추 + 글자 단추`);
+  // 3D 지도의 핀 숫자는 캔버스 안의 글자라 화면을 훑는 대비 시험이 보지 못한다. 핀 바탕(--day-0 ~ 5) 위의 숫자(--ink)를 여기서 센다: 밝게 · 어둡게 모두 4.5:1 이상.
+  {
+    const lum = (hex) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const ratioOf = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+    const darkCss = tokCss.split(':root[data-theme="dark"]')[1] || '';
+    const pins = [['밝게', lightCss], ['어둡게', darkCss]].flatMap(([theme, css]) => [0, 1, 2, 3, 4, 5].map((d) => { const ink = tokVal(css, 'ink'), day = tokVal(css, `day-${d}`); return { say: `${theme} day-${d}`, r: ink && day ? ratioOf(ink, day) : 0 }; }));
+    const low = pins.filter((p) => !(p.r >= 4.5)), worst = pins.reduce((a, b) => (b.r < a.r ? b : a));
+    check(pins.length === 12 && low.length === 0, `3D 지도 핀의 숫자는 날짜 여섯 · 밝게 어둡게 모두 바탕과 4.5:1 이상이다 (가장 낮은 것 ${worst.say} ${worst.r.toFixed(2)}${low.length ? ` · 모자란 것 ${low.map((p) => `${p.say} ${p.r.toFixed(2)}`).join(', ')}` : ''})`);
+  }
   const headPos = (needle) => html.indexOf(needle);
   check(headPos('src="theme.js"') > 0 && headPos('src="theme.js"') < headPos('href="tokens.css"') + 1000 && /prefers-color-scheme: dark/.test(themeJs) && /'light'/.test(themeJs) && /'dark'/.test(themeJs) && ['자동', '밝게', '어둡게'].every((w) => setrowsJs.includes(w)) && /ces2027\.theme\.v1/.test(themeJs) && setrowsJs.includes('setTheme') && !/location\.reload/.test(setrowsJs) && !/settings: \(\) => import/.test(app) && !html.includes('href="#/settings"'), '테마: theme.js가 첫 그림 전에 폰 설정(prefers-color-scheme)을 읽어 정한다. 설정 탭은 뺐고, 예전에 고른 밝게 · 어둡게는 그대로 따른다');
   check(!/askPermission|offline\.install/.test(mapV2) && /askPermission/.test(setrowsJs) && settingsJs.includes('notifyRow()') && ['명함', '인터넷 없이', '내보내기'].every((w) => settingsJs.includes(w)), '옛 설정 화면 파일의 명함 · 알림 · 인터넷 없이 · 내보내기 줄(설정 탭은 앱에서 뺐다, 알림 줄은 setrows.js)');
