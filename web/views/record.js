@@ -140,7 +140,8 @@ function list(go) {
     take.disabled = !photos || !any;
     nothing.hidden = !!any;
     const names = [more.people && '만난 사람의 연락처', more.stopsPeople && '같이 다니는 사람의 이름'].filter(Boolean);
-    contacts.textContent = `${names.join('와 ')}도 든다. 남에게 건넬 때 조심한다.`;
+    if (more.linkedin) names.push('내 링크드인 주소');
+    contacts.textContent = `${names.length > 2 ? names.join(' · ') : names.join(names[0]?.endsWith('이름') ? '과 ' : '와 ')}도 든다. 남에게 건넬 때 조심한다.`;
     contacts.hidden = !names.length;
   };
   const readPhotos = () => { const mine = all; photosFor(mine).catch(() => ({})).then((p) => { if (mine === all) { photos = p; paintTake(); } }); };
