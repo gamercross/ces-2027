@@ -2419,6 +2419,11 @@ if (await exists('data/meta.json')) {
   check(FM.topHit(hit('x-b1', 'slab2'), [4, 2, 1]) === null && FM.topHit(hit('slab2', 'x-b2', 'x-b1'), [4, 2, 1])?.layer.id === 'x-b2' && FM.topHit(hit('x-b1'), [4, 2, 1])?.layer.id === 'x-b1'
     && FM.topHit(hit('x-b2', 'slab4'), [4, 2, 1]) === null && FM.topHit(hit('x-b1', 'slab2'), [1]) ?.layer.id === 'x-b1' && FM.topHit([], [4, 2, 1]) === null,
     '층 지도의 누르기: 위층부터 보아 그 층의 부스를 고르고, 부스 없이 위층 바닥판만 걸린 자리에서는 아래층 부스를 고르지 않는다');
+  // 식사 자리의 점은 그리지 않되 자리 자료는 묶음에 그대로 둔다.
+  const koPts = FM.styleOf(fm).layers.find((l) => l.id === 'ko-pts');
+  const koData = FM.styleOf(fm).sources.ko.data.features.map((f) => f.properties.layer);
+  check(JSON.stringify(koPts.filter) === JSON.stringify(['all', fm.layers.find((l) => l.id === 'ko-pts').filter || true, ['!', ['in', ['coalesce', ['get', 'layer'], ''], ['literal', ['4 식사']]]]]) && koData.includes('4 식사') && koData.length === 2,
+    '층 지도는 식사 자리의 점을 그리지 않는다(공식 배치도의 식당 아이콘이 있다). 자리 자료는 묶음에 그대로 있다');
   const noneColor = (await import('../web/tokens.js')).T.none;
   const faint = FM.styleOf(fm).layers.filter((l) => /^x-b\d+$/.test(l.id)).map((l) => l.paint['fill-extrusion-color']);
   check(faint.length === 3 && faint.every((c) => c[0] === 'case' && JSON.stringify(c[1]) === JSON.stringify(['==', ['coalesce', ['get', 'exhname'], ''], '']) && c[2] === noneColor && c[3] === '#8899aa') && fm.layers.find((l) => l.id === 'x-b1').paint['fill-extrusion-color'] === '#8899aa',
