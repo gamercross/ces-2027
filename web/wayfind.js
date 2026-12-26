@@ -303,7 +303,7 @@ export function makeWorld({ places, osm = null, guess = null, boxes = new Map(),
     if (same) { same.known ||= o.known; same.seen ||= o.seen; same.porch ||= o.porch; return; }
     portals.push(o);
   };
-  const doorAt = (s, at, out, known) => { const other = groundAt(out); link({ a: s, at, b: other === s ? null : other, to: at, k: 'door', known }); };
+  const doorAt = (s, at, out, known, seen = false) => { const other = groundAt(out); link({ a: s, at, b: other === s ? null : other, to: at, k: 'door', known, ...(seen ? { seen } : {}) }); };
   // 밖으로 1.5m 나간 자리(둘레의 at에서)
   const outward = (at, poly) => { for (const r of [1.5, 3]) for (let i = 0; i < 16; i += 1) { const a = (i * Math.PI) / 8, p = [at[0] + Math.cos(a) * r, at[1] + Math.sin(a) * r]; if (!inside(p, poly) && Math.abs(edgeOf(p, poly).d - r) < 0.3) return p; } return at; };
   // ① 길 · 통로가 둘레를 넘는 자리는 짐작 문이다: 문이라고 적힌 것이 아니다(②의 문 자료가 5m 안에 있으면 아는 문이 된다).
@@ -314,7 +314,7 @@ export function makeWorld({ places, osm = null, guess = null, boxes = new Map(),
     ...(indoor.corridors || []).map(([k, flat]) => [pairs(flat).map(([x, z]) => local(k, x, z)).filter(Boolean), true, false])];
   const shapes = L.list.map((p) => ({ p, box: bbox(p.world) }));
   const kept = [];
-  const listed = [...(osm?.entrances || []).map((e) => [e[0], e[1]]), ...(indoor.entrances || []).map(([k, x, z]) => local(k, x, z)).filter(Boolean)];
+  const listed = [...(osm?.entrances || []).map((e) => [e[0], e[1]]), ...(indoor.entrances || []).filter((e) => e[3] !== 'guess').map(([k, x, z]) => local(k, x, z)).filter(Boolean)];
   // 그린 통로(line)의 i번째 토막이 둘레를 넘는 at에서, 통로를 따라 바깥쪽으로 60m 안에 있는 적힌 문
   const porchOf = (line, i, at) => {
     for (const dir of [-1, 1]) {
@@ -346,7 +346,8 @@ export function makeWorld({ places, osm = null, guess = null, boxes = new Map(),
   }
   // ② 문 자료: 오픈스트리트맵의 문, 장소 자료의 출입구, 배치도의 입구
   for (const p of L.list) if (p.kind !== 'room') for (const [x, z] of osm?.entrances || []) { const e = edgeOf([x, z], p.world); if (e.d <= DOOR_NEAR) doorAt(floorsOf.get(p.k)[0], e.at, outward(e.at, p.world), true); }
-  for (const [k, x, z] of indoor.entrances || []) { const p = placeBy.get(k), at = p && L.W(p.c, x, z), e = p && edgeOf(at, p.world); if (p && p.kind !== 'room' && e.d <= 25) doorAt(floorsOf.get(k)[0], e.at, outward(e.at, p.world), e.d <= 2 * DOOR_NEAR); }
+  //    guess라고 적힌 것은 이어진다는 것만 아는 곳이다: 먼저 쓰되(seen) 아는 문은 아니라서 「문 자리는 대략」이 남는다.
+  for (const [k, x, z, how] of indoor.entrances || []) { const p = placeBy.get(k), at = p && L.W(p.c, x, z), e = p && edgeOf(at, p.world); if (p && p.kind !== 'room' && e.d <= 25) doorAt(floorsOf.get(k)[0], e.at, outward(e.at, p.world), how !== 'guess' && e.d <= 2 * DOOR_NEAR, how === 'guess'); }
   for (const s of surfaces.values()) for (const q of s.floor?.spots || []) if (q.k === 'door') link({ a: s.id, at: [q.x, q.z], b: null, to: [q.x, q.z], k: 'door', known: true });
   // ③ 오르내리는 곳: 배치도의 층 잇기, 장소 자료의 에스컬레이터 · 승강기(같은 건물의 다른 층으로), 이름에 ↔가 든 안내 표시
   for (const l of plan?.links || []) if (surfaces.has(`f:${l.a}`) && surfaces.has(`f:${l.b}`)) link({ a: `f:${l.a}`, at: l.at, b: `f:${l.b}`, to: l.to, k: l.k, known: true });
