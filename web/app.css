@@ -1100,4 +1100,5 @@ a.prep-next-day { text-decoration: none; }
 .fmap-more .actions { margin-top: var(--s2); }
 .fmap-card:not([hidden]) ~ .fmap-more { display: none; }
 .fmap-stuck { position: absolute; left: var(--s2); right: var(--s2); top: 50%; z-index: 1; max-width: var(--column); margin-inline: auto; padding: var(--s4); transform: translateY(-50%); }
+.fmap:not(:has(.fmap-map)) .fmap-stuck { position: static; margin-top: var(--s3); transform: none; }
 .floormap-link { justify-self: start; }

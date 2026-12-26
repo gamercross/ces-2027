@@ -19,11 +19,13 @@ const SLOW = 12000, WRONG = 3000; // 지도가 이만큼(밀리초) 안 열리�
 const TWIST = (3 * Math.PI) / 180; // 두 손가락을 이만큼(3도) 돌리면 지도가 따라 돈다. 손 떨림만 거른다
 const dayOf = (got) => (got ? `${Number(got.slice(5, 7))}/${Number(got.slice(8, 10))}` : '모름');
 
-let libP = null;
+let libP = null, libAt = 0; // libAt: 엔진 파일을 기다리기 시작한 때(기다리는 중이 아니면 0)
 let pieceNow = () => null;
 function lib() {
   libP ||= new Promise((ok, no) => {
+    libAt = Date.now();
     const done = () => {
+      libAt = 0;
       const gl = window.maplibregl;
       gl.setWorkerUrl(new URL(WORKER, document.baseURI).href);
       gl.addProtocol('off', async (req) => {
@@ -39,7 +41,7 @@ function lib() {
     if (window.maplibregl) { done(); return; }
     const s = el('script', { src: LIB });
     s.addEventListener('load', done);
-    s.addEventListener('error', () => { libP = null; s.remove(); no(new Error('lib')); });
+    s.addEventListener('error', () => { libP = null; libAt = 0; s.remove(); no(new Error('lib')); });
     document.head.append(s);
   });
   return libP;
@@ -194,9 +196,10 @@ export const liftOf = (f, g) => f.real + (f.i * GAP - f.real) * g;
 // 막힌 때에만 보이는, 앱 지도로 가는 길. 끝이 app인 주소는 다시 층 지도로 돌려지지 않는다. 폰에 묶음이 없으면 지도도 앱 지도로 되돌려 둔다.
 const wayOut = (href) => el('a', { class: 'btn ghost fmap-out', href, text: '앱 지도 보기', onclick: () => { packState().then((kept) => { if (!kept) backToApp(); }); } });
 
-// 실린 묶음을 받는다. 받는 중에 앱 지도에 다녀와도 처음부터 다시 받지 않고, 받던 것을 이어 본다.
+// 실린 묶음을 받는다. 받는 중에 앱 지도에 다녀와도 처음부터 다시 받지 않고, 받던 것을 이어 본다. 드나드는 사이에 이미 다 받아 넣었으면 그것을 쓴다.
 let taking = null;
-function takeOnce(ship, said) {
+async function takeOnce(ship, said) {
+  if (!taking && sameShip(await packState(), ship) !== 'differ') return { ok: true };
   if (!taking) {
     const mine = taking = { on: new Set() };
     mine.done = takeShipped(ship, (got) => { for (const f of mine.on) f(got); }).finally(() => { taking = null; });
@@ -251,7 +254,33 @@ async function attached(root, size = null) {
 
 // 지도를 연다. 겉은 맞는데 속이 깨진 묶음이면 말없이 멈추지 않고, 한 줄로 알리고 앱 지도로 갈 길을 둔다.
 const BROKEN = '지도 파일의 속이 깨져 그리지 못했다. 앱 지도로 보거나 지도 파일을 다시 넣는다.';
-const viewer = (root, opts = {}) => draw(root, opts).catch((e) => broken(root, opts, e));
+const viewer = (root, opts = {}) => {
+  const wait = waiting(root, opts.out || '#/map/app');
+  return draw(root, opts, wait).then((on) => { if (!on) wait.stop(); }, (e) => { wait.stop(); return broken(root, opts, e); });
+};
+// 여는 동안을 지켜본다. 엔진 파일을 기다릴 때부터 센다. 오래 안 열리면 한 줄과 앱 지도로 갈 길을 얹고, 늦게라도 열리면 걷는다. 느린 폰일 수도 있으니 여는 일은 멈추지 않는다.
+// 엔진 파일을 기다리다 나갔다 오면 처음부터 다시 세지 않는다. 화면을 떠나면 그친다(onGone).
+function waiting(root, out) {
+  const from = Date.now();
+  let due = (libAt || from) + SLOW, text = '지도가 아직 열리지 않는다. 기다리거나 앱 지도로 본다.', told = false, seen = false, stuck = null;
+  const gone = () => { seen ||= root.isConnected; return seen && !root.isConnected; };
+  const w = {
+    onGone: () => {}, gone,
+    stuck: () => !!stuck,
+    stop: () => clearInterval(tick),
+    // 엔진이 오류를 알렸다. 묶음 탓인지 느린 탓인지는 모르니 조금만 더 기다린다.
+    trouble: () => { if (told || root.dataset.state === 'ready') return; told = true; due = Math.min(due, Date.now() + WRONG); text = '지도를 여는 데 문제가 있다. 기다려도 안 열리면 앱 지도로 본다.'; },
+    opened: () => { due = Infinity; if (stuck) { stuck.remove(); stuck = null; save(KIND, 'pack'); } },
+  };
+  const tick = setInterval(() => {
+    if (gone() || (!seen && Date.now() - from > SLOW)) { w.stop(); w.onGone(); return; }
+    if (!seen || stuck || Date.now() < due) return;
+    save(KIND, '');
+    stuck = el('div', { class: 'fmap-stuck panel stack' }, el('p', { class: 'note', role: 'status', text }), wayOut(out));
+    root.append(stuck);
+  }, 700);
+  return w;
+}
 async function broken(root, opts, e) {
   console.error(e);
   root.fmap?.close();
@@ -261,13 +290,15 @@ async function broken(root, opts, e) {
   intake(root, { said: BROKEN, open: () => viewer(root, opts), out: opts.out || '#/map/app' });
 }
 
-async function draw(root, opts) {
+// 지도를 띄웠으면 true. 넣는 곳이나 다른 화면으로 넘겼으면 아무것도 주지 않는다.
+async function draw(root, opts, wait) {
   const { at = null, miss = () => {}, giveUp = () => {}, out = '#/map/app' } = opts;
   const again = () => viewer(root, opts);
   root.dataset.state = 'opening';
   root.replaceChildren(el('p', { class: 'note fmap-wait', role: 'status', text: '지도를 여는 중이다' }));
   let gl, pack;
   try { [gl, pack] = await Promise.all([lib(), openPack()]); } catch { gl = null; }
+  if (wait.gone()) return; // 기다리는 사이에 이 화면을 떠났다
   if (!gl) { intake(root, { said: '지도 그리는 조각을 받지 못했다. 인터넷이 될 때 한 번 다시 연다.', open: again, out }); return; }
   if (!pack) { const had = await packState(); save(KIND, ''); intake(root, { said: had ? '넣어 둔 지도 파일을 읽지 못했다. 다시 넣는다.' : '넣어 둔 지도가 폰에 남아 있지 않다. 다시 넣는다.', open: again, out }); return; }
   const { meta, piece, info } = pack;
@@ -285,7 +316,7 @@ async function draw(root, opts) {
   }
   if (at && !atRow) { miss(); return; }
   const fromFile = !!(await packState())?.name; // 사람이 파일로 넣은 지도인가(이 배포에서 받은 지도는 이름이 없다)
-  save(KIND, 'pack');
+  if (!wait.stuck()) save(KIND, 'pack'); // 나갈 길을 얹은 뒤면 다 열렸을 때 적는다
   pieceNow = piece;
   const floors = floorsOf(meta);
   const st = { lv: 0, gap: 1, g: 1, find: null };
@@ -307,7 +338,7 @@ async function draw(root, opts) {
     el('p', { class: 'note', text: `${info.credit || 'CES 공식 플로어플랜'} · © OpenStreetMap 기여자. 층 사이는 보기 쉽게 벌린 것이고 실제 높이가 아니다. 세로 기둥은 오르내리는 곳이고, 옅은 기둥은 짐작한 자리다.${stay ? ' 색이 있는 선은 CES 셔틀, 회색 선은 모노레일과 루프, 점선은 걷는 길이다. 셔틀 길과 걷는 길은 도로를 따라 그린 짐작이다.' : ''}${meta.pack?.ko ? ` 한국어 이름과 소개는 기계가 옮긴 것이라(${dayOf(String(meta.pack.ko))}) 원래 글과 다를 수 있다.` : ''}` }),
     // 지도는 이것 하나다(앱 지도와 고르지 않는다). 사람이 파일로 넣은 지도만 뺄 수 있다: 빼면 지도를 넣기 전으로 돌아간다.
     fromFile ? el('div', { class: 'actions' }, drop) : null);
-  root.replaceChildren(mapBox, tags, el('div', { class: 'fmap-top' }, q, hits, el('div', { class: 'fmap-bar' }, segs, gapBtn)), card, more, ...(stayBtn ? [stayBtn] : []));
+  root.replaceChildren(mapBox, tags, el('div', { class: 'fmap-top' }, q, hits, el('div', { class: 'fmap-bar' }, segs, gapBtn)), card, more, ...(stayBtn ? [stayBtn] : []), ...root.querySelectorAll('.fmap-stuck'));
   drop.addEventListener('click', async () => { await dropPack().catch(() => {}); save(KIND, ''); root.fmap?.close(); intake(root, { said: '지도 파일을 뺐다.' }); });
 
   // 지도 칸이 화면에 붙은 뒤에 만든다(크기를 알아야 한다).
@@ -330,28 +361,16 @@ async function draw(root, opts) {
   if (twist && typeof twist._isBelowThreshold === 'function') {
     twist._isBelowThreshold = function (v) { const s = this._startVector; return !!s && Math.abs(Math.atan2(v.x * s.y - v.y * s.x, v.x * s.x + v.y * s.y)) < TWIST; };
   }
-  let leave = 0, late = 0;
   // 그리던 지도를 내린다. 보던 자리는 적어 두어 다시 열 때 이어 본다.
   const close = () => {
-    clearInterval(leave);
-    clearTimeout(late);
+    wait.stop();
     if (root.fmap?.map === map) root.fmap = null;
     try { const c = map.getCenter(); sessionStorage.setItem('ces2027.fmapCam', JSON.stringify({ center: [c.lng, c.lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() })); } catch { /* 못 남겨도 된다 */ }
     map.remove();
   };
   root.fmap = { map, close };
-  leave = setInterval(() => { if (!root.isConnected) close(); }, 700);
-  // 지도가 다 열렸다는 소식이 안 온다: 그림 규칙이 깨졌으면 엔진이 오류만 알리고 멈춘다. 느린 폰일 수도 있으니 지도는 내리지 않고, 한 줄과 앱 지도로 갈 길을 얹는다. 늦게라도 열리면 걷는다.
-  let stuck = null;
-  const slow = (ms, text) => { clearTimeout(late); late = setTimeout(() => {
-    if (stuck || root.dataset.state === 'ready' || !root.isConnected) return;
-    save(KIND, '');
-    stuck = el('div', { class: 'fmap-stuck panel stack' }, el('p', { class: 'note', role: 'status', text }), wayOut(out));
-    root.append(stuck);
-  }, ms); };
-  slow(SLOW, '지도가 아직 열리지 않는다. 기다리거나 앱 지도로 본다.');
-  let told = false;
-  map.on('error', (e) => { console.error(e.error || e); if (told || root.dataset.state === 'ready') return; told = true; slow(WRONG, '지도 파일의 속이 깨져 열리지 않는다. 앱 지도로 본다.'); });
+  wait.onGone = close;
+  map.on('error', (e) => { console.error(e.error || e); wait.trouble(); });
 
   // 묶음의 작은 그림(화장실 · 에스컬레이터 표시 …)
   const imgs = {};
@@ -557,11 +576,11 @@ async function draw(root, opts) {
     map.on('render', place);
     paint(); buildTags();
     root.dataset.state = 'ready';
-    clearTimeout(late);
-    if (stuck) { stuck.remove(); save(KIND, 'pack'); }
+    wait.opened();
     if (atRow) goRow(atRow, guest);
   };
   if (map.isStyleLoaded()) ready(); else map.once('load', () => { try { ready(); } catch (e) { broken(root, opts, e); } });
+  return true;
 }
 
 export async function render({ rest = [], replace = (h) => location.replace(h) } = {}) {

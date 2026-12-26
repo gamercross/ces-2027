@@ -15,6 +15,7 @@
 //  10. 배포에 묶음이 실려 있으면(map-pack.json) 파일을 고르지 않아도 지도(#/map)가 바로 층 지도로 열리고, 끊고 다시 열어도 열린다. 안 실린 배포는 앱 지도 그대로이고, 묻지도 폰에 적지도 않는다. 손님 화면(#/got)에서도 묻지 않는다.
 //      배포의 지도가 바뀌면 거기서 받은 폰은 다음에 열 때 새것으로 바뀐다. 파일로 넣은 폰은 그대로다. 배포에서 받은 지도에는 빼는 단추도 없다.
 //  11. 막힌 때에 나갈 길: 지도가 없고 받을 수도 없으면 앱 지도가 열린다. 받는 동안 · 받지 못한 때 · 속이 깨진 묶음 · 늦게 열리는 폰에서는 「앱 지도 보기」가 있다. 새 지도를 받는 동안에는 옛 지도를 그대로 본다.
+//      지도 엔진 파일이 오지 않고 매달려도 같다. 받는 중에 드나들어도 같은 묶음은 한 번만 받는다.
 // 지도 묶음은 지어낸 것이다(scripts/fake-mappack.mjs).
 // 쓰는 법: node scripts/browser-floormap.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]
 
@@ -530,12 +531,13 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     await h.context.close();
     // 11-라. 겉은 맞고 속이 깨진 묶음: 말없이 머물지 않는다. 앱 지도로 갈 수 있고, 성한 묶음을 다시 넣으면 열린다.
     for (const [what, edit] of [['칸의 모양이 없는', (m) => { m.geo.slabs.features[0].geometry = null; }], ['그림 규칙이 깨진', (m) => { m.layers[1].type = 'nope'; }], ['시작 자리가 깨진', (m) => { m.pack.start.center = ['x', 'y']; }]]) {
+      const told = what.startsWith('그림') ? /여는 데 문제가 있다/ : /깨져/; // 엔진이 오류만 알린 때에는 깨졌다고 단정하지 않는다
       const k = await t.phone({ width: 390, height: 844, hasTouch: true });
       await lay(fakePack({ edit }));
       await cold(k.page, '#/map/app');
       await until(k.page, async () => (await kind(k.page))[0] === '"pack"', 6000);
       await cold(k.page, '#/map');
-      await until(k.page, async () => /깨져/.test(await said(k.page)), 9000);
+      await until(k.page, async () => told.test(await said(k.page)), 9000);
       const line = await said(k.page);
       if (what.startsWith('그림')) await t.shot(k.page, 'floormap-stuck');
       await rooted(k.page);
@@ -547,7 +549,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
       await cold(k.page, '#/floormap');
       const healed = await until(k.page, async () => (await state(k.page)).state === 'ready' && (await kind(k.page))[0] === '"pack"' && !(await k.page.evaluate(() => !!document.querySelector('.fmap-out'))));
       if (!(out && stays && healed)) t.info(`앱 지도로 감 ${out} · 다시 열어도 앱 지도 ${stays} · 다시 열림 ${healed} · ${JSON.stringify(await state(k.page))} ${(await kind(k.page))[0]} ${await said(k.page)}`);
-      check(/깨져/.test(line) && out && stays && healed, `${what} 묶음: 한 줄로 알리고 앱 지도로 갈 수 있다. 배포의 지도가 성해지면 다시 열린다 (${line})`);
+      check(told.test(line) && out && stays && healed, `${what} 묶음: 한 줄로 알리고 앱 지도로 갈 수 있다. 배포의 지도가 성해지면 다시 열린다 (${line})`);
       await k.context.close();
     }
     // 11-마. 그저 느린 폰: 12초가 넘으면 앱 지도로 갈 길을 얹고, 늦게라도 열리면 걷는다.
@@ -558,6 +560,54 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     release();
     check(offered && (await ready(l.page)) && !(await l.page.evaluate(() => !!document.querySelector('.fmap-out, .fmap-stuck'))) && (await kind(l.page))[0] === '"pack"', '지도가 늦게 열리는 폰: 기다리는 동안 앱 지도로 갈 길이 있고, 열리면 그 길을 걷는다');
     await l.context.close();
+    // 11-바. 지도 엔진 파일이 실패하지도 오지도 않고 매달린다(앱을 아직 다 담지 못한 폰). 지도를 만들기 앞이어도 나갈 길이 있고, 떠나면 지켜보던 타이머가 남지 않는다.
+    const ticks = () => { const live = window.__ticks = new Set(), set = window.setInterval, clear = window.clearInterval; window.setInterval = (fn, ms, ...a) => { const id = set(fn, ms, ...a); if (ms === 700) live.add(id); return id; }; window.clearInterval = (id) => { live.delete(id); clear(id); }; };
+    const stuck = (pg) => pg.evaluate(() => { const b = document.querySelector('.fmap-stuck'), a = b?.querySelector('.fmap-out'); return !!a && a.checkVisibility() && /아직 열리지/.test(b.textContent); });
+    const n = await t.phone({ width: 390, height: 844, hasTouch: true, init: ticks });
+    release = hold('/vendor/maplibre/maplibre-gl-csp.js');
+    await cold(n.page, '#/floormap');
+    await until(n.page, async () => (await state(n.page)).state === 'opening');
+    const from = Date.now(), way = await until(n.page, () => stuck(n.page), 16000), took = Date.now() - from;
+    await t.shot(n.page, 'floormap-engine-stuck');
+    const away = way && (await wayOut(n.page)) && (await onApp(n.page));
+    await n.page.waitForTimeout(1600);
+    const left2 = await n.page.evaluate(() => window.__ticks.size);
+    await n.page.evaluate(() => { location.hash = '#/find'; });
+    await n.page.evaluate(() => { location.hash = '#/floormap'; });
+    const back = await until(n.page, () => stuck(n.page), 3000);
+    release();
+    const opens = (await ready(n.page)) && !(await n.page.evaluate(() => !!document.querySelector('.fmap-stuck'))) && (await kind(n.page))[0] === '"pack"';
+    check(way && took < 14000 && away && left2 === 0 && back && opens, `엔진 파일이 매달린 폰: 12초쯤이면 앱 지도로 갈 수 있고(${way ? `${(took / 1000).toFixed(1)}초` : '길 없음'}), 떠나면 타이머가 없고(${left2}), 다녀와도 길이 있고(${back}), 오면 열린다(${opens})`);
+    await n.context.close();
+    // 11-사. 새 지도를 받는 중에 나갔다 온다. 돌아온 화면이 옛 지도를 본 뒤에 받기가 끝나도 같은 묶음을 다시 받지 않고, 새 지도로 바뀐다.
+    const o = await t.phone({ width: 390, height: 844, hasTouch: true });
+    await cold(o.page, '#/floormap');
+    await ready(o.page);
+    await rooted(o.page);
+    await lay(later);
+    let gz = 0, asks = 0;
+    o.page.on('request', (r) => { if (r.url().includes('map-pack.gz')) gz += 1; if (r.url().includes('map-pack.json')) asks += 1; });
+    let goGz, goJson;
+    const gateGz = new Promise((ok) => { goGz = ok; }), gateJson = new Promise((ok) => { goJson = ok; });
+    let late2 = false;
+    t.net.swap = async (p, body) => { if (p === '/map-pack.gz') await gateGz; if (p === '/map-pack.json' && late2) await gateJson; return ship(p, body); };
+    await cold(o.page, '#/floormap');
+    await until(o.page, async () => gz === 1 && /받는 중/.test(await gotDay(o.page)));
+    await o.page.evaluate(() => { location.hash = '#/find'; });
+    await until(o.page, () => o.page.evaluate(() => !document.querySelector('.fmap')));
+    late2 = true; asks = 0;
+    await o.page.evaluate(() => { location.hash = '#/map'; });
+    await until(o.page, async () => asks > 0 && (await state(o.page)).state === 'ready');
+    const seenOld = /12\/1$/.test(await gotDay(o.page));
+    goGz();
+    await until(o.page, () => o.page.evaluate(async () => (await (await (await caches.open('ces2027keep-map-v1')).match('./map-pack-info')).json()).got === '2026-12-26'));
+    await o.page.waitForTimeout(500);
+    goJson();
+    const turned = await until(o.page, async () => (await state(o.page)).state === 'ready' && /12\/26$/.test(await gotDay(o.page)));
+    await o.page.waitForTimeout(800);
+    check(seenOld && turned && gz === 1, `받는 중에 나갔다 와도 같은 묶음을 한 번만 받고 새 지도로 바뀐다 (받은 횟수 ${gz} · 바뀜 ${turned})`);
+    t.net.swap = ship;
+    await o.context.close();
   } finally {
     t.net.swap = null;
     for (const f of files) await rm(f, { force: true });
