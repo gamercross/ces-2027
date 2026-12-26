@@ -180,7 +180,7 @@ async function run(name, browser) {
   }
   await put(c1, REAL);
   await go(c1, '#/card');
-  ok((await c1.locator('.nc-page').innerText()).includes('작은 QR에는 이름과 연락처가, 크게 띄운 QR에는 걸어온 길까지 담긴다.'), '"내 명함"의 한 줄이 두 QR에 담긴 것을 말한다');
+  ok((await c1.locator('.nc-page').innerText()).includes('작은 QR에는 이름과 연락처가, 크게 띄운 QR에는 걸어온 길까지 담겨요.'), '"내 명함"의 한 줄이 두 QR에 담긴 것을 말한다');
 
   // 옮기기: 다 담은 링크를 만들어 새 폰에서 붙인다. 바로 저장하지 않는다.
   const FULLER = { ...REAL, discord: 'seal.bot', accent: 'coral', lang: 'en' };
