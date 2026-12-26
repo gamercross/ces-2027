@@ -2320,6 +2320,16 @@ if (await exists('data/meta.json')) {
       && at('2027-01-06', { stops: own }).id === 'b' && at('2027-01-06', { stops: own, who: 'B' }).id === 'c' && at('2027-01-06', { stops: own, seen: { b: true, c: true } }).id === 'a',
       '전시 날의 다음 갈 곳(R104): 다녀온 곳은 건너뛰고, 고른 사람의 것에서 고르며, 자리를 모르는 곳이 남았으면 다 돌았다고 하지 않는다. 다 돌았으면 그 날로 고른 회사, 그것도 없으면 다 돌았다고 말한다');
   }
+  // 건너뛴 곳(R94)은 첫 화면의 다음 갈 곳에서도 빠진다: 지도의 「차례」와 같은 곳을 가리킨다.
+  {
+    const NX = await import('../web/nextup.js');
+    const { OUR_ROUTE } = await import('../web/ourroute.js');
+    const info = await json('data/info.json'), places = await json('data/places.json');
+    const [a, b] = OUR_ROUTE[0].줄, at = (o) => NX.nextToday({ date: OUR_ROUTE[0].날, info, places, stops: OUR_ROUTE, ...o });
+    const f = await readFile(join(dist, 'views/find.js'), 'utf8');
+    check(at({ skip: { [a.id]: true } }).id === b.id && at({ skip: { [a.id]: true } }).no === 2 && at({}).id === a.id && at({ seen: { [a.id]: true }, skip: { [b.id]: true } }).id === OUR_ROUTE[0].줄[2].id && /skip: getStopsSkip\(\)/.test(f),
+      '전시 날의 다음 갈 곳(R104): 건너뛴 곳(R94)은 넘어가고 번호는 그대로다');
+  }
   // 「오늘」은 한 가지다(R104): 일정을 고르는 화면은 전시 기간에 라스베이거스의 날을 쓰고, 걸은 길 · 기록의 날짜는 폰의 날 그대로다.
   {
     const NX = await import('../web/nextup.js');
