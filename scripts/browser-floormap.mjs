@@ -14,6 +14,7 @@
 //   9. 인터넷을 끊고 다시 열어도 열린다. 밖으로 나가는 요청이 없다. 파일로 넣은 지도는 뺄 수 있고, 빼면 넣기 전으로 돌아간다. 360px에서 위 줄이 넘치지 않는다.
 //  10. 배포에 묶음이 실려 있으면(map-pack.json) 파일을 고르지 않아도 지도(#/map)가 바로 층 지도로 열리고, 끊고 다시 열어도 열린다. 안 실린 배포는 앱 지도 그대로이고, 묻지도 폰에 적지도 않는다. 손님 화면(#/got)에서도 묻지 않는다.
 //      배포의 지도가 바뀌면 거기서 받은 폰은 다음에 열 때 새것으로 바뀐다. 파일로 넣은 폰은 그대로다. 배포에서 받은 지도에는 빼는 단추도 없다.
+//  11. 막힌 때에 나갈 길: 지도가 없고 받을 수도 없으면 앱 지도가 열린다. 받는 동안 · 받지 못한 때 · 속이 깨진 묶음 · 늦게 열리는 폰에서는 「앱 지도 보기」가 있다. 새 지도를 받는 동안에는 옛 지도를 그대로 본다.
 // 지도 묶음은 지어낸 것이다(scripts/fake-mappack.mjs).
 // 쓰는 법: node scripts/browser-floormap.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]
 
@@ -140,7 +141,8 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   const rich = await cardNow();
   await page.locator('.fmap-desc').click();
   const richOpen = await cardNow();
-  check(rich.title === NAMES[1][0] && rich.notes.join('|') === 'Practice Hall, Level 1 · 부스 1001|로봇 · Made Up Field · 오디오' && rich.desc.startsWith('A made-up company') && rich.open === 'false' && richOpen.open === 'true' && richOpen.h > rich.h,
+  const scrolls = await page.evaluate(() => { const b = document.querySelector('.fmap-desc'); b.scrollTop = 9999; const ok = b.scrollTop + b.clientHeight >= b.scrollHeight - 1; b.scrollTop = 0; return ok; }); // 편 글의 끝까지 볼 수 있다
+  check(rich.title === NAMES[1][0] && rich.notes.join('|') === 'Practice Hall, Level 1 · 부스 1001|로봇 · Made Up Field · 오디오' && rich.desc.startsWith('A made-up company') && rich.open === 'false' && richOpen.open === 'true' && rich.h <= 66 && richOpen.h > rich.h && scrolls,
     `전시사 카드에 분야(한글 이름, 셋까지)와 소개가 뜨고, 소개는 석 줄로 접혀 있다가 누르면 펴진다 (${rich.notes[1]} · ${rich.h}→${richOpen.h}px)`);
   const tap = async (id) => {
     const at = await map(page, (m, id) => { const f = m.getSource('booths').serialize().data.features.find((x) => x.properties.id === id); const r = f.geometry.coordinates[0]; const p = m.project([(r[0][0] + r[2][0]) / 2, (r[0][1] + r[2][1]) / 2]); const b = m.getCanvas().getBoundingClientRect(); return [b.left + p.x, b.top + p.y]; }, id);
@@ -446,7 +448,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     await cold(b.page, '#/floormap');
     await ready(b.page);
     await b.page.locator('.fmap-more summary').click();
-    const only = await b.page.evaluate(() => !document.querySelector('.fmap a[href="#/map"]') && !document.querySelector('.fmap-more button'));
+    const only = await b.page.evaluate(() => !document.querySelector('.fmap a[href^="#/map"]') && !document.querySelector('.fmap-more button'));
     await b.page.evaluate(() => { localStorage.setItem('ces2027.mapKind.v1', '"app"'); localStorage.removeItem('ces2027.mapShipAsked.v1'); });
     await cold(b.page, '#/find');
     const again = await until(b.page, async () => (await kind(b.page))[0] === '"pack"', 6000);
@@ -455,6 +457,104 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     check(only && again && (await ready(b.page)), '배포에서 받은 지도에는 「앱 지도」 · 「지도 파일 빼기」가 없고, 예전에 앱 지도를 골라 둔 폰도 층 지도로 열린다');
     await t.shot(b.page, 'floormap-shipped');
     await b.context.close();
+
+    // 11. 막힌 때에 나갈 길
+    const ship = t.net.swap, onApp = (pg) => until(pg, () => pg.evaluate(() => !document.querySelector('.fmap') && !!document.querySelector('.map-frame .map, .map-frame canvas')), 6000);
+    const wayOut = async (pg) => { const a = pg.locator('.fmap-out'); if (!(await until(pg, () => a.isVisible(), 8000))) return false; const r = await a.boundingBox(); await a.click(); return r.height >= 44 && r.x >= 0 && r.x + r.width <= 390; };
+    const hold = (path) => { let go; const gate = new Promise((ok) => { go = ok; }); t.net.swap = async (p, body) => { if (p === path) await gate; return ship(p, body); }; return () => { t.net.swap = ship; go(); }; };
+    const lay = async (p) => { await writeFile(files[1], p.gz); await writeFile(files[0], JSON.stringify({ v: 1, file: 'map-pack.gz', bytes: p.gz.length, id: createHash('sha256').update(p.gz).digest('hex') })); };
+    await lay(pack);
+    // 11-가. 아직 못 받은 폰을 전시장에서 끊긴 채 연다: 앱 지도가 열린다. 인터넷이 되면 다음에 앱을 열 때 층 지도가 된다.
+    const e = await t.phone({ width: 390, height: 844, hasTouch: true });
+    await cold(e.page, '#/find');
+    await until(e.page, async () => (await kind(e.page))[0] === '"pack"', 6000);
+    await until(e.page, () => e.page.evaluate(async () => !!(await navigator.serviceWorker?.getRegistration())?.active));
+    await until(e.page, () => e.page.evaluate(async () => (await caches.keys()).some((k) => k.startsWith('ces2027-'))));
+    await e.page.waitForTimeout(2500);
+    t.net.up = false;
+    await cold(e.page, '#/map').catch(() => {});
+    const lostMap = await onApp(e.page), lostHash = await e.page.evaluate(() => location.hash);
+    await e.page.evaluate(() => { location.hash = '#/floormap'; });
+    const asked = await until(e.page, async () => (await state(e.page)).state === 'empty', 4000);
+    await e.page.waitForTimeout(700);
+    const picker = asked && (await e.page.evaluate(() => location.hash)) === '#/floormap' && (await e.page.locator('.fmap .btn').first().textContent()) === '지도 파일 고르기';
+    t.net.up = true;
+    check(lostMap && lostHash === '#/map' && picker, `지도를 못 받은 폰을 끊긴 채 열면 앱 지도가 열린다. 「층 지도」를 누르면 파일 넣는 곳은 그대로 있다 (${lostHash})`);
+    await cold(e.page, '#/find');
+    const relit = await until(e.page, async () => (await kind(e.page))[0] === '"pack"', 6000);
+    await cold(e.page, '#/map');
+    check(relit && (await ready(e.page)), '그 폰도 인터넷이 되면 다음에 앱을 열 때 지도를 받아 층 지도가 된다');
+    await e.context.close();
+    // 11-나. 받는 동안 앱 지도로 갈 수 있다. 다 받아도 보던 앱 지도를 뺏지 않고, 다음에 지도를 누르면 층 지도다. 두 번 받지 않는다.
+    const f = await t.phone({ width: 390, height: 844, hasTouch: true });
+    let pulled = 0;
+    f.page.on('request', (r) => { if (r.url().includes('map-pack.gz')) pulled += 1; });
+    let release = hold('/map-pack.gz');
+    await cold(f.page, '#/floormap');
+    await until(f.page, async () => (await state(f.page)).state === 'busy');
+    await t.shot(f.page, 'floormap-taking');
+    const left1 = (await wayOut(f.page)) && (await onApp(f.page));
+    if (left1) { await f.page.evaluate(() => { location.hash = '#/floormap'; }); await until(f.page, async () => (await state(f.page)).state === 'busy'); await wayOut(f.page); await onApp(f.page); }
+    release();
+    const late = left1 && (await until(f.page, async () => (await kind(f.page))[0] === '"pack"', 6000));
+    const stay = await f.page.evaluate(() => location.hash);
+    await f.page.evaluate(() => { location.hash = '#/map'; });
+    check(late && stay === '#/map/app' && (await ready(f.page)) && pulled === 1, `받는 동안 앱 지도로 갈 수 있고, 다 받으면 다음에 지도를 열 때 층 지도다 (머문 곳 ${stay} · 받은 횟수 ${pulled})`);
+    await f.context.close();
+    // 받다가 실패해도 길이 있다
+    const g2 = await t.phone({ width: 390, height: 844, hasTouch: true });
+    t.net.swap = async (p, body) => (p === '/map-pack.gz' ? null : ship(p, body));
+    await cold(g2.page, '#/floormap');
+    await until(g2.page, async () => /받지 못했다/.test(await said(g2.page)));
+    check((await wayOut(g2.page)) && (await onApp(g2.page)), '지도를 받지 못했을 때도 앱 지도로 갈 수 있다');
+    t.net.swap = ship;
+    await g2.context.close();
+    // 11-다. 새 지도를 받는 동안 옛 지도를 그대로 본다. 다 받으면 보던 자리에서 새 지도로 바뀐다.
+    const h = await t.phone({ width: 390, height: 844, hasTouch: true });
+    await cold(h.page, '#/floormap');
+    await ready(h.page);
+    await lay(later);
+    release = hold('/map-pack.gz');
+    const asking = h.page.waitForRequest((r) => r.url().includes('map-pack.gz'), { timeout: 8000 }).catch(() => null);
+    await cold(h.page, '#/floormap');
+    await asking;
+    await h.page.waitForTimeout(1200);
+    const during = { state: (await state(h.page)).state, day: await gotDay(h.page), canvas: await h.page.evaluate(() => !!document.querySelector('.fmap canvas')) };
+    await t.shot(h.page, 'floormap-renewing');
+    const spot = during.canvas ? await map(h.page, (m) => { m.jumpTo({ zoom: 17.2, bearing: 20 }); return m.getZoom(); }) : 0;
+    release();
+    const renewed = await until(h.page, async () => (await state(h.page)).state === 'ready' && /12\/26$/.test(await gotDay(h.page)));
+    const same2 = renewed && await map(h.page, (m) => Math.abs(m.getZoom() - 17.2) < 0.01 && Math.abs(m.getBearing() - 20) < 0.01);
+    check(during.state === 'ready' && during.canvas && /12\/1 · 새 지도 받는 중/.test(during.day) && spot && same2, `새 지도를 받는 동안 옛 지도를 그대로 보고(${during.state} · ${during.day}), 다 받으면 보던 자리에서 새 지도로 바뀐다`);
+    await h.context.close();
+    // 11-라. 겉은 맞고 속이 깨진 묶음: 말없이 머물지 않는다. 앱 지도로 갈 수 있고, 성한 묶음을 다시 넣으면 열린다.
+    for (const [what, edit] of [['칸의 모양이 없는', (m) => { m.geo.slabs.features[0].geometry = null; }], ['그림 규칙이 깨진', (m) => { m.layers[1].type = 'nope'; }], ['시작 자리가 깨진', (m) => { m.pack.start.center = ['x', 'y']; }]]) {
+      const k = await t.phone({ width: 390, height: 844, hasTouch: true });
+      await lay(fakePack({ edit }));
+      await cold(k.page, '#/map/app');
+      await until(k.page, async () => (await kind(k.page))[0] === '"pack"', 6000);
+      await cold(k.page, '#/map');
+      await until(k.page, async () => /깨져/.test(await said(k.page)), 9000);
+      const line = await said(k.page);
+      if (what.startsWith('그림')) await t.shot(k.page, 'floormap-stuck');
+      const out = (await wayOut(k.page)) && (await onApp(k.page));
+      await k.page.evaluate(() => { location.hash = '#/find'; });
+      await k.page.evaluate(() => { location.hash = '#/map'; });
+      const stays = await onApp(k.page);
+      await lay(pack);
+      await cold(k.page, '#/floormap');
+      const healed = await until(k.page, async () => (await state(k.page)).state === 'ready' && (await kind(k.page))[0] === '"pack"' && !(await k.page.evaluate(() => !!document.querySelector('.fmap-out'))));
+      check(/깨져/.test(line) && out && stays && healed, `${what} 묶음: 한 줄로 알리고 앱 지도로 갈 수 있다. 배포의 지도가 성해지면 다시 열린다 (${line})`);
+      await k.context.close();
+    }
+    // 11-마. 그저 느린 폰: 12초가 넘으면 앱 지도로 갈 길을 얹고, 늦게라도 열리면 걷는다.
+    const l = await t.phone({ width: 390, height: 844, hasTouch: true });
+    release = hold('/vendor/maplibre/maplibre-gl-csp-worker.js');
+    await cold(l.page, '#/floormap');
+    const offered = await until(l.page, async () => /아직 열리지/.test(await said(l.page)) && (await l.page.locator('.fmap-out').isVisible()), 20000);
+    release();
+    check(offered && (await ready(l.page)) && !(await l.page.evaluate(() => !!document.querySelector('.fmap-out, .fmap-stuck'))) && (await kind(l.page))[0] === '"pack"', '지도가 늦게 열리는 폰: 기다리는 동안 앱 지도로 갈 길이 있고, 열리면 그 길을 걷는다');
+    await l.context.close();
   } finally {
     t.net.swap = null;
     for (const f of files) await rm(f, { force: true });
