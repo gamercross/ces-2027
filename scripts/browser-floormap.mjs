@@ -311,19 +311,19 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   const seen = await map(p2, (m) => { const fs = m.getSource('ko').serialize().data.features, at = (n) => m.project(fs.find((f) => f.properties.name === n).geometry.coordinates), box = m.getContainer().getBoundingClientRect(); const inside = (p) => p.x > 0 && p.x < box.width && p.y > 0 && p.y < box.height;
     return { home: inside(at('숙소: 지어낸 호텔')), hall: inside(at('연습 홀 셔틀 승하차장')), pts: [...new Set(m.queryRenderedFeatures({ layers: ['ko-pts'] }).map((f) => f.properties.name))].sort().join(), lines: [...new Set(m.queryRenderedFeatures({ layers: ['ko-lines', 'fm-walk'] }).map((f) => `${f.layer.id}:${f.properties.name}`))].sort().join(), kept: fs.length }; });
   check(noStay && stayBtn?.text === '숙소' && stayBtn.ok && stayBtn.tag === '숙소', '숙소가 든 묶음에서만 「숙소」 단추와 숙소 이름표가 생긴다 (360px에서 44px보다 작지 않다)');
-  check(stayed.title === '숙소: 지어낸 호텔' && stayed.notes === 'Made Up Hotel|셔틀 9번 탑승 · 지어낸 버스 구역 · 20분마다' && stayed.gone && seen.home && seen.hall, `「숙소」를 누르면 숙소와 셔틀이 닿는 곳이 한 화면에 들어오고 카드에 거기서 타는 셔틀이 뜬다 (${stayed.notes})`);
-  check(seen.pts === '셔틀 9번 탑승,연습 홀 셔틀 승하차장,지어낸 역' && seen.lines === 'fm-walk:도보 약 2분,ko-lines:셔틀 9번 → 연습 홀' && seen.kept === 9, `공항 · 다른 호텔의 셔틀과 숙소의 점은 그리지 않고 걷는 길은 점선 층에 그린다. 자료는 그대로 있다 (점 ${seen.pts} · 선 ${seen.lines})`);
+  check(stayed.title === '숙소: 지어낸 호텔' && stayed.notes === 'Made Up Hotel|셔틀 99번 탑승 · 지어낸 버스 구역 · 20분마다' && stayed.gone && seen.home && seen.hall, `「숙소」를 누르면 숙소와 셔틀이 닿는 곳이 한 화면에 들어오고 카드에 거기서 타는 셔틀이 뜬다 (${stayed.notes})`);
+  check(seen.pts === '셔틀 99번 탑승,연습 홀 셔틀 승하차장,지어낸 역' && seen.lines === 'fm-walk:도보 약 2분,ko-lines:셔틀 99번 → 연습 홀' && seen.kept === 9, `공항 · 다른 호텔의 셔틀과 숙소의 점은 그리지 않고 걷는 길은 점선 층에 그린다. 자료는 그대로 있다 (점 ${seen.pts} · 선 ${seen.lines})`);
   await t.shot(p2, 'floormap-stay');
   await p2.locator('.fmap-close').click();
   await settled(p2);
   // 길을 누르면 그 길의 이름과 설명이 뜬다. 걷는 길과 겹친 자리(타는 곳 바로 옆)에서는 셔틀 길이 먼저다.
-  await map(p2, (m) => { const c = m.getSource('ko').serialize().data.features.find((f) => f.properties.name === '셔틀 9번 탑승').geometry.coordinates; m.jumpTo({ center: c, zoom: 17, pitch: 0, bearing: 0, elevation: 0 }); });
+  await map(p2, (m) => { const c = m.getSource('ko').serialize().data.features.find((f) => f.properties.name === '셔틀 99번 탑승').geometry.coordinates; m.jumpTo({ center: c, zoom: 17, pitch: 0, bearing: 0, elevation: 0 }); });
   await settled(p2);
-  const onRoad = await map(p2, (m) => { const fs = m.getSource('ko').serialize().data.features, bus = fs.find((f) => f.properties.name === '셔틀 9번 → 연습 홀').geometry.coordinates, r = m.getContainer().getBoundingClientRect(); const a = m.project(bus[0]), b = m.project(bus[1]); return [a.x + (b.x - a.x) * 0.5 + r.left, a.y + (b.y - a.y) * 0.5 + r.top]; });
+  const onRoad = await map(p2, (m) => { const fs = m.getSource('ko').serialize().data.features, bus = fs.find((f) => f.properties.name === '셔틀 99번 → 연습 홀').geometry.coordinates, r = m.getContainer().getBoundingClientRect(); const a = m.project(bus[0]), b = m.project(bus[1]); return [a.x + (b.x - a.x) * 0.5 + r.left, a.y + (b.y - a.y) * 0.5 + r.top]; });
   await p2.touchscreen.tap(onRoad[0], onRoad[1]);
   await until(p2, () => p2.evaluate(() => !document.querySelector('.fmap-card').hidden));
   const roadCard = await p2.evaluate(() => [document.querySelector('.fmap-card h2')?.textContent, ...[...document.querySelectorAll('.fmap-card .note')].map((n) => n.textContent)].join('|'));
-  check(roadCard === '셔틀 9번 → 연습 홀|셔틀 예상 경로', `길을 누르면 그 길의 이름과 설명이 뜬다 (${roadCard})`);
+  check(roadCard === '셔틀 99번 → 연습 홀|셔틀 예상 경로', `길을 누르면 그 길의 이름과 설명이 뜬다 (${roadCard})`);
   await p2.locator('.fmap-close').click();
 
   // 10. 배포에 실린 묶음

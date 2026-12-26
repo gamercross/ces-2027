@@ -2560,7 +2560,7 @@ if (await exists('data/meta.json')) {
     '층 지도는 식사 자리의 점을 그리지 않는다(공식 배치도의 식당 아이콘이 있다). 자리 자료는 묶음에 그대로 있다');
   // 숙소와 오가는 길(R102): 갈래를 가르고, 공항 · 다른 호텔의 셔틀은 그리지 않고, 숙소에서 타는 셔틀을 고른다.
   {
-    const kinds = [['숙소: 지어낸 호텔', '1 숙소·일정·장소', 'home'], ['셔틀 9번 탑승', '1 숙소·일정·장소', 'bus'], ['테크 익스프레스 (9번)', '3 셔틀·도보 경로', 'bus'], ['모노레일 연습역', '2 모노레일·루프', 'rail'], ['루프 연습역', '2 모노레일·루프', 'rail'],
+    const kinds = [['숙소: 지어낸 호텔', '1 숙소·일정·장소', 'home'], ['셔틀 99번 탑승', '1 숙소·일정·장소', 'bus'], ['테크 익스프레스 (99번)', '3 셔틀·도보 경로', 'bus'], ['모노레일 연습역', '2 모노레일·루프', 'rail'], ['루프 연습역', '2 모노레일·루프', 'rail'],
       ['도보 → 연습역 약 9분', '3 셔틀·도보 경로', 'walk'], ['택시·라이드셰어', '3 셔틀·도보 경로', 'ride'], ['공항 셔틀 탑승', '3 셔틀·도보 경로', 'off'], ['셔틀 1번 탑승', '8 기타 호텔 셔틀·공항', 'off'], ['지어낸 식당', '4 식사', 'off'], ['지어낸 행사', '6 외부 행사', '']];
     const sp = FM.styleOf((await import('./fake-mappack.mjs')).fakePack({ stay: true }).meta);
     const by = (id) => sp.layers.find((l) => l.id === id);
@@ -2568,7 +2568,7 @@ if (await exists('data/meta.json')) {
     check(kinds.every(([name, layer, k]) => FM.placeKind({ name, layer }) === k) && FM.placeKind({ name: '숙소: 어디', kind: 'bus' }) === 'bus'
       && by('fm-walk')?.paint['line-dasharray'] && by('fm-bus-lbl')?.minzoom < by('fm-rail-lbl')?.minzoom && sp.layers.at(-1).id === 'fm-bus-lbl' && by('ko-lbl').layout.visibility === 'none'
       && JSON.stringify(by('ko-lines').filter).includes('"off","walk"') && by('ko-lines').paint['line-color'][0] === 'match'
-      && st?.home.properties.name === '숙소: 지어낸 호텔' && st.stops.map((f) => f.properties.name).join() === '셔틀 9번 탑승' && st.box[1] < st.home.geometry.coordinates[1] + 1e-9 && st.box[3] > st.home.geometry.coordinates[1] + 0.002
+      && st?.home.properties.name === '숙소: 지어낸 호텔' && st.stops.map((f) => f.properties.name).join() === '셔틀 99번 탑승' && st.box[1] < st.home.geometry.coordinates[1] + 1e-9 && st.box[3] > st.home.geometry.coordinates[1] + 0.002
       && FM.stayOf(FM.styleOf(fm).sources.ko.data.features) === null && !FM.styleOf({ ...fm, layers: fm.layers.filter((l) => l.id !== 'ko-lbl') }).layers.some((l) => l.id.startsWith('fm-')),
       '층 지도의 숙소와 오가는 길: 갈래를 가르고(숙소 · 셔틀 · 모노레일과 루프 · 걷는 길 · 택시), 공항과 다른 호텔의 셔틀은 그리지 않고, 숙소에서 700m 안의 셔틀 타는 곳을 고른다. 숙소가 없는 묶음에서는 아무것도 생기지 않는다');
   }
