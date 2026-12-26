@@ -10,13 +10,14 @@ import { watchDayTurn } from '../dayturn.js';
 import { dayKeyOf } from '../days.js';
 import { shortName } from '../hallgroups.js';
 import { activePrep, dayLabel, prepCounts, rowDay, todayKey } from '../prep.js';
+import { fairNow } from '../nextup.js';
 import { splitBooth } from '../route.js';
 import { forWho, whoText } from '../stops.js';
 import { firstDay, nowNext, tripDays } from '../timeline.js';
 import { prepRow, tie } from './prep-rows.js';
 
 const BLOCKED = '이 폰에 저장하지 못했어요. 사생활 보호 창이면 보통 창으로 다시 열어 주세요.';
-const minuteNow = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+const minuteNow = () => fairNow().min;
 
 export async function render() {
   const [info, places] = await Promise.all([getInfo().catch(() => null), getPlaces().catch(() => null)]);
