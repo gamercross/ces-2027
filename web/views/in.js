@@ -3,7 +3,7 @@
 // 명함(#/card)에 적어 둔 링크드인 주소가 있으면 그것을 먼저 쓴다.
 
 import { el } from '../dom.js';
-import { getLinkedin, getProfile, setLinkedin } from '../store.js';
+import { getLinkedin, getProfile, setLinkedin, whyNotSaved } from '../store.js';
 import { linkedinUrl } from '../cardcode.js';
 import { qrSvg } from '../qr.js';
 import { sizeGroup } from '../setrows.js';
@@ -11,6 +11,8 @@ import { sizeGroup } from '../setrows.js';
 export function render() {
   const root = el('div', { class: 'stack in-view' });
 
+  // 내 명함(#/card)으로 가는 길. 아래 탭의 「명함」 자리에 이 화면이 와서 여기에 둔다: 이름 · 전화가 든 명함 QR을 보일 때 쓴다.
+  const toCard = () => el('a', { class: 'btn ghost in-card', href: '#/card', text: getProfile() ? '내 명함 보기' : '명함 만들기' });
   // 글자 크기: 명함 화면 아래에 있던 것을 탭에서 닿는 이 화면에도 둔다.
   const sizes = () => el('section', { class: 'panel nc-text' }, sizeGroup());
 
@@ -25,19 +27,21 @@ export function render() {
       ev.preventDefault();
       const url = linkedinUrl(input.value);
       if (!url) { error.hidden = false; input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
-      setLinkedin(url);
-      show(url);
+      show(url, setLinkedin(url));
     });
-    root.replaceChildren(el('h1', { text: '링크드인' }), el('p', { class: 'note', text: '주소는 이 폰에만 남아요.' }), form, sizes());
+    root.replaceChildren(el('h1', { text: '링크드인' }), el('p', { class: 'note', text: '주소는 이 폰에만 남아요.' }), form, toCard(), sizes());
   }
 
-  function show(url) {
+  // kept: 주소를 폰에 적었나. 못 적었어도 QR은 보이고(지금은 쓸 수 있다), 떠나면 없어진다고 알린다.
+  function show(url, kept = true) {
     const box = el('div', { class: 'in-qr' }, qrSvg(url, '내 링크드인 QR'));
     root.replaceChildren(
       el('h1', { text: '링크드인' }),
+      ...(kept ? [] : [el('p', { class: 'field-error in-unsaved', role: 'alert', text: `${whyNotSaved()} 이 화면을 떠나면 이 주소는 없어진다.` })]),
       box,
       el('p', { class: 'in-url', text: url.replace(/^https:\/\/www\./, '') }),
       el('button', { class: 'btn ghost in-edit', type: 'button', text: '주소 고치기', onclick: () => edit(url) }),
+      toCard(),
       sizes());
   }
 

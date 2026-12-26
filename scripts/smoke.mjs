@@ -755,11 +755,6 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
     const views = [...app.matchAll(/^  (\w+): \(\) => import\('\.\/views\/(\w+)\.js'\),$/gm)].map((m) => m[1]);
     const tabOf = Object.fromEntries([...(app.match(/const TAB_OF = \{([^}]*)\}/)?.[1] || '').matchAll(/(\w+): '(\w+)'/g)].map((m) => [m[1], m[2]]));
     {
-      const inV = await readFile(join(dist, 'views/in.js'), 'utf8');
-      check(inV.includes("qrSvg(url, '내 링크드인 QR')") && inV.includes('linkedinUrl(input.value)') && /setLinkedin\(url\)/.test(inV) && !/fetch\(/.test(inV) && html.includes('<span>링크드인</span>'),
-        '링크드인 탭: 명함 탭 자리에 링크드인 QR 화면(#/in)이 온다. 주소를 한 번 적으면 폰에서 QR을 만들어 보이고(인터넷을 쓰지 않는다) 주소는 폰에만 남는다');
-    }
-    {
       const tripV = await readFile(join(dist, 'views/trip.js'), 'utf8');
       const prepV = await readFile(join(dist, 'views/prep.js'), 'utf8');
       const { parsePrepList, DEFAULT_PREP } = await import('../web/prep.js');
@@ -774,10 +769,16 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       check(joined.묶음 === now.묶음 && joined.이름 === '내 것' && joined.판 === 'v1' && joined.말하기 === now.말하기 && joined.일정[0].id === 'a' && joinPrepList(null, only) === only.doc && joinPrepList(now, full) === full.doc && both.doc.일정.length === 1 && both.stops.length === 1,
         '「묶음」이 없는 파일은 폰의 챙길 것 · 이름 · 다른 갈래를 그대로 두고 든 것만 바꾼다. 일정과 동선이 같이 들었으면 둘 다 읽는다. 「묶음」이 든 파일은 전처럼 목록을 바꾼다');
     }
-    const want = { find: 'map', prep: 'map', map: 'map', record: 'record', interpret: 'record', trip: 'trip', card: 'card', got: 'card', in: 'card' };
+    const want = { find: 'map', prep: 'map', map: 'map', record: 'record', interpret: 'record', trip: 'trip', card: 'card', got: 'card' };
     const gone = ['views/topics.js', 'views/askall.js', 'views/apply.js', 'views/onsite.js', 'views/info.js', 'askall.js', 'onsite.js', 'separate.js', 'topics.js', 'data/separate.json', 'data/onsite.json', 'data/topics.json', 'data/faq.json'];
     const stillThere = [];
     for (const f of gone) if (await exists(f)) stillThere.push(f);
+    want.in = 'card'; // 링크드인 탭
+    {
+      const inV = await readFile(join(dist, 'views/in.js'), 'utf8');
+      check(inV.includes("qrSvg(url, '내 링크드인 QR')") && inV.includes('linkedinUrl(input.value)') && /show\(url, setLinkedin\(url\)\)/.test(inV) && inV.includes('whyNotSaved()') && inV.split('toCard(),').length === 3 && inV.includes("href: '#/card'") && !/fetch\(/.test(inV) && html.includes('<span>링크드인</span>'),
+        '링크드인 탭: 명함 탭 자리에 링크드인 QR 화면(#/in)이 온다. 주소를 한 번 적으면 폰에서 QR을 만들어 보이고(인터넷을 쓰지 않는다) 주소는 폰에만 남는다. 못 적으면 알리고, 두 화면 모두에 명함으로 가는 단추가 있다');
+    }
     check(Object.entries(want).every(([k, v]) => tabOf[k] === v) && views.length === Object.keys(want).length && /replaceTo\('#\/find'\)/.test(app) && /new Set\(\['find', 'map', 'trip', 'record', 'card', 'in'\]\)/.test(app) && html.includes('<a class="brand" href="#/find">') && /<a href="#\/find" data-tab="map">[\s\S]*?<a href="#\/record" data-tab="record">[\s\S]*?<a href="#\/in" data-tab="card">/.test(html)
       && !/views\/(home|plan|diary|settings|listen|talk|people|collect|rec|days|sessions|list|transit)\.js/.test(app) && stillThere.length === 0,
       `탭 틀(앱 줄이기): 아래 탭은 지도 · 일정·준비 · 내 기록 · 명함 넷(일정·준비는 12/20, R87). 앱을 열면 지도 탭의 "내가 고른 회사"이고 머리의 앱 이름도 그리로 간다. 화면은 ${views.length}개(고른 회사 · 가기 전 준비 · 홀 지도 · 일정과 챙길 것 · 내 기록 · 통역 · 명함 · 받은 명함)뿐이고 홈 · 갈 곳 · 옛 일기 화면 · 설정으로 가는 길이 없다. 옛 회사 · 주제 판 · 알아둘 것 · 따로 신청 · 현장 안내 · 물어보기의 코드와 자료는 지은 것에 없다 (남은 것 ${stillThere.join(' ') || '없음'})`);

@@ -917,6 +917,12 @@ body.scan-open { overflow: hidden; }
 .fc-prep.done { justify-content: flex-start; gap: var(--s1); margin-bottom: var(--s1); padding: var(--s1) 0; border-bottom: 0; font-size: var(--fs-small); font-weight: 400; color: var(--ink-2); }
 .fc-prep.done svg { width: 16px; height: 16px; }
 
+/* ---- 링크드인(#/in): QR을 화면 너비만큼 크게. 흰 바탕에 짙은 칸이라 어두운 판에서도 읽힌다. ---- */
+.in-qr { display: grid; justify-items: center; }
+.in-qr svg { width: min(100%, 420px, calc(100vh - 300px)); min-width: 240px; height: auto; border-radius: var(--radius); }
+.in-url { text-align: center; font-weight: 700; overflow-wrap: anywhere; }
+.in-edit, .in-card { justify-self: center; }
+
 /* ---- 가기 전 준비 (#/prep, views/prep.js) ----
    위의 칩 한 줄로 갈래(지금 · 일정 · 챙길 것 · 말하기 · 참관 · 정해진 것)를 넘기고, 한 번에 한 갈래만 보인다.
    챙길 것은 묶음(제목 + 줄) 한 줄기 목록, 나머지 갈래는 접는 묶음(한 줄 → 누르면 펼침). 그림자 없이 줄과 가는 선으로만 나눈다.
@@ -1042,9 +1048,3 @@ body.scan-open { overflow: hidden; }
 .trip-pack h2:focus { outline: none; }
 a.prep-next-day { text-decoration: none; }
 .prep-paste { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-body); }
-
-/* ---- 링크드인(#/in): QR을 화면 너비만큼 크게. 흰 바탕에 짙은 칸이라 어두운 판에서도 읽힌다. ---- */
-.in-qr { display: grid; justify-items: center; }
-.in-qr svg { width: min(100%, 420px, calc(100vh - 300px)); min-width: 240px; height: auto; border-radius: var(--radius); }
-.in-url { text-align: center; font-weight: 700; overflow-wrap: anywhere; }
-.in-edit { justify-self: center; }
