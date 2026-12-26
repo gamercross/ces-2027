@@ -463,7 +463,9 @@ async function viewer(root, { at = null, miss = () => {}, giveUp = () => {} } = 
     const f = feats[0]?.layer.id === 'ko-pts' ? feats[0] : topHit(feats, tops);
     if (!f) {
       // 부스가 아닌 자리: 오가는 길(셔틀 · 모노레일 · 걷는 길)을 눌렀으면 그 길의 이름과 설명(짐작인지도 거기 있다).
-      const road = map.queryRenderedFeatures([[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]], { layers: ['ko-lines', 'fm-walk'].filter((id) => map.getLayer(id)) })[0];
+      // 길이 겹친 자리에서는 셔틀이 먼저, 그다음 모노레일 · 루프, 걷는 길은 마지막이다.
+      const roads = map.queryRenderedFeatures([[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]], { layers: ['ko-lines', 'fm-walk'].filter((id) => map.getLayer(id)) });
+      const road = ['bus', 'rail'].map((k) => roads.find((r) => r.properties.k === k)).find(Boolean) || roads[0];
       if (road) showPlace(road.properties);
       return;
     }
