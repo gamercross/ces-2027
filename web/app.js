@@ -2,7 +2,7 @@
 // 아래 탭은 넷이다: 지도 탭(고른 회사 → 홀 지도의 부스 자리) · 일정·준비 탭(날짜별 일정과 챙길 것, 12/20) · 내 기록 탭(한 줄 기록 · 파일로 받기) · 명함 탭(내 명함 QR).
 // 갈 곳 · 설정 화면은 뺐다. 폰에 이미 남긴 일기(내 기록에 그대로 보인다) · 후기 · 만난 사람 자료는 그대로 둔다.
 
-import { getDiary, getFuture, getInterests, getPrepDone, getPrepExtra, getPrepList, getProfile, getMyStops, getNav } from './store.js';
+import { getDiary, getFuture, getInterests, getPrepDone, getPrepExtra, getPrepList, getProfile, getMyStops, getNav, load } from './store.js';
 import { getSettings } from './data.js';
 import { closeBand, healOnce, keepData, offline, reopen, startOffline } from './offline.js';
 import { failed, frame, loading, missing } from './frame.js';
@@ -11,6 +11,7 @@ const VIEWS = {
   find: () => import('./views/find.js'),
   prep: () => import('./views/prep.js'),
   map: () => import('./views/map.js'),
+  floormap: () => import('./views/floormap.js'),
   card: () => import('./views/card.js'),
   got: () => import('./views/got.js'),
   record: () => import('./views/record.js'),
@@ -18,12 +19,12 @@ const VIEWS = {
   trip: () => import('./views/trip.js'),
 };
 // 어느 탭 아래의 화면인가: 지도 탭(고른 회사 · 가기 전 준비 · 홀 지도) · 일정·준비 탭 · 내 기록 탭(통역) · 명함 탭(내 명함 · 받은 명함).
-const TAB_OF = { find: 'map', prep: 'map', map: 'map', record: 'record', interpret: 'record', trip: 'trip', card: 'card', got: 'card' };
+const TAB_OF = { find: 'map', prep: 'map', map: 'map', floormap: 'map', record: 'record', interpret: 'record', trip: 'trip', card: 'card', got: 'card' };
 
 // 아래 탭은 넷(지도 · 일정·준비 · 내 기록 · 명함). 앱을 열면 지도 탭의 첫 화면(고른 회사).
 // 전체 지도(#/map)도 뒤로 없이 지도를 화면 가득 쓴다(고른 회사로는 지도 위 "목록" 칩 · 아래 탭으로 돌아간다).
 // 그 아래 화면(회사 부스 자리 · 명함 크게 보기)은 위에 "뒤로"가 생기고, 돌아갈 곳은 TAB_OF의 탭이다.
-const ROOTS = new Set(['find', 'map', 'trip', 'record', 'card']);
+const ROOTS = new Set(['find', 'map', 'floormap', 'trip', 'record', 'card']);
 for (const k of Object.keys(VIEWS)) frame.views.add(k);
 
 // 한 번에 넣기(?pick=<id>,<id>): 받은 것을 이 탭에 맡겨 두고 주소에서 지운다(새로 고침해도 다시 넣지 않게). 넣는 일은 고른 회사 화면(views/find.js)이 한다.
@@ -100,6 +101,12 @@ async function show() {
   if ((name === '' && !lost) || GONE.has(lost)) {
     replaceTo('#/find');
     return;
+  }
+  // 지도 묶음을 넣은 폰(mapKind가 pack)에서는 지도가 층 지도다. 회사를 골라 온 주소(#/map/at/…)도 층 지도에서 그 부스를 연다.
+  // 층 지도에 없는 곳은 층 지도가 끝에 app을 붙여 돌려보낸다(#/map/at/…/app). 날의 동선(#/map/day/…) · 길 안내(#/map/go/… · 안내 중)는 앱 지도 그대로다.
+  if (name === 'map' && load('mapKind.v1', '') === 'pack' && !getNav()) {
+    if (!rest.length) { replaceTo('#/floormap'); return; }
+    if (rest[0] === 'at' && rest[1] && rest[3] !== 'app') { replaceTo(`#/floormap/at/${rest[1]}${rest[2] ? `/${rest[2]}` : ''}`); return; }
   }
   // 글자 크기를 바꾼 뒤 지도 · QR이 읽어 둔 옛 값이 남아 있으면, 다른 화면으로 갈 때 한 번만 다시 연다.
   // 인터넷도 없고 담아 둔 것도 없으면 다시 열지 않는다(열리지 않을 수 있다).
@@ -186,3 +193,13 @@ navigator.serviceWorker?.addEventListener('message', (ev) => { if (typeof ev.dat
 
 window.addEventListener('hashchange', show);
 show();
+// 이 배포에 지도 묶음이 실려 있으면(공개판에는 없다) 처음부터 지도 탭의 지도가 층 지도다. 묻는 사이에 이미 지도 탭에 와 있으면 그리로 옮긴다.
+// 명함만 보러 온 손님(명함이 없는 폰의 #/got)에게는 묻지 않는다: 그 폰에는 아무것도 남기지 않는다. 앱으로 넘어오면 그때 한 번 묻는다.
+let askedShip = false;
+function askShip() {
+  if (askedShip || (route().name === 'got' && !getProfile())) return;
+  askedShip = true;
+  import('./mappack.js').then((m) => m.noteShipped()).then((on) => { if (on && location.hash === '#/map' && !getNav()) replaceTo('#/floormap'); }).catch(() => {});
+}
+window.addEventListener('hashchange', askShip);
+askShip();
