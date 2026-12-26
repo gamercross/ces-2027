@@ -72,12 +72,12 @@ await run({ title: 'nav' }, async (t) => {
   const v2 = await api((m) => m.view.slice());
   check(Math.abs(v2[0] - v1[0]) < 1 && Math.abs(v2[1] - v1[1]) < 1, '손으로 끌면 지도가 그 자리에 남는다 (위치가 바뀌어도 끌려가지 않는다)');
 
-  // 4. 도착: 목적지 가까이로 맞추면 "도착했다" + "다녀왔다"
+  // 4. 도착: 목적지 가까이로 맞추면 "도착했어요" + "다녀왔다"
   const spot = await api((m) => m.nav.spot);
   await page.evaluate((s) => { localStorage.setItem('ces2027.where.v1', JSON.stringify({ by: 'booth', campus: 'lvcc', place: 'LVCC_N', code: '1', x: s.x + 4, z: s.z + 4, at: Date.now() })); }, spot);
   await api((m) => m.drawMe());
   text = await bar();
-  check(text && text.includes('도착했다') && text.includes('다녀왔다'), `목적지 가까이(30m 안)면 "도착했다"와 "다녀왔다"가 나온다 (${(text || '').replace(/\n/g, ' · ')})`);
+  check(text && text.includes('도착했어요') && text.includes('다녀왔어요'), `목적지 가까이(30m 안)면 "도착했어요"와 "다녀왔어요"가 나온다 (${(text || '').replace(/\n/g, ' · ')})`);
   // 도착한 띠의 단추 글은 가장 큰 글자에서도 한 줄이다. 다음 차례가 있어 단추가 셋인 때(가장 좁다)를 본다.
   {
     const p = await t.phone({ route: false, width: 390 });
@@ -93,7 +93,7 @@ await run({ title: 'nav' }, async (t) => {
       await p.page.setViewportSize({ width, height: 844 });
       await p.page.goto('about:blank');
       await p.page.goto(`${URL}#/map/go/${encodeURIComponent(row.id)}`);
-      await p.page.locator('.nav-actions .btn', { hasText: '다녀왔다' }).waitFor({ timeout: 15000 });
+      await p.page.locator('.nav-actions .btn', { hasText: '다녀왔어요' }).waitFor({ timeout: 15000 });
       await p.page.waitForTimeout(900);
       const got = await p.page.evaluate(() => [...document.querySelectorAll('.nav-actions .btn')].map((b) => {
         const range = document.createRange(); range.selectNodeContents(b);
@@ -167,13 +167,13 @@ await run({ title: 'nav' }, async (t) => {
   await page.context().clearPermissions();
   await go(row.id);
   let p = await panel();
-  check(p.sub === '위치를 못 쓴다. 부스 번호 적기' && p.form && p.inputs === 1 && p.acts.join(' · ') === '끝내기' && p.blacks === 1 && p.inside && p.small === 0 && p.cut === 0, `위치를 못 쓰면 판이 한 줄로 말하고 판 안에 부스 번호 칸 + 맞추기(검정 하나) · 끝내기가 있다. 같은 칸은 화면에 하나다 (${p.sub} / ${p.acts.join(' · ')})`);
+  check(p.sub === '위치를 못 써요. 부스 번호 적기' && p.form && p.inputs === 1 && p.acts.join(' · ') === '끝내기' && p.blacks === 1 && p.inside && p.small === 0 && p.cut === 0, `위치를 못 쓰면 판이 한 줄로 말하고 판 안에 부스 번호 칸 + 맞추기(검정 하나) · 끝내기가 있다. 같은 칸은 화면에 하나다 (${p.sub} / ${p.acts.join(' · ')})`);
   await t.shot(page, `202-guide-nogps-360`);
   await page.locator('.navbar input').fill('없는번호zz');
   await page.locator('.navbar .nav-form .btn').click();
   await page.waitForTimeout(300);
   p = await panel();
-  check(p.form && (/찾지 못했다/.test(p.sub) || /걸어서/.test(p.sub)), `번호가 틀리면 판이 그 자리에서 말한다 (${p.sub})`);
+  check(p.form && (/찾지 못했어요/.test(p.sub) || /걸어서/.test(p.sub)), `번호가 틀리면 판이 그 자리에서 말한다 (${p.sub})`);
   await page.locator('.navbar input').fill(others.near);
   await page.locator('.navbar input').press('Enter');
   await page.waitForFunction(() => /걸어서 \d+분/.test(document.querySelector('.navbar .nav-sub')?.textContent || ''), null, { timeout: 15000 });

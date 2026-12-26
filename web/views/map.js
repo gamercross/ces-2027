@@ -69,9 +69,9 @@ const TRAIL_KEEP = { points: [], held: 0, why: '', day: '' };
 // 「이 폰의 내 자료 지우기」를 눌렀다(store.js의 clearMine): 들고 있던 점도 버린다.
 window.addEventListener('ces-wiped', () => { TRAIL_KEEP.points.length = 0; TRAIL_KEEP.held = 0; });
 const TRAIL_FULL = {
-  full: '폰 저장 공간이 꽉 차 새로 걸은 길을 폰에 적지 못하고 있다. 못 적은 길은 앱을 닫으면 사라진다. "내 기록"에서 안 쓰는 기록을 지워 자리를 내면 못 적은 길까지 적는다. "걸은 길 지우기"를 누르면 옛 길과 못 적은 길을 지우고 그 뒤의 길부터 다시 적는다.',
-  empty: '폰 저장 공간이 꽉 차 걸은 길을 폰에 적지 못하고 있다. 폰에 적힌 걸은 길이 없어서 "걸은 길 지우기"로는 자리가 나지 않는다. "내 기록"에서 안 쓰는 기록을 지워 자리를 내면 못 적은 길까지 적는다. 못 적은 길은 앱을 닫으면 사라진다.',
-  blocked: '이 폰의 저장이 막혀 있어 걸은 길을 폰에 적지 못한다. 쿠키를 막아 두었거나 사생활 보호 창이면 그렇다. 지금 보이는 길은 앱을 닫으면 사라진다. 막은 것을 풀거나 보통 창으로 다시 열면 그 뒤의 길부터 적는다.',
+  full: '폰 저장 공간이 꽉 차 새로 걸은 길을 폰에 적지 못하고 있어요. 못 적은 길은 앱을 닫으면 사라져요. "내 기록"에서 안 쓰는 기록을 지워 자리를 내면 못 적은 길까지 적어요. "걸은 길 지우기"를 누르면 옛 길과 못 적은 길을 지우고 그 뒤의 길부터 다시 적어요.',
+  empty: '폰 저장 공간이 꽉 차 걸은 길을 폰에 적지 못하고 있어요. 폰에 적힌 걸은 길이 없어서 "걸은 길 지우기"로는 자리가 나지 않아요. "내 기록"에서 안 쓰는 기록을 지워 자리를 내면 못 적은 길까지 적어요. 못 적은 길은 앱을 닫으면 사라져요.',
+  blocked: '이 폰의 저장이 막혀 있어 걸은 길을 폰에 적지 못해요. 쿠키를 막아 두었거나 사생활 보호 창이면 그래요. 지금 보이는 길은 앱을 닫으면 사라져요. 막은 것을 풀거나 보통 창으로 다시 열면 그 뒤의 길부터 적어요.',
 };
 
 // 홀 바로 가기 칩: 눌러서 그 홀로 날아간다. 묶음은 전시사 목록의 "위치" 거르기와 같다(`hallgroups.js`).
@@ -327,7 +327,7 @@ export async function render({ rest = [] } = {}) {
   const signs = markLayer({ svg, T }); // 장소 표시: 루프 · 모노레일 역(모든 폰), 배치도의 화장실 · 에스컬레이터 …(넣은 폰)
   const world = svg('g', { class: 'world' }, osmLayer, roads, decor, links, shapes, indoorLayer, ...(planned ? [planned.ground] : []), boothLayer, routeLayer, navLayer, marks, signs.node, pinLayer, labelLayer, me);
   // role은 group이다(img면 안의 홀 단추가 화면 읽개에 안 보인다). 손짓 대신: 화살표 = 옮기기, + · − = 크기, 0 = 북쪽을 위로, 홀은 Tab으로 골라 Enter.
-  const board = svg('svg', { class: 'map', role: 'group', 'aria-roledescription': '지도', 'aria-label': `CES 2027 캠퍼스 지도. 화살표로 옮기고 더하기 빼기로 크기를 바꾼다. ${pv ? `홀 안 자리는 폰에 넣은 정식 배치도다(받은 날 ${planDay})` : '홀 안 부스 자리는 짐작이다'}.` }, world);
+  const board = svg('svg', { class: 'map', role: 'group', 'aria-roledescription': '지도', 'aria-label': `CES 2027 캠퍼스 지도. 화살표로 옮기고 더하기 빼기로 크기를 바꿔요. ${pv ? `홀 안 자리는 폰에 넣은 정식 배치도다(받은 날 ${planDay})` : '홀 안 부스 자리는 짐작이에요'}.` }, world);
   // 지도가 놓이는 칸(2D의 svg나 3D의 canvas가 들어간다). 크기는 이 칸에서 잰다.
   const frame = el('div', { class: 'map-frame' }, board);
 
@@ -526,7 +526,7 @@ export async function render({ rest = [] } = {}) {
     if (!meta || !table || !list.length) return null;
     const k = boothGrouper({ ...meta, ex: list }, table, () => list)(key);
     const color = colorMode === 'group' ? legend('group', table).find((l) => l.ko === groupName(k, table))?.color : null;
-    const why = k !== 'etc' ? (list.length > 1 ? ' (가장 많은 쪽)' : '') : list.some((r) => r[4]) ? '' : ' (CES 자료에 갈래가 없다)';
+    const why = k !== 'etc' ? (list.length > 1 ? ' (가장 많은 쪽)' : '') : list.some((r) => r[4]) ? '' : ' (CES 자료에 갈래가 없어요)';
     return el('p', { class: 'note card-field' }, color ? el('i', { style: `background:${color}` }) : null, el('span', { text: `분야: ${groupName(k, table)}${why}` }));
   }
 
@@ -1158,7 +1158,7 @@ export async function render({ rest = [] } = {}) {
   const stopPlace = (p) => stopPlaceOf(splitBooth(p.booth).place);
   function stopWhere(p) {
     const place = stopPlace(p), code = splitBooth(p.booth).code;
-    return [code ? `부스 ${code}` : '', place ? shortName(place.ko) : ''].filter(Boolean).join(' · ') || (placed(p) ? '' : '자리는 지도에 없다');
+    return [code ? `부스 ${code}` : '', place ? shortName(place.ko) : ''].filter(Boolean).join(' · ') || (placed(p) ? '' : '자리는 지도에 없어요');
   }
   // 정류장에 붙는 높이의 글: 어느 층인지와 오르내리는 곳(「2층으로 · 에스컬레이터」, 배치도를 넣은 폰) · 역이면 타는 곳이 지상인지 지하인지.
   function stopExtra(p) {
@@ -1223,12 +1223,12 @@ export async function render({ rest = [] } = {}) {
       stopExtra(p).map((line) => el('p', { class: 'note stop-level' }, tie(line))),
       s.누구?.length ? el('p', { class: 'note stop-who' }, tie(`누구: ${whoNames(s)}`)) : null,
       s.더 ? el('p', { class: 'note' }, tie(s.더)) : null,
-      fullDone && (p.rough || p.given) ? el('p', { class: 'note', text: `이 부스 번호가 자료에 없어 ${p.given ? '파일에 적힌 자리' : '홀 가운데'}에 찍었다.` }) : null,
+      fullDone && (p.rough || p.given) ? el('p', { class: 'note', text: `이 부스 번호가 자료에 없어 ${p.given ? '파일에 적힌 자리' : '홀 가운데'}에 찍었어요.` }) : null,
       el('div', { class: 'actions' },
         maps ? out(maps, '구글맵 길찾기', 'btn ghost') : null,
         has ? el('button', { class: 'btn ghost', type: 'button', text: '이 부스의 회사', onclick: () => pickBooth(t.key) }) : null,
-        el('button', { class: 'btn ghost', type: 'button', text: p.skip ? '다시 넣는다' : p.seen ? '안 간 곳으로' : '다녀왔다', onclick: (ev) => { if (!(p.skip ? markSkip(t, false) : p.seen ? markSeen(t, false) : beenTo(t))) { saveFail(ev.currentTarget.parentElement); return; } sheet.close(); afterInterests(); } }),
-        p.seen ? null : el('button', { class: 'btn ghost', type: 'button', text: '건너뛴다', onclick: (ev) => { if (!skipIt(t)) { saveFail(ev.currentTarget.parentElement); return; } sheet.close(); afterInterests(); } }))), 'half');
+        el('button', { class: 'btn ghost', type: 'button', text: p.skip ? '다시 넣어요' : p.seen ? '안 간 곳으로' : '다녀왔어요', onclick: (ev) => { if (!(p.skip ? markSkip(t, false) : p.seen ? markSeen(t, false) : beenTo(t))) { saveFail(ev.currentTarget.parentElement); return; } sheet.close(); afterInterests(); } }),
+        p.seen ? null : el('button', { class: 'btn ghost', type: 'button', text: '건너뛰어요', onclick: (ev) => { if (!skipIt(t)) { saveFail(ev.currentTarget.parentElement); return; } sheet.close(); afterInterests(); } }))), 'half');
     if (placed(p)) { const r = s.부스 ? 80 : 180; if (in3d()) goBox([p.x - r, p.z - r, p.x + r, p.z + r]); else flyTo(p.x, p.z, r * 1.75); }
     drawBooths();
     drawMe();
@@ -1277,9 +1277,9 @@ export async function render({ rest = [] } = {}) {
     if (at != null) box.style.overflowAnchor = 'none';
     const name = who ? getStopsPeople().find((x) => x.id === who)?.이름 : '';
     stopsPart.replaceChildren(...[el('h2', { text: name ? `${dayName(day)} 동선 · ${name} ${list.filter(mine).length}곳 (모두 ${list.length}곳)` : `${dayName(day)} 동선 ${list.length}곳` }),
-      todo.length ? el('div', { class: 'pick-list' }, todo.map(rowOf)) : el('p', { class: 'note', text: '이 날 차례를 다 돌았다.' }),
+      todo.length ? el('div', { class: 'pick-list' }, todo.map(rowOf)) : el('p', { class: 'note', text: '이 날 갈 곳을 모두 돌았어요.' }),
       done.length ? el('details', { class: 'more stops-done', open: wasOpen }, el('summary', { text: skipped ? [went ? `다녀온 곳 ${went}곳` : '', `건너뛴 곳 ${skipped}곳`].filter(Boolean).join(' · ') : `다녀온 곳 ${went}곳` }), el('div', { class: 'pick-list' }, done.map(rowOf))) : null,
-      stopsMine ? null : el('p', { class: 'note stops-from' }, '앱에 들어 있는 차례다. 모이는 때와 곳은 ', el('a', { href: '#/prep/list', text: '내 목록' }), '에 파일을 넣으면 보인다.')].filter(Boolean));
+      stopsMine ? null : el('p', { class: 'note stops-from' }, '앱에 들어 있는 차례예요. 모이는 때와 곳은 ', el('a', { href: '#/prep/list', text: '내 목록' }), '에 파일을 넣으면 보여요.')].filter(Boolean));
     if (at != null) {
       box.scrollTop += next.getBoundingClientRect().top - at;
       requestAnimationFrame(() => requestAnimationFrame(() => { box.style.overflowAnchor = ''; }));
@@ -1346,7 +1346,7 @@ export async function render({ rest = [] } = {}) {
         } }) : null,
         g.kind === 'unknown' ? el('button', { class: 'btn ghost', type: 'button', text: '내 자리 넣기', onclick: () => { sheet.close(); sheet.setState('full'); requestAnimationFrame(() => { boothInput.scrollIntoView({ block: 'center' }); boothInput.focus({ preventScroll: true }); }); } }) : null,
         route && (g.maps || g.kind === 'other-campus') ? out(route, '구글맵 길찾기', g.kind === 'other-campus' || g.kind === 'outside' ? 'btn' : 'btn ghost') : null),
-      spot ? el('p', { class: 'note', text: '점선으로 된 길은 대략이다.' }) : null);
+      spot ? el('p', { class: 'note', text: '점선으로 된 길은 대략이에요.' }) : null);
   }
 
   // 부스(점)를 누르면: 회사가 하나면 그 회사 카드, 여럿이면 목록.
@@ -1403,7 +1403,7 @@ export async function render({ rest = [] } = {}) {
     const link = mapsLink(places, p);
     const route = mapsLink(places, p, 'directions');
     const here = interestPins(rows, spots).filter((pin) => splitBooth(pin.booth).place === p.k);
-    const listBox = el('div', { class: 'card-list' }, el('p', { class: 'note', text: '회사를 불러오는 중이다.' }));
+    const listBox = el('div', { class: 'card-list' }, el('p', { class: 'note', text: '회사를 불러오는 중이에요.' }));
     sheet.open(el('div', { class: 'card' },
       el('div', { class: 'card-head' }, el('h2', { text: shortName(p.ko) }),
         el('p', { class: 'card-where', text: p.theme }),
@@ -1418,7 +1418,7 @@ export async function render({ rest = [] } = {}) {
     goBox(wrapBox([p]));
     await ensureHall(p.k).catch(() => {});
     const mineRows = [...rows.values()].filter((r) => r[7].some((b) => splitBooth(b).place === p.k)).sort((a, b) => a[1].localeCompare(b[1], 'en'));
-    listBox.replaceChildren(el('h3', { text: `이 홀의 회사 ${mineRows.length}곳` }), mineRows.length ? companyButtons(mineRows, null) : el('p', { class: 'note', text: '받은 자료에는 이 홀의 회사가 없다.' }));
+    listBox.replaceChildren(el('h3', { text: `이 홀의 회사 ${mineRows.length}곳` }), mineRows.length ? companyButtons(mineRows, null) : el('p', { class: 'note', text: '받은 자료에는 이 홀의 회사가 없어요.' }));
   }
   // 캠퍼스를 누르면(3D의 바닥): 그 캠퍼스의 홀 단추.
   function pickCampus(c) {
@@ -1435,7 +1435,7 @@ export async function render({ rest = [] } = {}) {
     const query = encodeURIComponent(`${c.maps.query}, ${c.maps.address}`);
     sheet.open(el('div', { class: 'card' },
       el('div', { class: 'card-head' }, el('h2', { text: c.ko }), el('p', { class: 'card-where', text: `전시장 밖 · 자리는 어림이다${c.maps.addressChecked ? '' : ' (주소는 확인 전)'}` })),
-      mine.length ? el('ul', { class: 'stack' }, mine.map((e) => el('li', {}, el('b', { text: e.name }), el('span', { text: `${e.date.slice(5).replace('-', '/')} ${e.from} ~ ${e.to}` })))) : el('p', { class: 'note', text: '여기서 하는 내 일정은 없다.' }),
+      mine.length ? el('ul', { class: 'stack' }, mine.map((e) => el('li', {}, el('b', { text: e.name }), el('span', { text: `${e.date.slice(5).replace('-', '/')} ${e.from} ~ ${e.to}` })))) : el('p', { class: 'note', text: '여기서 하는 내 일정은 없어요.' }),
       el('div', { class: 'actions' }, out(places.mapsUrls.search.replace('{query}', query), '구글맵에서 열기', 'btn'), out(places.mapsUrls.directions.replace('{query}', query), '구글맵 길찾기', 'btn ghost'))), 'half');
     flyTo(c.center[0], c.center[1], 600);
   }
@@ -1492,7 +1492,7 @@ export async function render({ rest = [] } = {}) {
       .sort((a, b) => Math.hypot(a.center[0] - c.x, a.center[1] - c.z) - Math.hypot(b.center[0] - c.x, b.center[1] - c.z)).slice(0, 3);
     for (const p of near) ensureHall(p.k).catch(() => {});
   }
-  const slowNote = el('p', { class: 'map-slow', role: 'status', text: '3D가 느려 2D로 열었다', hidden: true });
+  const slowNote = el('p', { class: 'map-slow', role: 'status', text: '3D가 느려 2D로 열었어요', hidden: true });
   credit.before(slowNote);
   const flat = el('button', { class: 'ctl ctl-wide', type: 'button', text: '2D', 'aria-pressed': 'true', 'aria-label': '2D 지도' });
   const solid = el('button', { class: 'ctl ctl-wide', type: 'button', text: '3D', 'aria-pressed': 'false', 'aria-label': '3D 지도로 보기' });
@@ -1517,7 +1517,7 @@ export async function render({ rest = [] } = {}) {
     }
     const from = camOf(view);
     coverCache = null;
-    if (!first) frame.replaceChildren(el('p', { class: 'note map-wait', role: 'status', text: '3D를 불러오는 중이다.' }));
+    if (!first) frame.replaceChildren(el('p', { class: 'note map-wait', role: 'status', text: '3D를 불러오는 중이에요.' }));
     try {
       // 단추로 3D를 켤 때는 부스 점이 바로 서게 전시사 자료를 다 받는다. 저절로 3D로 열릴 때는 기다리지 않는다(가까이 보는 홀 것만 그때 받는다).
       if (!first) await ensureFull().catch(() => {});
@@ -1569,7 +1569,7 @@ export async function render({ rest = [] } = {}) {
       solid.setAttribute('aria-label', '3D 지도로 보기');
       mapx.dataset.mode = '2d';
       // 저절로 3D로 열다 못 열었으면 말없이 2D로 연다(지금의 2D 그대로). 단추로 켜다 못 열었을 때만 알린다.
-      if (!first) frame.prepend(el('p', { class: 'note map-wait', role: 'status', text: '3D를 불러오지 못했다. 2D로 본다.' }));
+      if (!first) frame.prepend(el('p', { class: 'note map-wait', role: 'status', text: '3D를 불러오지 못했어요. 2D로 봐요.' }));
       requestAnimationFrame(() => { if (mapx.isConnected) { draw(); settle(); } });
     }
   }
@@ -1713,14 +1713,14 @@ export async function render({ rest = [] } = {}) {
     }
     sync3d();
     const old = where ? null : getWhere(); // 번호로 맞췄다가 떠났거나 오래된 자리: 지금 자리로 치지 않고, 어디였는지만 말한다
-    if (old) whereText.replaceChildren(...tie(`지금 자리를 모른다. 앞에 맞춘 곳은 ${placeBy.get(old.place)?.ko || '장소 모름'} · 부스 ${old.code} 근처다.`));
-    else if (!where) whereText.replaceChildren('아직 내 위치를 모른다.');
+    if (old) whereText.replaceChildren(...tie(`지금 자리를 몰라요. 앞에 맞춘 곳은 ${placeBy.get(old.place)?.ko || '장소 모름'} · 부스 ${old.code} 근처예요.`));
+    else if (!where) whereText.replaceChildren('아직 내 위치를 몰라요.');
     else if (where.by === 'booth') whereText.replaceChildren(...tie(`${placeBy.get(where.place)?.ko || '장소 모름'} · 부스 ${where.code} 근처`));
     else if (where.area) whereText.replaceChildren(...tie(`${where.area.ko} 근처 (GPS, 짐작)`));
     else if (where.inside) whereText.replaceChildren(`${L.campuses.find((c) => c.k === where.campus)?.ko} 안 (GPS)`);
-    else whereText.replaceChildren(`가장 가까운 곳은 ${L.campuses.find((c) => c.k === where.campus)?.ko}, 약 ${where.meters >= 1000 ? `${(where.meters / 1000).toFixed(where.meters >= 10000 ? 0 : 1)}km` : `${where.meters}m`} 떨어져 있다 (GPS)`);
+    else whereText.replaceChildren(`가장 가까운 곳은 ${L.campuses.find((c) => c.k === where.campus)?.ko}, 약 ${where.meters >= 1000 ? `${(where.meters / 1000).toFixed(where.meters >= 10000 ? 0 : 1)}km` : `${where.meters}m`} 떨어져 있어요 (GPS)`);
     if (!next) {
-      nextBox.replaceChildren(...(pins.length ? [el('p', { class: 'note', text: '이 날 갈 곳이 남아 있지 않다.' })] : []));
+      nextBox.replaceChildren(...(pins.length ? [el('p', { class: 'note', text: '이 날 갈 곳이 남아 있지 않아요.' })] : []));
       return;
     }
     const row = next.stop ? null : rows.get(next.id);
@@ -1741,19 +1741,19 @@ export async function render({ rest = [] } = {}) {
   let acceptedFix = null;
   // 위치를 받는 일의 지금 상태(받는 중 · 거부 · 못 받음 · 흔들림). 길 안내 띠에도 같은 말을 보인다.
   let gpsNote = '';
-  const ASK_GPS = '「내 위치」를 누르면 따라간다'; // 눕힌 폰의 가장 큰 글자에서 한 줄에 서는 길이다. 두 줄이 되면 아래 단추가 탭 줄에 가린다
-  const OFF_GPS = '위치를 껐다. 「내 위치」로 켠다';
+  const ASK_GPS = '「내 위치」를 누르면 따라가요'; // 눕힌 폰의 가장 큰 글자에서 한 줄에 서는 길이다. 두 줄이 되면 아래 단추가 탭 줄에 가린다
+  const OFF_GPS = '위치를 껐어요. 「내 위치」로 켜요';
   const gpsSay = (text) => { whereNote.textContent = text; gpsNote = text; if (nav) paintNav(); };
   // walk: 따라가기에서 온 위치({ seconds: 옮겨 가는 시간, first: 켜고 처음, road: 길을 따라 }). 튄 값 · 나쁜 정확도는 가르기(tracker)가 이미 걸렀다.
   function useFix(lat, lng, accuracy, following, walk = null) {
     const now = Date.now();
     const issue = walk ? null : fixProblem(acceptedFix, { lat, lng, accuracy, at: now }, 150, 3);
     if (issue === 'accuracy') {
-      gpsSay(`위치가 흔들린다 (정확도 약 ${Number.isFinite(accuracy) ? `${Math.round(accuracy)}m` : '모름'}). 자리를 바꾸지 않았다. 부스 번호로 맞춘다.`);
+      gpsSay(`위치가 흔들려요 (정확도 약 ${Number.isFinite(accuracy) ? `${Math.round(accuracy)}m` : '모름'}). 자리를 바꾸지 않았어요. 부스 번호로 맞춰요.`);
       return false;
     }
     if (following && issue === 'jump') {
-      gpsSay('위치가 갑자기 바뀌어 보인다. 자리를 바꾸지 않았다. 다음 위치를 기다린다.');
+      gpsSay('위치가 갑자기 바뀌어 보여요. 자리를 바꾸지 않았어요. 다음 위치를 기다려요.');
       return false;
     }
     gpsNote = '';
@@ -1764,10 +1764,10 @@ export async function render({ rest = [] } = {}) {
     setWhere(where);
     paintClear();
     acceptedFix = { lat, lng, accuracy, at: now };
-    whereNote.textContent = !near.inside ? '캠퍼스 밖이다. 현장에 가면 다시 누른다.'
-      : area ? 'GPS로 본 홀 · 건물은 짐작이다 (자리가 어림값이고 실내에서는 GPS가 흔들린다). 홀 안에서는 가까운 부스 번호를 적는다.'
-      : accuracy > 100 ? 'GPS 정확도가 낮아 캠퍼스까지만 맞췄다. 홀 안에서는 가까운 부스 번호를 적는다.'
-        : 'GPS는 캠퍼스까지만 맞췄다. 홀 안에서는 가까운 부스 번호를 적는다.';
+    whereNote.textContent = !near.inside ? '캠퍼스 밖이에요. 현장에 가면 다시 눌러요.'
+      : area ? 'GPS로 본 홀 · 건물은 짐작이에요 (자리가 어림값이고 실내에서는 GPS가 흔들려요). 홀 안에서는 가까운 부스 번호를 적어요.'
+      : accuracy > 100 ? 'GPS 정확도가 낮아 캠퍼스까지만 맞췄어요. 홀 안에서는 가까운 부스 번호를 적어요.'
+        : 'GPS는 캠퍼스까지만 맞췄어요. 홀 안에서는 가까운 부스 번호를 적어요.';
     const at = myPoint(where);
     // 따라가는 중: 앞 자리에서 새 자리까지 옮겨 간다(길 안내 중에는 길 안내가 보는 곳을 맡는다).
     meShown = before;
@@ -1800,18 +1800,18 @@ export async function render({ rest = [] } = {}) {
     return true;
   }
   // 위치를 못 쓸 때(허락하지 않았거나 브라우저가 위치를 주지 않을 때)의 한 줄. 길 안내 판은 이때 부스 번호 칸을 바로 보인다.
-  const NO_GPS = '위치를 못 쓴다. 부스 번호 적기';
+  const NO_GPS = '위치를 못 써요. 부스 번호 적기';
   const noGps = () => { gpsSay(NO_GPS); };
   const gpsError = (error) => {
     if (error?.code === 1) refuseGps();
-    gpsSay(error?.code === 1 ? NO_GPS : '위치를 받지 못했다. 다시 누르거나 부스 번호로 맞춘다.');
+    gpsSay(error?.code === 1 ? NO_GPS : '위치를 받지 못했어요. 다시 누르거나 부스 번호로 맞춰요.');
   };
   // 내 위치를 한 번 받는다. 판 속의 "GPS로 찾기"와 오른쪽 아래 "내 위치" 단추가 같이 쓴다(판 속 단추는 판이 접혀 있으면 잠겨 있다).
   // 안내 중에 따라가기가 꺼져 있으면 한 번 받는 대신 다시 켠다.
   function findMe() {
     if (!('geolocation' in navigator)) return noGps();
     if (nav && !following) return followNav(true);
-    gpsSay('위치를 받는 중이다. 위치를 묻는 창이 뜨면 허락한다.');
+    gpsSay('위치를 받는 중이에요. 위치를 묻는 창이 뜨면 허락해요.');
     navigator.geolocation.getCurrentPosition((pos) => { gpsRefused = false; useFix(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, false); },
       gpsError, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
   }
@@ -1820,7 +1820,7 @@ export async function render({ rest = [] } = {}) {
   // 누르기 전에는 위치를 묻지도 지도를 움직이지도 않는다. 화면이 꺼지거나 지도를 떠나면 멈춘다. 웹앱은 뒤에서 위치를 못 받는다.
   const FOLLOW_EVERY = 3000; // 내 자리를 옮기는 가장 짧은 사이(ms). 가르기는 받은 위치를 모두 본다
   const ROUGH_NOTE = '안쪽은 어림 — 가까운 부스 번호를 적으면 맞춰요';
-  const FOLLOW_LIMIT = '화면을 끄거나 다른 앱으로 가면 따라가기가 멈춘다. 웹앱은 뒤에서 위치를 못 받는다. 돌아오면 다시 잇는다.';
+  const FOLLOW_LIMIT = '화면을 끄거나 다른 앱으로 가면 따라가기가 멈춰요. 웹앱은 뒤에서 위치를 못 받아요. 돌아오면 다시 이어요.';
   let watchId = null;
   let lastFix = 0; // 마지막으로 자리를 옮긴 위치의 때
   let firstFix = true;
@@ -1851,7 +1851,7 @@ export async function render({ rest = [] } = {}) {
     followSay.textContent = rough ? ROUGH_NOTE : `따라가는 중${label ? ` · ${label}` : ''}`;
     followBooth.hidden = !rough;
     followBar.toggleAttribute('data-rough', rough);
-    followState.textContent = rough ? ROUGH_NOTE : label ? `지금: ${label}` : '지금: 위치를 모으는 중이다. 걷는지 타는지는 위치 셋을 받은 뒤에 가른다.';
+    followState.textContent = rough ? ROUGH_NOTE : label ? `지금: ${label}` : '지금: 위치를 모으는 중이에요. 걷는지 타는지는 위치 셋을 받은 뒤에 갈라요.';
     if (meLook && meLook.mode === mode && meLook.label === label && meLook.rough === rough) return;
     meLook = { mode, label, rough };
     three?.setMe(following ? meLook : null);
@@ -2007,8 +2007,8 @@ export async function render({ rest = [] } = {}) {
     const { key, keys, now, today, list } = trailDay();
     const sum = trailSummary(list);
     const day = today ? '오늘' : key ? dayKo(key) : '';
-    trailText.textContent = sum.n < 2 ? '걸은 길이 아직 없다. 따라가기를 켜고 다니면 이 폰에만 남는다.'
-      : `${day} 걸은 길 ${fmtDistance(sum.walk)}${sum.ride >= 50 ? ` · 타고 간 길 ${fmtDistance(sum.ride)}` : ''}. 이 폰에만 있고 밖으로 보내지 않는다.`;
+    trailText.textContent = sum.n < 2 ? '걸은 길이 아직 없어요. 따라가기를 켜고 다니면 이 폰에만 남아요.'
+      : `${day} 걸은 길 ${fmtDistance(sum.walk)}${sum.ride >= 50 ? ` · 타고 간 길 ${fmtDistance(sum.ride)}` : ''}. 이 폰에만 있고 밖으로 보내지 않아요.`;
     paintTrailDays(keys, key, now);
     trailFull.hidden = !TRAIL_KEEP.held;
     if (TRAIL_KEEP.held && trailFull.textContent !== TRAIL_FULL[TRAIL_KEEP.why]) trailFull.textContent = TRAIL_FULL[TRAIL_KEEP.why] || TRAIL_FULL.full;
@@ -2031,7 +2031,7 @@ export async function render({ rest = [] } = {}) {
   // 지우기는 두 번 눌러야 한다(잘못 눌러 하루치가 사라지지 않게). 지우면 남겨 둔 날 모두가 지워진다.
   trailClear.addEventListener('click', () => {
     if (!clearArmed) {
-      trailClear.textContent = clearDays > 1 ? `한 번 더 누르면 ${clearDays}일 치를 모두 지운다` : '한 번 더 누르면 지운다';
+      trailClear.textContent = clearDays > 1 ? `한 번 더 누르면 ${clearDays}일 치를 모두 지워요` : '한 번 더 누르면 지워요';
       clearArmed = setTimeout(() => { clearArmed = 0; paintTrail(); }, 5000);
       return;
     }
@@ -2047,10 +2047,10 @@ export async function render({ rest = [] } = {}) {
     // 마지막 위치도 같이 지운다. 옮겨 가던 「나」도 멈춘다(안 멈추면 지운 자리가 화면에 남는다).
     if (meMove) { cancelAnimationFrame(meMove.raf); meMove = null; three?.moveMe(null); }
     acceptedFix = null;
-    if (dropWhere()) whereNote.textContent = `마지막 위치${walked ? '도' : '를'} 지웠다.${following ? ' 따라가기가 켜져 있어 새 위치는 다시 남는다.' : ''}`;
+    if (dropWhere()) whereNote.textContent = `마지막 위치${walked ? '도' : '를'} 지웠어요.${following ? ' 따라가기가 켜져 있어 새 위치는 다시 남아요.' : ''}`;
     paintClear();
     drawMe();
-    if (walked) trailText.textContent = '걸은 길을 지웠다.';
+    if (walked) trailText.textContent = '걸은 길을 지웠어요.';
   });
   function stopFollow(note) {
     if (watchId != null) navigator.geolocation.clearWatch(watchId);
@@ -2086,10 +2086,10 @@ export async function render({ rest = [] } = {}) {
         && (!meShown || Math.hypot(p[0] - meShown[0], p[1] - meShown[1]) > 2 * accuracy + MOTION.ROUGH_HOP);
       const hopped = far && useFix(lat, lng, accuracy, true, { seconds: 0, first: firstFix, road: false });
       if (hopped) { firstFix = false; lastFix = 0; mapx.dataset.hops = String((Number(mapx.dataset.hops) || 0) + 1); }
-      gpsSay(`${ROUGH_NOTE} (위치 정확도 약 ${Number.isFinite(accuracy) ? `${Math.round(accuracy)}m` : '모름'}, ${hopped ? '어림한 자리에 세웠다' : '자리를 옮기지 않았다'})`);
+      gpsSay(`${ROUGH_NOTE} (위치 정확도 약 ${Number.isFinite(accuracy) ? `${Math.round(accuracy)}m` : '모름'}, ${hopped ? '어림한 자리에 세웠어요' : '자리를 옮기지 않았어요'})`);
       return;
     }
-    if (r.why === 'spike') { gpsSay('위치가 한 번 튀었다. 자리를 바꾸지 않았다. 다음 위치를 기다린다.'); return; }
+    if (r.why === 'spike') { gpsSay('위치가 한 번 튀었어요. 자리를 바꾸지 않았어요. 다음 위치를 기다려요.'); return; }
     const ride = r.mode === 'ride' ? rideName(p[0], p[1], railLines) : '';
     paintMode(r.mode, false, ride);
     if (!r.moved || (r.why !== 'gap' && lastFix && t - lastFix < FOLLOW_EVERY)) return;
@@ -2113,7 +2113,7 @@ export async function render({ rest = [] } = {}) {
     }, (error) => {
       // 권한을 거부했을 때만 끈다. 잠깐 못 받은 것(실내 · 터널)은 계속 기다린다.
       if (error?.code === 1) { stopFollow(); refuseGps(); gpsSay(NO_GPS); }
-      else gpsSay('위치를 잠깐 받지 못했다. 계속 기다린다. 급하면 부스 번호로 맞춘다.');
+      else gpsSay('위치를 잠깐 받지 못했어요. 계속 기다려요. 급하면 부스 번호로 맞춰요.');
     }, { enableHighAccuracy: true, maximumAge: FOLLOW_EVERY, timeout: 60000 });
   }
   function startFollow() {
@@ -2126,7 +2126,7 @@ export async function render({ rest = [] } = {}) {
     followButton.textContent = '따라가기 끄기';
     followButton.setAttribute('aria-pressed', 'true');
     mapx.dataset.follow = '1';
-    whereNote.textContent = '따라가기를 켰다. 위치를 받을 때마다 내 자리를 옮긴다. 화면을 끄거나 다른 앱으로 가면 멈춘다.';
+    whereNote.textContent = '따라가기를 켰어요. 위치를 받을 때마다 내 자리를 옮겨요. 화면을 끄거나 다른 앱으로 가면 멈춰요.';
     meLook = null;
     paintMode('unknown', false);
     watchFollow();
@@ -2134,7 +2134,7 @@ export async function render({ rest = [] } = {}) {
   followButton.addEventListener('click', () => (following ? followQuit() : nav ? followNav(true) : startFollow()));
   // 사람이 껐다. 안내 중이면 껐다는 것을 안내와 같이 남긴다: 다른 탭에 갔다 오거나 앱을 새로 열어도 저절로 켜지지 않는다(R83).
   function followQuit() {
-    stopFollow('따라가기를 껐다.');
+    stopFollow('따라가기를 껐어요.');
     if (!nav) return;
     nav.off = true;
     gpsNote = OFF_GPS;
@@ -2146,7 +2146,7 @@ export async function render({ rest = [] } = {}) {
     if (!('geolocation' in navigator)) return noGps();
     navOwnsFollow = true;
     startFollow();
-    gpsNote = myPoint(getWhereNow()) ? '' : '위치를 받는 중이다. 위치를 묻는 창이 뜨면 허락한다.';
+    gpsNote = myPoint(getWhereNow()) ? '' : '위치를 받는 중이에요. 위치를 묻는 창이 뜨면 허락해요.';
     if (!pressed) return;
     if (nav.off) { nav.off = false; markNav(); }
     paintNav();
@@ -2159,7 +2159,7 @@ export async function render({ rest = [] } = {}) {
       watchId = null;
       saveTrail();
     } else if (following) {
-      whereNote.textContent = '돌아왔다. 다시 따라간다. 뒤에 있던 동안의 길은 모른다.';
+      whereNote.textContent = '돌아왔어요. 다시 따라가요. 뒤에 있던 동안의 길은 몰라요.';
       watchFollow();
     } else if (nav && !navLeft) askGps(); // 폰 설정에서 허락을 바꾸고 돌아왔을 수 있다: 띠의 말만 맞춘다
     if (!document.hidden && !navLeft && frame.isConnected && meShown && whereOld(getWhere())) drawMe(); // 주머니에 넣어 둔 사이 번호로 맞춘 자리가 낡았다
@@ -2183,11 +2183,11 @@ export async function render({ rest = [] } = {}) {
   function fitBooth(text) {
     const exact = findBooth(spots, text, plan);
     const hit = exact[0] || nearBooth(spots, text, plan);
-    if (!hit) return { hit: null, note: '그 부스를 찾지 못했다. 번호를 다시 본다.' };
+    if (!hit) return { hit: null, note: '그 부스를 찾지 못했어요. 번호를 다시 봐요.' };
     const from = meShown || myPoint(getWhereNow());
     setWhere({ by: 'booth', campus: placeBy.get(hit.place)?.c, place: hit.place, code: hit.code, x: hit.x, z: hit.z, at: Date.now() });
     paintClear();
-    return { hit, from, note: exact.length > 1 ? `같은 이름의 부스가 ${exact.length}곳 있어 첫 곳으로 맞췄다.` : exact.length ? (hit.official ? '부스 번호로 맞췄다. 자리는 정식 배치도의 것이다.' : '부스 번호로 맞췄다. 자리는 짐작이다.') : `그 번호는 자료에 없어 가장 가까운 ${hit.code}로 맞췄다.` };
+    return { hit, from, note: exact.length > 1 ? `같은 이름의 부스가 ${exact.length}곳 있어 첫 곳으로 맞췄어요.` : exact.length ? (hit.official ? '부스 번호로 맞췄어요. 자리는 정식 배치도의 것이에요.' : '부스 번호로 맞췄어요. 자리는 짐작이에요.') : `그 번호는 자료에 없어 가장 가까운 ${hit.code}로 맞췄어요.` };
   }
   // 숫자 부스 번호가 어느 홀의 것인가(공식 번호 범위). 범위 밖이거나 숫자가 아니면 null.
   const hallOfNumber = (text) => { const m = text.match(/^(\d+)[a-zA-Z]?$/); const n = m ? parseInt(m[1], 10) : null; return n == null ? null : (places.boothRules?.numbers || []).find((r) => n >= r.from && n <= r.to)?.place || null; };
@@ -2196,12 +2196,12 @@ export async function render({ rest = [] } = {}) {
     const hall = findBooth(spots, text, plan).length ? null : hallOfNumber(text);
     let missed = false;
     if (hall && !fullDone && !loaded.has(hall)) {
-      say('그 홀의 부스 자료를 받는 중이다.');
+      say('그 홀의 부스 자료를 받는 중이에요.');
       await ensureHall(hall).catch(() => { missed = true; });
     }
     if (!frame.isConnected) return { hit: null, note: '' };
     const got = fitBooth(text);
-    if (!got.hit && missed) got.note = '그 홀의 부스 자료를 받지 못했다. 인터넷이 될 때 다시 맞춘다.';
+    if (!got.hit && missed) got.note = '그 홀의 부스 자료를 받지 못했어요. 인터넷이 될 때 다시 맞춰요.';
     return got;
   }
   // 부스 번호로 맞췄을 때: 앞 자리를 알고 600m 안이면 거기서 새 자리까지 걸어가는 모습으로 잇는다(홀 안의 길은 모르니 곧게).
@@ -2288,8 +2288,8 @@ export async function render({ rest = [] } = {}) {
     trailDays,
     trailFull,
     el('div', { class: 'actions' }, trailButton, trailClear),
-    el('p', { class: 'note', text: `걸은 길은 ${MOTION.TRAIL_DAYS}일 동안 남는다. 더 오래된 길은 새로 걸을 때 지워진다. 「걸은 길 지우기」는 마지막 위치도 지운다.` }),
-    el('p', { class: 'note', text: '위치와 걸은 길은 이 폰 안에서만 쓴다. 홀 안은 부스 번호로 맞춘다.' }));
+    el('p', { class: 'note', text: `걸은 길은 ${MOTION.TRAIL_DAYS}일 동안 남아요. 더 오래된 길은 새로 걸을 때 지워져요. 「걸은 길 지우기」는 마지막 위치도 지워요.` }),
+    el('p', { class: 'note', text: '위치와 걸은 길은 이 폰 안에서만 써요. 홀 안은 부스 번호로 맞춰요.' }));
 
 
 
@@ -2347,9 +2347,9 @@ export async function render({ rest = [] } = {}) {
     if (nav?.kind !== 'me' || getWhere()?.by !== 'gps' || !nav.way || nav.way.legs[0].kind === 'road') return '';
     const s = wayNet.surfaces.get(nav.way.legs.find((l) => l.surface)?.surface);
     if (!s) return '';
-    if (s.floor) { const b = plan.buildingOf.get(s.floor.b), name = String(b.ko || '').replace(/ [(·].*$/, ''); return b.levels.length > 1 ? `${toward(name ? `${name} ${s.floor.ko}` : s.floor.ko)} 봤다. 다르면 위의 층 단추를 누른다` : ''; }
+    if (s.floor) { const b = plan.buildingOf.get(s.floor.b), name = String(b.ko || '').replace(/ [(·].*$/, ''); return b.levels.length > 1 ? `${toward(name ? `${name} ${s.floor.ko}` : s.floor.ko)} 봤어요. 다르면 위의 층 단추를 눌러요` : ''; }
     const ko = placeBy.get(s.places[0])?.ko || '';
-    return [...wayNet.surfaces.values()].some((o) => o.group === s.group && Math.abs(o.lv - s.lv) >= 6 && o.place?.kind !== 'room') ? `${toward(ko.replace(/ [(·].*$/, ''))} 봤다. 다르면 부스 번호로 맞춘다` : '';
+    return [...wayNet.surfaces.values()].some((o) => o.group === s.group && Math.abs(o.lv - s.lv) >= 6 && o.place?.kind !== 'room') ? `${toward(ko.replace(/ [(·].*$/, ''))} 봤어요. 다르면 부스 번호로 맞춰요` : '';
   }
   // 판을 올리면 보이는 안내 차례(지나온 안내는 뺀다). 첫 줄은 어디에서 떠나는지다.
   const wayPart = el('section', { class: 'sheet-part way-part', hidden: true });
@@ -2359,7 +2359,7 @@ export async function render({ rest = [] } = {}) {
     if (wayPart.hidden) { wayPart.replaceChildren(); return; }
     const guess = floorGuess();
     const start = nav.kind === 'me' ? `내 자리${guess ? `(${guess})` : ''}에서` : nav.prev ? `앞 곳(${nav.prev.name})에서` : '입구에서';
-    wayPart.replaceChildren(el('h2', { text: '가는 길' }), el('p', { class: 'note' }, tie(`${start} 약 ${fmtDistance(nav.way.meters - nav.gone)}${nav.way.rough > 1 ? ' · 점선은 대략이다. 부스 번호 표지판을 같이 본다' : ''}${endOf(nav).lost ? ' · 이 번호는 배치도에 없어 자리를 모른다' : ''}`)),
+    wayPart.replaceChildren(el('h2', { text: '가는 길' }), el('p', { class: 'note' }, tie(`${start} 약 ${fmtDistance(nav.way.meters - nav.gone)}${nav.way.rough > 1 ? ' · 점선은 대략이에요. 부스 번호 표지판을 같이 봐요' : ''}${endOf(nav).lost ? ' · 이 번호는 배치도에 없어 자리를 몰라요' : ''}`)),
       el('ol', { class: 'way-steps' }, steps.map((x) => el('li', { 'data-k': x.k }, tie(x.line)))));
   }
   async function startNav(row, key, how) {
@@ -2447,7 +2447,7 @@ export async function render({ rest = [] } = {}) {
       gpsNote = gpsWord();
       const mine = nav;
       askGps().then((state) => { if (state === 'granted' && nav === mine && !navLeft && !following && !nav.off && mapx.isConnected) { followNav(); paintNav(); } });
-    } else if (!myPoint(getWhereNow())) gpsNote = '위치를 받는 중이다. 위치를 묻는 창이 뜨면 허락한다.';
+    } else if (!myPoint(getWhereNow())) gpsNote = '위치를 받는 중이에요. 위치를 묻는 창이 뜨면 허락해요.';
     navKey = '';
     drawMe();
     showWayFloors();
@@ -2470,7 +2470,7 @@ export async function render({ rest = [] } = {}) {
     routeTarget = null;
     chosenBooth = null;
     navKey = '';
-    if (navOwnsFollow) { navOwnsFollow = false; stopFollow('길 안내를 끝냈다. 따라가기도 껐다.'); }
+    if (navOwnsFollow) { navOwnsFollow = false; stopFollow('길 안내를 끝냈어요. 따라가기도 껐어요.'); }
     if (mapx.dataset.nav) { delete mapx.dataset.nav; restack(); }
     drawBooths();
     drawMe();
@@ -2516,27 +2516,27 @@ export async function render({ rest = [] } = {}) {
     // 전시장 밖(라스베이거스 밖이거나 전시장 사이)이면 지도에 내 자리를 찍지 못한다. 그 까닭을 띠에 말한다.
     const outside = !est && where?.by === 'gps' && where.inside === false;
     let sub;
-    if (!est && kind === 'nav') sub = gpsNote || (outside ? `전시장 밖이다 · 가장 가까운 전시장까지 약 ${farText(where.meters)}. 전시장에 들어가면 거리 · 분이 나온다` : '가까운 부스 번호를 적는다.');
+    if (!est && kind === 'nav') sub = gpsNote || (outside ? `전시장 밖이에요 · 가장 가까운 전시장까지 약 ${farText(where.meters)}. 전시장에 들어가면 거리 · 분이 나와요` : '가까운 부스 번호를 적어요.');
     else if (!est && target.pin) sub = [wayLine(target.pin.stop.탈것), stopWhere(target.pin), ...stopExtra(target.pin)].filter(Boolean).join(' · ');
     else if (!est) sub = `${target.place ? target.place.ko.replace(/ \(.*\)$/, '') : '장소 모름'} · 부스 ${target.code}`;
-    else if (est.arrived) sub = target.code ? `도착했다 · 부스 ${target.code}를 찾는다` : '도착했다';
+    else if (est.arrived) sub = target.code ? `도착했어요 · 부스 ${target.code}를 찾아요` : '도착했어요';
     else if (!est.sameCampus) sub = `${fmtDistance(est.meters)} · 다른 캠퍼스 · 걸어서 약 ${est.minutes}분 또는 셔틀`;
     else sub = `${fmtDistance(est.meters)} · 걸어서 ${est.minutes}분 · ${est.word}${est.coarse ? ' (대략)' : ' (짐작)'}`;
     // 땅속 루프를 타고 가는 걸음: 걷는 시간만 보면 걸어가라는 말로 읽힌다. 루프가 걸리는 시간은 자료에 없어 적지 않는다. 가는 건물에 들어섰으면 말하지 않는다.
     const loop = target.pin && rideOf(target.pin.stop.탈것) === 'under' && !est?.arrived && !(at && wayNet && target.place && wayNet.floorsOf.get(target.place.k)?.some((id) => wayNet.surfaces.get(id).group === wayNet.surfaces.get(wayNet.groundAt(at))?.group));
-    if (loop && est) sub = `루프를 탄다. 걸으면 ${est.minutes}분 · ${fmtDistance(est.meters)}${est.sameCampus ? ` · ${est.word}` : ''}`;
+    if (loop && est) sub = `루프를 타요. 걸으면 ${est.minutes}분 · ${fmtDistance(est.meters)}${est.sameCampus ? ` · ${est.word}` : ''}`;
     // 길 안내인데 남은 길에 그을 줄이 없다: 곧은 거리나 「도착」을 말하면 아는 길로 읽힌다
     const blind = kind === 'nav' && !!wayNet && !est?.arrived && (!nav.way || noLine(nav.way, nav.gone));
-    if (blind && est) sub = loop ? '루프를 탄다' : ''; // 곧은 거리 · 분 · 방향을 지운다(루프를 탄다는 말은 남긴다). 까닭은 아래 굵은 한 줄(step)이 말한다
-    if (kind === 'next' && stepLost) sub = `길을 모른다. 안내판을 본다${sub ? ` · ${sub}` : ''}`; // 줄이 없는 까닭을 말없이 비워 두지 않는다. 좁은 폰에서 줄 끝이 잘리니 앞에 둔다
+    if (blind && est) sub = loop ? '루프를 타요' : ''; // 곧은 거리 · 분 · 방향을 지운다(루프를 탄다는 말은 남긴다). 까닭은 아래 굵은 한 줄(step)이 말한다
+    if (kind === 'next' && stepLost) sub = `길을 몰라요. 안내판을 봐요${sub ? ` · ${sub}` : ''}`; // 줄이 없는 까닭을 말없이 비워 두지 않는다. 좁은 폰에서 줄 끝이 잘리니 앞에 둔다
     if (target.pin?.stop.때) sub = [target.pin.stop.때, sub].filter(Boolean).join(' · ');
     // 바로 다음에 할 걸음 하나: 「120m 앞에서 왼쪽으로」. 내 자리를 모르면 떠나는 곳부터의 첫 걸음.
     const ahead = kind === 'nav' && !est?.arrived ? (nav.steps || []).find((x) => !['go', 'rough'].includes(x.k) && x.s > nav.gone + 4) : null;
     // 끝이 모르는 사이면 「…m 앞 · 도착」이라고 하지 않는다
-    const step = blind ? '길을 모른다. 안내판을 본다' : !ahead ? '' : ahead.k === 'end' && nav.way.legs.at(-1).kind === 'gap' ? '길을 모른다. 안내판을 본다' : nav.kind === 'me' ? `${fmtDistance(ahead.s - nav.gone)} 앞 · ${ahead.text}` : `${nav.prev ? '앞 곳' : '입구'}에서 약 ${fmtDistance(nav.way.meters)} · ${loop ? '루프를 탄다. 걸으면' : '걸어서'} ${minutesOf(nav.way.meters, nav.way.floors)}분`;
+    const step = blind ? '길을 몰라요. 안내판을 봐요' : !ahead ? '' : ahead.k === 'end' && nav.way.legs.at(-1).kind === 'gap' ? '길을 몰라요. 안내판을 봐요' : nav.kind === 'me' ? `${fmtDistance(ahead.s - nav.gone)} 앞 · ${ahead.text}` : `${nav.prev ? '앞 곳' : '입구'}에서 약 ${fmtDistance(nav.way.meters)} · ${loop ? '루프를 타요. 걸으면' : '걸어서'} ${minutesOf(nav.way.meters, nav.way.floors)}분`;
     const guess = kind === 'nav' && !est?.arrived ? floorGuess() : '';
     // 앞에 받은 자리로 잰 거리다. 이제 따라가지 않는다는 말이 먼저다
-    const lead = est && kind === 'nav' ? { [ASK_GPS]: ASK_GPS, [OFF_GPS]: '위치를 껐다', [NO_GPS]: '위치를 못 쓴다' }[gpsNote] : '';
+    const lead = est && kind === 'nav' ? { [ASK_GPS]: ASK_GPS, [OFF_GPS]: '위치를 껐어요', [NO_GPS]: '위치를 못 써요' }[gpsNote] : '';
     if (lead) sub = `${lead} · ${sub}`;
     const then = kind === 'nav' ? afterNav() : null;
     const key = [kind, target.id, sub, step, guess, then?.id].join('|');
@@ -2558,7 +2558,7 @@ export async function render({ rest = [] } = {}) {
       kind === 'next' ? el('button', { class: 'btn', type: 'button', text: '길 안내', onclick: () => startNavTo(target) }) : null,
       kind === 'nav' && outside ? el('button', { class: 'btn ghost', type: 'button', text: '다시 잡기', onclick: () => findMe() }) : null,
       farRoute ? out(farRoute, far ? '구글맵으로 가기' : '구글맵', 'btn') : null,
-      kind === 'nav' && est?.arrived ? el('button', { class: 'btn', type: 'button', text: '다녀왔다', onclick: () => { if (!beenTo(target)) { saveFail(navActs); return; } afterInterests(); } }) : null,
+      kind === 'nav' && est?.arrived ? el('button', { class: 'btn', type: 'button', text: '다녀왔어요', onclick: () => { if (!beenTo(target)) { saveFail(navActs); return; } afterInterests(); } }) : null,
       then ? el('button', { class: 'btn ghost', type: 'button', text: '다음', 'aria-label': `다음 곳으로: ${then.name}`, onclick: () => startNavTo({ ...targetOf(then), prev: target }) }) : null,
       kind === 'nav' ? el('button', { class: 'btn ghost', type: 'button', text: '끝내기', onclick: endNav }) : null].filter(Boolean));
     navbar.dataset.kind = kind;
@@ -2592,7 +2592,7 @@ export async function render({ rest = [] } = {}) {
     drawBooths();
     sync3d();
     // 점은 가까이 봐야 찍힌다. 멀리 보고 있으면 알려 준다.
-    if (!in3d() && widthOf(view) > BOOTH_BOXES) whereNote.textContent = '부스 칸은 지도를 가까이 봐야 보인다. 홀을 누르거나 홀 바로 가기를 누른다.';
+    if (!in3d() && widthOf(view) > BOOTH_BOXES) whereNote.textContent = '부스 칸은 지도를 가까이 봐야 보여요. 홀을 누르거나 홀 바로 가기를 눌러요.';
   } }));
   paintLegend();
   needTable().then(() => { if (colorMode === 'group' && table) { colorOf = null; paintLegend(); drawBooths(); three?.redraw(); } });
@@ -2709,9 +2709,9 @@ export async function render({ rest = [] } = {}) {
         el('p', { class: 'card-where', text: s.under }),
         el('p', { class: 'card-tags' }, el('span', { class: 'tag', text: rail ? '길은 고가' : '길은 지하' }))),
       s.how ? el('p', { class: 'note', text: s.how }) : null,
-      el('p', { class: 'note', text: rail ? '모노레일은 기둥 위의 길로 다닌다.' : '루프는 땅속 굴로 다니는 차다. 지상역에서 타도 굴로 들어간다.' }),
+      el('p', { class: 'note', text: rail ? '모노레일은 기둥 위의 길로 다녀요.' : '루프는 땅속 굴로 다니는 차요. 지상역에서 타도 굴로 들어가요.' }),
       maps ? el('div', { class: 'actions' }, out(maps, '구글맵 길찾기', 'btn ghost')) : null,
-      el('p', { class: 'note', text: s.src.length ? `높이의 출처 (${Number(mm)}/${Number(dd)}에 읽음)` : '높이의 출처를 찾지 못했다.' }),
+      el('p', { class: 'note', text: s.src.length ? `높이의 출처 (${Number(mm)}/${Number(dd)}에 읽음)` : '높이의 출처를 찾지 못했어요.' }),
       s.src.length ? el('div', { class: 'row-actions' }, s.src.map((u) => out(u, /openstreetmap/.test(u) ? '오픈스트리트맵' : new URL(u).hostname.replace(/^www\./, '')))) : null);
   }
   const flyNear = (x, z) => { if (in3d()) goBox([x - 70, z - 70, x + 70, z + 70]); else flyTo(x, z, 130); };
@@ -2763,7 +2763,7 @@ export async function render({ rest = [] } = {}) {
   const osmDay = () => { const d = (places.sources || []).find((x) => /openstreetmap/.test(x.url))?.edition || ''; const [, m, dd] = d.split('-'); return m ? `${Number(m)}/${Number(dd)}` : '날짜 모름'; };
   // 홀 · 부스 단계에서만 보이는 한 줄: 부스 칸은 대략이다(정식 배치도가 열린 장소만 있으면 안 보인다).
   // 처음 한 번은 위에 긴 글로, 한 번 본 뒤로는 지도 아래 왼쪽 출처 옆에 짧게("부스 자리는 대략") 남는다. 짐작은 늘 짐작이라고 보인다.
-  const ROUGH_LONG = planLate() ? '넣어 둔 배치도를 읽지 못했다 · 지도를 다시 열면 또 읽는다' : '부스 자리는 대략 · 정식 배치도가 열리면 바뀐다';
+  const ROUGH_LONG = planLate() ? '넣어 둔 배치도를 읽지 못했어요 · 지도를 다시 열면 또 읽어요' : '부스 자리는 대략 · 정식 배치도가 열리면 바뀌어요';
   const PLAN_LINE = `정식 배치도 · 받은 날 ${planDay}`;
   let roughSeen = !!plan || (!planLate() && !!load('mapRough.v1', 0));
   const rough = places.places.some((p) => p.boothSpots === 'guess') ? el('p', { class: 'map-rough', text: roughSeen ? '부스 자리는 대략' : ROUGH_LONG }) : null;
@@ -2790,7 +2790,7 @@ export async function render({ rest = [] } = {}) {
   if (dayFocus == null) paintWho(); // 사람을 골라 둔 폰: 처음부터 칩이 선다(날을 골라 왔으면 그 날을 열 때 선다)
   topBar = el('div', { class: 'mapx-top' }, finder.node, chips, panel?.node, daybar, whobar, roughSeen ? null : rough);
   // 처음 한 번만: 숨은 손짓을 알려 준다. 지도를 한 번 만지거나 8초가 지나면 사라지고 다시 뜨지 않는다.
-  const hint = load('mapHint.v1', 0) ? null : el('p', { class: 'map-hint', role: 'status', text: '두 손가락으로 돌린다 · 3D는 기울인다' });
+  const hint = load('mapHint.v1', 0) ? null : el('p', { class: 'map-hint', role: 'status', text: '두 손가락으로 돌려요 · 3D는 기울여요' });
   const hintDone = () => { if (!hint?.isConnected) return; hint.remove(); save('mapHint.v1', 1); };
   if (hint) { setTimeout(hintDone, 8000); frame.addEventListener('pointerdown', () => setTimeout(hintDone, 1200), { once: true }); }
   // 판의 바탕: 머리 줄은 "다음 갈 곳 · 길 안내"(없으면 "지도 보기" 한 줄), 속은 지도 보기 → 내 위치.
@@ -2832,11 +2832,11 @@ export async function render({ rest = [] } = {}) {
       finePointer ? null : zoomRow,
       // 다니는 길의 세 꼴(지하 · 땅 위 · 고가): 지도의 줄과 같은 꼴로 그린 본보기
       el('p', { class: 'note way-key' }, ['under', 'ground', 'high'].map((k) => el('span', { class: 'swatch', 'data-way': k }, waySample(svg, k, T), `${WAYS[k].ko} (${WAYS[k].who})`))),
-      el('p', { class: 'note' }, tie(plan ? `부스 · 벽 · 화장실 자리: 이 폰에 넣은 정식 배치도 · 받은 날 ${planDay} (${plan.credit}). 붉은 테두리는 명함 넣는 부스.` : `부스 자리는 짐작이다 (${places.edition}판, 정식 배치도 전). 붉은 테두리는 명함 넣는 부스.`)),
+      el('p', { class: 'note' }, tie(plan ? `부스 · 벽 · 화장실 자리: 이 폰에 넣은 정식 배치도 · 받은 날 ${planDay} (${plan.credit}). 붉은 테두리는 명함 넣는 부스.` : `부스 자리는 짐작이에요 (${places.edition}판, 정식 배치도 전). 붉은 테두리는 명함 넣는 부스.`)),
       el('p', { class: 'note', text: `건물 · 길 모양: © OpenStreetMap 기여자 (ODbL, ${osmDay()} 받음). 홀 이름 · 번호는 CES 공식 지도를 우리 말로.` }),
       ind.rooms?.length && !plan ? el('p', { class: 'note indoor-key' },
         el('span', { class: 'swatch' }, keyIcon('steps'), '에스컬레이터'), el('span', { class: 'swatch' }, keyIcon('lift'), '승강기'), el('span', { class: 'swatch' }, keyIcon('door'), '출입구'),
-        el('span', {}, tie(` · 회의실 방과 이 표시의 자리는 대략이다 (CES 공식 지도 ${ind.edition}판에서 읽음. 퐁텐블로 · 윈 · 앙코르는 호텔 배치도와 오픈스트리트맵).`))) : null),
+        el('span', {}, tie(` · 회의실 방과 이 표시의 자리는 대략이에요 (CES 공식 지도 ${ind.edition}판에서 읽음. 퐁텐블로 · 윈 · 앙코르는 호텔 배치도와 오픈스트리트맵).`))) : null),
     mePanel]);
   page.append(mapx);
   // 지도 칸은 밀리지 않는다: 판 속(아직 안 보이는 곳)의 단추에 초점이 가도 브라우저가 지도 칸을 굴려 올리지 못하게 한다(overflow: clip을 모르는 브라우저를 위해).

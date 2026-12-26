@@ -6,9 +6,9 @@
 // env: { hasDetector, hasCamera, secure } → { ok, why }
 export function cameraSupport(env) {
   // 그림을 읽을 길(BarcodeDetector도 캔버스도)이 없다. 화면에는 쉬운 말로 알리고 폰의 기본 카메라를 쓰게 한다(views/people.js).
-  if (!env.hasDetector) return { ok: false, kind: 'no-reader', why: '이 폰은 여기서 QR을 못 읽는다.' };
-  if (!env.secure) return { ok: false, why: '카메라는 https 주소에서만 켜진다. 이 주소에서는 켤 수 없다.' };
-  if (!env.hasCamera) return { ok: false, why: '이 브라우저에서는 카메라를 켤 수 없다.' };
+  if (!env.hasDetector) return { ok: false, kind: 'no-reader', why: '이 폰은 여기서 QR을 못 읽어요.' };
+  if (!env.secure) return { ok: false, why: '카메라는 https 주소에서만 켜져요. 이 주소에서는 켤 수 없어요.' };
+  if (!env.hasCamera) return { ok: false, why: '이 브라우저에서는 카메라를 켤 수 없어요.' };
   return { ok: true, why: '' };
 }
 
@@ -22,10 +22,10 @@ export const envOf = (w = globalThis) => ({
 // 카메라를 켜다 난 오류를 쉬운 말로.
 export function explainCameraError(err) {
   const name = err?.name || '';
-  if (name === 'NotAllowedError' || name === 'SecurityError') return '카메라 권한을 거부했다. 브라우저 주소창 옆의 설정에서 카메라를 허용하면 다시 켤 수 있다.';
-  if (name === 'NotFoundError' || name === 'OverconstrainedError') return '이 폰에서 쓸 수 있는 카메라를 찾지 못했다.';
-  if (name === 'NotReadableError' || name === 'AbortError') return '카메라를 다른 앱이 쓰고 있다. 그 앱을 닫고 다시 누른다.';
-  return '카메라를 켜지 못했다.';
+  if (name === 'NotAllowedError' || name === 'SecurityError') return '카메라 권한을 거부했어요. 브라우저 주소창 옆의 설정에서 카메라를 허용하면 다시 켤 수 있어요.';
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return '이 폰에서 쓸 수 있는 카메라를 찾지 못했어요.';
+  if (name === 'NotReadableError' || name === 'AbortError') return '카메라를 다른 앱이 쓰고 있어요. 그 앱을 닫고 다시 눌러요.';
+  return '카메라를 켜지 못했어요.';
 }
 
 // jsQR(UMD 한 파일)을 한 번만 불러온다. 불러오면 self.jsQR이 생긴다.
@@ -92,7 +92,7 @@ export async function startScan(video, onText, w = globalThis) {
     return { ok: false, why: explainCameraError(err) };
   }
   const read = await reading;
-  if (!read) { for (const track of stream.getTracks?.() || []) track.stop(); return { ok: false, why: 'QR을 읽는 길을 불러오지 못했다. 앱을 다시 열고 누른다.' }; }
+  if (!read) { for (const track of stream.getTracks?.() || []) track.stop(); return { ok: false, why: 'QR을 읽는 길을 불러오지 못했어요. 앱을 다시 열고 눌러요.' }; }
   let alive = true;
   let timer = 0;
   const stop = () => {

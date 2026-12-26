@@ -98,10 +98,10 @@ async function checkAlertsNow() {
     const where = e.place ? ` · ${e.place}` : '';
     if (await notify(`${e.inMin}분 뒤 시작: ${e.name}`, `${e.from} ~ ${e.to} (라스베이거스 시각)${where}`, `ces-soon-${e.id}`, '#/days')) {
       sent[`soon:${e.id}`] = today;
-      if (!save('alerts.v1', sent)) { alerts.fallback = true; alerts.error = '알림은 보냈지만 되풀이 방지 기록을 이 폰에 저장하지 못했다.'; }
+      if (!save('alerts.v1', sent)) { alerts.fallback = true; alerts.error = '알림은 보냈지만 되풀이 방지 기록을 이 폰에 저장하지 못했어요.'; }
     } else if (alerts.state === 'granted') {
       alerts.fallback = true;
-      alerts.error = '알림을 띄우지 못해 화면의 띠로 알린다.';
+      alerts.error = '알림을 띄우지 못해 화면의 띠로 알려요.';
     }
   }
   if (Object.keys(marks).length) {
@@ -111,36 +111,36 @@ async function checkAlertsNow() {
       alerts.needs = cardsNeeded(getInterests(), marks, today, dayOfDate, (id) => byId.get(id)?.[7]).map((n) => ({ ...n, name: byId.get(n.id)?.[1] || '회사' }));
       alerts.near = nearMarks(getWhereNow(), marks); // 떠났거나 오래된 번호 자리로는 가깝다고 하지 않는다
       const noPaper = getPaper()?.has === false;
-      const tail = noPaper ? ' 종이 명함이 없으면 앱의 QR 명함을 보여 준다.' : '';
+      const tail = noPaper ? ' 종이 명함이 없으면 앱의 QR 명함을 보여 줘요.' : '';
       if (alerts.needs.length && fresh(sent, 'morning', today)) {
         const names = alerts.needs.slice(0, 3).map((n) => n.name).join(' · ') + (alerts.needs.length > 3 ? ' …' : '');
-        if (await notify(`오늘 명함 ${alerts.needs.length}장 필요`, `오늘 갈 곳에 명함 넣는 이벤트 부스가 있다: ${names}.${tail}`, 'ces-cards-today', noPaper ? '#/card' : '#/plan')) {
+        if (await notify(`오늘 명함 ${alerts.needs.length}장 필요`, `오늘 갈 곳에 명함 넣는 이벤트 부스가 있어요: ${names}.${tail}`, 'ces-cards-today', noPaper ? '#/card' : '#/plan')) {
           sent.morning = today;
           if (!save('alerts.v1', sent)) {
             alerts.fallback = true;
-            alerts.error = '알림은 보냈지만 되풀이 방지 기록을 이 폰에 저장하지 못했다.';
+            alerts.error = '알림은 보냈지만 되풀이 방지 기록을 이 폰에 저장하지 못했어요.';
           }
         } else if (alerts.state === 'granted') {
           alerts.fallback = true;
-          alerts.error = '알림을 띄우지 못해 화면의 띠로 알린다.';
+          alerts.error = '알림을 띄우지 못해 화면의 띠로 알려요.';
         }
       }
       for (const key of alerts.near) {
         if (!fresh(sent, `near:${key}`, today)) continue;
-        if (await notify('명함 넣는 이벤트 부스', `가까이에 있다: 부스 ${key.slice(key.indexOf('|') + 1)} (사람이 표시한 것, 자리는 짐작).${tail}`, `ces-near-${key}`, noPaper ? '#/card' : '#/map')) {
+        if (await notify('명함 넣는 이벤트 부스', `가까이에 있어요: 부스 ${key.slice(key.indexOf('|') + 1)} (사람이 표시한 것, 자리는 짐작).${tail}`, `ces-near-${key}`, noPaper ? '#/card' : '#/map')) {
           sent[`near:${key}`] = today;
           if (!save('alerts.v1', sent)) {
             alerts.fallback = true;
-            alerts.error = '알림은 보냈지만 되풀이 방지 기록을 이 폰에 저장하지 못했다.';
+            alerts.error = '알림은 보냈지만 되풀이 방지 기록을 이 폰에 저장하지 못했어요.';
           }
         } else if (alerts.state === 'granted') {
           alerts.fallback = true;
-          alerts.error = '알림을 띄우지 못해 화면의 띠로 알린다.';
+          alerts.error = '알림을 띄우지 못해 화면의 띠로 알려요.';
         }
       }
     } catch {
       alerts.fallback = true;
-      alerts.error = '이벤트 알림 자료를 읽지 못했다. 연결이나 받은 자료를 확인한다.';
+      alerts.error = '이벤트 알림 자료를 읽지 못했어요. 연결이나 받은 자료를 확인해요.';
     }
   }
   changed();

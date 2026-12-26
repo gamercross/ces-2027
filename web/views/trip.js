@@ -17,7 +17,7 @@ import { forWho, whoText } from '../stops.js';
 import { firstDay, nowNext, tripDays } from '../timeline.js';
 import { prepRow, tie } from './prep-rows.js';
 
-const BLOCKED = '이 폰에 저장하지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다.';
+const BLOCKED = '이 폰에 저장하지 못했어요. 사생활 보호 창이면 보통 창으로 다시 열어 주세요.';
 const minuteNow = () => fairNow().min;
 
 export async function render() {
@@ -72,10 +72,10 @@ export async function render() {
   function paintDay() {
     said = signature();
     const d = days.find((x) => x.날 === day);
-    chips.replaceChildren(...days.map((x) => el('button', { class: 'seg', type: 'button', 'data-day': x.날, 'aria-pressed': x.날 === day ? 'true' : 'false', 'aria-label': `${dayLabel(x.날)}${x.날 === today ? ' 오늘' : ''}${x.rows.length + x.order.length ? ` ${x.rows.length + x.order.length}줄` : x.title ? '' : ' 비었다'}`, text: chipText(x.날), onclick: () => { day = x.날; picked = true; paintDay(); chips.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true }); } })));
+    chips.replaceChildren(...days.map((x) => el('button', { class: 'seg', type: 'button', 'data-day': x.날, 'aria-pressed': x.날 === day ? 'true' : 'false', 'aria-label': `${dayLabel(x.날)}${x.날 === today ? ' 오늘' : ''}${x.rows.length + x.order.length ? ` ${x.rows.length + x.order.length}줄` : x.title ? '' : ' 비었어요'}`, text: chipText(x.날), onclick: () => { day = x.날; picked = true; paintDay(); chips.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true }); } })));
     showChip();
     dayBox.dataset.day = day;
-    if (!d) { dayBox.replaceChildren(el('p', { class: 'note', text: '일정을 읽지 못했다.' })); return; }
+    if (!d) { dayBox.replaceChildren(el('p', { class: 'note', text: '일정을 읽지 못했어요.' })); return; }
     const { now, next } = marksNow(d);
     const goal = d.order.find((r) => !seen[r.id] && !skip[r.id] && forWho(r, who)) || null; // 때가 없는 차례(앱에 든 것, R93): 다녀오지 않은 첫 곳이 다음이다
     const key = info ? dayKeyOf(info, d.날) : null;
@@ -90,7 +90,7 @@ export async function render() {
         official ? el('p', { class: 'trip-official' }, el('span', { class: 'tag mint', text: '공식' }), el('span', {}, tie(official))) : null),
       chosen && route.some((r) => r.누구?.length) ? el('p', { class: 'note trip-who' }, tie(`고른 사람: ${chosen.이름} · ${route.filter((r) => forWho(r, who)).length}곳 (모두 ${route.length}곳)`)) : null,
       now || next ? el('div', { class: 'trip-now', role: 'status' }, now ? bit('지금', now) : null, next ? bit('다음', next) : null) : null,
-      d.rows.length ? el('ol', { class: 'trip-rows' }, d.rows.map((r) => rowNode(r, d, r === now ? '지금' : r === next ? '다음' : ''))) : d.title || d.order.length ? null : el('p', { class: 'note trip-empty', text: '이 날은 넣은 일정이 없다.' }),
+      d.rows.length ? el('ol', { class: 'trip-rows' }, d.rows.map((r) => rowNode(r, d, r === now ? '지금' : r === next ? '다음' : ''))) : d.title || d.order.length ? null : el('p', { class: 'note trip-empty', text: '이 날은 넣은 일정이 없어요.' }),
       d.order.length ? el('h4', { class: 'trip-order-h', text: `볼 곳 ${d.order.length}곳 · 차례대로` }) : null,
       d.order.length ? el('ol', { class: 'trip-rows trip-order' }, d.order.map((r) => rowNode(r, d, r === goal ? '다음 갈 곳' : ''))) : null,
       d.notes.length ? el('details', { class: 'more trip-notes' }, el('summary', { text: `적어 둔 일정 ${d.notes.length}줄` }), el('ol', { class: 'trip-rows' }, d.notes.map((r) => rowNode(r, d, '')))) : null,
@@ -111,9 +111,9 @@ export async function render() {
     const file = fileInput.files?.[0];
     fileInput.value = '';
     if (!file) return;
-    if (file.size > MAX_PREP_BYTES) { fileFail('파일 크기가 100KB를 넘는다. 100KB 안으로 줄여 넣는다.'); return; }
+    if (file.size > MAX_PREP_BYTES) { fileFail('파일 크기가 100KB를 넘어요. 100KB 안으로 줄여 넣어요.'); return; }
     let raw = '';
-    try { raw = await file.text(); } catch { fileFail('파일을 읽지 못했다. 다시 골라 본다.'); return; }
+    try { raw = await file.text(); } catch { fileFail('파일을 읽지 못했어요. 다시 골라 봐요.'); return; }
     const res = parsePrepList(raw, file.size);
     if (!res.ok) { fileFail(res.error); return; }
     if (!savePrepImport(res)) { fileFail(BLOCKED); return; }
@@ -126,7 +126,7 @@ export async function render() {
     dayBox,
     loose.length ? el('details', { class: 'more trip-notes' }, el('summary', { text: `날짜를 적지 않은 일정 ${loose.length}줄` }), el('ol', { class: 'trip-rows' }, loose.map((r) => rowNode(r, {}, '')))) : null,
     el('div', { class: 'prep-hint trip-import' },
-      filled ? null : el('p', { class: 'note', text: '내 일정과 동선은 파일로 한 번 넣으면 여기 날마다 선다. 이 폰에만 남는다.' }),
+      filled ? null : el('p', { class: 'note', text: '내 일정과 동선은 파일로 한 번 넣으면 여기에 날짜별로 보여요. 이 폰에만 남아요.' }),
       fileBtn, fileInput, fileError));
 
   // ---- 챙길 것

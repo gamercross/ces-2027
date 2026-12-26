@@ -100,30 +100,30 @@ export function rowDay(row) {
 // 접는 갈래 하나(일정 · 말하기 · 참관 · 정해진것)를 살핀다. 접는 묶음 = { id, 제목, 날?, 한줄?, 줄: [{ 때?, 글, 더? }] }.
 function parseFolds(key, list, budget) {
   if (list == null) return { ok: true, folds: [] };
-  if (!Array.isArray(list)) return { ok: false, error: `"${key}"는 배열([...])이어야 한다.` };
-  if (list.length > MAX_FOLDS) return { ok: false, error: `"${key}"의 묶음이 ${MAX_FOLDS}개를 넘는다.` };
+  if (!Array.isArray(list)) return { ok: false, error: `"${key}"는 배열([...])이어야 해요.` };
+  if (list.length > MAX_FOLDS) return { ok: false, error: `"${key}"의 묶음이 ${MAX_FOLDS}개를 넘어요.` };
   const seen = new Set();
   const folds = [];
   for (let i = 0; i < list.length; i += 1) {
     const f = list[i];
-    if (!f || typeof f !== 'object' || Array.isArray(f)) return { ok: false, error: `"${key}" ${i + 1}번째 묶음의 꼴이 맞지 않는다.` };
-    if (typeof f.id !== 'string' || !f.id.trim()) return { ok: false, error: `"${key}" ${i + 1}번째 묶음에 "id"가 없다.` };
+    if (!f || typeof f !== 'object' || Array.isArray(f)) return { ok: false, error: `"${key}" ${i + 1}번째 묶음의 꼴이 맞지 않아요.` };
+    if (typeof f.id !== 'string' || !f.id.trim()) return { ok: false, error: `"${key}" ${i + 1}번째 묶음에 "id"가 없어요.` };
     const id = f.id.trim();
-    if (seen.has(id)) return { ok: false, error: `"${key}"의 묶음 id "${id}"가 두 번 들어 있다.` };
+    if (seen.has(id)) return { ok: false, error: `"${key}"의 묶음 id "${id}"가 두 번 들어 있어요.` };
     seen.add(id);
-    if (typeof f.제목 !== 'string' || !f.제목.trim()) return { ok: false, error: `"${key}"의 "${id}" 묶음에 "제목"이 없다.` };
-    if (f.날 != null && !validDay(f.날)) return { ok: false, error: `"${key}"의 "${id}" 묶음의 "날"은 2027-01-05 꼴이어야 한다.` };
-    if (f.한줄 != null && typeof f.한줄 !== 'string') return { ok: false, error: `"${key}"의 "${id}" 묶음의 "한줄"은 글자여야 한다.` };
-    if (f.줄 != null && !Array.isArray(f.줄)) return { ok: false, error: `"${key}"의 "${id}" 묶음의 "줄"은 배열이어야 한다.` };
+    if (typeof f.제목 !== 'string' || !f.제목.trim()) return { ok: false, error: `"${key}"의 "${id}" 묶음에 "제목"이 없어요.` };
+    if (f.날 != null && !validDay(f.날)) return { ok: false, error: `"${key}"의 "${id}" 묶음의 "날"은 2027-01-05 꼴이어야 해요.` };
+    if (f.한줄 != null && typeof f.한줄 !== 'string') return { ok: false, error: `"${key}"의 "${id}" 묶음의 "한줄"은 글자여야 해요.` };
+    if (f.줄 != null && !Array.isArray(f.줄)) return { ok: false, error: `"${key}"의 "${id}" 묶음의 "줄"은 배열이어야 해요.` };
     const rows = [];
     for (let r = 0; r < (f.줄 || []).length; r += 1) {
       const row = f.줄[r];
-      if (!row || typeof row !== 'object' || Array.isArray(row)) return { ok: false, error: `"${key}"의 "${id}" 묶음 ${r + 1}번째 줄의 꼴이 맞지 않는다.` };
-      if (typeof row.글 !== 'string' || !row.글.trim()) return { ok: false, error: `"${key}"의 "${id}" 묶음 ${r + 1}번째 줄에 "글"이 없다.` };
-      if (row.때 != null && typeof row.때 !== 'string') return { ok: false, error: `"${key}"의 "${id}" 묶음 ${r + 1}번째 줄의 "때"는 글자여야 한다.` };
-      if (row.더 != null && typeof row.더 !== 'string') return { ok: false, error: `"${key}"의 "${id}" 묶음 ${r + 1}번째 줄의 "더"는 글자여야 한다.` };
+      if (!row || typeof row !== 'object' || Array.isArray(row)) return { ok: false, error: `"${key}"의 "${id}" 묶음 ${r + 1}번째 줄의 꼴이 맞지 않아요.` };
+      if (typeof row.글 !== 'string' || !row.글.trim()) return { ok: false, error: `"${key}"의 "${id}" 묶음 ${r + 1}번째 줄에 "글"이 없어요.` };
+      if (row.때 != null && typeof row.때 !== 'string') return { ok: false, error: `"${key}"의 "${id}" 묶음 ${r + 1}번째 줄의 "때"는 글자여야 해요.` };
+      if (row.더 != null && typeof row.더 !== 'string') return { ok: false, error: `"${key}"의 "${id}" 묶음 ${r + 1}번째 줄의 "더"는 글자여야 해요.` };
       budget.rows += 1;
-      if (budget.rows > MAX_FOLD_ROWS) return { ok: false, error: `일정 · 말하기 · 참관 · 정해진것의 줄이 모두 ${MAX_FOLD_ROWS}개를 넘는다.` };
+      if (budget.rows > MAX_FOLD_ROWS) return { ok: false, error: `일정 · 말하기 · 참관 · 정해진것의 줄이 모두 ${MAX_FOLD_ROWS}개를 넘어요.` };
       const clean = { 글: row.글.trim() };
       if (typeof row.때 === 'string' && row.때.trim()) clean.때 = row.때.trim();
       if (typeof row.더 === 'string' && row.더.trim()) clean.더 = row.더.trim();
@@ -141,16 +141,16 @@ function parseFolds(key, list, budget) {
 export function parsePrepList(raw, byteLength) {
   const text = typeof raw === 'string' ? raw : String(raw ?? '');
   const bytes = typeof byteLength === 'number' ? byteLength : new TextEncoder().encode(text).length;
-  if (bytes > MAX_PREP_BYTES) return { ok: false, error: '파일 크기가 100KB를 넘는다. 100KB 안으로 줄여 넣는다.' };
-  if (!text.trim()) return { ok: false, error: '붙여 넣은 글이 없다. JSON 목록을 붙여 넣거나 파일을 고른다.' };
+  if (bytes > MAX_PREP_BYTES) return { ok: false, error: '파일 크기가 100KB를 넘어요. 100KB 안으로 줄여 넣어요.' };
+  if (!text.trim()) return { ok: false, error: '붙여 넣은 글이 없어요. JSON 목록을 붙여 넣거나 파일을 골라요.' };
   let doc;
-  try { doc = JSON.parse(text); } catch { return { ok: false, error: 'JSON 꼴이 아니다. 중괄호와 따옴표를 다시 본다.' }; }
-  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return { ok: false, error: '목록은 JSON 객체({...})여야 한다.' };
+  try { doc = JSON.parse(text); } catch { return { ok: false, error: 'JSON 꼴이 아니에요. 중괄호와 따옴표를 다시 봐요.' }; }
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return { ok: false, error: '목록은 JSON 객체({...})여야 해요.' };
   if ('이름' in doc && doc.이름 != null && (typeof doc.이름 !== 'string' || !doc.이름.trim())) {
-    return { ok: false, error: '목록의 "이름"이 비어 있거나 글자가 아니다.' };
+    return { ok: false, error: '목록의 "이름"이 비어 있거나 글자가 아니에요.' };
   }
   if ('판' in doc && doc.판 != null && typeof doc.판 !== 'string') {
-    return { ok: false, error: '"판" 칸은 글자여야 한다.' };
+    return { ok: false, error: '"판" 칸은 글자여야 해요.' };
   }
   // 「동선」(R85)은 따로 돌려준다. 동선만 든 파일(묶음 없음)이면 doc이 null이다: 넣어도 지금 목록을 바꾸지 않는다.
   // 「사람」(R92)은 동선과 한 몸이다: 동선을 넣을 때 같이 바뀌고, 동선이 없는 파일의 「사람」은 읽지 않는다.
@@ -168,7 +168,7 @@ export function parsePrepList(raw, byteLength) {
   if (stops && doc.묶음 == null && !keepList) return { ok: true, doc: null, count: 0, stops, people };
   if (keepList) doc = { ...doc, 묶음: DEFAULT_PREP.묶음 };
   if (!Array.isArray(doc.묶음) || doc.묶음.length === 0) {
-    return { ok: false, error: '"묶음"이 없다. 한 묶음 이상 들어 있어야 한다.' };
+    return { ok: false, error: '"묶음"이 없어요. 한 묶음 이상 들어 있어야 해요.' };
   }
   const name = typeof doc.이름 === 'string' && doc.이름.trim() ? doc.이름.trim() : DEFAULT_PREP.이름;
   const edition = typeof doc.판 === 'string' ? doc.판.trim() : '';
@@ -178,28 +178,28 @@ export function parsePrepList(raw, byteLength) {
   let count = 0;
   for (let gi = 0; gi < doc.묶음.length; gi += 1) {
     const g = doc.묶음[gi];
-    if (!g || typeof g !== 'object' || Array.isArray(g)) return { ok: false, error: `${gi + 1}번째 묶음의 꼴이 맞지 않는다.` };
-    if (typeof g.id !== 'string' || !g.id.trim()) return { ok: false, error: `${gi + 1}번째 묶음에 "id"가 없다.` };
-    if (typeof g.제목 !== 'string' || !g.제목.trim()) return { ok: false, error: `${gi + 1}번째 묶음에 "제목"이 없다.` };
+    if (!g || typeof g !== 'object' || Array.isArray(g)) return { ok: false, error: `${gi + 1}번째 묶음의 꼴이 맞지 않아요.` };
+    if (typeof g.id !== 'string' || !g.id.trim()) return { ok: false, error: `${gi + 1}번째 묶음에 "id"가 없어요.` };
+    if (typeof g.제목 !== 'string' || !g.제목.trim()) return { ok: false, error: `${gi + 1}번째 묶음에 "제목"이 없어요.` };
     const gid = g.id.trim();
     const gtitle = g.제목.trim();
-    if (seenGroups.has(gid)) return { ok: false, error: `묶음 id "${gid}"가 두 번 들어 있다.` };
+    if (seenGroups.has(gid)) return { ok: false, error: `묶음 id "${gid}"가 두 번 들어 있어요.` };
     seenGroups.add(gid);
-    if (!Array.isArray(g.줄)) return { ok: false, error: `"${gtitle}" 묶음에 "줄" 배열이 없다.` };
+    if (!Array.isArray(g.줄)) return { ok: false, error: `"${gtitle}" 묶음에 "줄" 배열이 없어요.` };
     const rows = [];
     for (let ri = 0; ri < g.줄.length; ri += 1) {
       const r = g.줄[ri];
-      if (!r || typeof r !== 'object' || Array.isArray(r)) return { ok: false, error: `"${gtitle}" 묶음 ${ri + 1}번째 줄의 꼴이 맞지 않는다.` };
-      if (typeof r.id !== 'string' || !r.id.trim()) return { ok: false, error: `"${gtitle}" 묶음 ${ri + 1}번째 줄에 "id"가 없다.` };
+      if (!r || typeof r !== 'object' || Array.isArray(r)) return { ok: false, error: `"${gtitle}" 묶음 ${ri + 1}번째 줄의 꼴이 맞지 않아요.` };
+      if (typeof r.id !== 'string' || !r.id.trim()) return { ok: false, error: `"${gtitle}" 묶음 ${ri + 1}번째 줄에 "id"가 없어요.` };
       const rid = r.id.trim();
-      if (seenRows.has(rid)) return { ok: false, error: `줄 id "${rid}"가 두 번 들어 있다.` };
+      if (seenRows.has(rid)) return { ok: false, error: `줄 id "${rid}"가 두 번 들어 있어요.` };
       seenRows.add(rid);
-      if (typeof r.글 !== 'string' || !r.글.trim()) return { ok: false, error: `"${gtitle}" 묶음 "${rid}" 줄에 "글"이 없다.` };
-      if (r.더 != null && typeof r.더 !== 'string') return { ok: false, error: `"${rid}" 줄의 "더"는 글자여야 한다.` };
-      if (r.언제 != null && typeof r.언제 !== 'string') return { ok: false, error: `"${rid}" 줄의 "언제"는 글자여야 한다.` };
-      if (r.날 != null && !validDay(r.날)) return { ok: false, error: `"${rid}" 줄의 "날"은 2027-01-05 꼴이어야 한다.` };
+      if (typeof r.글 !== 'string' || !r.글.trim()) return { ok: false, error: `"${gtitle}" 묶음 "${rid}" 줄에 "글"이 없어요.` };
+      if (r.더 != null && typeof r.더 !== 'string') return { ok: false, error: `"${rid}" 줄의 "더"는 글자여야 해요.` };
+      if (r.언제 != null && typeof r.언제 !== 'string') return { ok: false, error: `"${rid}" 줄의 "언제"는 글자여야 해요.` };
+      if (r.날 != null && !validDay(r.날)) return { ok: false, error: `"${rid}" 줄의 "날"은 2027-01-05 꼴이어야 해요.` };
       count += 1;
-      if (count > MAX_PREP_ROWS) return { ok: false, error: `줄이 ${MAX_PREP_ROWS}개를 넘는다. ${MAX_PREP_ROWS}개까지만 넣을 수 있다.` };
+      if (count > MAX_PREP_ROWS) return { ok: false, error: `줄이 ${MAX_PREP_ROWS}개를 넘어요. ${MAX_PREP_ROWS}개까지만 넣을 수 있어요.` };
       const clean = { id: rid, 글: r.글.trim() };
       if (typeof r.더 === 'string') clean.더 = r.더.trim();
       if (typeof r.언제 === 'string' && r.언제.trim()) clean.언제 = r.언제.trim();
@@ -208,17 +208,17 @@ export function parsePrepList(raw, byteLength) {
     }
     groups.push({ id: gid, 제목: gtitle, 줄: rows });
   }
-  if (count === 0) return { ok: false, error: '챙길 줄이 하나도 없다.' };
+  if (count === 0) return { ok: false, error: '챙길 줄이 하나도 없어요.' };
   const out = { 이름: name, 묶음: groups };
   if (edition) out.판 = edition;
   // 떠나는 날 · 돌아오는 날(남은 날을 센다)과 그 아래 한 줄.
   for (const k of ['떠나는_날', '돌아오는_날']) {
     if (doc[k] == null) continue;
-    if (!validDay(doc[k])) return { ok: false, error: `"${k}"은 2027-01-05 꼴이어야 한다.` };
+    if (!validDay(doc[k])) return { ok: false, error: `"${k}"은 2027-01-05 꼴이어야 해요.` };
     out[k] = doc[k];
   }
   if (doc.떠나는_글 != null) {
-    if (typeof doc.떠나는_글 !== 'string') return { ok: false, error: '"떠나는_글"은 글자여야 한다.' };
+    if (typeof doc.떠나는_글 !== 'string') return { ok: false, error: '"떠나는_글"은 글자여야 해요.' };
     if (doc.떠나는_글.trim()) out.떠나는_글 = doc.떠나는_글.trim();
   }
   // 접는 갈래 넷. 없으면 넣지 않는다(그 갈래는 기본 꼴로 보인다).

@@ -80,12 +80,12 @@ await run({ title: 'planfile', timeout: 15000 }, async (t) => {
   check(/타는 곳은 지하/.test(ride) && /\d+\/\d+/.test(ride), '역의 카드: 「타는 곳은 지하」와 출처 · 읽은 날이 보인다');
 
   // 2. 넣기
-  const bads = [[JSON.stringify(doc).slice(0, 5000), /끝까지 오지 않았다/], [{ ...doc, v: 9 }, /모르는 판/], [{ ...doc, floors: [{ ...doc.floors[0], booths: [['1', '가', ['x', 1]]] }] }, /부스의 꼴/], [{ ...doc, got: '12/20' }, /받은 날/], [{ ...doc, links: [['esc', 'T1', 0, 0, 'T99', 0, 0]] }, /층 잇기/]];
+  const bads = [[JSON.stringify(doc).slice(0, 5000), /끝까지 오지 않았어요/], [{ ...doc, v: 9 }, /모르는 판/], [{ ...doc, floors: [{ ...doc.floors[0], booths: [['1', '가', ['x', 1]]] }] }, /부스의 꼴/], [{ ...doc, got: '12/20' }, /받은 날/], [{ ...doc, links: [['esc', 'T1', 0, 0, 'T99', 0, 0]] }, /층 잇기/]];
   const words = [];
   for (const [bad] of bads) words.push(await put(page, bad));
-  check(bads.every(([, re], i) => re.test(words[i])) && JSON.stringify(await keep(page)) === JSON.stringify(before) && !/들어 있다/.test(words.join()), `틀린 배치도 ${bads.length}가지는 까닭 한 줄로 거절하고 아무것도 바꾸지 않는다`);
+  check(bads.every(([, re], i) => re.test(words[i])) && JSON.stringify(await keep(page)) === JSON.stringify(before) && !/들어 있어요/.test(words.join()), `틀린 배치도 ${bads.length}가지는 까닭 한 줄로 거절하고 아무것도 바꾸지 않는다`);
   const ok1 = await put(page, doc), ok2 = await put(page, doc);
-  check(/정식 배치도를 넣었다/.test(ok1) && /층 4개/.test(ok1) && ok1 === ok2 && JSON.stringify(await keep(page)) === JSON.stringify(before), '넣기 · 다시 넣기: 들어간 것을 말하고, 목록 · 체크 · 동선 · 기록은 그대로다');
+  check(/정식 배치도를 넣었어요/.test(ok1) && /층 4개/.test(ok1) && ok1 === ok2 && JSON.stringify(await keep(page)) === JSON.stringify(before), '넣기 · 다시 넣기: 들어간 것을 말하고, 목록 · 체크 · 동선 · 기록은 그대로다');
 
   // 3. 부스 칸
   await cold(page, '#/map');
@@ -125,7 +125,7 @@ await run({ title: 'planfile', timeout: 15000 }, async (t) => {
   await page.evaluate(() => document.querySelectorAll('.stops-part .stop-row')[4].click());
   await page.waitForTimeout(600);
   const gone = await page.evaluate(() => document.querySelector('.card')?.textContent || '');
-  check(/배치도에 없는 번호 · 자리는 모름/.test(gone), '배치도에 없는 번호의 카드는 자리를 모른다고 말한다');
+  check(/배치도에 없는 번호 · 자리는 모름/.test(gone), '배치도에 없는 번호의 카드는 자리를 몰라요고 말한다');
   // 모름
   await go(page, '노스');
   now = await look(page);
@@ -158,7 +158,7 @@ await run({ title: 'planfile', timeout: 15000 }, async (t) => {
   await cold(page, '#/prep/list');
   await page.locator('.prep-plan-drop').click();
   await page.waitForTimeout(300);
-  check(/배치도를 뺐다/.test(await said(page)) && JSON.stringify(await keep(page)) === JSON.stringify(before), '배치도 빼기: 목록 · 체크 · 동선 · 기록은 그대로다');
+  check(/배치도를 뺐어요/.test(await said(page)) && JSON.stringify(await keep(page)) === JSON.stringify(before), '배치도 빼기: 목록 · 체크 · 동선 · 기록은 그대로다');
   await cold(page, '#/map');
   await ready(page);
   await go(page, '웨스트');

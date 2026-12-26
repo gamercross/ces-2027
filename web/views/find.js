@@ -44,12 +44,12 @@ async function todayNext(date) {
 
 function nextBox(n) {
   const done = n.kind === 'done';
-  const order = n.kind === 'pick' ? '이 날로 고른 회사' : `${getMyStops().length ? '넣은 차례' : '앱에 든 차례'} ${n.total}곳${done ? '을 다 돌았다' : ` 가운데 ${n.no}번`}`;
+  const order = n.kind === 'pick' ? '이 날로 고른 회사' : `${getMyStops().length ? '넣은 차례' : '앱에 든 차례'} ${n.total}곳${done ? '을 다 돌았어요' : ` 가운데 ${n.no}번`}`;
   // 누른 때만 움직인다. 목록이 아직 안 왔으면 그 자리의 「불러오는 중」으로 간다.
   const toList = () => { const h = box.parentElement.querySelector('h1') || box.nextElementSibling; h.tabIndex = -1; h.scrollIntoView({ block: 'start' }); h.focus({ preventScroll: true }); };
   const box = el('section', { class: 'panel nextup', 'data-next': n.id || n.kind, 'aria-labelledby': 'nextup-h' },
-    el('h2', { id: 'nextup-h', text: done ? '오늘 갈 곳을 다 돌았다' : '다음 갈 곳' }),
-    el('p', { class: 'note' }, tie(`라스베이거스 ${n.ko.replace(' ', '\u00a0')} · 전시 날에만 맨 위에 보인다`)),
+    el('h2', { id: 'nextup-h', text: done ? '오늘 갈 곳을 다 돌았어요' : '다음 갈 곳' }),
+    el('p', { class: 'note' }, tie(`라스베이거스 ${n.ko.replace(' ', '\u00a0')} · 전시 날에만 맨 위에 보여요`)),
     done ? null : el('div', {},
       el('p', { class: 'big' }, tie([n.when, n.name].filter(Boolean).join(' · '))),
       el('p', { class: 'fc-where' },
@@ -130,13 +130,13 @@ async function renderList() {
   if (incoming != null) {
     const r = mergePicks(getInterests(), parsePick(incoming), (id) => rows.has(id));
     const kept = !r.added || setInterests(r.list);
-    said.textContent = [kept ? `★ ${r.added}곳을 넣었다` : `★ ${r.added}곳을 넣지 못했다. ${whyNotSaved()}`, r.had ? `이미 있던 ${r.had}곳` : '', r.unknown ? `목록에 없는 ${r.unknown}곳은 뺐다` : ''].filter(Boolean).join(' · ');
+    said.textContent = [kept ? `★ ${r.added}곳을 넣었어요` : `★ ${r.added}곳을 넣지 못했어요. ${whyNotSaved()}`, r.had ? `이미 있던 ${r.had}곳` : '', r.unknown ? `목록에 없는 ${r.unknown}곳은 뺐어요` : ''].filter(Boolean).join(' · ');
   }
   // 링크로 들어온 ★는 바로 남긴다(R79). 이번에 들어온 것만 한 번에 도로 뺀다. 전부터 있던 ★는 그대로다.
   const came = incoming == null ? [] : getInterests().map((it) => it.id).filter((id) => !before.has(id));
   const undo = came.length ? el('button', { class: 'btn ghost', type: 'button', id: 'pick-undo', text: '되돌리기', onclick: () => {
-    if (!setInterests(getInterests().filter((it) => !came.includes(it.id)))) { said.textContent = '이 폰에 저장하지 못해 되돌리지 못했다.'; return; }
-    said.textContent = `되돌렸다. 링크로 들어온 ${came.length}곳을 뺐다.`;
+    if (!setInterests(getInterests().filter((it) => !came.includes(it.id)))) { said.textContent = '이 폰에 저장하지 못해 되돌리지 못했어요.'; return; }
+    said.textContent = `되돌렸어요. 링크로 들어온 ${came.length}곳을 뺐어요.`;
     undo.remove();
     paintPicks();
     paintList();
@@ -155,7 +155,7 @@ async function renderList() {
     saved.dataset.saved = offline.update ? 'update' : waiting ? 'checking' : st.kind;
     // 못 담았을 때(못 담았다 · 담지 못하는 브라우저)만 경고 꾸밈. 다시 담기면 빠진다.
     saved.classList.toggle('warn', ['late', 'none'].includes(saved.dataset.saved));
-    if (offline.update) saved.replaceChildren('새 판이 있다 · ', again);
+    if (offline.update) saved.replaceChildren('새 판이 있어요 · ', again);
     else saved.textContent = waiting ? '' : st.line;
   }
   paintSaved();
@@ -229,7 +229,7 @@ async function renderList() {
     picksBox.replaceChildren(...list.map((g) => el('section', { class: 'panel fc-group', 'aria-label': g.ko },
       el('div', { class: 'fc-group-head' },
         el('h2', {}, g.ko, el('span', { class: 'fc-count', text: ` ${g.rows.length}곳` })),
-        g.k === '?' ? el('p', { class: 'note', text: '공식 지도에서 자리를 확인한다.' }) : routeBtn(g.k, g.ko)),
+        g.k === '?' ? el('p', { class: 'note', text: '공식 지도에서 자리를 확인해 주세요.' }) : routeBtn(g.k, g.ko)),
       el('ul', { class: 'fc-list' }, g.rows.map((row) => line(row))))));
     otherRoutes();
   }
@@ -272,7 +272,7 @@ async function renderList() {
   }
   function paintList() {
     const show = hits.slice(0, state.shown);
-    found.textContent = state.q ? (hits.length ? `${hits.length}곳` : '맞는 회사가 없다. 영어 이름이나 부스 번호 앞자리로 찾아 본다.') : `전체 ${ex.length}곳 · 이름순`;
+    found.textContent = state.q ? (hits.length ? `${hits.length}곳` : '맞는 회사가 없어요. 영어 이름이나 부스 번호 앞자리로 찾아 보세요.') : `전체 ${ex.length}곳 · 이름순`;
     clearBtn.hidden = !state.q || hits.length > 0;
     listBox.replaceChildren(...show.map((row) => line(row, { onToggle: paintPicks, q: state.q })));
     moreBtn.hidden = hits.length <= show.length;

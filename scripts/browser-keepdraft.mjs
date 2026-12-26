@@ -45,7 +45,7 @@ await run({ title: 'keepdraft', timeout: 6000, lasting: true }, async (t) => {
     const blob = await loadPhoto('old-2');
     return blob ? [...new Uint8Array(await blob.arrayBuffer())].join() : '';
   });
-  const REVIVED = '아직 안 남긴 글을 되살렸다';
+  const REVIVED = '아직 안 남긴 글을 되살렸어요';
 
   // ---- 4. 전부터 있던 자료는 여는 것만으로 바뀌지 않는다
   const z = await phone();
@@ -116,7 +116,7 @@ await run({ title: 'keepdraft', timeout: 6000, lasting: true }, async (t) => {
   await part('내 자료 줄', async () => {
     await open(a.page, '#/record', '.record-page');
     await a.page.locator('#mine-left').waitFor();
-    check(/파일에 안 든다: .*쓰던 글/.test(await a.page.locator('#mine-left').innerText()), '「파일에 안 든다」 목록에 고치다 만 글도 「쓰던 글」로 든다');
+    check(/파일에 안 들어가요: .*쓰던 글/.test(await a.page.locator('#mine-left').innerText()), '「파일에 안 들어가요」 목록에 고치다 만 글도 「쓰던 글」로 든다');
   });
   await part('남기기', async () => {
     await edit(a.page, 'old-2');
@@ -154,13 +154,13 @@ await run({ title: 'keepdraft', timeout: 6000, lasting: true }, async (t) => {
     await page.evaluate(() => { const l = JSON.parse(localStorage.getItem('ces2027.diary.v1')); l.find((x) => x.id === 'old-2').learned = '다른 창에서 고친 글'; localStorage.setItem('ces2027.diary.v1', JSON.stringify(l)); });
     await edit(page, 'old-2');
     const said = await page.locator('.diary-form').innerText();
-    check((await box(page, 'learned').inputValue()) === '다른 창에서 고친 글' && /안 남긴 글이 있다/.test(said) && said.includes('안 남기고 떠난 글'), '그 사이 바뀐 기록에는 되살리지 않고, 안 남긴 글이 있다고 그 글과 같이 보인다');
+    check((await box(page, 'learned').inputValue()) === '다른 창에서 고친 글' && /안 남긴 글이 있어요/.test(said) && said.includes('안 남기고 떠난 글'), '그 사이 바뀐 기록에는 되살리지 않고, 안 남긴 글이 있다고 그 글과 같이 보인다');
     await t.shot(page, 'edit-left');
     await box(page, 'saw').fill('이번에 고친 글');
     await button(page, '폰에 남기기').click();
     await list(page);
     await edit(page, 'old-2');
-    const still = /안 남긴 글이 있다/.test(await page.locator('.diary-form').innerText()) && (await box(page, 'saw').inputValue()) === '이번에 고친 글';
+    const still = /안 남긴 글이 있어요/.test(await page.locator('.diary-form').innerText()) && (await box(page, 'saw').inputValue()) === '이번에 고친 글';
     await button(page, '칸에 붙이기').click();
     const joined = await box(page, 'learned').inputValue();
     await edit(page, 'old-2');
@@ -228,7 +228,7 @@ await run({ title: 'keepdraft', timeout: 6000, lasting: true }, async (t) => {
     await page.locator('.fc-page').waitFor();
     await open(page, '#/record/new', '.diary-form');
     const said = await page.locator('.photo-field').innerText();
-    check(!quiet && (await box(page, 'saw').inputValue()) === '사진과 같이 쓰던 글' && /쓰던 글을 되살렸다\. 고른 사진은 "폰에 남기기" 전이면 돌아오지 않는다/.test(said), `새 기록의 글이 돌아오면 사진 칸 아래에서 사진은 안 돌아온다고 말한다 ("${said.split('\n').at(-1)}")`);
+    check(!quiet && (await box(page, 'saw').inputValue()) === '사진과 같이 쓰던 글' && /쓰던 글을 되살렸어요\. 고른 사진은 "폰에 남기기" 전이면 돌아오지 않아요/.test(said), `새 기록의 글이 돌아오면 사진 칸 아래에서 사진은 안 돌아온다고 말한다 ("${said.split('\n').at(-1)}")`);
     await t.shot(page, 'new-revived');
     await button(page, '폰에 남기기').click();
     await list(page);

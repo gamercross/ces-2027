@@ -15,7 +15,7 @@ import { dayKeyOf } from '../days.js';
 import { prepRow, tie } from './prep-rows.js';
 import { activePrep, dayLabel, MAX_PREP_BYTES, MAX_PREP_ROWS, nextFold, officialSchedule, parsePrepList, prepCounts, prepDday, prepNext, todayKey } from '../prep.js';
 
-const BLOCKED = '이 폰에 저장하지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다.';
+const BLOCKED = '이 폰에 저장하지 못했어요. 사생활 보호 창이면 보통 창으로 다시 열어요.';
 // 갈래: k는 주소의 끝, key는 내 목록의 열쇠(접는 갈래만).
 const TABS = [
   { k: 'now', ko: '지금' },
@@ -166,7 +166,7 @@ export async function render({ rest = [] } = {}) {
     return [
       el('section', { class: 'panel prep-sheet', 'aria-labelledby': 'prep-sched-h' },
         el('h2', { id: 'prep-sched-h', text: '날짜별 일정' }),
-        folds.length ? foldList('sched', folds) : el('p', { class: 'note', text: '일정을 읽지 못했다.' }),
+        folds.length ? foldList('sched', folds) : el('p', { class: 'note', text: '일정을 읽지 못했어요.' }),
         // 기본 일정은 공식 전시 날짜다. 확인한 날짜와 출처를 묶음 끝에 한 줄로 보인다.
         !mine && info?.show?.note ? el('p', { class: 'note', text: info.show.note }) : null,
         !mine && src?.url ? el('p', { class: 'note prep-src' }, `${src.read} 확인 · `, out(src.url, `CES 공식 ${src.ko}`)) : null),
@@ -223,7 +223,7 @@ export async function render({ rest = [] } = {}) {
     const text = addInput.value.trim();
     if (!text) { addInput.focus(); return; }
     if (extra.length >= MAX_PREP_ROWS) {
-      addError.textContent = `내가 더한 줄은 ${MAX_PREP_ROWS}개까지만 넣을 수 있다.`;
+      addError.textContent = `내가 더한 줄은 ${MAX_PREP_ROWS}개까지만 넣을 수 있어요.`;
       addError.hidden = false;
       return;
     }
@@ -267,7 +267,7 @@ export async function render({ rest = [] } = {}) {
     importError,
     el('div', { class: 'actions' }, applyBtn, fileBtn, closeImportBtn),
     fileInput,
-    el('p', { class: 'note', text: '넣은 목록은 이 폰에만 남는다. 챙길 것 · 일정 · 말하기 · 참관 · 정해진 것 · 동선이 한 번에 들어간다. 같은 id의 체크와 내가 더한 줄은 그대로 남는다. 일정이나 동선만 든 파일은 챙길 것을 바꾸지 않는다. 정식 배치도 파일도 여기에 넣는다.' }));
+    el('p', { class: 'note', text: '넣은 목록은 이 폰에만 남아요. 챙길 것 · 일정 · 말하기 · 참관 · 정해진 것 · 동선이 한 번에 들어가요. 같은 id의 체크와 내가 더한 줄은 그대로 남아요. 일정이나 동선만 든 파일은 챙길 것을 바꾸지 않아요. 정식 배치도 파일도 여기에 넣어요.' }));
 
   const showImportError = (msg) => {
     importError.textContent = msg;
@@ -299,7 +299,7 @@ export async function render({ rest = [] } = {}) {
     pasteInput.value = '';
     showImportError('');
     toggleImport(false);
-    importStatus.textContent = [res.doc ? (res.keepList ? `${[['일정', '일정'], ['말하기', '말하기'], ['참관', '참관'], ['정해진것', '정해진 것']].filter(([k]) => res.doc[k]).map(([, ko]) => ko).join(' · ')} 갈래를 넣었다. 챙길 것과 체크는 그대로다.` : `내 목록(${res.count}개)으로 바꿨다.`) : '', res.stops ? (res.stops.length ? `동선 ${res.stops.map((d) => `${dayLabel(d.날)} ${d.줄.length}곳`).join(' · ')}을 넣었다.` : '동선을 비웠다. 앱에 든 차례도 보이지 않는다.') : ''].filter(Boolean).join(' ');
+    importStatus.textContent = [res.doc ? (res.keepList ? `${[['일정', '일정'], ['말하기', '말하기'], ['참관', '참관'], ['정해진것', '정해진 것']].filter(([k]) => res.doc[k]).map(([, ko]) => ko).join(' · ')} 갈래를 넣었어요. 챙길 것과 체크는 그대로예요.` : `내 목록(${res.count}개)으로 바꿨어요.`) : '', res.stops ? (res.stops.length ? `동선 ${res.stops.map((d) => `${dayLabel(d.날)} ${d.줄.length}곳`).join(' · ')}을 넣었어요.` : '동선을 비웠어요. 앱에 든 차례도 보이지 않아요.') : ''].filter(Boolean).join(' ');
     importLinks.replaceChildren(...(res.stops ? stopLinks() : []));
     paint();
   }
@@ -322,7 +322,7 @@ export async function render({ rest = [] } = {}) {
     const plan = await getPlan();
     planBox.hidden = !plan && !said;
     planDrop.hidden = !plan;
-    planLine.textContent = said || (plan ? `정식 배치도가 들어 있다 (받은 날 ${dayLabel(plan.got)}, 건물 ${plan.buildings.length}곳 · 층 ${plan.floors.size}개). 이 폰에만 있다.` : '');
+    planLine.textContent = said || (plan ? `정식 배치도가 들어 있어요 (받은 날 ${dayLabel(plan.got)}, 건물 ${plan.buildings.length}곳 · 층 ${plan.floors.size}개). 이 폰에만 있어요.` : '');
   }
   async function applyPlan(text) {
     const res = parsePlan(text);
@@ -331,7 +331,7 @@ export async function render({ rest = [] } = {}) {
     forgetPlan();
     showImportError('');
     toggleImport(false);
-    importStatus.textContent = '정식 배치도를 넣었다. 목록 · 체크 · 동선은 그대로다.';
+    importStatus.textContent = '정식 배치도를 넣었어요. 목록 · 체크 · 동선은 그대로예요.';
     importLinks.replaceChildren();
     await paintPlanBox();
   }
@@ -339,7 +339,7 @@ export async function render({ rest = [] } = {}) {
     try { await dropPlanDoc(); } catch { planLine.textContent = BLOCKED; return; }
     forgetPlan();
     importStatus.textContent = '';
-    await paintPlanBox('배치도를 뺐다. 지도는 짐작 자리로 돌아간다. 목록 · 체크 · 동선은 그대로다.');
+    await paintPlanBox('배치도를 뺐어요. 지도는 짐작 자리로 돌아가요. 목록 · 체크 · 동선은 그대로예요.');
   });
   paintPlanBox();
   fileInput.addEventListener('change', async () => {
@@ -349,19 +349,19 @@ export async function render({ rest = [] } = {}) {
     // 배치도인지 먼저 본다(목록보다 크다). 처음 200바이트만 읽어 가른다.
     const head = await file.slice(0, 200).text().catch(() => '');
     if (looksLikePlan(head)) {
-      if (file.size > MAX_PLAN_BYTES) { showImportError('배치도 파일이 너무 크다.'); return; }
-      try { await applyPlan(await file.text()); } catch { showImportError('파일을 읽지 못했다. 다시 골라 본다.'); }
+      if (file.size > MAX_PLAN_BYTES) { showImportError('배치도 파일이 너무 커요.'); return; }
+      try { await applyPlan(await file.text()); } catch { showImportError('파일을 읽지 못했어요. 다시 골라 봐요.'); }
       return;
     }
     if (file.size > MAX_PREP_BYTES) {
-      showImportError('파일 크기가 100KB를 넘는다. 100KB 안으로 줄여 넣는다.');
+      showImportError('파일 크기가 100KB를 넘어요. 100KB 안으로 줄여 넣어요.');
       return;
     }
     try {
       const text = await file.text();
       applyRaw(text, file.size);
     } catch {
-      showImportError('파일을 읽지 못했다. 다시 골라 본다.');
+      showImportError('파일을 읽지 못했어요. 다시 골라 봐요.');
     }
   });
 
@@ -372,7 +372,7 @@ export async function render({ rest = [] } = {}) {
     if (!ok) return;
     custom = null;
     showImportError('');
-    importStatus.textContent = had ? '기본 목록으로 되돌렸다. 넣은 동선도 뺐다. 지도에는 앱에 든 차례가 나온다.' : '기본 목록으로 되돌렸다.';
+    importStatus.textContent = had ? '기본 목록으로 되돌렸어요. 넣은 동선도 뺐어요. 지도에는 앱에 든 차례가 나와요.' : '기본 목록으로 되돌렸어요.';
     importLinks.replaceChildren();
     paint();
   });

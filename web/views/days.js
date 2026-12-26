@@ -41,9 +41,9 @@ export async function render() {
         const next = { ...getHours() };
         if (off.checked) next[d.date] = { off: true };
         else if (from.value && to.value && to.value > from.value) next[d.date] = { from: from.value, to: to.value };
-        else { status.textContent = `${d.ko}: 끝이 시작보다 늦어야 한다.`; return; }
+        else { status.textContent = `${d.ko}: 끝이 시작보다 늦어야 해요.`; return; }
         setHours(next);
-        status.textContent = `${d.ko} 시간을 남겼다.`;
+        status.textContent = `${d.ko} 시간을 남겼어요.`;
         draw();
       };
       from.addEventListener('change', store);
@@ -54,17 +54,17 @@ export async function render() {
       return el('li', { class: 'entry' },
         el('div', { class: 'name' }, d.ko, h.mine ? el('span', { class: 'tag mint', text: '내가 고침' }) : el('span', { class: 'tag', text: `공식 ${d.hours}` })),
         el('div', { class: 'times' }, from, el('span', { text: '~' }), to),
-        el('label', { class: 'toggle' }, off, el('span', { text: '이 날은 안 본다' })),
-        el('p', { class: 'note', text: h.off ? '갈 곳을 넣지 않는다.' : `한 곳 ${pace}분이면 ${cap}곳쯤 볼 수 있다${limit && limit < cap ? ` (내가 정한 ${limit}곳)` : ''}` }));
+        el('label', { class: 'toggle' }, off, el('span', { text: '이 날은 안 봐요' })),
+        el('p', { class: 'note', text: h.off ? '갈 곳을 넣지 않아요.' : `한 곳 ${pace}분이면 ${cap}곳쯤 볼 수 있다${limit && limit < cap ? ` (내가 정한 ${limit}곳)` : ''}` }));
     });
     const paceSelect = el('select', { 'aria-label': '한 곳에 쓰는 시간' }, PACES.map((p) => el('option', { value: p, selected: p === pace, text: `${p}분` })));
-    paceSelect.addEventListener('change', () => { setPace(Number(paceSelect.value)); status.textContent = `한 곳 ${paceSelect.value}분으로 정했다.`; draw(); });
+    paceSelect.addEventListener('change', () => { setPace(Number(paceSelect.value)); status.textContent = `한 곳 ${paceSelect.value}분으로 정했어요.`; draw(); });
     return el('section', { class: 'panel' },
       el('h2', { text: '날마다 쓸 시간' }),
-      el('p', { class: 'note' }, `기본은 공식 전시 시간 (${Number(sm)}/${Number(sd)} 확인 · `, out(src.url, '출처'), '). 고친 것은 이 폰에만 남는다.'),
+      el('p', { class: 'note' }, `기본은 공식 전시 시간 (${Number(sm)}/${Number(sd)} 확인 · `, out(src.url, '출처'), '). 고친 것은 이 폰에만 남아요.'),
       el('ul', { class: 'stack' }, rows),
       el('label', { class: 'field' }, el('span', { class: 'label', text: '한 곳에 쓰는 시간' }), paceSelect),
-      el('div', { class: 'actions' }, el('button', { class: 'btn ghost', type: 'button', text: '공식 시간으로', onclick: () => { setHours({}); status.textContent = '공식 시간으로 되돌렸다.'; draw(); } })));
+      el('div', { class: 'actions' }, el('button', { class: 'btn ghost', type: 'button', text: '공식 시간으로', onclick: () => { setHours({}); status.textContent = '공식 시간으로 되돌렸어요.'; draw(); } })));
   }
 
   function eventsPanel() {
@@ -75,7 +75,7 @@ export async function render() {
     const from = el('input', { type: 'time', required: true, value: target?.from || '19:00', 'aria-label': '시작' });
     const to = el('input', { type: 'time', required: true, value: target?.to || '21:00', 'aria-label': '끝' });
     const name = el('input', { maxlength: 60, required: true, placeholder: '예: 저녁 모임', 'aria-label': '일정 이름', value: target?.name || '' });
-    const place = el('input', { maxlength: 80, placeholder: '장소 (아래에서 골라도 된다)', list: 'known-places', 'aria-label': '장소', value: target?.place || '' });
+    const place = el('input', { maxlength: 80, placeholder: '장소 (아래에서 골라도 돼요)', list: 'known-places', 'aria-label': '장소', value: target?.place || '' });
     const known = el('datalist', { id: 'known-places' }, [...(places.cityPlaces || []), ...places.places.filter((p) => p.kind === 'hall' || p.kind === 'hotel')].map((p) => el('option', { value: p.ko })));
     const form = el('form', { class: 'form', id: 'event-form' },
       el('label', { class: 'field' }, el('span', { class: 'label', text: '날짜' }), date),
@@ -89,22 +89,22 @@ export async function render() {
       ev.preventDefault();
       if (target) {
         const got = updateEvent(getEvents(), target.id, { date: date.value, from: from.value, to: to.value, name: name.value, place: place.value });
-        if (!got.ok) { status.textContent = '날짜 · 시간 · 이름을 본다. 끝은 시작보다 늦어야 한다.'; return; }
+        if (!got.ok) { status.textContent = '날짜 · 시간 · 이름을 봐요. 끝은 시작보다 늦어야 해요.'; return; }
         setEvents(got.events);
         editing = null;
-        status.textContent = '고쳤다.';
+        status.textContent = '고쳤어요.';
         draw();
         return;
       }
       const e = cleanEvent({ date: date.value, from: from.value, to: to.value, name: name.value, place: place.value });
-      if (!e) { status.textContent = '날짜 · 시간 · 이름을 본다. 끝은 시작보다 늦어야 한다.'; return; }
+      if (!e) { status.textContent = '날짜 · 시간 · 이름을 봐요. 끝은 시작보다 늦어야 해요.'; return; }
       setEvents([...getEvents(), e]);
-      status.textContent = '넣었다. 그 시간에는 갈 곳을 넣지 않는다.';
+      status.textContent = '넣었어요. 그 시간에는 갈 곳을 넣지 않아요.';
       draw();
     });
     return el('section', { class: 'panel' },
       el('h2', { text: `내 일정 ${events.length}개` }),
-      target ? el('p', { class: 'note', text: `"${target.name}"을(를) 고치는 중이다.` }) : null,
+      target ? el('p', { class: 'note', text: `"${target.name}"을(를) 고치는 중이에요.` }) : null,
       events.length ? el('ul', { class: 'stack' }, events.map((e) => {
         const link = placeLink(places, e.place);
         return el('li', { class: 'entry' },
@@ -113,7 +113,7 @@ export async function render() {
           el('div', { class: 'row-actions' },
             link ? out(link, '지도') : null,
             el('button', { class: 'linkish', type: 'button', text: '고치기', onclick: () => { editing = e.id; status.textContent = ''; draw(); document.getElementById('event-form')?.scrollIntoView({ block: 'center' }); } }),
-            el('button', { class: 'linkish', type: 'button', text: '지우기', onclick: () => { setEvents(getEvents().filter((x) => x.id !== e.id)); status.textContent = '지웠다.'; draw(); } })));
+            el('button', { class: 'linkish', type: 'button', text: '지우기', onclick: () => { setEvents(getEvents().filter((x) => x.id !== e.id)); status.textContent = '지웠어요.'; draw(); } })));
       })) : null,
       form);
   }
@@ -122,7 +122,7 @@ export async function render() {
     holder.replaceChildren(
       el('section', { class: 'head' },
         el('h1', { text: '시간과 일정' }),
-        el('p', { class: 'lead', text: '일정은 바뀔 수 있다 — 운영팀 안내가 먼저' })),
+        el('p', { class: 'lead', text: '일정은 바뀔 수 있어요 — 운영팀 안내가 먼저' })),
       el('div', { class: 'segs', role: 'group', 'aria-label': '보기' }, [['hours', '시간'], ['events', '내 일정']].map(([k, ko]) => el('button', { class: 'seg', type: 'button', text: ko, 'aria-pressed': k === now ? 'true' : 'false', onclick: () => { now = k; status.textContent = ''; draw(); } }))),
       status,
       now === 'hours' ? hoursPanel() : eventsPanel(),

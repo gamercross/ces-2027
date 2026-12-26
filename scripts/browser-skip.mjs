@@ -48,17 +48,17 @@ await run({ title: 'skip', timeout: 15000 }, async (t) => {
     await put(page, PLAN);
     await open(page);
     const l0 = await list(page), c0 = await card(page, 'a1');
-    check(l0.goal === 'a1' && l0.todo === 'a1 a2 a3 a4' && c0.buttons.includes('다녀왔다') && c0.buttons.includes('건너뛴다') && c0.tall && c0.wide,
+    check(l0.goal === 'a1' && l0.todo === 'a1 a2 a3 a4' && c0.buttons.includes('다녀왔어요') && c0.buttons.includes('건너뛰어요') && c0.tall && c0.wide,
       `${width}px 정류장 카드: 「다녀왔다」 옆에 「건너뛴다」가 있고 누르는 크기(44px)이며 화면을 넘지 않는다 (${c0.buttons.join(' · ')})`);
     await t.shot(page, `${width}-skip-카드`);
 
-    await press(page, '건너뛴다');
+    await press(page, '건너뛰어요');
     const l1 = await list(page), s1 = await store(page);
     check(l1.goal === 'a2' && l1.todo === 'a2 a3 a4' && l1.fold === '건너뛴 곳 1곳' && l1.done[0]?.id === 'a1' && l1.done[0].head.startsWith('1 ·') && l1.done[0].sub.startsWith('건너뜀') && s1[0] === 'a1' && s1[1] === '',
       `${width}px 「건너뛴다」: 다음 갈 곳이 뒤로 넘어가고, 건너뛴 곳은 번호 그대로 접히며 다녀온 표시는 생기지 않는다 (다음 ${l1.goal} · "${l1.fold}" · "${l1.done[0]?.sub}" · 건너뜀 [${s1[0]}] 다녀옴 [${s1[1]}])`);
 
     await card(page, 'a2');
-    await press(page, '다녀왔다');
+    await press(page, '다녀왔어요');
     const l2 = await list(page);
     check(l2.goal === 'a3' && l2.fold === '다녀온 곳 1곳 · 건너뛴 곳 1곳' && l2.done.map((r) => `${r.id}:${r.sub.split(' · ')[0]}`).join(' ') === 'a1:건너뜀 a2:다녀옴',
       `${width}px 다녀온 곳과 건너뛴 곳을 따로 센다 ("${l2.fold}" · ${l2.done.map((r) => `${r.id}:${r.sub.split(' · ')[0]}`).join(' ')})`);
@@ -66,7 +66,7 @@ await run({ title: 'skip', timeout: 15000 }, async (t) => {
     // 다시 열어도 남는다
     await open(page);
     const l3 = await list(page), c3 = await card(page, 'a1');
-    check(l3.goal === 'a3' && l3.fold === '다녀온 곳 1곳 · 건너뛴 곳 1곳' && c3.tags.includes('건너뜀') && !c3.tags.includes('다녀옴') && c3.buttons.includes('다시 넣는다') && !c3.buttons.includes('건너뛴다') && !c3.buttons.includes('다녀왔다'),
+    check(l3.goal === 'a3' && l3.fold === '다녀온 곳 1곳 · 건너뛴 곳 1곳' && c3.tags.includes('건너뜀') && !c3.tags.includes('다녀옴') && c3.buttons.includes('다시 넣어요') && !c3.buttons.includes('건너뛰어요') && !c3.buttons.includes('다녀왔어요'),
       `${width}px 다시 열어도 남고, 건너뛴 곳의 카드는 「건너뜀」과 「다시 넣는다」만 보인다 (${c3.tags} · ${c3.buttons.join(' · ')})`);
     await t.shot(page, `${width}-skip-건너뜀`);
 
@@ -79,7 +79,7 @@ await run({ title: 'skip', timeout: 15000 }, async (t) => {
 
     await open(page);
     await card(page, 'a1');
-    await press(page, '다시 넣는다');
+    await press(page, '다시 넣어요');
     const l4 = await list(page), s4 = await store(page);
     check(l4.goal === 'a1' && l4.todo === 'a1 a3 a4' && l4.fold === '다녀온 곳 1곳' && s4[0] === '' && s4[1] === 'a2',
       `${width}px 「다시 넣는다」: 다음 갈 곳으로 돌아오고 다녀온 표시는 그대로다 (다음 ${l4.goal} · "${l4.fold}")`);

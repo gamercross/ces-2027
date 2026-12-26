@@ -166,7 +166,7 @@ await run({ title: 'uxhome' }, async (t) => {
   async function offlinePart(p, tag) {
     const { page, cold } = p;
     await cold('#/find', '.fc-group');
-    await page.waitForFunction(() => /다 담았다/.test(document.body.innerText) && !!navigator.serviceWorker?.controller, null, { timeout: 90000 });
+    await page.waitForFunction(() => /다 담았어요/.test(document.body.innerText) && !!navigator.serviceWorker?.controller, null, { timeout: 90000 });
     // 끊은 뒤에는 화면마다 처음부터 새로 연다.
     t.net.up = false;
     const seen = {};

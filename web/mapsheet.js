@@ -91,7 +91,7 @@ export function createSheet(host, { onClose, onChange, top, onPlace } = {}) {
     setState(next === 'closed' ? 'half' : next);
     body.scrollTop = 0;
     const title = body.querySelector('h2');
-    said.textContent = as === 'find' ? '찾은 결과가 판에 올라왔다.' : title ? `${title.textContent} 카드가 열렸다.` : '';
+    said.textContent = as === 'find' ? '찾은 결과가 판에 올라왔어요.' : title ? `${title.textContent} 카드가 열렸어요.` : '';
   }
   // 카드를 닫고 바탕의 한 줄로 돌아간다.
   function close() {

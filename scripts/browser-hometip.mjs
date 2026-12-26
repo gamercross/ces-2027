@@ -6,11 +6,11 @@
 
 import { run } from './lib-browser.mjs';
 
-const READY = '인터넷 없이도 열린다 · 다 담았다';
-const SAVING = '인터넷 없이 열리게 담는 중이다';
-const LATE = '아직 담지 못했다 · 와이파이에서 다시 연다';
-const FULL = '저장 공간이 모자라 담지 못했다 · 폰 공간을 비우고 다시 연다';
-const NONE = '인터넷 없이는 안 열린다 · 이 브라우저는 안 된다';
+const READY = '인터넷 없이도 열려요 · 다 담았어요';
+const SAVING = '인터넷 없이 열리게 담는 중이에요';
+const LATE = '아직 담지 못했어요 · 와이파이에서 다시 열어요';
+const FULL = '저장 공간이 모자라 담지 못했어요 · 폰 공간을 비우고 다시 열어요';
+const NONE = '인터넷 없이는 안 열려요 · 이 브라우저는 안 돼요';
 
 await run({ title: 'hometip' }, async (t) => {
   const check = t.check;
@@ -29,13 +29,13 @@ await run({ title: 'hometip' }, async (t) => {
       localStorage.setItem('ces2027.theme.v1', JSON.stringify(th));
       localStorage.setItem('ces2027.text.v1', JSON.stringify(size));
       if (noSw) delete Navigator.prototype.serviceWorker;
-      // 담김 줄이 말한 것을 차례대로 적어 둔다(빈 것은 빼고). "다 담았다"가 처음 보인 그때 정말 담겨 있었는지도 같이 적는다.
+      // 담김 줄이 말한 것을 차례대로 적어 둔다(빈 것은 빼고). "다 담았어요"가 처음 보인 그때 정말 담겨 있었는지도 같이 적는다.
       window.__saved = [];
       const look = () => {
         const now = document.querySelector('.fc-saved')?.textContent || '';
         if (!now || window.__saved[window.__saved.length - 1] === now) return;
         window.__saved.push(now);
-        if (now.includes('다 담았다') && window.__kept === undefined) {
+        if (now.includes('다 담았어요') && window.__kept === undefined) {
           window.__kept = null;
           caches.keys().then(async (names) => { const name = names.find((n) => /^ces2027-\d/.test(n)); window.__kept = name ? (await (await caches.open(name)).keys()).length : 0; });
         }
@@ -88,7 +88,7 @@ await run({ title: 'hometip' }, async (t) => {
   v = await line(p);
   check(v.text === LATE && v.kind === 'late', `못 담았다: "${v.text}"`);
   check(loud(v), `못 담은 줄은 눈에 띄게(굵은 경고색) 보인다 (굵기 ${v.weight} · 대비 ${v.contrast})`);
-  check(!(await p.evaluate(() => window.__saved)).some((s) => s.includes('다 담았다')), '담지 못한 폰에서는 "다 담았다"가 한 번도 보이지 않았다');
+  check(!(await p.evaluate(() => window.__saved)).some((s) => s.includes('다 담았어요')), '담지 못한 폰에서는 "다 담았어요"가 한 번도 보이지 않았다');
   await t.shot(p, 'hometip-6-saved-late-390');
 
   // 폰 저장 공간이 꽉 차 못 담았다 → 자리가 난 뒤 다시 담기면 경고가 사라진다. 밝게 · 어둡게.
@@ -105,7 +105,7 @@ await run({ title: 'hometip' }, async (t) => {
     check(v.text === READY && quiet(v), `다시 담기면 · ${ko}: "${v.text}" 경고 꾸밈이 사라진다 (굵기 ${v.weight})`);
   }
 
-  // 다 담았다: 처음 여는 폰. "담는 중이다" → "다 담았다" 차례이고, "다 담았다"가 처음 보인 그때 담음에 파일이 다 들어 있었다.
+  // 다 담았다: 처음 여는 폰. "담는 중이에요" → "다 담았어요" 차례이고, "다 담았어요"가 처음 보인 그때 담음에 파일이 다 들어 있었다.
   p = await phone();
   await until(p, 'ready', 90000);
   await p.waitForFunction(() => typeof window.__kept === 'number', null, { timeout: 5000 });
@@ -113,7 +113,7 @@ await run({ title: 'hometip' }, async (t) => {
   const first = await p.evaluate(() => ({ said: window.__saved, kept: window.__kept }));
   check(v.text === READY && v.color !== v.warn && first.said.join(' → ') === `${SAVING} → ${READY}` && first.kept > 100, `다 담았다: "${first.said.join(' → ')}" · 그때 담긴 파일 ${first.kept}개`);
   await t.shot(p, 'hometip-5-saved-ready-390');
-  // 두 번째로 열 때(이미 담은 폰): "담는 중이다"가 잠깐도 비치지 않는다. 인터넷을 끊고 열어도 "다 담았다"다.
+  // 두 번째로 열 때(이미 담은 폰): "담는 중이에요"가 잠깐도 비치지 않는다. 인터넷을 끊고 열어도 "다 담았어요"다.
   await again(p);
   await until(p, 'ready', 8000);
   const second = await p.evaluate(() => window.__saved.join(' → '));
@@ -122,7 +122,7 @@ await run({ title: 'hometip' }, async (t) => {
   await until(p, 'ready', 8000);
   const cut = await p.evaluate(() => window.__saved.join(' → '));
   t.net.up = true;
-  check(second === READY && cut === READY, `이미 담은 폰을 다시 열면 "담는 중이다" 없이 바로 "${second}"이고, 인터넷을 끊고 열어도 같다`);
+  check(second === READY && cut === READY, `이미 담은 폰을 다시 열면 "담는 중이에요" 없이 바로 "${second}"이고, 인터넷을 끊고 열어도 같다`);
 
   // 서비스 워커가 없는 브라우저: 안 된다고 말한다(눈에 띄게).
   p = await phone({ sw: 'none' });
@@ -131,7 +131,7 @@ await run({ title: 'hometip' }, async (t) => {
 
   // 360px · 가장 큰 글자 · 밝게 · 어둡게에서 넘침 0
   for (const theme of ['light', 'dark']) for (const text of [1, 4]) {
-    for (const [name, sw] of [['담지 못하는 브라우저', 'none'], ['못 담았다', 'fail']]) {
+    for (const [name, sw] of [['담지 못하는 브라우저', 'none'], ['못 담았어요', 'fail']]) {
       p = await phone({ w: 360, h: 740, theme, text, sw });
       if (sw === 'fail') await until(p, 'late', 40000);
       v = await line(p);

@@ -40,14 +40,14 @@ export function stepsOf(way, { nameOf = () => '', goal = '' } = {}) {
     if (l.kind === 'rise') {
       const how = RISE_KO[l.how] || RISE_KO.step, name = bare(nameOf(l.into));
       const to = `${toward(how)} ${l.how === 'bridge' ? name : l.ko || (l.up > 0 ? '위층' : '아래층')}`.trim();
-      put('rise', l.pts[0], to + (l.known ? '' : ' (자리는 모른다)'), l.how === 'bridge' ? how : `${l.up > 0 ? '↑' : '↓'} ${l.ko || '다른 층'}`);
+      put('rise', l.pts[0], to + (l.known ? '' : ' (자리는 몰라요)'), l.how === 'bridge' ? how : `${l.up > 0 ? '↑' : '↓'} ${l.ko || '다른 층'}`);
       last = null;
       return;
     }
-    if (l.kind === 'door') { if (l.lobby) put('door', l.pts[0], '로비를 지난다 (자리는 대략)'); else if (l.into !== l.from && !l.seam) put('door', l.pts[0], `문을 지나 ${toward(l.into ? indoors(nameOf(l.into), legs.slice(i + 1)) || '안' : '밖')}${l.known ? '' : ' (문 자리는 대략)'}`); return; }
-    if (l.kind === 'gap') { put('gap', l.pts[0], '여기부터는 길을 모른다. 안내판을 본다', '여기부터 모름'); s += metersOf(l.pts); last = null; return; }
+    if (l.kind === 'door') { if (l.lobby) put('door', l.pts[0], '로비를 지나요 (자리는 대략)'); else if (l.into !== l.from && !l.seam) put('door', l.pts[0], `문을 지나 ${toward(l.into ? indoors(nameOf(l.into), legs.slice(i + 1)) || '안' : '밖')}${l.known ? '' : ' (문 자리는 대략)'}`); return; }
+    if (l.kind === 'gap') { put('gap', l.pts[0], '여기부터는 길을 몰라요. 안내판을 봐요', '여기부터 모름'); s += metersOf(l.pts); last = null; return; }
     // 바깥에서 잠깐 건너뛰는 점선은 문의 「대략」이 말한다
-    if (!l.known && !told && l.kind === 'walk') { told = true; put('rough', l.pts[0], '여기부터는 대략이다. 부스 번호 표지판을 같이 본다', out.length ? '여기부터 대략' : ''); }
+    if (!l.known && !told && l.kind === 'walk') { told = true; put('rough', l.pts[0], '여기부터는 대략이에요. 부스 번호 표지판을 같이 봐요', out.length ? '여기부터 대략' : ''); }
     const pts = calm(l.pts, l.kind === 'road' ? 7 : l.known ? 2.5 : 5);
     if (!out.some((o) => o.k === 'go') && gap(pts[0], pts[1]) > 1) put('go', pts[0], `${bearingWord(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1])}으로 출발`);
     for (let j = 0; j + 1 < pts.length; j += 1) {

@@ -104,7 +104,7 @@ for (const engine of ONLY ? [ONLY] : ['chromium', 'webkit']) {
     const m = await page.evaluate(MEASURE);
     const shown = m.labels.filter((l) => inView(l.rect, m.vis));
     const target = m.pins.find((p) => p.id === m.navId);
-    ok(!!m.end && !!target, `${tag} · 길 안내 중: 끝 핀과 가는 곳의 번호(${target?.no ?? '?'})가 있다`);
+    ok(!!m.end && !!target, `${tag} · 길 안내 중: 끝 핀과 가는 곳의 번호(${target?.no ?? '?'})가 있어요`);
     if (m.end && target) ok(area(m.end, target.num) === 0, `${tag} · 끝 핀이 번호 글자를 가리지 않는다(핀은 번호 동그라미 위에 선다)`, `겹친 넓이 ${area(m.end, target.num).toFixed(1)}px²`);
     const underMe = shown.filter((l) => m.meDots.some((d) => cut(l.rect, d, 1)));
     ok(m.meDots.length > 0 && underMe.length === 0, `${tag} · 내 자리 표시(점 · 고리)에 걸린 이름이 없다`, underMe.map((l) => l.text).join(', ') || `내 자리 표시 ${m.meDots.length}개`);

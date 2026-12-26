@@ -62,7 +62,7 @@ function pickVersion(byteLength) {
     const header = 4 + (v < 10 ? 8 : 16);
     if (Math.ceil((header + byteLength * 8) / 8) <= dataCapacity(v)) return v;
   }
-  throw new Error(`QR에 담기에 너무 길다 (${byteLength}바이트, ${MAX_BYTES}바이트까지)`);
+  throw new Error(`QR에 담기에 너무 길어요 (${byteLength}바이트, ${MAX_BYTES}바이트까지)`);
 }
 
 // 긴 글(level: 'L'): 앞은 바이트, 끝의 숫자는 숫자 방식. 드는 비트 수와 그것이 드는 가장 작은 판(없으면 0).
@@ -233,7 +233,7 @@ export function qrCells(text, mask, level = 'M') {
   const [head, digits] = level === 'L' ? split(text) : [text, ''];
   const bytes = new TextEncoder().encode(head);
   const version = level === 'L' ? versionFor(bytes.length, digits.length) : pickVersion(bytes.length);
-  if (!version) throw new Error(`QR에 담기에 너무 길다 (${text.length}자)`);
+  if (!version) throw new Error(`QR에 담기에 너무 길어요 (${text.length}자)`);
   const words = level === 'L' ? codewords(bytes, version, digits, BLOCKS_L) : codewords(bytes, version);
   if (mask !== undefined) return build(words, version, mask, level);
   let best = null;

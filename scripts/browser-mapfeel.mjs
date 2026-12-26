@@ -567,7 +567,7 @@ await run({ title: 'mapfeel' }, async (t) => {
     await wait(500);
     const closed = await a11y();
     const names = await page.evaluate(() => [...document.querySelectorAll('.mapx button, .mapx a, .mapx input')].filter((n) => !(n.getAttribute('aria-label') || n.textContent || '').trim()).length);
-    check('자판-판', shut.inert && shut.expanded === 'false' && shut.controls && opened.state === 'half' && !opened.inert && opened.expanded === 'true' && tabbed.inBody && tabbed.seen && esc.state === 'closed' && /카드가 열렸다/.test(card.said) && closed.state === 'closed' && /sheet-grip/.test(closed.focus) && names === 0,
+    check('자판-판', shut.inert && shut.expanded === 'false' && shut.controls && opened.state === 'half' && !opened.inert && opened.expanded === 'true' && tabbed.inBody && tabbed.seen && esc.state === 'closed' && /카드가 열렸어요/.test(card.said) && closed.state === 'closed' && /sheet-grip/.test(closed.focus) && names === 0,
       '접힌 판의 속은 초점이 들어가지 않게 잠겨 있고, 손잡이(Enter)로 열면 풀린다. Tab으로 들어간 단추는 화면에 보이고, Esc로 접힌다. 카드가 열리면 이름을 읽어 주고, 닫으면 초점이 손잡이로 간다. 이름 없는 단추는 없다', { 접힘: `잠김 ${shut.inert} · 펼침 ${shut.expanded}`, 열림: `${opened.state} · 잠김 ${opened.inert}`, Tab: tabbed, Esc: esc.state, 카드: card.said, 닫은뒤초점: closed.focus, 이름없는단추: names });
   });
 
@@ -604,7 +604,7 @@ await run({ title: 'mapfeel' }, async (t) => {
       const s = await strayText(); if (s.length) strayTabs[h] = s;
     }
     check('화면셋-글자없음', Object.keys(strayTabs).length === 0, '지금 화면 셋 어디에도 글자 마디가 "null" · "undefined" · "NaN"인 것이 0', strayTabs);
-    check('처음한번-안내', hint === '두 손가락으로 돌린다 · 3D는 기울인다' && gone && first.shown && first.where === 'mapx-top' && first.text === '부스 자리는 대략 · 정식 배치도가 열리면 바뀐다' && later.shown && later.where === 'map-foot' && later.text === '부스 자리는 대략' && later.px >= 13 && !again.hint && again.where === 'map-foot',
+    check('처음한번-안내', hint === '두 손가락으로 돌려요 · 3D는 기울여요' && gone && first.shown && first.where === 'mapx-top' && first.text === '부스 자리는 대략 · 정식 배치도가 열리면 바뀌어요' && later.shown && later.where === 'map-foot' && later.text === '부스 자리는 대략' && later.px >= 13 && !again.hint && again.where === 'map-foot',
       '손짓 안내는 처음 한 번만 뜨고(만지면 사라진다), "부스 자리는 대략"의 긴 글도 한 번만 위에 뜬 뒤 지도 아래 왼쪽의 짧은 글로 남는다(짐작 표시는 없어지지 않는다)', { 안내: hint, 만진뒤없음: gone, 처음: `${first.where}: ${first.text}`, '6초뒤': `${later.where}: ${later.text}`, 다시열면: again });
   });
 

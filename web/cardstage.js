@@ -83,7 +83,7 @@ function stayAwake() {
 }
 
 const WORDS = {
-  ko: { title: '명함 보여 주기', close: '닫기', qr: 'QR만 크게', card: '명함 보기', other: 'English', flip: '누르면 뒤집힌다', whole: '카메라로 찍으면 이 명함이 열린다', linkedin: '카메라로 찍으면 링크드인이 열린다' },
+  ko: { title: '명함 보여 주기', close: '닫기', qr: 'QR만 크게', card: '명함 보기', other: 'English', flip: '누르면 뒤집혀요', whole: '카메라로 찍으면 이 명함이 열려요', linkedin: '카메라로 찍으면 링크드인이 열려요' },
   en: { title: 'Show the card', close: 'Close', qr: 'Big QR', card: 'Card', other: '한국어', flip: 'Tap to flip', whole: 'Scan to open this card', linkedin: 'Scan to open LinkedIn' },
 };
 

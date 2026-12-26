@@ -1,6 +1,6 @@
 // 브라우저 시험: 걸은 길이 거짓을 말하지 않는다(R83, 리뷰에서 걸린 것).
 //   1. 부스 번호로 맞춘 점은 걸은 거리에 들어가지 않는다. 따라가기를 켠 적이 없으면 거리도 길도 생기지 않는다. 부스로 맞춘 뒤 다시 걸으면 앞 점과 잇지 않는다.
-//   2. 「걸은 길을 지웠다」 뒤에 길이 되살아나지 않는다(지도가 다시 그려질 때 · 다른 창에서 지웠을 때).
+//   2. 「걸은 길을 지웠어요」 뒤에 길이 되살아나지 않는다(지도가 다시 그려질 때 · 다른 창에서 지웠을 때).
 //   3. 걸은 길은 30일 남는다(열흘 연수의 첫날 길이 후기를 쓸 때까지). 지도를 열기만 해서는 지우지 않고, 새 점을 적을 때 30일이 지난 날을 지운다. 며칠 남는지 화면에 적혀 있다.
 //   4. 2D 지도에서도 손으로 끌면 보는 곳이 나에게 저절로 돌아오지 않는다.
 //   5. 홀 자료를 받기 전에 적은 부스 번호도 자료를 받고 나서 찾는다.
@@ -70,7 +70,7 @@ await run({ title: 'trail', timeout: 25000 }, async (t) => {
     await menu(page, 'full');
     await page.waitForTimeout(400);
     await page.getByRole('button', { name: '걸은 길 지우기' }).click();
-    await page.getByRole('button', { name: '한 번 더 누르면 지운다' }).click();
+    await page.getByRole('button', { name: '한 번 더 누르면 지워요' }).click();
     await page.waitForTimeout(200);
   };
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -101,7 +101,7 @@ await run({ title: 'trail', timeout: 25000 }, async (t) => {
   await fit(a.page, '21860');
   const wa = await where(a.page), sa = await say(a.page), ga = await geo(a.page), ta = await trail(a.page);
   check(wa?.by === 'booth' && wa.code === '21860', '부스 번호 둘을 차례로 맞추면 뒤의 부스에 선다');
-  check(ga.watch === 0 && points(ta) === 0 && /걸은 길이 아직 없다/.test(sa), `따라가기를 켠 적이 없으면 부스 번호를 두 번 맞춰도 걸은 길이 생기지 않는다 (남은 점 ${points(ta)}개 · "${sa.slice(0, 24)}")`);
+  check(ga.watch === 0 && points(ta) === 0 && /걸은 길이 아직 없어요/.test(sa), `따라가기를 켠 적이 없으면 부스 번호를 두 번 맞춰도 걸은 길이 생기지 않는다 (남은 점 ${points(ta)}개 · "${sa.slice(0, 24)}")`);
   t.info(`1번(따라가기 안 켬, 14731 → 21860): 걸은 길 칸 "${sa}" · 남은 점 ${points(ta)}개 · 위치를 부른 수 ${ga.watch + ga.once}`);
   await a.context.close();
 
@@ -165,7 +165,7 @@ await run({ title: 'trail', timeout: 25000 }, async (t) => {
   await c.page.waitForTimeout(400);
   const back = points(await trail(c.page)), sc = await say(c.page);
   check(kept >= 12 && wiped === 0, `지도가 다시 그려져도 걸은 길은 남아 있고(${kept}점), 두 번 눌러 지우면 비어 있다(${wiped}점)`);
-  check(back === 0 && /걸은 길이 아직 없다/.test(sc), `지운 뒤 위치가 하나 더 와도, 다시 열어도 길이 되살아나지 않는다 (되살아난 점 ${back}개 · "${sc.slice(0, 24)}")`);
+  check(back === 0 && /걸은 길이 아직 없어요/.test(sc), `지운 뒤 위치가 하나 더 와도, 다시 열어도 길이 되살아나지 않는다 (되살아난 점 ${back}개 · "${sc.slice(0, 24)}")`);
   t.info(`2번(주소를 #/map/at/LVCC_W로 바꾼 뒤 지움): 살아 있는 옛 지켜보기 ${live}개 · 지우기 전 ${kept}점 · 지운 뒤 ${wiped}점 · 위치 하나 더 받고 다시 연 뒤 ${back}점 · "${sc.slice(0, 20)}"`);
   await c.context.close();
 
@@ -267,10 +267,10 @@ await run({ title: 'trail', timeout: 25000 }, async (t) => {
   const had = await api(g.page, (th, m) => m.spots.has('LVCC_N|14731'));
   await fit(g.page, '14731');
   const wg = await where(g.page), note = await g.page.locator('#map-where-note').innerText();
-  check(!had && wg?.by === 'booth' && wg.code === '14731' && !/찾지 못했다/.test(note), `지도를 열자마자(노스 홀 자료를 받기 전) 14731을 적어도 그 부스로 맞춘다 ("${note.slice(0, 30)}")`);
+  check(!had && wg?.by === 'booth' && wg.code === '14731' && !/찾지 못했어요/.test(note), `지도를 열자마자(노스 홀 자료를 받기 전) 14731을 적어도 그 부스로 맞춘다 ("${note.slice(0, 30)}")`);
   await fit(g.page, '99999999');
   const note2 = await g.page.locator('#map-where-note').innerText();
-  check(/찾지 못했다/.test(note2) && (await where(g.page))?.code === '14731', `없는 번호는 찾지 못했다고 하고 자리를 바꾸지 않는다 ("${note2.slice(0, 30)}")`);
+  check(/찾지 못했어요/.test(note2) && (await where(g.page))?.code === '14731', `없는 번호는 찾지 못했다고 하고 자리를 바꾸지 않는다 ("${note2.slice(0, 30)}")`);
   t.info(`홀 자료를 받기 전의 14731: "${note}"`);
   await g.context.close();
 

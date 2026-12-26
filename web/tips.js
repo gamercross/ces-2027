@@ -44,13 +44,13 @@ export const TIPS = [
     id: 'home',
     when: () => homeKind(),
     text: (kind, when, ua = navigator.userAgent || '') => {
-      if (kind === 'inapp') return 'Safari로 연 뒤 공유 단추에서 "홈 화면에 추가"를 누른다.';
+      if (kind === 'inapp') return 'Safari로 연 뒤 공유 단추에서 "홈 화면에 추가"를 눌러요.';
       if (kind === 'safari') return when === 'before'
-        ? '먼저 아래 공유 단추에서 "홈 화면에 추가"를 누른다. 그 아이콘으로 열어 명함을 만든다.'
-        : '아래 공유 단추에서 "홈 화면에 추가"를 누른다. 인터넷 없이도 열린다.';
-      if (kind === 'android-inapp' || kind === 'android-line') return `${when === 'before' ? '먼저 ' : ''}메뉴에서 "다른 브라우저로 열기"를 눌러 크롬으로 연다.`;
-      if (offline.install) return '홈 화면에 두면 전시장에서 바로 연다.';
-      return `${NOT_CHROME.test(ua) ? '브라우저 메뉴' : '오른쪽 위 점 셋 메뉴'}에서 "홈 화면에 추가"를 누른다.`;
+        ? '먼저 아래 공유 단추에서 "홈 화면에 추가"를 눌러요. 그 아이콘으로 열어 명함을 만들어요.'
+        : '아래 공유 단추에서 "홈 화면에 추가"를 눌러요. 인터넷 없이도 열려요.';
+      if (kind === 'android-inapp' || kind === 'android-line') return `${when === 'before' ? '먼저 ' : ''}메뉴에서 "다른 브라우저로 열기"를 눌러 크롬으로 열어요.`;
+      if (offline.install) return '홈 화면에 두면 전시장에서 바로 열어요.';
+      return `${NOT_CHROME.test(ua) ? '브라우저 메뉴' : '오른쪽 위 점 셋 메뉴'}에서 "홈 화면에 추가"를 눌러요.`;
     },
     act: (kind) => (kind === 'android-line' ? { label: '바깥 브라우저로 열기', href: outsideUrl() }
       : kind === 'android' && offline.install ? { label: '홈 화면에 추가', run: askInstall }

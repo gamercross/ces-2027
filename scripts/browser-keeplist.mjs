@@ -39,7 +39,7 @@ await run({ title: 'keeplist', timeout: 15000 }, async (t) => {
       await page.locator('.trip-days [data-day="2027-01-06"]').click();
       const seen = await page.evaluate(() => ({ day: document.querySelector('.trip-day').textContent, open: [...document.querySelectorAll('.trip-pack .prep-group .prep-item')].length, done: document.querySelector('.trip-done summary')?.textContent }));
       check(seen.day.includes(doc.일정 ? '연습 모임' : '연습 앞 일정') && (!doc.동선 || seen.day.includes('연습 회사 가')) && seen.open === 2 && seen.done === '챙긴 것 2개', `${way} · ${name}: 화면에도 넣은 것이 서고 챙길 것은 2개 남음 · 챙긴 것 2개다 (${seen.open} · ${seen.done})`);
-      if (said) check(!/바꿨다/.test(said) && (!doc.일정 || /일정/.test(said)) && (!doc.동선 || /동선/.test(said)), `${way} · ${name}: 목록을 바꿨다고 말하지 않고 넣은 것을 말한다 ("${said}")`);
+      if (said) check(!/바꿨어요/.test(said) && (!doc.일정 || /일정/.test(said)) && (!doc.동선 || /동선/.test(said)), `${way} · ${name}: 목록을 바꿨다고 말하지 않고 넣은 것을 말한다 ("${said}")`);
       await context.close();
     }
   }

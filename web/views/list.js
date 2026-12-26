@@ -82,7 +82,7 @@ export async function render() {
     if (url) {
       const ko = cats.find((c) => c.key === state.cat)?.ko || catEn;
       lines.push(navigator.onLine === false
-        ? el('p', { class: 'note', text: `${ko} 공식 기사는 인터넷이 있어야 열린다.` })
+        ? el('p', { class: 'note', text: `${ko} 공식 기사는 인터넷이 있어야 열려요.` })
         : el('p', { class: 'topic-line' }, out(url, `${ko} · CES 공식 기사 보기`, 'pick')));
     }
     extra.replaceChildren(...lines);
@@ -151,7 +151,7 @@ export async function render() {
       tags.length ? el('span', { class: 'stop-tags' }, tags) : null);
     const like = el('button', { class: 'pick ex-like', type: 'button' });
     const paintLike = () => { const on = hasInterest(id); like.textContent = on ? '관심 중' : '관심'; like.setAttribute('aria-pressed', on ? 'true' : 'false'); like.setAttribute('aria-label', `${row[1]} ${on ? '관심에서 빼기' : '관심 담기'}`); };
-    like.addEventListener('click', () => { const added = toggleInterest(id); paintLike(); paintChips(); said.textContent = `${row[1]}을(를) ${added ? '관심에 담았다. 갈 곳에 나온다' : '관심에서 뺐다'}.`; });
+    like.addEventListener('click', () => { const added = toggleInterest(id); paintLike(); paintChips(); said.textContent = `${row[1]}을(를) ${added ? '관심에 담았어요. 갈 곳에 나와요' : '관심에서 뺐어요'}.`; });
     paintLike();
     return el('li', { class: 'ex-row' }, open, like);
   }
@@ -194,7 +194,7 @@ export async function render() {
     list.replaceChildren(more);
     drawn = 0;
     if (!sorted.length) {
-      list.prepend(el('li', { class: 'ex-empty' }, el('p', { text: '맞는 회사가 없다.' }), el('p', { class: 'note', text: '낱말을 줄이거나 거르기를 푼다.' })));
+      list.prepend(el('li', { class: 'ex-empty' }, el('p', { text: '맞는 회사가 없어요.' }), el('p', { class: 'note', text: '낱말을 줄이거나 거르기를 풀어요.' })));
       more.hidden = true;
       return;
     }

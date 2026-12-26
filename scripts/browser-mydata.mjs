@@ -3,7 +3,7 @@
 //   2. 만난 사람: 최근 세 명 먼저, 누르면 전부. 카드에서 두 번 눌러 한 사람만 지운다.
 //   3. "파일로 받기"에 만난 사람 · 고른 회사 · 동선 · 다녀온 표시가 폰에 적힌 그대로 든다. 연락처가 든다는 말이 단추 곁에 있다.
 //   4. "이 폰의 내 자료 지우기": 무엇이 지워지는지 먼저 보이고, 한 번 · 손가락이 튄 두 번으로는 안 지워지며, 지운 뒤 남는 것은 지운 때 하나다. 파일에 안 드는 것도 있는 것만 말한다. 지도가 들고 있던 걸은 길도 되살아나지 않는다.
-//   5. 「걸은 길 지우기」는 마지막 위치도 지운다(위치만 있어도 보인다). 창이 둘이어도 지운 길이 되살아나지 않는다.   6. 링크로 들어온 명함 · ★는 「되돌리기」 한 번으로 앞의 것이 된다.
+//   5. 「걸은 길 지우기」는 마지막 위치도 지워요(위치만 있어도 보인다). 창이 둘이어도 지운 길이 되살아나지 않는다.   6. 링크로 들어온 명함 · ★는 「되돌리기」 한 번으로 앞의 것이 된다.
 //   7. 2 ~ 4와 6은 인터넷을 끊고도 된다.   8. 360 · 390px, 글자 가장 크게에서 옆으로 밀리지 않는다.
 // 사람 · 주소 · 동선은 모두 지어낸 것이다.
 // 쓰는 법: node scripts/browser-mydata.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<그림 폴더>]  (틀: scripts/lib-browser.mjs)
@@ -106,14 +106,14 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     await a.page.waitForTimeout(200);
     const after = await a.page.locator('.record-page').innerText();
     check(JSON.stringify(names.stopsPeople) === JSON.stringify(mates) && !names.stops && /같이 다니는 사람 2명/.test(after), '「사람」만 넣은 폰에서도 이름이 파일에 들었다고 말한다');
-    check(/[개명곳치)]\. 모두 파일 하나로 (건넸다|내려받는다)\./.test(after) && !/[명곳]를/.test(after), '끝에 무엇이 오든 토씨가 어긋나지 않는다');
+    check(/[개명곳치)]\. 모두 파일 하나로 (건넸어요|내려받아요)\./.test(after) && !/[명곳]를/.test(after), '끝에 무엇이 오든 토씨가 어긋나지 않는다');
     check(/같이 다니는 사람의 이름/.test(before), `같이 다니는 사람의 이름이 든다는 말이 받기 전에 있다 ("${before}")`);
     await a.page.evaluate((was) => { localStorage.setItem('ces2027.stops.v1', was); localStorage.removeItem('ces2027.stopsPeople.v1'); }, stops);
     await record(a.page);
     await a.page.waitForFunction(() => [...document.querySelectorAll('.record-page button')].some((b) => b.textContent === '파일로 받기' && !b.disabled));
     check(!/같이 다니는 사람/.test(await a.page.locator('#record-contacts').innerText()), '같이 다니는 사람이 없으면 그 말도 없다');
   });
-  await part('연락처 알림', async () => check(await a.page.getByText('만난 사람의 연락처도 든다').isVisible(), '만난 사람의 연락처가 든다는 말이 단추 곁에 있다'));
+  await part('연락처 알림', async () => check(await a.page.getByText('만난 사람의 연락처도 들어 있어요').isVisible(), '만난 사람의 연락처가 든다는 말이 단추 곁에 있다'));
   await part('만난 사람', async () => {
     const rows = a.page.locator('#mine-people .stop');
     const few = await rows.count();
@@ -197,11 +197,11 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     const seen = await dots();
     await c.page.getByRole('button', { name: '걸은 길 지우기' }).click();
     const kept = await get(c.page, 'where.v1');
-    await c.page.getByRole('button', { name: '한 번 더 누르면 지운다' }).click();
+    await c.page.getByRole('button', { name: '한 번 더 누르면 지워요' }).click();
     await c.page.waitForTimeout(300);
     const text = await c.page.locator('.me-part').innerText();
-    check(kept && seen === 1 && (await get(c.page, 'where.v1')) === null && (await dots()) === 0 && Object.keys((await get(c.page, 'trail.v1')).days).length === 0 && /아직 내 위치를 모른다/.test(text), '「걸은 길 지우기」를 두 번 누르면 걸은 길과 마지막 위치가 폰과 지도에서 같이 사라진다');
-    check(/마지막 위치도 지웠다/.test(text), '마지막 위치도 지웠다고 말한다');
+    check(kept && seen === 1 && (await get(c.page, 'where.v1')) === null && (await dots()) === 0 && Object.keys((await get(c.page, 'trail.v1')).days).length === 0 && /아직 내 위치를 몰라요/.test(text), '「걸은 길 지우기」를 두 번 누르면 걸은 길과 마지막 위치가 폰과 지도에서 같이 사라진다');
+    check(/마지막 위치도 지웠어요/.test(text), '마지막 위치도 지웠다고 말한다');
   });
   await c.context.close();
 
@@ -218,9 +218,9 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     await w.page.waitForTimeout(400);
     const button = w.page.getByRole('button', { name: '걸은 길 지우기' });
     const shown = await button.isVisible();
-    if (shown) { await button.click(); await w.page.getByRole('button', { name: '한 번 더 누르면 지운다' }).click(); await w.page.waitForTimeout(300); }
+    if (shown) { await button.click(); await w.page.getByRole('button', { name: '한 번 더 누르면 지워요' }).click(); await w.page.waitForTimeout(300); }
     const text = await w.page.locator('.me-part').innerText();
-    check(shown && (await get(w.page, 'where.v1')) === null && !(await button.isVisible()) && /마지막 위치를 지웠다/.test(text) && !/걸은 길을 지웠다/.test(text), '마지막 위치만 있어도 「걸은 길 지우기」가 보이고, 두 번 누르면 위치가 지워지고 단추가 사라진다');
+    check(shown && (await get(w.page, 'where.v1')) === null && !(await button.isVisible()) && /마지막 위치를 지웠어요/.test(text) && !/걸은 길을 지웠어요/.test(text), '마지막 위치만 있어도 「걸은 길 지우기」가 보이고, 두 번 누르면 위치가 지워지고 단추가 사라진다');
   });
   await w.context.close();
 
@@ -254,13 +254,13 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     await record(two);
     await two.waitForTimeout(300);
     const all = await two.locator('#mine-left').innerText().catch(() => '');
-    check(few === '이것들은 파일에 안 든다: 내 명함 · 내 일정 · 준비 목록 · 걸은 길과 위치.' && all === '이것들은 파일에 안 든다: 내 명함 · 내 일정 · 준비 목록 · 걸은 길과 위치 · 배치도 · 녹음.', `지우기 전에 파일에 안 드는 것을, 있는 것만 말한다 ("${all}")`);
+    check(few === '이것들은 파일에 안 들어가요: 내 명함 · 내 일정 · 준비 목록 · 걸은 길과 위치.' && all === '이것들은 파일에 안 들어가요: 내 명함 · 내 일정 · 준비 목록 · 걸은 길과 위치 · 배치도 · 녹음.', `지우기 전에 파일에 안 드는 것을, 있는 것만 말한다 ("${all}")`);
     await two.locator('#mine-wipe').click();
     await two.waitForTimeout(700);
     await two.locator('#mine-wipe').click();
     await two.waitForTimeout(3600);
     const half = await two.locator('.page').innerText();
-    check(/글은 이미 지웠다/.test(half) && /다른 창을 닫으면/.test(half) && !/지어낸 사람|앞 판의/.test(half) && (await get(two, 'people.v1')) === null, '다른 창이 사진 칸을 붙들고 있으면 글은 이미 지웠고 그 창을 닫으면 된다고 말하고, 지운 줄은 화면에서도 사라진다');
+    check(/글은 이미 지웠어요/.test(half) && /다른 창을 닫으면/.test(half) && !/지어낸 사람|앞 판의/.test(half) && (await get(two, 'people.v1')) === null, '다른 창이 사진 칸을 붙들고 있으면 글은 이미 지웠고 그 창을 닫으면 된다고 말하고, 지운 줄은 화면에서도 사라진다');
     await e.page.evaluate(() => { window.__stuck = false; });
     await e.page.getByRole('button', { name: '따라가기 끄기' }).first().click();
     await e.page.waitForTimeout(300);
@@ -270,7 +270,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     check(/^\{"days":\{\},"cleared":\d+\}$/.test(mark || ''), '지운 뒤 걸은 길 칸에 남는 것은 지운 때 하나다');
     await e.page.close();
     await two.locator('#mine-gone').waitFor();
-    check(true, '다른 창을 닫으면 사진 칸까지 마저 지워지고 처음부터 시작한다');
+    check(true, '다른 창을 닫으면 사진 칸까지 마저 지워지고 처음부터 시작해요');
   });
   await e.context.close();
 
@@ -367,7 +367,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     check(shut.length === 2 && shut.every(Boolean), '지우기를 기다리는 동안 「폰에 남기기」와 「그만두기」가 잠긴다');
     await page.locator('.record-page').waitFor({ timeout: 9000 });
     const said = await page.locator('.record-page .head').innerText();
-    check(/기록은 지웠다\. 사진은 지우지 못해 이 폰에 남아 있다/.test(said) && !(await get(page, 'diary.v1')).some((x) => x.id === 'old-1'), `사진을 못 지웠으면 그렇다고 말한다 ("${said.split('\n').at(-1)}")`);
+    check(/기록은 지웠어요\. 사진은 지우지 못해 이 폰에 남아 있어요/.test(said) && !(await get(page, 'diary.v1')).some((x) => x.id === 'old-1'), `사진을 못 지웠으면 그렇다고 말한다 ("${said.split('\n').at(-1)}")`);
     // 지우기를 기다리는 동안 다른 화면으로 갔으면 그 화면을 뒤로 넘기지 않는다
     await page.evaluate((list) => localStorage.setItem('ces2027.diary.v1', JSON.stringify(list)), DIARY);
     await press(page);
@@ -396,7 +396,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     await v.page.getByRole('button', { name: '폰에 남기기' }).click();
     await v.page.locator('.record-page').waitFor();
     const list = await get(v.page, 'diary.v1');
-    check(/사진을 이 폰에 담지 못했다/.test(said) && none === 0 && list.length === 1 && list[0].saw === '사진 없이 남는 글' && !list[0].photo, `사진을 못 담는 창이면 까닭을 말하고, 사진을 빼면 글은 남는다 ("${said}")`);
+    check(/사진을 이 폰에 담지 못했어요/.test(said) && none === 0 && list.length === 1 && list[0].saw === '사진 없이 남는 글' && !list[0].photo, `사진을 못 담는 창이면 까닭을 말하고, 사진을 빼면 글은 남는다 ("${said}")`);
   });
   await v.context.close();
 
@@ -405,7 +405,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
   await goto(d.page, '#/find');
   await d.page.locator('.fc-page').waitFor();
   await seed(d.page, { interests: INTERESTS });
-  await d.page.waitForFunction(() => /다 담았다/.test(document.body.innerText) && !!navigator.serviceWorker?.controller, null, { timeout: 60000 });
+  await d.page.waitForFunction(() => /다 담았어요/.test(document.body.innerText) && !!navigator.serviceWorker?.controller, null, { timeout: 60000 });
   t.net.up = false;
   if (t.engine === 'chromium') await d.context.setOffline(true);
   const code = (card) => d.page.evaluate(async (x) => { const [C, Q] = await Promise.all([import(`${location.origin}/cardcode.js`), import(`${location.origin}/qr.js`)]); return C.encodeCard(x, Q.versionFor).code; }, card);
@@ -449,7 +449,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
       return { people: await get(d.page, 'people.v1'), text: await d.page.locator('.nc-kept').innerText() };
     };
     const w = await both(true), n = await both(false);
-    check(w.people.length === 5 && w.people.some((p) => /둘째 창의 약속/.test(p.note)) && /적은 글은 그대로 있다/.test(w.text), `다른 창에서 적은 글이 있으면 되돌리지 않고 까닭을 말한다 (${w.people.length}명)`);
+    check(w.people.length === 5 && w.people.some((p) => /둘째 창의 약속/.test(p.note)) && /적은 글은 그대로 있어요/.test(w.text), `다른 창에서 적은 글이 있으면 되돌리지 않고 까닭을 말한다 (${w.people.length}명)`);
     check(JSON.stringify(n.people) === JSON.stringify(PEOPLE), '다른 창에서 열기만 했으면 전처럼 되돌려진다');
     await d.page.evaluate((v) => localStorage.setItem('ces2027.people.v1', JSON.stringify(v)), PEOPLE);
   });
@@ -468,7 +468,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     await t.shot(d.page, 'pick-undo');
     await d.page.locator('#pick-undo').click();
     const text = await d.page.locator('.fc-page .head').innerText();
-    check(put === 4 && JSON.stringify(await get(d.page, 'interests.v1')) === JSON.stringify(INTERESTS) && /내가 고른 회사 2곳/.test(text) && /링크로 들어온 2곳을 뺐다/.test(text), '끊은 채 링크로 들어온 ★만 「되돌리기」로 빠지고, 전부터 있던 ★와 다녀온 표시는 그대로다');
+    check(put === 4 && JSON.stringify(await get(d.page, 'interests.v1')) === JSON.stringify(INTERESTS) && /내가 고른 회사 2곳/.test(text) && /링크로 들어온 2곳을 뺐어요/.test(text), '끊은 채 링크로 들어온 ★만 「되돌리기」로 빠지고, 전부터 있던 ★와 다녀온 표시는 그대로다');
   });
   await part('끊은 채 보기 · 받기 · 지우기', async () => {
     await record(d.page);

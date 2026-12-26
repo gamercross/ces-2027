@@ -49,6 +49,6 @@ export async function render() {
       el('p', { class: 'proof wrap' }, `${md(info.movingSource.read)} 확인 · `, out(info.movingSource.url, '출처'))),
     tabs, body,
     el('section', { class: 'foot' },
-      el('p', { text: `${md(data.read)} 공식 교통 안내에서 읽었다. 라스베이거스 시간이다. 읽지 못한 줄은 "확인 필요"다.` }),
+      el('p', { text: `${md(data.read)} 공식 교통 안내에서 읽었어요. 라스베이거스 시간이에요. 읽지 못한 줄은 "확인 필요"다.` }),
       el('p', {}, out(data.guide.url, data.guide.ko), ' · ', out(data.flyer.url, data.flyer.ko))));
 }

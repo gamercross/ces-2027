@@ -73,6 +73,6 @@ export const getFinder = () => cached('finder', async () => {
 export const getSessions = () => cached('sessions', async () => {
   const { clean } = await import('./sessions.js');
   const doc = clean(await getJson('data/sessions.json'));
-  if (!doc) throw new Error('data/sessions.json을 쓸 수 없다');
+  if (!doc) throw new Error('data/sessions.json을 쓸 수 없어요');
   return doc;
 });
