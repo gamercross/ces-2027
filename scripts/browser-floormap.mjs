@@ -464,13 +464,13 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     const hold = (path) => { let go; const gate = new Promise((ok) => { go = ok; }); t.net.swap = async (p, body) => { if (p === path) await gate; return ship(p, body); }; return () => { t.net.swap = ship; go(); }; };
     const lay = async (p) => { await writeFile(files[1], p.gz); await writeFile(files[0], JSON.stringify({ v: 1, file: 'map-pack.gz', bytes: p.gz.length, id: createHash('sha256').update(p.gz).digest('hex') })); };
     await lay(pack);
+    // 서비스 워커가 서고 앱을 다 담을 때까지 기다린다. WebKit의 임시 창은 그 앞에 쪽을 떠나면 받아 둔 지도도 잃는다(시험 창의 버릇이다).
+    const rooted = async (pg) => { await until(pg, () => pg.evaluate(async () => !!(await navigator.serviceWorker?.getRegistration())?.active)); await until(pg, () => pg.evaluate(async () => (await caches.keys()).some((k) => k.startsWith('ces2027-')))); await pg.waitForTimeout(2500); };
     // 11-가. 아직 못 받은 폰을 전시장에서 끊긴 채 연다: 앱 지도가 열린다. 인터넷이 되면 다음에 앱을 열 때 층 지도가 된다.
     const e = await t.phone({ width: 390, height: 844, hasTouch: true });
     await cold(e.page, '#/find');
     await until(e.page, async () => (await kind(e.page))[0] === '"pack"', 6000);
-    await until(e.page, () => e.page.evaluate(async () => !!(await navigator.serviceWorker?.getRegistration())?.active));
-    await until(e.page, () => e.page.evaluate(async () => (await caches.keys()).some((k) => k.startsWith('ces2027-'))));
-    await e.page.waitForTimeout(2500);
+    await rooted(e.page);
     t.net.up = false;
     await cold(e.page, '#/map').catch(() => {});
     const lostMap = await onApp(e.page), lostHash = await e.page.evaluate(() => location.hash);
@@ -513,6 +513,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     const h = await t.phone({ width: 390, height: 844, hasTouch: true });
     await cold(h.page, '#/floormap');
     await ready(h.page);
+    await rooted(h.page);
     await lay(later);
     release = hold('/map-pack.gz');
     const asking = h.page.waitForRequest((r) => r.url().includes('map-pack.gz'), { timeout: 8000 }).catch(() => null);
@@ -537,6 +538,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
       await until(k.page, async () => /깨져/.test(await said(k.page)), 9000);
       const line = await said(k.page);
       if (what.startsWith('그림')) await t.shot(k.page, 'floormap-stuck');
+      await rooted(k.page);
       const out = (await wayOut(k.page)) && (await onApp(k.page));
       await k.page.evaluate(() => { location.hash = '#/find'; });
       await k.page.evaluate(() => { location.hash = '#/map'; });
@@ -544,6 +546,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
       await lay(pack);
       await cold(k.page, '#/floormap');
       const healed = await until(k.page, async () => (await state(k.page)).state === 'ready' && (await kind(k.page))[0] === '"pack"' && !(await k.page.evaluate(() => !!document.querySelector('.fmap-out'))));
+      if (!(out && stays && healed)) t.info(`앱 지도로 감 ${out} · 다시 열어도 앱 지도 ${stays} · 다시 열림 ${healed} · ${JSON.stringify(await state(k.page))} ${(await kind(k.page))[0]} ${await said(k.page)}`);
       check(/깨져/.test(line) && out && stays && healed, `${what} 묶음: 한 줄로 알리고 앱 지도로 갈 수 있다. 배포의 지도가 성해지면 다시 열린다 (${line})`);
       await k.context.close();
     }
