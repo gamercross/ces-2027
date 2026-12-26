@@ -26,7 +26,7 @@ await run({ title: 'fitted', timeout: 15000 }, async (t) => {
     return { bar: n.querySelector('.nav-head').innerText.replace(/\n+/g, ' · '), form: !!f && f.getBoundingClientRect().height > 0, me: document.querySelectorAll('#me-layer [data-me="dot"]').length, text: document.querySelector('#map-where-note').parentElement.textContent };
   }); };
   const start = async () => { await open(`#/map/day/${day}/${first.id}`); await page.locator('.stop-card button', { hasText: '길 안내 시작' }).click(); await page.waitForFunction(() => /^→/.test(document.querySelector('.navbar .nav-head b')?.textContent || '')); };
-  const fit = async (code) => { await page.locator('.navbar input').fill(code); await page.locator('.navbar input').press('Enter'); await page.waitForFunction(() => /걸어서 \d+분|도착했다/.test(document.querySelector('.navbar .nav-sub')?.textContent || '')); await page.waitForFunction(() => document.querySelector('.navbar .nav-form').hidden); await page.waitForTimeout(2800); };
+  const fit = async (code) => { await page.locator('.navbar input').fill(code); await page.locator('.navbar input').press('Enter'); await page.waitForFunction(() => /걸어서 \d+분|도착했어요/.test(document.querySelector('.navbar .nav-sub')?.textContent || '')); await page.waitForFunction(() => document.querySelector('.navbar .nav-form').hidden); await page.waitForTimeout(2800); };
   const next = async (name) => { await page.locator('.navbar button', { hasText: /^다음$/ }).click(); await page.waitForFunction((x) => document.querySelector('.navbar .nav-head b')?.textContent === `→ ${x}`, name); };
   const second = list.줄[at + 1];
 
@@ -50,7 +50,7 @@ await run({ title: 'fitted', timeout: 15000 }, async (t) => {
   const two = await look(), kept = await where();
   check(two.bar === plain.bar && two.form && two.me === 0, `「다음」을 두 번 눌러도 번호를 안 넣은 폰과 글자까지 같다 ("${two.bar}")`);
   check(kept && ['by', 'campus', 'place', 'code', 'x', 'z', 'at'].every((k) => kept[k] === was[k]), `적어 둔 자리는 지우지 않는다 (${kept?.place} ${kept?.code})`);
-  check(/지금 자리를 모른다. 앞에 맞춘 곳은 .*부스 /.test(two.text.replace(/\u00a0|\u2060/g, ' ')) && two.text.includes(was.code), '「내 위치」 칸은 지금 자리를 모른다고 하고, 앞에 맞춘 곳이 어디였는지 말한다');
+  check(/지금 자리를 몰라요. 앞에 맞춘 곳은 .*부스 /.test(two.text.replace(/\u00a0|\u2060/g, ' ')) && two.text.includes(was.code), '「내 위치」 칸은 지금 자리를 모른다고 하고, 앞에 맞춘 곳이 어디였는지 말한다');
   await t.shot(page, 'fitted-next');
   const again = third.부스.split('@')[0];
   await fit(second.부스.split('@')[0]);
@@ -69,7 +69,7 @@ await run({ title: 'fitted', timeout: 15000 }, async (t) => {
   // ---- 2. 다음 날: 다른 건물로 「길 안내 시작」
   const old = async (ms) => { await page.evaluate(([w, d]) => localStorage.setItem('ces2027.where.v1', JSON.stringify({ ...w, at: d == null ? 0 : Date.now() - d })), [was, ms]); await forget('nav.v1'); await open(`#/map/at/${encodeURIComponent(venice[0])}`); const card = (await page.locator('.card-way').innerText()).replace(/\n+/g, ' · '), dot = await page.locator('#me-layer [data-me="dot"]').count(); await page.goto('about:blank'); await page.goto(`${url}#/map/go/${encodeURIComponent(venice[0])}`); await page.waitForFunction(() => /^→/.test(document.querySelector('.navbar .nav-head b')?.textContent || '')); await page.waitForFunction(() => !/받는 중/.test(document.querySelector('.navbar .nav-sub')?.textContent || '')); return { card, dot, ...await look() }; };
   // 맞춘 자리에서 잰 거리 · 분 · 「도착했다」가 띠에 있나. 자리를 모를 때 홀 입구에서 잰 「입구에서 약 150m · 걸어서 2분」은 맞는 말이라 빼고 본다.
-  const mine = (bar) => /\d(m|km)|걸어서 (약 )?\d+분|도착했다/.test(bar.replace(/\u00a0/g, ' ').replace(/\u2060/g, '').replace(/입구에서 약 [\d.,]+(m|km) · (루프를 탄다\. 걸으면|걸어서) \d+분/, ''));
+  const mine = (bar) => /\d(m|km)|걸어서 (약 )?\d+분|도착했어요/.test(bar.replace(/\u00a0/g, ' ').replace(/\u2060/g, '').replace(/입구에서 약 [\d.,]+(m|km) · (루프를 타요\. 걸으면|걸어서) \d+분/, ''));
   await forget('where.v1');
   const none = await old(14 * 3600e3);
   check(!mine(none.bar) && none.form && none.me === 0 && none.dot === 0 && /내 자리 넣기/.test(none.card), `어제 맞춘 자리로는 재지 않는다: 띠에 거리가 없고 번호 칸이 있고, 카드는 자리를 넣으라고 하고, 점도 없다 ("${none.bar}" · "${none.card}")`);

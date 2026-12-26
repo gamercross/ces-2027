@@ -23,7 +23,7 @@ export function steps() {
 
 // 사진 파일(Blob)을 상한 안의 JPEG로 줄인다. { blob, w, h } 또는 못 읽으면 던진다.
 export async function shrink(file, { canvasFor = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }) } = {}) {
-  if (!file || !/^image\//.test(file.type || '')) throw new Error('사진 파일이 아니다');
+  if (!file || !/^image\//.test(file.type || '')) throw new Error('사진 파일이 아니에요');
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
   try {
     let last = null;
@@ -35,7 +35,7 @@ export async function shrink(file, { canvasFor = (w, h) => Object.assign(documen
       ctx.fillRect(0, 0, w, h);
       ctx.drawImage(bitmap, 0, 0, w, h);
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', q));
-      if (!blob) throw new Error('사진을 줄이지 못했다');
+      if (!blob) throw new Error('사진을 줄이지 못했어요');
       last = { blob, w, h };
       if (blob.size <= MAX_BYTES) return last;
     }

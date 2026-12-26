@@ -52,7 +52,7 @@ await run({ title: 'list' }, async (t) => {
     check((await names()).includes('1NCE'), `${w}px 부스 번호 "14731"로 찾으면 1NCE가 나온다`);
     await input().fill('zzzzqqq');
     await page.waitForTimeout(250);
-    check((await rows().count()) === 0 && /맞는 회사가 없다/.test(await said()), `${w}px 맞는 것이 없으면 그렇게 말한다`);
+    check((await rows().count()) === 0 && /맞는 회사가 없어요/.test(await said()), `${w}px 맞는 것이 없으면 그렇게 말한다`);
     await page.locator('.fc-clear').click();
     await page.waitForTimeout(250);
     check((await input().inputValue()) === '' && (await rows().count()) === 40, `${w}px "찾는 말 지우기"로 전체 목록이 돌아온다`);

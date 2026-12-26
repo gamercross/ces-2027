@@ -1,6 +1,6 @@
 // 브라우저 시험: 배포 직후에 서버가 옛 파일과 새 파일을 섞어 줄 때(12/20 배포 직후에 처음 연 폰에서 지도가 안 열린 일).
 // 고장의 까닭: 서비스 워커는 받은 파일을 그 판 이름으로 통째로 담는다. 섞인 것을 담으면 다음 배포까지 그대로 쓴다:
-//   새 화면 조각이 옛 store.js를 만나 "이름을 못 찾는다"로 「화면을 불러오지 못했다」가 되고, 다시 받아도 같은 담음에서 나와 못 고친다.
+//   새 화면 조각이 옛 store.js를 만나 "이름을 못 찾는다"로 「화면을 불러오지 못했어요」가 되고, 다시 받아도 같은 담음에서 나와 못 고친다.
 // 그래서 담기 전에 파일마다 지문을 확인하고(web/sw.js의 fill), 하나라도 그 판의 것이 아니면 담지 않는다. 다음에 열 때 처음부터 다시 받는다.
 // 두 길을 본다: ① 처음 연 폰 ② 옛 판을 쓰던 폰. 끝에 인터넷을 끊고도 연다.
 // "새 판"과 섞임은 scripts/fake-next.mjs로 흉내 낸다(섞임 = 새 sw.js · version.json · 화면 조각 + 옛 store.js).
@@ -50,7 +50,7 @@ await run({ title: 'mix', timeout: 30000 }, async (t) => {
       try { await page.goto('about:blank'); await page.goto(`${URL}${hash}`); return; } catch (e) { if (i >= 3 || !/interrupted by another navigation/.test(String(e))) throw e; await page.waitForTimeout(1500); }
     }
   };
-  // 지도가 열리거나 「화면을 불러오지 못했다」가 뜰 때까지(저절로 한 번 다시 여는 것까지) 기다린 뒤의 모습
+  // 지도가 열리거나 「화면을 불러오지 못했어요」가 뜰 때까지(저절로 한 번 다시 여는 것까지) 기다린 뒤의 모습
   const mapOpen = async (page, ms = 20000) => { await until(page, async () => (await state(page)).map, ms); await page.waitForTimeout(600); return state(page); };
   const says = (s) => `${s.map ? '지도가 열림' : `안 열림("${s.text || ''}")`} · 판 ${s.v || '?'} · 담음 ${s.held.map((h) => `${h.n.slice(8)}(${h.files}개${h.mixed ? ' · 섞임' : ''})`).join(', ') || '없음'}`;
 

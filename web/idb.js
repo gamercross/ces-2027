@@ -12,7 +12,7 @@ export const isBusy = (e) => e?.name === 'BusyError';
 export function open() {
   return new Promise((resolve, reject) => {
     let late = false, left = OPEN_WAIT / STEP;
-    const timer = setInterval(() => { if (--left > 0) return; clearInterval(timer); late = true; reject(Object.assign(new Error('자료 칸이 대답하지 않는다'), { name: 'BusyError' })); }, STEP);
+    const timer = setInterval(() => { if (--left > 0) return; clearInterval(timer); late = true; reject(Object.assign(new Error('자료 칸이 대답하지 않아요'), { name: 'BusyError' })); }, STEP);
     const req = indexedDB.open('ces2027', 3);
     req.onupgradeneeded = () => { for (const name of STORES) if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name); };
     req.onsuccess = () => { clearInterval(timer); if (late) req.result.close(); else resolve(req.result); };

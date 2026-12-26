@@ -21,15 +21,15 @@ export const MAX_PEOPLE = 12;
 const WHO_ID = /^[A-Za-z0-9_-]{1,12}$/;
 export function parsePeople(list) {
   const no = (error) => ({ ok: false, error });
-  if (!Array.isArray(list)) return no('"사람"은 배열([...])이어야 한다.');
-  if (list.length > MAX_PEOPLE) return no(`"사람"이 ${MAX_PEOPLE}명을 넘는다.`);
+  if (!Array.isArray(list)) return no('"사람"은 배열([...])이어야 해요.');
+  if (list.length > MAX_PEOPLE) return no(`"사람"이 ${MAX_PEOPLE}명을 넘어요.`);
   const people = [];
   for (const [i, p] of list.entries()) {
     const id = str(p?.id), name = str(p?.이름);
-    if (!WHO_ID.test(id)) return no(`"사람" ${i + 1}번째의 "id"는 영문 · 숫자 12자까지여야 한다.`);
-    if (!name) return no(`"사람" ${i + 1}번째의 "이름"을 적는다.`);
-    if (name.length > 20) return no(`"사람" ${i + 1}번째의 "이름"은 20자까지 적는다.`);
-    if (people.some((x) => x.id === id)) return no(`"사람"의 id "${id}"가 두 번 들어 있다.`);
+    if (!WHO_ID.test(id)) return no(`"사람" ${i + 1}번째의 "id"는 영문 · 숫자 12자까지여야 해요.`);
+    if (!name) return no(`"사람" ${i + 1}번째의 "이름"을 적어요.`);
+    if (name.length > 20) return no(`"사람" ${i + 1}번째의 "이름"은 20자까지 적어요.`);
+    if (people.some((x) => x.id === id)) return no(`"사람"의 id "${id}"가 두 번 들어 있어요.`);
     people.push({ id, 이름: name });
   }
   return { ok: true, people };
@@ -47,45 +47,45 @@ export const peopleIn = (days, people) => { const used = new Set((days || []).fl
 // 줄은 때가 이른 차례로 선다. 때가 없는 줄은 파일에서 바로 앞 줄을 따라간다. people은 같은 파일의 「사람」(parsePeople)이다.
 export function parseStops(list, people = []) {
   const no = (error) => ({ ok: false, error });
-  if (!Array.isArray(list)) return no('"동선"은 배열([...])이어야 한다.');
+  if (!Array.isArray(list)) return no('"동선"은 배열([...])이어야 해요.');
   const days = [];
   const ids = new Set();
   for (const d of list) {
     const date = str(d?.날);
-    if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < ROUTE_FROM || date > ROUTE_TO) return no(`"동선"의 "날"은 ${ROUTE_FROM} ~ ${ROUTE_TO} 가운데 하나여야 한다.`);
-    if (days.some((x) => x.날 === date)) return no(`"동선"에 ${date}이 두 번 들어 있다.`);
-    if (!Array.isArray(d.줄) || !d.줄.length) return no(`"동선" ${date}에 "줄"이 없다.`);
-    if (d.줄.length > MAX_STOPS) return no(`"동선" ${date}의 줄이 ${MAX_STOPS}개를 넘는다.`);
+    if (!/^\d{4}-\d\d-\d\d$/.test(date) || date < ROUTE_FROM || date > ROUTE_TO) return no(`"동선"의 "날"은 ${ROUTE_FROM} ~ ${ROUTE_TO} 가운데 하나여야 해요.`);
+    if (days.some((x) => x.날 === date)) return no(`"동선"에 ${date}이 두 번 들어 있어요.`);
+    if (!Array.isArray(d.줄) || !d.줄.length) return no(`"동선" ${date}에 "줄"이 없어요.`);
+    if (d.줄.length > MAX_STOPS) return no(`"동선" ${date}의 줄이 ${MAX_STOPS}개를 넘어요.`);
     const rows = [];
     let last = -1;
     for (const [i, r] of d.줄.entries()) {
       const where = `"동선" ${date}의 ${i + 1}번째 줄`;
-      if (!str(r?.글)) return no(`${where}에 "글"이 없다.`);
+      if (!str(r?.글)) return no(`${where}에 "글"이 없어요.`);
       const id = str(r.id) || `${date}-${i + 1}`;
-      if (ids.has(id)) return no(`"동선"의 줄 id "${id}"가 두 번 들어 있다.`);
+      if (ids.has(id)) return no(`"동선"의 줄 id "${id}"가 두 번 들어 있어요.`);
       ids.add(id);
       const row = { id, 글: str(r.글) };
       if (r.때 != null) {
         const min = toMin(r.때);
-        if (min == null) return no(`${where}의 "때"는 10:30 꼴이어야 한다.`);
+        if (min == null) return no(`${where}의 "때"는 10:30 꼴이어야 해요.`);
         row.때 = toHHMM(min);
         last = min;
       }
-      if (r.부스 != null) { if (!BOOTH.test(str(r.부스))) return no(`${where}의 "부스"는 12345@LVCC_N 꼴이어야 한다.`); row.부스 = str(r.부스); }
-      if (r.장소 != null) { if (!PLACE.test(str(r.장소))) return no(`${where}의 "장소"는 LVCC_N 같은 장소 기호여야 한다.`); row.장소 = str(r.장소); }
+      if (r.부스 != null) { if (!BOOTH.test(str(r.부스))) return no(`${where}의 "부스"는 12345@LVCC_N 꼴이어야 해요.`); row.부스 = str(r.부스); }
+      if (r.장소 != null) { if (!PLACE.test(str(r.장소))) return no(`${where}의 "장소"는 LVCC_N 같은 장소 기호여야 해요.`); row.장소 = str(r.장소); }
       if (r.위치 != null) {
         const [lat, lng] = Array.isArray(r.위치) ? r.위치 : [];
         // 라스베이거스 둘레만 받는다(위도와 경도를 바꿔 적은 것도 여기서 걸린다).
-        if (!(lat > 35.5 && lat < 36.8 && lng > -116 && lng < -114.5)) return no(`${where}의 "위치"는 [위도, 경도]여야 한다(라스베이거스 안).`);
+        if (!(lat > 35.5 && lat < 36.8 && lng > -116 && lng < -114.5)) return no(`${where}의 "위치"는 [위도, 경도]여야 해요(라스베이거스 안).`);
         row.위치 = [lat, lng];
       }
-      for (const k of ['탈것', '더']) if (r[k] != null) { if (typeof r[k] !== 'string') return no(`${where}의 "${k}"은 글자여야 한다.`); if (str(r[k])) row[k] = str(r[k]); }
+      for (const k of ['탈것', '더']) if (r[k] != null) { if (typeof r[k] !== 'string') return no(`${where}의 "${k}"은 글자여야 해요.`); if (str(r[k])) row[k] = str(r[k]); }
       if (r.공식 === true) row.공식 = true;
       if (r.누구 != null) {
-        if (!Array.isArray(r.누구) || r.누구.some((w) => typeof w !== 'string')) return no(`${where}의 "누구"는 ["id", …] 꼴이어야 한다.`);
+        if (!Array.isArray(r.누구) || r.누구.some((w) => typeof w !== 'string')) return no(`${where}의 "누구"는 ["id", …] 꼴이어야 해요.`);
         const who = [...new Set(r.누구.map(str))];
         const lost = who.find((w) => !people.some((p) => p.id === w));
-        if (lost != null) return no(`${where}의 "누구"에 "사람"에 없는 id "${lost}"가 있다.`);
+        if (lost != null) return no(`${where}의 "누구"에 "사람"에 없는 id "${lost}"가 있어요.`);
         if (who.length) row.누구 = who;
       }
       rows.push([last, row]);

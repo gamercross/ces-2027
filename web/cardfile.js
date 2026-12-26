@@ -11,7 +11,7 @@ const PNG = 20; // 1mm에 20점 = 1800 × 1000
 const DPI = 600 / 25.4;
 const BLEED = 3;
 
-const toBlob = (cv, type, q) => new Promise((ok, no) => cv.toBlob((b) => (b ? ok(b) : no(new Error('그림을 만들지 못했다'))), type, q));
+const toBlob = (cv, type, q) => new Promise((ok, no) => cv.toBlob((b) => (b ? ok(b) : no(new Error('그림을 만들지 못했어요'))), type, q));
 const asFile = (blob, name, type) => { try { return new File([blob], name, { type }); } catch { blob.name = name; return blob; } };
 
 export async function pngFiles(card, lang, qr = qrOf(card)) {
@@ -95,7 +95,7 @@ export function showImages(files, words) {
   box.focus({ preventScroll: true });
 }
 export const HOLD = {
-  ko: { hold: '그림을 길게 눌러 저장한다', front: '명함 앞면', back: '명함 뒷면', close: '닫기' },
+  ko: { hold: '그림을 길게 눌러 저장해요', front: '명함 앞면', back: '명함 뒷면', close: '닫기' },
   en: { hold: 'Press and hold an image to save it', front: 'Front of the card', back: 'Back of the card', close: 'Close' },
 };
 

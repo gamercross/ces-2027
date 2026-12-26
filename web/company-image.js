@@ -22,9 +22,9 @@ export function attachImage(li, id, name, data) {
     button.addEventListener('click', async () => {
       button.disabled = true;
       const { mod, open } = await openOnce(data);
-      if (!open) { button.disabled = false; button.textContent = '로고를 못 불러왔다. 다시 누른다'; return; }
+      if (!open) { button.disabled = false; button.textContent = '로고를 못 불러왔어요. 다시 눌러요'; return; }
       const url = mod.logoUrl(open, id);
-      if (!url) { button.replaceWith(el('small', { class: 'note', text: '공식 자료에 로고가 없다' })); return; }
+      if (!url) { button.replaceWith(el('small', { class: 'note', text: '공식 자료에 로고가 없어요' })); return; }
       const link = out(url, '로고 열기 (공식 사이트 · 새 창)');
       link.setAttribute('aria-label', `${name} 로고를 CES 공식 사이트에서 새 창으로 열기`);
       button.replaceWith(link);

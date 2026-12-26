@@ -73,10 +73,10 @@ export function findBox({ places, ranges = [], onCompany, onPlace, onType, onSho
     const sessionsP = Promise.resolve([]);
     let finder;
     try {
-      if (!(await getMeta())) { if (!hallHits.length) say('전시사 자료를 아직 받지 못했다.'); return; }
+      if (!(await getMeta())) { if (!hallHits.length) say('전시사 자료를 아직 받지 못했어요.'); return; }
       finder = await getFinder();
     } catch {
-      if (!hallHits.length) say('찾기 자료를 불러오지 못했다. 인터넷을 확인한다.');
+      if (!hallHits.length) say('찾기 자료를 불러오지 못했어요. 인터넷을 확인해요.');
       return;
     }
     const sessionRows = await sessionsP;
@@ -93,7 +93,7 @@ export function findBox({ places, ranges = [], onCompany, onPlace, onType, onSho
     if (hall) items.push({ place: hall, title: hall.ko, sub: `부스 ${q.trim()} · 번호 범위 ${rule.from}–${rule.to}로 본 홀` });
     // 세션 줄은 회사 두 줄 다음에 끼운다(결과 칸을 내리지 않아도 보이게, 제목은 두 줄까지). 회사가 둘보다 적으면 그 뒤에.
     items.splice(hallHits.length + Math.min(2, rows.length), 0, ...sessionRows);
-    if (!items.length) { say('맞는 회사 · 강연이 없다.'); return; }
+    if (!items.length) { say('맞는 회사 · 강연이 없어요.'); return; }
     show(items);
   }
   input.addEventListener('input', find);

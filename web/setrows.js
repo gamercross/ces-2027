@@ -70,10 +70,10 @@ export function notifyRow() {
   function paint() {
     if (!li.isConnected && paint.seen) { window.removeEventListener('ces-alerts', paint); return; }
     if (li.isConnected) paint.seen = true;
-    s.textContent = { granted: '켜져 있다', default: '꺼져 있다', denied: '막혀 있다', unsupported: '쓸 수 없다' }[alerts.state] || '';
+    s.textContent = { granted: '켜져 있어요', default: '꺼져 있어요', denied: '막혀 있어요', unsupported: '쓸 수 없어요' }[alerts.state] || '';
     // 상태가 문제일 때만 한 줄: 왜 안 되고 어디서 켜는가
-    hint.textContent = alerts.state === 'denied' ? '브라우저 주소창 옆 사이트 설정에서 알림을 허용한다.'
-      : alerts.state === 'unsupported' ? '아이폰은 홈 화면에 추가한 뒤에 켤 수 있다.'
+    hint.textContent = alerts.state === 'denied' ? '브라우저 주소창 옆 사이트 설정에서 알림을 허용해요.'
+      : alerts.state === 'unsupported' ? '아이폰은 홈 화면에 추가한 뒤에 켤 수 있어요.'
       : alerts.error || '';
     hint.hidden = !hint.textContent;
     button.hidden = alerts.state !== 'default';

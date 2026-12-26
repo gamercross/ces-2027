@@ -53,7 +53,7 @@ export function sessionBlock(companyName, { compact = false } = {}) {
       box.replaceChildren(
         el('p', { class: 'sessions-title', text: `이 회사 강연 ${list.length}개` }),
         ...list.slice(0, 2).map((s) => el('p', { class: 'note', text: S.whenWhere(s) })),
-        ...(list.length > 2 ? [el('p', { class: 'note', text: `외 ${list.length - 2}개는 강연 일정에서 본다` })] : []));
+        ...(list.length > 2 ? [el('p', { class: 'note', text: `외 ${list.length - 2}개는 강연 일정에서 봐요` })] : []));
       box.hidden = false;
       return;
     }
@@ -62,10 +62,10 @@ export function sessionBlock(companyName, { compact = false } = {}) {
       const shown = all ? list : list.slice(0, FIRST);
       box.replaceChildren(
         el('p', { class: 'label', text: `이 회사 강연 ${list.length}개 · 라스베이거스 시각` }),
-        el('ul', { class: 'pick-list' }, shown.map((s) => el('li', {}, el('a', { class: 'pick-row', href: s.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${s.title}, ${S.whenWhere(s)}. 공식 쪽에서 열린다` },
+        el('ul', { class: 'pick-list' }, shown.map((s) => el('li', {}, el('a', { class: 'pick-row', href: s.url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `${s.title}, ${S.whenWhere(s)}. 공식 쪽에서 열려요` },
           el('b', { text: s.title }), el('span', { text: S.whenWhere(s) }))))),
         ...(list.length > FIRST ? [el('button', { class: 'linkish', type: 'button', text: all ? '접기' : `강연 ${list.length - FIRST}개 더 보기`, onclick: () => { all = !all; paint(); } })] : []),
-        el('p', { class: 'note', text: '강연 제목에 회사 이름이 밝혀진 것만 보인다.' }));
+        el('p', { class: 'note', text: '강연 제목에 회사 이름이 밝혀진 것만 보여요.' }));
     };
     paint();
     box.hidden = false;

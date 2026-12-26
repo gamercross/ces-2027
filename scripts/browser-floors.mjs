@@ -77,7 +77,7 @@ await run({ title: 'floors', timeout: 30000, prepare }, async (t) => {
     await pick(page, 'FONT');
     const four = await rooms();
     const said = await card(page);
-    check(four.FONT >= 20 && !four.FONT_2 && four.VEN_L1 > 0 && /4층/.test(said) && /남쪽 입구/.test(said) && /에서 읽었다/.test(said), `${width} 2D: 퐁텐블로 4층을 고르면 그 층의 방 ${four.FONT || 0}칸만 남고 2층 방은 ${four.FONT_2 || 0}칸이다 (베네시안 방은 그대로 ${four.VEN_L1 || 0}칸). 카드에 층 · 들어가는 길 · 출처가 있다`);
+    check(four.FONT >= 20 && !four.FONT_2 && four.VEN_L1 > 0 && /4층/.test(said) && /남쪽 입구/.test(said) && /에서 읽었어요/.test(said), `${width} 2D: 퐁텐블로 4층을 고르면 그 층의 방 ${four.FONT || 0}칸만 남고 2층 방은 ${four.FONT_2 || 0}칸이다 (베네시안 방은 그대로 ${four.VEN_L1 || 0}칸). 카드에 층 · 들어가는 길 · 출처가 있다`);
     await t.shot(page, `${width}-2d-퐁텐블로-4층-고름`);
     await page.locator('.sheet-close').click();
     await settle(page, 500);

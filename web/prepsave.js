@@ -19,7 +19,7 @@ export function savePrepImport(res) {
 // 넣은 뒤 무엇이 바뀌었는지 한 줄. 두 화면이 같은 말을 한다.
 const FOLDS = [['일정', '일정'], ['말하기', '말하기'], ['참관', '참관'], ['정해진것', '정해진 것']];
 export function importSays(res) {
-  const list = !res.doc ? '' : res.keepList ? `${FOLDS.filter(([k]) => res.doc[k]).map(([, ko]) => ko).join(' · ')} 갈래를 넣었다. 챙길 것과 체크는 그대로다.` : `내 목록(${res.count}개)으로 바꿨다.`;
-  const stops = !res.stops ? '' : res.stops.length ? `동선 ${res.stops.map((d) => `${dayLabel(d.날)} ${d.줄.length}곳`).join(' · ')}을 넣었다.` : '동선을 비웠다. 앱에 든 차례도 보이지 않는다.';
+  const list = !res.doc ? '' : res.keepList ? `${FOLDS.filter(([k]) => res.doc[k]).map(([, ko]) => ko).join(' · ')} 갈래를 넣었어요. 챙길 것과 체크는 그대로예요.` : `내 목록(${res.count}개)으로 바꿨어요.`;
+  const stops = !res.stops ? '' : res.stops.length ? `동선 ${res.stops.map((d) => `${dayLabel(d.날)} ${d.줄.length}곳`).join(' · ')}을 넣었어요.` : '동선을 비웠어요. 앱에 든 차례도 보이지 않아요.';
   return [list, stops].filter(Boolean).join(' ');
 }

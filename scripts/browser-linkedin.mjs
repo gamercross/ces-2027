@@ -71,7 +71,7 @@ try {
     file = JSON.parse(await readFile(await down.path(), 'utf8'));
   }
   check(file.linkedin === 'https://www.linkedin.com/in/practice-person', `「파일로 받기」 파일에 링크드인 주소가 든다 (${file.linkedin || '없음'})`);
-  check(warn === '내 링크드인 주소도 든다. 남에게 건넬 때 조심한다.', `받기 전에 그 주소가 든다고 알린다 (${warn || '알림 없음'})`);
+  check(warn === '내 링크드인 주소도 들어 있어요. 남에게 건넬 때 조심하세요.', `받기 전에 그 주소가 든다고 알린다 (${warn || '알림 없음'})`);
   check((await page.locator('#mine-what').textContent()).includes('내 링크드인 주소'), '지우기 앞의 줄도 그 주소가 지워진다고 말한다');
 
   // 폰에 적지 못하면: QR은 보이되 남지 않는다고 알린다. 다시 적히면 알림이 없다.
@@ -79,7 +79,7 @@ try {
   const again = async (url) => { await page.locator('.in-edit').click(); await page.fill('input[name="linkedin"]', url); await page.locator('form.in-form button[type="submit"]').click(); await page.locator('.in-qr svg').waitFor(); return page.locator('#view [role="alert"]').allInnerTexts(); };
   const failed = await again('linkedin.com/in/other-person');
   const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('ces2027.linkedin.v1')));
-  check(failed.length === 1 && failed[0].includes('남기지 못했다') && failed[0].includes('없어진다') && kept.endsWith('practice-person'), `폰에 적지 못하면 QR 위에 알린다 (${failed.join(' ') || '알림 없음'})`);
+  check(failed.length === 1 && failed[0].includes('남기지 못했어요') && failed[0].includes('없어져요') && kept.endsWith('practice-person'), `폰에 적지 못하면 QR 위에 알린다 (${failed.join(' ') || '알림 없음'})`);
   await page.evaluate(() => window.unblock());
   check((await again('linkedin.com/in/other-person')).length === 0 && (await page.evaluate(() => localStorage.getItem('ces2027.linkedin.v1'))).includes('other-person'), '다시 적히면 알림이 사라지고 새 주소가 남는다');
 } finally {

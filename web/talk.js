@@ -151,7 +151,7 @@ export function draftFromTalk(talk, date, id) {
     exId: talk.exId || '',
     company: talk.company || '',
     booth: talk.booth || '',
-    saw: head ? `(${SRC_KO[talk.src] || '대화'}로 넣은 대화에서 상대가 한 말의 원문이다. 다듬는다) ${head}`.slice(0, 600) : '',
+    saw: head ? `(${SRC_KO[talk.src] || '대화'}로 넣은 대화에서 상대가 한 말의 원문이에요. 다듬어요) ${head}`.slice(0, 600) : '',
     felt: '',
     for: [],
     sent: null,

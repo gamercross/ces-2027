@@ -26,7 +26,7 @@ export async function render({ rest = [] } = {}) {
   if (!data) {
     return el('div', { class: 'page' }, el('section', { class: 'panel' },
       el('h1', { text: '강연 일정' }),
-      el('p', { text: '공식 일정을 받아 두지 못했다. 공식 쪽에서 직접 본다.' }),
+      el('p', { text: '공식 일정을 받아 두지 못했어요. 공식 쪽에서 직접 봐요.' }),
             el('div', { class: 'actions' }, out(OFFICIAL, '공식 일정', 'btn'), el('a', { class: 'btn ghost', href: '#/days', text: '내 일정' }))));
   }
 
@@ -84,9 +84,9 @@ export async function render({ rest = [] } = {}) {
     } catch (e) { if (e?.name === 'AbortError') return; }
     try {
       await navigator.clipboard.writeText(text);
-      status.textContent = '복사했다. 단톡방에 붙여 넣는다.';
+      status.textContent = '복사했어요. 단톡방에 붙여 넣어요.';
     } catch {
-      status.textContent = `복사하지 못했다: ${text.replace(/\n/g, ' / ')}`;
+      status.textContent = `복사하지 못했어요: ${text.replace(/\n/g, ' / ')}`;
     }
   }
 
@@ -102,9 +102,9 @@ export async function render({ rest = [] } = {}) {
       el('div', { class: 'row-actions' },
         el('button', { class: 'pick', type: 'button', 'aria-pressed': mine ? 'true' : 'false', text: mine ? '내 일정에서 빼기' : '내 일정에 넣기', onclick: () => {
           const next = toggle(s, getEvents());
-          if (next.added === null) { status.textContent = '시간이 맞지 않아 넣지 못했다.'; return; }
+          if (next.added === null) { status.textContent = '시간이 맞지 않아 넣지 못했어요.'; return; }
           setEvents(next.events);
-          status.textContent = next.added ? '내 일정에 넣었다.' : '내 일정에서 뺐다.';
+          status.textContent = next.added ? '내 일정에 넣었어요.' : '내 일정에서 뺐어요.';
           draw();
         } }),
         out(s.url, '공식 쪽'),
@@ -130,7 +130,7 @@ export async function render({ rest = [] } = {}) {
       el('h2', { text: `내 주제 강연 ${picks.length}개${skipped ? ` · 때가 겹쳐 ${skipped}개 뺌` : ''}` }),
       el('ul', { class: 'stack' }, picks.slice(0, recShown).map((s) => row(s, true))),
       picks.length > recShown ? el('button', { class: 'btn ghost wide', type: 'button', text: `더 보기 (${picks.length - recShown}개 남음)`, onclick: () => { recShown += 4; draw(); } }) : null)] : []));
-    list.replaceChildren(...(found.length ? found.slice(0, shown).map((s) => row(s, !!q)) : [el('li', { class: 'note', text: filtering() ? '맞는 강연이 없다. 거르기 칩을 끄거나 다른 날을 본다.' : '맞는 강연이 없다. 다른 낱말로 찾는다.' })]),
+    list.replaceChildren(...(found.length ? found.slice(0, shown).map((s) => row(s, !!q)) : [el('li', { class: 'note', text: filtering() ? '맞는 강연이 없어요. 거르기 칩을 끄거나 다른 날을 봐요.' : '맞는 강연이 없어요. 다른 낱말로 찾아요.' })]),
       ...(found.length > shown ? [el('li', {}, el('button', { class: 'btn ghost wide', type: 'button', text: `더 보기 (${found.length - shown}개 남음)`, onclick: () => { shown += 10; draw(); } }))] : []));
   }
   box.addEventListener('input', () => { q = box.value.trim(); shown = 7; draw(); });
@@ -143,6 +143,6 @@ export async function render({ rest = [] } = {}) {
     recBox,
     el('section', { class: 'panel' }, count, list),
     el('section', { class: 'foot' },
-      el('p', {}, `라스베이거스 시각 · 바뀔 수 있다 · ${stamp(data.v)} 받음 · `, out(data.source?.url || OFFICIAL, '출처'), data.skipped ? ` · 못 읽은 카드 ${data.skipped}` : ''),
+      el('p', {}, `라스베이거스 시각 · 바뀔 수 있어요 · ${stamp(data.v)} 받음 · `, out(data.source?.url || OFFICIAL, '출처'), data.skipped ? ` · 못 읽은 카드 ${data.skipped}` : ''),
       el('div', { class: 'actions' }, el('a', { class: 'btn ghost', href: '#/plan', text: '갈 곳' }), el('a', { class: 'btn ghost', href: '#/days', text: '내 일정' }))));
 }

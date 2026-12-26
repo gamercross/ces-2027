@@ -29,7 +29,7 @@ function offlineRow() {
     // 담겼나를 말하는 낱말은 홈의 담김 줄과 같은 함수에서 온다(web/offline.js의 savedState).
     const ready = savedState().word;
     const now = offline.version ? `판 ${offline.version}${standalone ? " · 홈 화면" : ""}` : "";
-    s.textContent = offline.update ? `새 판이 있다${now ? ` · 지금 ${now}` : ""}` : `${ready}${now ? ` · ${now}` : ""}`;
+    s.textContent = offline.update ? `새 판이 있어요${now ? ` · 지금 ${now}` : ""}` : `${ready}${now ? ` · ${now}` : ""}`;
     again.hidden = !offline.update;
     button.hidden = !offline.install || offline.update;
   }
@@ -47,18 +47,18 @@ function storageRow() {
   async function paint() {
     try {
       const est = await navigator.storage?.estimate?.();
-      if (!est || typeof est.usage !== 'number') { s.textContent = '이 브라우저는 크기를 알려 주지 않는다'; return; }
+      if (!est || typeof est.usage !== 'number') { s.textContent = '이 브라우저는 크기를 알려 주지 않아요'; return; }
       const mb = est.usage / 1048576;
-      s.textContent = `약 ${mb >= 10 ? Math.round(mb) : mb.toFixed(1)}MB 쓴다`;
+      s.textContent = `약 ${mb >= 10 ? Math.round(mb) : mb.toFixed(1)}MB 써요`;
       button.hidden = false;
-    } catch { s.textContent = '크기를 알 수 없다'; }
+    } catch { s.textContent = '크기를 알 수 없어요'; }
   }
   button.addEventListener('click', async () => {
     if (!button.dataset.ask) {
       button.dataset.ask = '1';
       button.textContent = '정말 비우기';
       note.hidden = false;
-      note.textContent = '받아 둔 받아쓰기 모델과 옛 번역 모델만 지운다. 내 일기 · 명함 · 갈 곳은 그대로다.';
+      note.textContent = '받아 둔 받아쓰기 모델과 옛 번역 모델만 지워요. 내 일기 · 명함 · 갈 곳은 그대로예요.';
       setTimeout(() => { if (button.isConnected) { delete button.dataset.ask; button.textContent = '비우기'; } }, 5000);
       return;
     }
@@ -66,8 +66,8 @@ function storageRow() {
     button.textContent = '비우기';
     try {
       for (const name of ['ces2027keep-speech-v1', 'transformers-cache']) { if (await caches.has(name)) await caches.delete(name); }
-      note.textContent = '비웠다. 받아쓰기 모델은 필요할 때 다시 받는다.';
-    } catch { note.textContent = '비우지 못했다.'; }
+      note.textContent = '비웠어요. 받아쓰기 모델은 필요할 때 다시 받아요.';
+    } catch { note.textContent = '비우지 못했어요.'; }
     note.hidden = false;
     paint();
   });
@@ -92,10 +92,10 @@ function exportRow() {
   const status = el('p', { class: 'setrow-hint', role: 'status', hidden: true });
   const button = el('button', { class: 'pick', type: 'button', text: '파일로', 'aria-label': '일기 · 대화 · 사진 전부 파일로', disabled: ready.length === 0, onclick: async () => {
     const { count, photos, how } = await downloadExport();
-    status.textContent = how === 'cancel' ? '내보내지 않았다.' : `일기 ${count}개와 폰에 있는 대화${photos ? ` · 사진 ${photos}장` : ''}를 ${how === 'shared' ? '건넸다' : '파일로 내보냈다'}. 녹음은 안 간다.`;
+    status.textContent = how === 'cancel' ? '내보내지 않았어요.' : `일기 ${count}개와 폰에 있는 대화${photos ? ` · 사진 ${photos}장` : ''}를 ${how === 'shared' ? '건넸어요' : '파일로 내보냈어요'}. 녹음은 안 가요.`;
     status.hidden = false;
   } });
-  return [row('내보내기', ready.length ? `일기 ${ready.length}개 · 대화 ${getTalks().length}개${ready.some((e) => e.photo) ? ` · 사진 ${ready.filter((e) => e.photo).length}장` : ''}` : '내보낼 일기가 아직 없다', button), el('li', { class: 'setrow-more' }, status)];
+  return [row('내보내기', ready.length ? `일기 ${ready.length}개 · 대화 ${getTalks().length}개${ready.some((e) => e.photo) ? ` · 사진 ${ready.filter((e) => e.photo).length}장` : ''}` : '내보낼 일기가 아직 없어요', button), el('li', { class: 'setrow-more' }, status)];
 }
 
 // 이 폰의 내 자료 지우기: 두 번 확인한다. 첫 확인에서 먼저 내보내기를 권하고, 둘째 확인 뒤에 지운다.
@@ -115,7 +115,7 @@ function mineRow(shell) {
     const ul = el('ul', { class: 'dots', 'aria-label': '지워지는 것' },
       el('li', { text: `일기 ${n.diary}개(넣은 사진 포함) · 만난 사람 ${n.people}명 · 갈 곳 ${n.plan}곳` }),
       el('li', { text: '내 명함과 설정(글자 크기 · 화면 색 · 표시한 것)' }));
-    getPlan().then((plan) => { if (plan) ul.append(el('li', { text: '폰에 넣은 정식 배치도(파일을 다시 넣으면 돌아온다)' })); }).catch(() => {});
+    getPlan().then((plan) => { if (plan) ul.append(el('li', { text: '폰에 넣은 정식 배치도(파일을 다시 넣으면 돌아와요)' })); }).catch(() => {});
     return ul;
   };
   // 첫 확인: 먼저 내보내기를 권한다.
@@ -124,12 +124,12 @@ function mineRow(shell) {
     const ready = getDiary().filter((e) => !e.draft).length;
     shell.update([
       header('이 폰의 내 자료 지우기'),
-      el('p', { class: 'pcard-where', text: '지우기 전에 일기를 내보내 두는 것을 권한다.' }),
+      el('p', { class: 'pcard-where', text: '지우기 전에 일기를 내보내 두는 것을 권해요.' }),
       list(),
-      el('p', { class: 'note', text: '내보내기 파일에는 일기와 대화와 일기 사진이 들어간다. 지우면 되돌릴 수 없다. 앱 파일(인터넷 없이 열리는 것)은 그대로다.' }),
+      el('p', { class: 'note', text: '내보내기 파일에는 일기와 대화와 일기 사진이 들어가요. 지우면 되돌릴 수 없어요. 앱 파일(인터넷 없이 열리는 것)은 그대로예요.' }),
       status,
       el('div', { class: 'actions' },
-        el('button', { class: 'btn', type: 'button', id: 'mine-export', text: ready ? '일기 내보내기' : '내보낼 일기가 없다', disabled: !ready, onclick: async () => { const { count, photos, how } = await downloadExport(); status.textContent = how === 'cancel' ? '내보내지 않았다.' : `일기 ${count}개${photos ? ` · 사진 ${photos}장` : ''}를 ${how === 'shared' ? '건넸다' : '파일로 내보냈다'}.`; } }),
+        el('button', { class: 'btn', type: 'button', id: 'mine-export', text: ready ? '일기 내보내기' : '내보낼 일기가 없어요', disabled: !ready, onclick: async () => { const { count, photos, how } = await downloadExport(); status.textContent = how === 'cancel' ? '내보내지 않았어요.' : `일기 ${count}개${photos ? ` · 사진 ${photos}장` : ''}를 ${how === 'shared' ? '건넸어요' : '파일로 내보냈어요'}.`; } }),
         el('button', { class: 'btn ghost', type: 'button', id: 'mine-next', text: '지우기로 넘어가기', onclick: second })),
       el('button', { class: 'linkish', type: 'button', text: '그만두기', onclick: () => shell.close() }),
     ]);
@@ -137,26 +137,26 @@ function mineRow(shell) {
   // 둘째 확인: 정말 지울지 한 번 더.
   const second = () => {
     const status = el('p', { class: 'note', role: 'status' });
-    const go = el('button', { class: 'btn warn-btn', type: 'button', id: 'mine-wipe', text: '지금 지운다', onclick: async () => {
+    const go = el('button', { class: 'btn warn-btn', type: 'button', id: 'mine-wipe', text: '지금 지워요', onclick: async () => {
       go.disabled = true;
       const n = clearMine();
       await dropAllAudio();
-      if (n === null) { status.textContent = '이 폰의 저장 공간이 막혀 있어 지우지 못했다.'; go.disabled = false; return; }
+      if (n === null) { status.textContent = '이 폰의 저장 공간이 막혀 있어 지우지 못했어요.'; go.disabled = false; return; }
       window.cesTheme?.apply();
       window.cesText?.apply();
-      shell.update([el('p', { class: 'pcard-where', role: 'status', text: '지웠다. 처음부터 시작한다.' })]);
+      shell.update([el('p', { class: 'pcard-where', role: 'status', text: '지웠어요. 처음부터 시작해요.' })]);
       // 처음 들어온 것처럼 열린다: 명함이 없으니 첫 실행 명함부터.
       setTimeout(() => { history.replaceState(null, '', location.pathname + location.search + '#/'); location.reload(); }, 900);
     } });
     shell.update([
       header('정말 지울까?'),
-      el('p', { class: 'pcard-where', text: '이 폰의 내 자료를 지운다. 되돌릴 수 없다.' }),
+      el('p', { class: 'pcard-where', text: '이 폰의 내 자료를 지워요. 되돌릴 수 없어요.' }),
       list(),
       status,
       el('div', { class: 'actions' }, go, el('button', { class: 'btn ghost', type: 'button', text: '그만두기', onclick: () => shell.close() })),
     ]);
   };
-  return goRow('이 폰의 내 자료', parts.length ? parts.join(' · ') : c.profile ? '명함만 있다' : '아직 없다',
+  return goRow('이 폰의 내 자료', parts.length ? parts.join(' · ') : c.profile ? '명함만 있어요' : '아직 없어요',
     { id: 'mine-open', say: '지우기', name: '이 폰의 내 자료 지우기', onclick: (ev) => { shell.open([], ev.currentTarget); first(); } });
 }
 
@@ -170,7 +170,7 @@ function permissionRows() {
       try { const r = await navigator.permissions?.query({ name }); if (r?.state === 'denied') blocked.push(ko); } catch { /* 이 브라우저는 물어볼 수 없다 */ }
     }
     if (!blocked.length) return;
-    box.replaceChildren(el('p', { class: 'setrow-hint', text: `${blocked.join(' · ')} 권한이 막혀 있다. 브라우저 주소창 옆 사이트 설정에서 허용한다.` }));
+    box.replaceChildren(el('p', { class: 'setrow-hint', text: `${blocked.join(' · ')} 권한이 막혀 있어요. 브라우저 주소창 옆 사이트 설정에서 허용해요.` }));
     box.hidden = false;
   })();
   return box;
@@ -183,15 +183,15 @@ async function dataRow(shell) {
   const md = (read) => { const [, m, d] = String(read || '').split('-'); return m ? `${Number(m)}/${Number(d)}` : ''; };
   const open = (ev) => shell.open([
     el('div', { class: 'pcard-top' }, el('h2', { class: 'pcard-tools-title', text: '자료 출처' }), el('button', { class: 'btn ghost pcard-close', type: 'button', text: '닫기', onclick: () => shell.close() })),
-    meta ? el('p', {}, `전시사 ${num(meta.exhibitors)}곳 · 받은 날 ${meta.v} · `, out('https://exhibitors.ces.tech/8_0/', 'CES 공식 전시사 검색')) : el('p', { class: 'note', text: '전시사 자료를 아직 받지 못했다.' }),
+    meta ? el('p', {}, `전시사 ${num(meta.exhibitors)}곳 · 받은 날 ${meta.v} · `, out('https://exhibitors.ces.tech/8_0/', 'CES 공식 전시사 검색')) : el('p', { class: 'note', text: '전시사 자료를 아직 받지 못했어요.' }),
     // 공식 답에 혁신상 표시가 하나도 없는 날에는 앞서 받은 공식 자료의 표시를 이어받는다(자료 도구). 그 날짜를 사실대로 보인다.
     meta?.awardsFrom ? el('p', { class: 'note', id: 'awards-from', text: `혁신상 표시는 ${meta.awardsFrom} 공식 자료` }) : null,
     info ? el('p', {}, `날짜와 시간 · 오가는 법: ${md(info.show.source.read)} 확인 · `, out(info.show.source.url, '출처')) : null,
     osm ? el('p', {}, `건물 · 길 모양: © OpenStreetMap 기여자 (ODbL) · ${md(osm.edition)} 받음 · `, out(osm.url, '출처')) : null,
-    el('p', { class: 'note', text: '부스 자리는 정식 배치도 전이라 홀 안은 짐작이다.' }),
-    el('p', { class: 'note', text: '이 앱은 사용 기록을 보내지 않는다. 명함 · 일기 · 갈 곳은 이 폰에만 남는다.' }),
+    el('p', { class: 'note', text: '부스 자리는 정식 배치도 전이라 홀 안은 짐작이에요.' }),
+    el('p', { class: 'note', text: '이 앱은 사용 기록을 보내지 않아요. 명함 · 일기 · 갈 곳은 이 폰에만 남아요.' }),
   ], ev.currentTarget);
-  const when = meta ? `${md(meta.v)} 받음` : '받지 못했다';
+  const when = meta ? `${md(meta.v)} 받음` : '받지 못했어요';
   return goRow('자료', `${when} · CES 공식`, { say: '출처', name: '자료 출처', onclick: open });
 }
 

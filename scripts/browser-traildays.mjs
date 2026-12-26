@@ -249,7 +249,7 @@ await run({ title: 'traildays', timeout: 25000 }, async (t) => {
   await open(one.page);
   await menu(one.page, 'full');
   const s3a = await say(one.page), c3a = await chips(one.page), row3 = await one.page.locator('.me-part .trail-days').count();
-  check(s3a === '걸은 길이 아직 없다. 따라가기를 켜고 다니면 이 폰에만 남는다.' && c3a.length === 0, `길이 없으면 앞 판의 글 그대로고 고르는 칸이 없다 ("${s3a.slice(0, 20)}")`);
+  check(s3a === '걸은 길이 아직 없어요. 따라가기를 켜고 다니면 이 폰에만 남아요.' && c3a.length === 0, `길이 없으면 앞 판의 글 그대로고 고르는 칸이 없다 ("${s3a.slice(0, 20)}")`);
   await one.page.evaluate(([v, s]) => { localStorage.setItem('ces2027.trail.v1', v); localStorage.setItem('test.shift', String(s)); }, [seed(C1, DAYS.slice(2, 3)), S21]);
   await open(one.page);
   await menu(one.page, 'full');
@@ -324,7 +324,7 @@ await run({ title: 'traildays', timeout: 25000 }, async (t) => {
   await move(e.page, [C1[0] + 60, C1[1] + 300], [1, 0], 1.4, 30);
   await menu(e.page, 'full');
   const note6 = await fullNote(e.page), n6 = await shown(e.page), disk6 = points(await trail(e.page));
-  check(/꽉 차/.test(note6) && disk6 === 0 && !/걸은 길 지우기"를 누르면|눌러 옛 길을 지우면/.test(note6) && /지우기"로는 자리가 나지 않는다/.test(note6) && /"내 기록"에서/.test(note6),
+  check(/꽉 차/.test(note6) && disk6 === 0 && !/걸은 길 지우기"를 누르면|눌러 옛 길을 지우면/.test(note6) && /지우기"로는 자리가 나지 않아요/.test(note6) && /"내 기록"에서/.test(note6),
     `걸은 길을 한 번도 못 적은 채 꽉 찬 폰에는 「걸은 길 지우기」를 권하지 않고 「내 기록」에서 자리를 내라고 한다 ("${note6.slice(0, 70) || '알림 없음'}…")`);
   // 알림이 말한 대로 한다: 내 기록에서 기록 하나를 지우고 지도로 돌아온다(쪽을 새로 열지 않는다).
   await hop(e.page, '#/record/edit/test-entry-1', '#view');
@@ -353,7 +353,7 @@ await run({ title: 'traildays', timeout: 25000 }, async (t) => {
   await menu(g.page, 'full');
   const note7 = await fullNote(g.page);
   await g.page.getByRole('button', { name: '걸은 길 지우기' }).click();
-  await g.page.getByRole('button', { name: '한 번 더 누르면 지운다' }).click();
+  await g.page.getByRole('button', { name: '한 번 더 누르면 지워요' }).click();
   await menu(g.page, 'closed');
   await move(g.page, [G1[0], G1[1] + 40], [1, 0], 1.4, 30);
   await stopFollow(g.page);
@@ -513,9 +513,9 @@ await run({ title: 'traildays', timeout: 25000 }, async (t) => {
   await z.page.locator('.me-part .actions').last().locator('button').nth(1).click();
   await z.page.waitForTimeout(300);
   const left9 = Object.keys((await trail(z.page))?.days || {}).length, s9 = await say(z.page);
-  check(before9[0] === '1월 9일 걸은 길 숨기기' && /^걸은 길 지우기/.test(before9[1]) && /10일 치 모두/.test(before9[1]) && /^한 번 더 누르면 10일 치를 모두 지운다$/.test(ask9[1]) && kept9 === 10,
+  check(before9[0] === '1월 9일 걸은 길 숨기기' && /^걸은 길 지우기/.test(before9[1]) && /10일 치 모두/.test(before9[1]) && /^한 번 더 누르면 10일 치를 모두 지워요$/.test(ask9[1]) && kept9 === 10,
     `1/9를 골라 보는 중에도 지우기 단추와 묻는 글이 열흘 치를 모두 지운다고 말한다 (단추 "${before9.join('" · "')}" → 묻는 글 "${ask9[1]}" · 그때까지 남은 날 ${kept9})`);
-  check(left9 === 0 && s9 === '걸은 길을 지웠다.', `한 번 더 누르면 말한 대로 모든 날이 지워진다 (남은 날 ${left9} · "${s9}")`);
+  check(left9 === 0 && s9 === '걸은 길을 지웠어요.', `한 번 더 누르면 말한 대로 모든 날이 지워진다 (남은 날 ${left9} · "${s9}")`);
   // 가장 좁은 폰(360px) · 글자 가장 크게: 길어진 단추와 묻는 글이 잘리거나 화면 밖으로 나가지 않는다.
   const n = await t.phone({ width: 360, height: 740, map: '2d', init: GEO, timezoneId: 'Asia/Seoul' });
   await n.context.addInitScript(SHIFT);
