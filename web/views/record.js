@@ -334,7 +334,7 @@ function form(entry, done) {
   const ask = el('span', { class: 'photo-ask', text: '사진 넣기' });
   const pick = el('button', { class: 'photo-pick', type: 'button', onclick: () => file.click() }, img, ask);
   const drop = el('button', { class: 'pick', type: 'button', text: '사진 빼기', hidden: true });
-  const revivedNote = revived ? el('p', { class: 'note', id: 'record-revived', text: `${entry ? '아직 안 남긴 글을 되살렸다. 새로 고른' : '쓰던 글을 되살렸다. 고른'} 사진은 "폰에 남기기" 전이면 돌아오지 않는다.` }) : null;
+  const revivedNote = revived ? el('p', { class: 'note', id: 'record-revived', text: `${entry ? '아직 안 남긴 글을 되살렸어요. 새로 고른' : '쓰던 글을 되살렸어요. 고른'} 사진은 "폰에 남기기" 전이면 돌아오지 않아요.` }) : null;
   const showPhoto = (blob) => {
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     photoUrl = blob ? URL.createObjectURL(blob) : '';
@@ -395,7 +395,7 @@ function form(entry, done) {
     const settle = () => { left.splice(left.indexOf(old), 1); keepDraft(); paintLeft(); };
     const away = el('button', { class: 'btn ghost warn-btn', type: 'button', text: '버리기', onclick: () => { if (sure(away, '정말 버리기')) settle(); } });
     return el('div', { class: 'field record-left' },
-      el('p', { text: '안 남긴 글이 있다. 그 뒤에 이 기록이 바뀌어 칸에 넣지 않았다.' }),
+      el('p', { text: '안 남긴 글이 있어요. 그 뒤에 이 기록이 바뀌어 칸에 넣지 않았어요.' }),
       ...FIELDS.filter(({ k }) => old[k]).map(({ k, label }) => el('p', { class: 'note' }, el('span', { class: 'label', text: label }), ` ${old[k]}`)),
       el('div', { class: 'actions' },
         el('button', { class: 'btn ghost', type: 'button', text: '칸에 붙이기', onclick: () => {
