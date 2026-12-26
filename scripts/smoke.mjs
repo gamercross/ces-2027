@@ -2427,6 +2427,18 @@ if (await exists('data/meta.json')) {
     && FM.findRows(fk, '연').length === 0 && FM.findRows(fm, '연습 알').length === 0
     && fmSrc.includes("class: 'fmap-orig', lang: 'en'") && fmSrc.includes('기계가 옮긴 것이라') && /\.fmap-orig \{ display: none; \}/.test(await readFile(join(dist, 'app.css'), 'utf8')),
     '층 지도의 한국어: 옮긴 이름이 있으면 제목은 한국어, 바로 아래에 원래 이름. 건물 이름과 소개도 한국어이고 원래 소개는 폈을 때 같이 보인다. 한국어 이름으로도 찾는다. 기계가 옮겼다는 말과 옮긴 날을 보인다');
+  // 찾기는 회사마다 한 줄(R100): 칸이 여럿인 회사는 한 줄로 묶고, 고르면 건물마다 나눈다. 부스 번호로 찾은 줄은 그 칸 하나.
+  const fmany = fakePack({ many: true }).meta;
+  const hD = FM.hitsOf(fmany, 'practice');
+  const pD = FM.placesOf(hD.find((g) => g[0][5] === 'x13'));
+  const rooms = [['Co', 'Room A', 5, 0, 0, 'c'], ['Co', 'Room B', 5, 0, 0, 'c'], ['Co', '777', 3, 0, 0, 'c'], ['Co', 'Room C', 5, 0, 0, 'c'], ['Co', 'Room D', 5, 0, 0, 'c']];
+  check(hD.map((g) => `${g[0][0]}:${g.map((r) => r[1]).join('+')}`).join() === 'Practice Alpha:1001,Practice Beta:1002,Practice Delta:1003+1004+2002'
+    && FM.hitsOf(fmany, '1003').map((g) => g.map((r) => r[1]).join('+')).join() === '1003' && FM.hitsOf(fm, 'practice').every((g) => g.length === 1) && FM.hitsOf(fm, 'p').length === 0
+    && pD.map((p) => `${p.view}:${p.rows.length}`).join() === '0:2,1:1' && FM.placeLine(fmany, pD[0]) === 'Practice Hall, Level 1 · 부스 1003 · 1004'
+    && FM.placesOf(rooms).map((p) => p.view).join() === '3,5' && FM.placeLine({ viewNames: [] }, FM.placesOf(rooms)[1]) === ' · 부스 4곳'
+    && FM.zoomFor(0, 390) === 17.6 && FM.zoomFor(100, 390) > 16.5 && FM.zoomFor(100, 390) < 17.3 && FM.zoomFor(1e6, 390) === 15
+    && fmSrc.includes("class: `fmap-pin${dot ? ' dot' : ''}`") && fmSrc.includes("class: 'fmap-at'"),
+    '층 지도의 찾기: 칸이 여럿인 회사는 한 줄로 묶이고(부스 번호로 찾으면 그 칸 하나), 고르면 그 회사의 칸을 건물마다 나눈다. 전시장의 번호 부스가 있는 건물이 먼저다');
   // 누르기: 위층 바닥판에 가린 아래층 부스는 고르지 않는다.
   const hit = (...ids) => ids.map((id) => ({ layer: { id } }));
   check(FM.topHit(hit('x-b1', 'slab2'), [4, 2, 1]) === null && FM.topHit(hit('slab2', 'x-b2', 'x-b1'), [4, 2, 1])?.layer.id === 'x-b2' && FM.topHit(hit('x-b1'), [4, 2, 1])?.layer.id === 'x-b1'

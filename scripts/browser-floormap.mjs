@@ -8,6 +8,7 @@
 //      카드에는 전시사의 분야 · 소개가 같이 뜨고, 이름 없는 칸은 「배정 전」, 옛 목록에만 이름이 있는 칸은 「짐작」이다.
 //   7. 지도 HTML 파일로 넣어도 같다. 파일 안의 코드는 돌리지 않는다.
 //      묶음에 한국어로 옮긴 이름 · 소개가 있으면(R99) 한국어를 앞에 두고 원래 이름을 같이 보인다. 한국어 이름으로도 찾는다.
+//      찾기는 회사마다 한 줄이다(R100): 칸이 여럿인 회사를 고르면 칸마다 표시가 서고, 여러 건물에 있으면 카드에서 건물을 고른다.
 //   8. 넣은 뒤 지도는 층 지도 하나다(R98): 지도(#/map)도, 회사를 골라 온 주소(#/map/at/…)도 층 지도에서 열린다. 「앱 지도」로 고르는 단추는 없다.
 //      층 지도에 없는 회사와 날의 동선(#/map/day/…)만 앱 지도가 받는다.
 //   9. 인터넷을 끊고 다시 열어도 열린다. 밖으로 나가는 요청이 없다. 파일로 넣은 지도는 뺄 수 있고, 빼면 넣기 전으로 돌아간다. 360px에서 위 줄이 넘치지 않는다.
@@ -211,7 +212,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   const p2 = small.page;
   await cold(p2, '#/floormap');
   await p2.locator('.fmap').waitFor();
-  const packKo = fakePack({ ko: true }); // 한국어로 옮긴 이름 · 소개가 든 묶음(R99)
+  const packKo = fakePack({ ko: true, many: true }); // 한국어로 옮긴 이름 · 소개가 들고(R99), 한 회사가 칸 셋을 쓰는(R100) 묶음
   await put(p2, packKo.html, '지도.html', 'text/html');
   const viaHtml = await ready(p2);
   await settled(p2);
@@ -246,6 +247,35 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   check(enHit === `${NAMES[4][0]}부스 4001 · 4층` && en1.title === NAMES[4][0] && en1.notes.join('|') === '연습 타워 4층 · 부스 4001' && !en1.orig && /한국어 이름과 소개는 기계가 옮긴 것이라\(12\/2\) 원래 글과 다를 수 있다/.test(saidKo)
     && !/기계가 옮긴/.test(await page.evaluate(() => document.querySelector('.fmap-more .note')?.textContent || '')),
     `옮긴 이름이 없는 회사는 원래 이름 그대로이고, 기계가 옮겼다는 말과 옮긴 날은 옮긴 것이 든 지도에서만 보인다 (${en1.notes[0]})`);
+  await p2.locator('.fmap-close').click();
+
+  // 7-다. 찾기는 회사마다 한 줄(R100): 칸이 셋인 회사가 한 줄로 나오고, 고르면 칸마다 표시가 서고 카드에서 건물을 고른다. 부스 번호로 찾으면 그 칸 하나다.
+  await p2.locator('.fmap-q').fill('practice d');
+  await p2.locator('.fmap-hit').first().waitFor();
+  const oneHit = await p2.evaluate(() => [...document.querySelectorAll('.fmap-hit')].map((b) => [b.querySelector('b').textContent, b.querySelector('.note').textContent].join(' / ')));
+  await p2.locator('.fmap-hit').first().click();
+  await settled(p2);
+  const grp = () => p2.evaluate(() => { const c = document.querySelector('.fmap-card'); return { title: c.querySelector('h2')?.textContent, at: [...c.querySelectorAll('.fmap-at')].map((b) => `${b.textContent}${b.getAttribute('aria-pressed') === 'true' ? '*' : ''}`), small: [...c.querySelectorAll('.fmap-at')].filter((b) => b.getBoundingClientRect().height < 44).length, pins: [...document.querySelectorAll('.fmap-pin')].map((b) => b.textContent).sort().join(), lv: document.querySelector('.fmap').dataset.lv, over: c.getBoundingClientRect().right > innerWidth }; });
+  const g1 = await grp();
+  const inView = await map(p2, (m, cs) => cs.every((c) => { const p = m.project(c), b = m.getCanvas().getBoundingClientRect(); return p.x > 0 && p.y > 0 && p.x < b.width && p.y < b.height; }), packKo.meta.search.filter((r) => r[1] === '1003' || r[1] === '1004').map((r) => [r[3], r[4]]));
+  await p2.locator('.fmap-floors .seg[data-lv="1"]').click();
+  await settled(p2);
+  const g1lv = await grp();
+  await p2.locator('.fmap-at').nth(1).click();
+  await until(p2, () => map(p2, (m) => Math.abs(m.getCenterElevation() - 120) < 0.5));
+  const g2 = await grp();
+  check(oneHit.join() === `${NAMES[1][3]} / 부스 3곳` && g1.title === NAMES[1][3] && g1.at.join('|') === '연습 홀 1층 · 부스 1003 · 1004*|연습 홀 2층 · 부스 2002' && g1.small === 0 && g1.pins === '1003,1004,2002' && inView && !g1.over
+    && g1lv.pins === '1003,1004' && g2.at.join('|') === '연습 홀 1층 · 부스 1003 · 1004|연습 홀 2층 · 부스 2002*' && g2.lv === '2' && g2.pins === '2002',
+    `칸이 여럿인 회사는 찾기에 한 줄로 나오고, 고르면 칸마다 표시가 서고 그 건물의 칸들이 화면에 들어온다. 카드에서 다른 건물을 고르면 그 층으로 간다 (${oneHit.join()} · ${g1.at.join(' / ')})`);
+  await p2.locator('.fmap-close').click();
+  await p2.locator('.fmap-floors .seg[data-lv="0"]').click();
+  await p2.locator('.fmap-q').fill('1003');
+  await p2.locator('.fmap-hit').first().waitFor();
+  const codeHit = await p2.evaluate(() => [...document.querySelectorAll('.fmap-hit')].map((b) => b.querySelector('.note').textContent));
+  await p2.locator('.fmap-hit').first().click();
+  await settled(p2);
+  const single = await p2.evaluate(() => ({ pins: [...document.querySelectorAll('.fmap-pin')].map((b) => b.textContent).join(), at: document.querySelectorAll('.fmap-at').length, notes: [...document.querySelectorAll('.fmap-card .note')].map((n) => n.textContent).join('|') }));
+  check(codeHit.join() === '부스 1003 · 1층' && single.pins === '1003' && single.at === 0 && single.notes === '연습 홀 1층 · 부스 1003', `부스 번호로 찾으면 그 칸 하나만 고른다 (${single.notes})`);
   await p2.locator('.fmap-close').click();
 
   // 10. 배포에 실린 묶음
