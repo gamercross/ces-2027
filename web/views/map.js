@@ -9,7 +9,7 @@
 import { el, out } from '../dom.js';
 import { getCategories, getExhibitors, getHall, getIndoorPaths, getInfo, getOfficialSpots, getOsm, getPlaces, getPlan, forgetPlan, planLate } from '../data.js';
 import { boothColorer, boothGrouper, groupName, legend, MODES } from '../colors.js';
-import { getInterests, getMyStops, getStops, getStopsPeople, getStopsSeen, getStopsWho, getWhere, hasInterest, load, save, setInterests, setStopsSeen, setStopsWho, setWhere, storeOpen, toggleInterest } from '../store.js';
+import { getInterests, getMyStops, getStops, getStopsPeople, getStopsSeen, getStopsSkip, getStopsWho, getWhere, hasInterest, load, save, setInterests, setStopsSeen, setStopsSkip, setStopsWho, setWhere, storeOpen, toggleInterest } from '../store.js';
 import { bbox, inside, layout, xzOf } from '../geo.js';
 import { boothSpots, spotOf } from '../spots.js';
 import { mapsLink } from '../maps.js';
@@ -717,7 +717,7 @@ export async function render({ rest = [] } = {}) {
   function readPins() {
     if (who && !getStopsPeople().some((x) => x.id === who)) who = ''; // 새 동선에 없는 사람을 골라 두었으면 모두 보기로
     stopsMine = getMyStops().length > 0;
-    stopList = stopPins(getStops(), { info, places, spotOf: (b) => spotOf(spots, b), placeOf: stopPlaceOf, seen: getStopsSeen() });
+    stopList = stopPins(getStops(), { info, places, spotOf: (b) => spotOf(spots, b), placeOf: stopPlaceOf, seen: getStopsSeen(), skip: getStopsSkip() });
     const here = stopList.filter(placed);
     const taken = new Set(stopList.map((p) => p.stop.부스).filter(Boolean));
     const last = new Map(stopList.map((p) => [p.day, p.no]));
@@ -809,7 +809,7 @@ export async function render({ rest = [] } = {}) {
     return e.floor ? e : end ? { surface: end } : e;
   };
   // 안내를 새로 켰을 때의 앞 곳: 그 날 바로 앞 차례를 다녀왔으면 거기에 있던 것으로 본다. 앞 차례는 고른 사람(R92)의 것에서 찾는다(beforeFor)
-  const seenBefore = (id) => { const now = pins.find((p) => p.id === id), list = now ? pins.filter((p) => p.day === now.day && placed(p)) : [], p = beforeFor(list, now, who); return p?.seen ? endOf(p) : null; };
+  const seenBefore = (id) => { const now = pins.find((p) => p.id === id), list = now ? pins.filter((p) => p.day === now.day && placed(p)) : [], p = beforeFor(list.filter((q) => !q.skip), now, who); return p?.seen ? endOf(p) : null; };
   let lastSeen = null; // 이 화면에서 마지막으로 「다녀왔다」를 누른 곳: 건너뛴 앞 차례로 되돌아갈 때도 떠나는 층은 여기다
   const navWas = (at) => (nav.on ? { surface: nav.on } : nav.prev ? leftOf(nav.prev, at) : lastSeen || seenBefore(nav.id));
   const myEnd = (where, at, to, was = null) => (where?.by === 'booth' ? endAt(where.place, where.code, at)
@@ -1183,7 +1183,19 @@ export async function render({ rest = [] } = {}) {
     if (!target.pin) return setInterests(getInterests().map((x) => (x.id === target.id ? { ...x, seen: on } : x)));
     const next = { ...getStopsSeen() };
     if (on) next[target.pin.stop.id] = true; else delete next[target.pin.stop.id];
+    if (on && getStopsSkip()[target.pin.stop.id]) markSkip(target, false); // 건너뛰기로 했다가 결국 간 곳: 다녀온 것만 남긴다
     return setStopsSeen(next);
+  }
+  // 「건너뛴다」(R94): 현장에서 안 가기로 한 정류장. 다음 갈 곳이 그 뒤로 넘어가고, 「다시 넣는다」로 되돌린다. 번호는 그대로다.
+  function markSkip(target, on = true) {
+    const next = { ...getStopsSkip() };
+    if (on) next[target.pin.stop.id] = true; else delete next[target.pin.stop.id];
+    return setStopsSkip(next);
+  }
+  function skipIt(target) {
+    if (markSkip(target) === false) return false;
+    if (guiding(target)) { dropPicks(); endNav(); } // 가던 곳을 건너뛰면 안내도 끝낸다. 거기에 간 것은 아니라 떠나는 곳(lastSeen)은 바꾸지 않는다
+    return true;
   }
   const whoNames = (s) => whoText(s, getStopsPeople());
   function openStop(p) {
@@ -1204,7 +1216,7 @@ export async function render({ rest = [] } = {}) {
         placed(p) ? goLine(() => startNavTo(t)) : null,
         el('p', { class: 'card-tags' },
           s.공식 ? el('span', { class: 'tag mint', text: '공식 일정' }) : null,
-          p.seen ? el('span', { class: 'tag', text: '다녀옴' }) : null,
+          p.seen ? el('span', { class: 'tag', text: p.skip ? '건너뜀' : '다녀옴' }) : null,
           s.부스 ? spotChip(p) || (p.rough ? el('span', { class: 'tag', text: '자리는 짐작' }) : null) : null)),
       s.탈것 ? el('p', { class: 'note stop-way', 'data-way': wayOf(s.탈것) }, tie(`여기까지: ${wayLine(s.탈것)}`)) : null,
       stopExtra(p).map((line) => el('p', { class: 'note stop-level' }, tie(line))),
@@ -1214,7 +1226,8 @@ export async function render({ rest = [] } = {}) {
       el('div', { class: 'actions' },
         maps ? out(maps, '구글맵 길찾기', 'btn ghost') : null,
         has ? el('button', { class: 'btn ghost', type: 'button', text: '이 부스의 회사', onclick: () => pickBooth(t.key) }) : null,
-        el('button', { class: 'btn ghost', type: 'button', text: p.seen ? '안 간 곳으로' : '다녀왔다', onclick: (ev) => { if (!(p.seen ? markSeen(t, false) : beenTo(t))) { saveFail(ev.currentTarget.parentElement); return; } sheet.close(); afterInterests(); } }))), 'half');
+        el('button', { class: 'btn ghost', type: 'button', text: p.skip ? '다시 넣는다' : p.seen ? '안 간 곳으로' : '다녀왔다', onclick: (ev) => { if (!(p.skip ? markSkip(t, false) : p.seen ? markSeen(t, false) : beenTo(t))) { saveFail(ev.currentTarget.parentElement); return; } sheet.close(); afterInterests(); } }),
+        p.seen ? null : el('button', { class: 'btn ghost', type: 'button', text: '건너뛴다', onclick: (ev) => { if (!skipIt(t)) { saveFail(ev.currentTarget.parentElement); return; } sheet.close(); afterInterests(); } }))), 'half');
     if (placed(p)) { const r = s.부스 ? 80 : 180; if (in3d()) goBox([p.x - r, p.z - r, p.x + r, p.z + r]); else flyTo(p.x, p.z, r * 1.75); }
     drawBooths();
     drawMe();
@@ -1251,10 +1264,11 @@ export async function render({ rest = [] } = {}) {
       return el('button', { class: 'pick-row stop-row', type: 'button', 'data-stop': p.stop.id, 'aria-current': p === goal ? 'true' : null, onclick: () => openStop(p) },
         el('b', {}, tie([p.no, p.stop.때, p.stop.글].filter(Boolean).join(' · '))),
         what ? el('span', { class: 'stop-what' }, tie(what)) : null,
-        el('span', {}, tie([p === goal ? '다음 갈 곳' : p.seen ? '다녀옴' : '', p.stop.공식 ? '공식 일정' : '', whoNames(p.stop), wayLine(p.stop.탈것), stopWhere(p), ...stopExtra(p)].filter(Boolean).join(' · '))));
+        el('span', {}, tie([p === goal ? '다음 갈 곳' : p.skip ? '건너뜀' : p.seen ? '다녀옴' : '', p.stop.공식 ? '공식 일정' : '', whoNames(p.stop), wayLine(p.stop.탈것), stopWhere(p), ...stopExtra(p)].filter(Boolean).join(' · '))));
     };
     const rowOf = (p) => { const b = row(p); if (!mine(p)) b.dataset.other = '1'; return b; }; // 다른 사람만의 정류장은 옅다(R92)
     const todo = list.filter((p) => !p.seen), done = list.filter((p) => p.seen);
+    const skipped = done.filter((p) => p.skip).length, went = done.length - skipped; // 건너뛴 곳(R94)은 다녀온 곳과 같이 접되 따로 센다
     const wasOpen = !!stopsPart.querySelector('.stops-done')?.open;
     // 판을 내려 아래 글을 보는 중에 차례가 길어지거나 짧아져도(자정에 날이 바뀔 때) 보던 글은 화면에서 그 자리다. 브라우저의 맞춤(overflow-anchor)은 바뀌는 줄이 화면에 걸쳐 있으면 듣지 않아, 잠깐 끄고 여기서 맞춘다.
     const box = stopsPart.closest('.sheet-body'), next = stopsPart.nextElementSibling;
@@ -1263,7 +1277,7 @@ export async function render({ rest = [] } = {}) {
     const name = who ? getStopsPeople().find((x) => x.id === who)?.이름 : '';
     stopsPart.replaceChildren(...[el('h2', { text: name ? `${dayName(day)} 동선 · ${name} ${list.filter(mine).length}곳 (모두 ${list.length}곳)` : `${dayName(day)} 동선 ${list.length}곳` }),
       todo.length ? el('div', { class: 'pick-list' }, todo.map(rowOf)) : el('p', { class: 'note', text: '이 날 차례를 다 돌았다.' }),
-      done.length ? el('details', { class: 'more stops-done', open: wasOpen }, el('summary', { text: `다녀온 곳 ${done.length}곳` }), el('div', { class: 'pick-list' }, done.map(rowOf))) : null,
+      done.length ? el('details', { class: 'more stops-done', open: wasOpen }, el('summary', { text: skipped ? [went ? `다녀온 곳 ${went}곳` : '', `건너뛴 곳 ${skipped}곳`].filter(Boolean).join(' · ') : `다녀온 곳 ${went}곳` }), el('div', { class: 'pick-list' }, done.map(rowOf))) : null,
       stopsMine ? null : el('p', { class: 'note stops-from' }, '앱에 들어 있는 차례다. 모이는 때와 곳은 ', el('a', { href: '#/prep/list', text: '내 목록' }), '에 파일을 넣으면 보인다.')].filter(Boolean));
     if (at != null) {
       box.scrollTop += next.getBoundingClientRect().top - at;
