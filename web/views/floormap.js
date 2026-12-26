@@ -417,7 +417,7 @@ async function viewer(root, { at = null, miss = () => {}, giveUp = () => {} } = 
       el('h2', { text: title }), ...lines.filter(Boolean).map((t) => (typeof t === 'string' ? el('p', { class: 'note', text: t }) : el('button', { class: 'fmap-at', type: 'button', text: t.text, 'aria-pressed': String(!!t.on), onclick: t.go }))),
       // 소개는 석 줄로 접어 두고 누르면 편다. 한국어로 옮긴 소개는 폈을 때 원래 글을 아래에 같이 보인다.
       ...(desc ? [el('button', { class: 'fmap-desc', type: 'button', 'aria-expanded': 'false', onclick: (e) => { const b = e.currentTarget; b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true')); } },
-        el('span', { text: desc }), orig ? el('span', { class: 'fmap-orig', lang: 'en', text: orig }) : null)] : []));
+        el('span', { class: 'fmap-text', text: desc }), orig ? el('span', { class: 'fmap-orig', lang: 'en', text: orig }) : null)] : []));
     card.hidden = false;
   };
   const showPlace = (p) => showCard(String(p.name || ''), [String(p.description || '')]);

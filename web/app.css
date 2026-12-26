@@ -1083,8 +1083,11 @@ a.prep-next-day { text-decoration: none; }
 .fmap-card { position: absolute; left: var(--s2); right: var(--s2); bottom: var(--s2); max-width: var(--column); margin-inline: auto; padding: var(--s3) var(--tap-min) var(--s3) var(--s4); }
 .fmap-card[hidden] { display: none; }
 .fmap-card > * + * { margin-top: 2px; }
-.fmap-desc { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; width: 100%; padding: 0; border: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: var(--fs-note); text-align: left; cursor: pointer; }
-.fmap-desc[aria-expanded="true"] { display: block; max-height: 30vh; overflow-y: auto; }
+.fmap-desc { display: block; width: 100%; padding: 0; border: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: var(--fs-note); text-align: left; cursor: pointer; }
+.fmap-desc[aria-expanded="true"] { max-height: 30vh; overflow-y: auto; }
+/* 석 줄로 접기는 단추가 아니라 안의 글에 건다: 아이폰(WebKit)은 button에 건 줄 자르기를 따르지 않는다. */
+.fmap-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.fmap-desc[aria-expanded="true"] .fmap-text { display: block; }
 .fmap-at { display: block; width: 100%; min-height: var(--tap-min); padding: 0; border: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: var(--fs-note); text-align: left; cursor: pointer; }
 .fmap-at[aria-pressed="true"] { color: var(--ink); font-weight: 700; }
 .fmap-orig { display: none; }
