@@ -36,6 +36,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # 지도 묶음은 저작권 자료다. git에 들어 있으면 짓지 않고 멈춘다.
+      - name: 지도 묶음이 섞이지 않았는지
+        run: node scripts/no-map-pack.mjs
+
       - name: Rust 준비 (WASM 대상)
         run: |
           rustup toolchain install stable --profile minimal --no-self-update

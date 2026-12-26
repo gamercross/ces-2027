@@ -1,7 +1,18 @@
 // 시험에 쓰는 지어낸 지도 묶음(web/mappack.js의 꼴). 진짜 배치도는 저작권 자료라 저장소에 없다: 네모 칸 몇 개로 세 층(1 · 2 · 4층)을 짓는다.
 // 동선 층(stops)과 동선에 든 부스를 빼는 거름도 일부러 넣는다: 층 지도가 그것을 걷어 내는지 본다.
 
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { resum } from './sums.mjs';
+
+// 묶음 없이 지은 dist를 「묶음을 싣고 지은 배포」처럼 준다(시험 서버의 net.swap에 넣는다): scripts/stamp.mjs가 그때 적는 것 둘
+// — mappack.js의 HERE와 sw.js의 그 파일 지문 — 만 바꾼다. 묶음의 두 파일은 부르는 쪽이 놓는다.
+export async function shipSwap(dist) {
+  const js = (await readFile(join(dist, 'mappack.js'), 'utf8')).replace("const HERE = 'no'", "const HERE = 'yes'");
+  const sw = resum(await readFile(join(dist, 'sw.js'), 'utf8'), { 'mappack.js': js });
+  return async (path, body) => (path === '/mappack.js' ? Buffer.from(js) : path === '/sw.js' ? Buffer.from(sw) : body);
+}
 
 const C = [-115.15, 36.13];
 const M = [1 / 89900, 1 / 110574]; // 1미터의 경도 · 위도

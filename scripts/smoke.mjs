@@ -4,6 +4,7 @@
 
 import { readFile, appendFile, stat , readdir} from 'node:fs/promises';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { loadCore } from '../web/core.js';
 
 const dist = process.argv[2] || 'dist';
@@ -2481,6 +2482,30 @@ if (await exists('data/meta.json')) {
   const ship = (o) => MP.readShip(o);
   check(ship({ v: 1, file: 'map-pack.gz', bytes: 30000000 })?.file === 'map-pack.gz' && [{ v: 1, file: '../map-pack.gz', bytes: 9 }, { v: 1, file: 'a/b.gz', bytes: 9 }, { v: 1, file: '//x.test/a.gz', bytes: 9 }, { v: 1, file: 'https://x.test/a.gz', bytes: 9 }, { v: 1, file: '.hidden', bytes: 9 }, { v: 2, file: 'a.gz', bytes: 9 }, { v: 1, file: 'a.gz', bytes: 0 }, { v: 1, file: 'a.gz', bytes: MP.MAX_PACK_BYTES + 1 }, { v: 1, file: 5, bytes: 9 }, null, 'a.gz'].every((o) => ship(o) === null),
     '실린 지도 묶음의 이름표: 같은 폴더의 파일 이름만 받고, 다른 폴더 · 다른 주소 · 너무 큰 것은 받지 않는다');
+  // 묶음이 실렸는지는 지을 때 적는다(scripts/stamp.mjs): 두 파일을 놓고 찍은 배포만 'yes'이고, 묶음은 미리 담는 파일에 들지 않는다.
+  const { mkdtemp, mkdir, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { execFileSync } = await import('node:child_process');
+  const room = await mkdtemp(join(tmpdir(), 'ces-stamp-'));
+  const stamped = async (name, more) => {
+    const d = join(room, name);
+    await mkdir(d, { recursive: true });
+    for (const f of ['index.html', 'mappack.js', 'sw.js']) await writeFile(join(d, f), await readFile(new URL(`../web/${f}`, import.meta.url)));
+    for (const [f, body] of Object.entries(more)) await writeFile(join(d, f), body);
+    execFileSync(process.execPath, [fileURLToPath(new URL('./stamp.mjs', import.meta.url)), d], { stdio: 'pipe' });
+    return { here: (await readFile(join(d, 'mappack.js'), 'utf8')).match(/const HERE = '(\w+)'/)?.[1], list: (await readFile(join(d, 'sw.js'), 'utf8')).match(/const FILES = \[(.*)\];/)[1] };
+  };
+  const bare = await stamped('bare', {}), full = await stamped('full', { 'map-pack.json': JSON.stringify({ v: 1, file: 'floor-1.gz', bytes: 3 }), 'floor-1.gz': 'abc' });
+  await rm(room, { recursive: true, force: true });
+  const hereNow = (await readFile(join(dist, 'mappack.js'), 'utf8')).match(/const HERE = '(\w+)'/)?.[1];
+  const packHere = await readFile(join(dist, 'map-pack.json')).then(() => true, () => false);
+  check(bare.here === 'no' && full.here === 'yes' && !/map-pack|floor-1/.test(full.list) && full.list === bare.list && hereNow === (packHere ? 'yes' : 'no'),
+    `지도 묶음이 실렸는지는 판 이름을 찍을 때 적는다(이 배포: ${hereNow}). 안 실린 배포는 묻지 않고, 실린 묶음은 미리 담지 않는다`);
+  const { packsIn } = await import('./no-map-pack.mjs');
+  const ignored = (await readFile(new URL('../.gitignore', import.meta.url), 'utf8')).split('\n');
+  const flow = await readFile(new URL('../.github/workflows/pages.yml', import.meta.url), 'utf8');
+  check(packsIn(['web/map-pack.json', 'map-pack.gz', 'a/b/MAP-PACK.GZ', 'web/mappack.js', 'scripts/no-map-pack.mjs', 'docs/map-pack.json.md']).length === 3 && ['map-pack.json', 'map-pack.gz'].every((f) => ignored.includes(f)) && flow.indexOf('run: node scripts/no-map-pack.mjs') > 0 && flow.indexOf('run: node scripts/no-map-pack.mjs') < flow.indexOf('cp -R web/. dist/'),
+    '지도 묶음(저작권 자료)은 git에 넣지 않는다: .gitignore에 있고, 들어 있으면 CI가 짓기 앞에서 멈춘다');
 }
 
 const table = ['무엇 | 본 것', '--- | ---', ...lines].join('\n');
