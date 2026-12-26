@@ -100,6 +100,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     const stops = await a.page.evaluate(() => { const was = localStorage.getItem('ces2027.stops.v1'); localStorage.setItem('ces2027.stops.v1', JSON.stringify({ 비움: true })); return was; });
     await record(a.page);
     await a.page.waitForFunction(() => [...document.querySelectorAll('.record-page button')].some((b) => b.textContent === '파일로 받기' && !b.disabled));
+    check(/폰의 자료는 지워질 수 있으니 날마다 받아 둔다/.test(await a.page.locator('.record-page').innerText()), '접지 않아도 「파일로 받기」 곁에 폰의 자료는 지워질 수 있다는 말이 보인다');
     const before = await a.page.locator('#record-contacts').innerText();
     const [only] = await Promise.all([a.page.waitForEvent('download'), a.page.getByRole('button', { name: '파일로 받기' }).click()]);
     const names = JSON.parse(await readFile(await only.path(), 'utf8'));

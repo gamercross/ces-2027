@@ -134,7 +134,7 @@ function list(go) {
   const take = el('button', { class: 'btn ghost', type: 'button', text: '파일로 받기', disabled: true });
   const contacts = el('p', { class: 'note', id: 'record-contacts' });
   const nothing = el('p', { class: 'note', text: '남긴 것이 생기면 받을 수 있다.' });
-  const about = el('p', { class: 'note', text: '사진과 동선까지 파일 하나에 담는다(녹음은 빼고). 날마다 받아 둔다.' });
+  const about = el('p', { class: 'note', text: '사진과 동선까지 파일 하나에 담는다(녹음은 빼고). 폰의 자료는 지워질 수 있으니 날마다 받아 둔다.' });
   const paintTake = () => {
     const more = extras();
     const any = all.length || Object.keys(getFuture()).length || Object.keys(more).length;
