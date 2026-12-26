@@ -117,8 +117,11 @@ export function planPanel({ plan, state, hooks }) {
     node.dataset.lv = String(lv);
     name.textContent = b.ko;
     floors.replaceChildren(...b.levels.map((l) => el('button', { class: 'seg', type: 'button', text: l.ko, 'data-lv': String(l.lv), 'aria-pressed': l.lv === lv ? 'true' : 'false', onclick: () => { const turned = state.pick(b.k, l.lv); hooks.onFloor(b.k, l.lv, turned); paint(); } })));
-    note.textContent = level.note ? `${level.ko} — ${level.note}` : `${level.ko} — 배치도에 적힌 설명이 없다`;
-    finds.replaceChildren(...GROUPS.map((g) => { const n = spotsOf(b.k, lv, g.k).length; return el('button', { class: `chip-go plan-find${n ? '' : ' dim'}`, type: 'button', 'data-g': g.k, 'aria-pressed': only === g.k ? 'true' : 'false', text: `${g.ko} ${n ? `${n}곳` : '모름'}`, onclick: () => { if (only === g.k) { pick(null); hooks.closeCard(); } else { pick(g.k); openNear(g.k); } } }); }));
+    note.textContent = level.note || '';
+    note.hidden = !level.note;
+    // 배치도에 적힌 것이 먼저, 「모름」은 줄의 뒤로 간다.
+    const counted = GROUPS.map((g) => ({ g, n: spotsOf(b.k, lv, g.k).length })).sort((p, q) => !p.n - !q.n);
+    finds.replaceChildren(...counted.map(({ g, n }) => { return el('button', { class: `chip-go plan-find${n ? '' : ' dim'}`, type: 'button', 'data-g': g.k, 'aria-pressed': only === g.k ? 'true' : 'false', text: `${g.ko} ${n ? `${n}곳` : '모름'}`, onclick: () => { if (only === g.k) { pick(null); hooks.closeCard(); } else { pick(g.k); openNear(g.k); } } }); }));
   }
   function pick(g) { if (only === g) return; only = g; paint(); hooks.onOnly(g); }
   // 가까운 곳: 같은 층의 가까운 곳부터. 다른 층의 것은 어느 층인지와 오르내리는 곳을 함께 말한다.
