@@ -235,7 +235,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   const p2 = small.page;
   await cold(p2, '#/floormap');
   await p2.locator('.fmap').waitFor();
-  const packKo = fakePack({ ko: true, many: true }); // 한국어로 옮긴 이름 · 소개가 들고(R99), 한 회사가 칸 셋을 쓰는(R100) 묶음
+  const packKo = fakePack({ ko: true, many: true, stay: true }); // 한국어로 옮긴 이름 · 소개가 들고(R99), 한 회사가 칸 셋을 쓰고(R100), 숙소와 오가는 길이 든(R102) 묶음
   await put(p2, packKo.html, '지도.html', 'text/html');
   const viaHtml = await ready(p2);
   await settled(p2);
@@ -299,6 +299,20 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   await settled(p2);
   const single = await p2.evaluate(() => ({ pins: [...document.querySelectorAll('.fmap-pin')].map((b) => b.textContent).join(), at: document.querySelectorAll('.fmap-at').length, notes: [...document.querySelectorAll('.fmap-card .note')].map((n) => n.textContent).join('|') }));
   check(codeHit.join() === '부스 1003 · 1층' && single.pins === '1003' && single.at === 0 && single.notes === '연습 홀 1층 · 부스 1003', `부스 번호로 찾으면 그 칸 하나만 고른다 (${single.notes})`);
+  await p2.locator('.fmap-close').click();
+
+  // 7-라. 숙소와 오가는 길(R102): 「숙소」를 누르면 숙소와 셔틀 길이 한 화면에 들어오고, 카드에 숙소와 거기서 타는 셔틀이 뜬다. 공항 · 다른 호텔의 셔틀은 그리지 않는다.
+  const noStay = await page.evaluate(() => !document.querySelector('.fmap-stay') && !document.querySelector('.fmap-home'));
+  const stayBtn = await p2.evaluate(() => { const b = document.querySelector('.fmap-stay'), r = b?.getBoundingClientRect(); return b ? { text: b.textContent, ok: r.width >= 44 && r.height >= 44 && r.right <= innerWidth && r.left >= 0, tag: document.querySelector('.fmap-home')?.textContent } : null; });
+  await p2.locator('.fmap-stay').click();
+  await settled(p2);
+  const stayed = await p2.evaluate(() => ({ title: document.querySelector('.fmap-card h2')?.textContent, notes: [...document.querySelectorAll('.fmap-card .note')].map((n) => n.textContent).join('|'), gone: getComputedStyle(document.querySelector('.fmap-stay')).display === 'none' }));
+  const seen = await map(p2, (m) => { const fs = m.getSource('ko').serialize().data.features, at = (n) => m.project(fs.find((f) => f.properties.name === n).geometry.coordinates), box = m.getContainer().getBoundingClientRect(); const inside = (p) => p.x > 0 && p.x < box.width && p.y > 0 && p.y < box.height;
+    return { home: inside(at('숙소: 지어낸 호텔')), hall: inside(at('연습 홀 셔틀 승하차장')), pts: [...new Set(m.queryRenderedFeatures({ layers: ['ko-pts'] }).map((f) => f.properties.name))].sort().join(), lines: [...new Set(m.queryRenderedFeatures({ layers: ['ko-lines', 'fm-walk'] }).map((f) => `${f.layer.id}:${f.properties.name}`))].sort().join(), kept: fs.length }; });
+  check(noStay && stayBtn?.text === '숙소' && stayBtn.ok && stayBtn.tag === '숙소', '숙소가 든 묶음에서만 「숙소」 단추와 숙소 이름표가 생긴다 (360px에서 44px보다 작지 않다)');
+  check(stayed.title === '숙소: 지어낸 호텔' && stayed.notes === 'Made Up Hotel|셔틀 9번 탑승 · 지어낸 버스 구역 · 20분마다' && stayed.gone && seen.home && seen.hall, `「숙소」를 누르면 숙소와 셔틀이 닿는 곳이 한 화면에 들어오고 카드에 거기서 타는 셔틀이 뜬다 (${stayed.notes})`);
+  check(seen.pts === '셔틀 9번 탑승,연습 홀 셔틀 승하차장,지어낸 역' && seen.lines === 'fm-walk:도보 약 2분,ko-lines:셔틀 9번 → 연습 홀' && seen.kept === 9, `공항 · 다른 호텔의 셔틀과 숙소의 점은 그리지 않고 걷는 길은 점선 층에 그린다. 자료는 그대로 있다 (점 ${seen.pts} · 선 ${seen.lines})`);
+  await t.shot(p2, 'floormap-stay');
   await p2.locator('.fmap-close').click();
 
   // 10. 배포에 실린 묶음
