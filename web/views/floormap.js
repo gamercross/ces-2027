@@ -6,9 +6,9 @@
 
 import { getCategories, getExhibitors } from '../data.js';
 import { cross, el } from '../dom.js';
-import { save } from '../store.js';
+import { load, save } from '../store.js';
 import { T } from '../tokens.js';
-import { KIND, dropPack, noteShipId, openPack, packState, putPack, sameShip, shipped, takeShipped } from '../mappack.js';
+import { KIND, backToApp, dropPack, noteShipId, openPack, packState, putPack, sameShip, shipped, takeShipped } from '../mappack.js';
 
 const LIB = 'vendor/maplibre/maplibre-gl-csp.js';
 const WORKER = 'vendor/maplibre/maplibre-gl-csp-worker.js';
@@ -190,16 +190,36 @@ export function floorsOf(meta) {
 // 층의 바닥 높이: g가 0이면 실제 높이, 1이면 벌린 높이.
 export const liftOf = (f, g) => f.real + (f.i * GAP - f.real) * g;
 
+// 막힌 때에만 보이는, 앱 지도로 가는 길. 끝이 app인 주소는 다시 층 지도로 돌려지지 않는다. 폰에 묶음이 없으면 지도도 앱 지도로 되돌려 둔다.
+const wayOut = (href) => el('a', { class: 'btn ghost fmap-out', href, text: '앱 지도 보기', onclick: () => { packState().then((kept) => { if (!kept) backToApp(); }); } });
+
+// 실린 묶음을 받는다. 받는 중에 앱 지도에 다녀와도 처음부터 다시 받지 않고, 받던 것을 이어 본다.
+let taking = null;
+function takeOnce(ship, said) {
+  if (!taking) {
+    const mine = taking = { on: new Set() };
+    mine.done = takeShipped(ship, (got) => { for (const f of mine.on) f(got); }).finally(() => { taking = null; });
+  }
+  taking.on.add(said);
+  return taking.done;
+}
+
 // 넣는 곳. ship(이 배포에 실린 묶음)이 있으면 「지도 받기」가 먼저 온다. 받기를 시작하는 함수를 돌려준다(없으면 null).
 // back: 넣어 둔 지도를 새것으로 바꾸는 중이다. 받지 못하면 그 지도를 다시 연다.
-function intake(root, { said = '', ship = null, open = () => viewer(root), back = false } = {}) {
+// out: 앱 지도로 가는 주소. 지도 탭이 층 지도인데 보일 지도가 없는 때(받는 동안 · 못 받은 때)에만 준다.
+function intake(root, { said = '', ship = null, open = () => viewer(root), back = false, out = '' } = {}) {
   const status = el('p', { class: 'note', role: 'status', text: said });
   const file = el('input', { type: 'file', accept: '.html,.htm,.gz,text/html,application/gzip', class: 'file-hidden', tabindex: '-1', 'aria-label': '지도 파일 고르기' });
   const pick = el('button', { class: ship ? 'btn ghost' : 'btn', type: 'button', text: '지도 파일 고르기', onclick: () => file.click() });
   const mb = (n) => Math.max(1, Math.round(n / 1e6));
   const get = ship ? el('button', { class: 'btn fmap-get', type: 'button', text: `지도 받기 (${mb(ship.bytes)}MB)` }) : null;
   const busy = (on) => { pick.disabled = on; if (get) get.disabled = on; root.dataset.state = on ? 'busy' : 'empty'; };
-  const done = (res) => { if (!res.ok && !back) { busy(false); status.textContent = res.error; return; } open(); };
+  const done = (res) => {
+    // 받는 사이에 이 화면을 떠났다: 보던 화면은 그대로 두고, 다음에 지도를 열 때부터 층 지도다.
+    if (!root.isConnected) { if (res.ok && load(KIND, '') !== 'cant') save(KIND, 'pack'); return; }
+    if (!res.ok && !back) { busy(false); status.textContent = res.error; return; }
+    open();
+  };
   file.addEventListener('change', async () => {
     const f = file.files?.[0];
     file.value = '';
@@ -212,24 +232,26 @@ function intake(root, { said = '', ship = null, open = () => viewer(root), back 
     if (root.dataset.state === 'busy') return;
     busy(true);
     status.textContent = '지도를 받는 중이다';
-    done(await takeShipped(ship, (got) => { status.textContent = `지도를 받는 중이다 · ${mb(got)} / ${mb(ship.bytes)}MB`; }));
+    done(await takeOnce(ship, (got) => { status.textContent = `지도를 받는 중이다 · ${mb(got)} / ${mb(ship.bytes)}MB`; }));
   } : null;
   if (get) get.addEventListener('click', take);
   root.dataset.state = 'empty';
   root.replaceChildren(el('div', { class: 'fmap-empty stack' },
     el('h1', { text: '층 지도' }),
     el('p', { class: 'note', text: ship ? '지도를 한 번 받으면 층마다의 부스를 인터넷 없이 본다. 받은 것은 이 폰에만 남는다.' : '지도 파일을 한 번 넣으면 층마다의 부스를 인터넷 없이 본다. 파일은 이 폰에만 남는다.' }),
-    el('div', { class: 'actions' }, get, pick),
+    el('div', { class: 'actions' }, get, pick, out ? wayOut(out) : null),
     file, status));
   return take;
 }
 
-async function viewer(root, { at = null, miss = () => {}, giveUp = () => {} } = {}) {
+async function viewer(root, opts = {}) {
+  const { at = null, miss = () => {}, giveUp = () => {}, out = '#/map/app' } = opts;
+  const again = () => viewer(root, opts);
   root.dataset.state = 'opening';
   root.replaceChildren(el('p', { class: 'note fmap-wait', role: 'status', text: '지도를 여는 중이다' }));
   let gl, pack;
   try { [gl, pack] = await Promise.all([lib(), openPack()]); } catch { gl = null; }
-  if (!gl) { intake(root, { said: '지도 그리는 조각을 받지 못했다. 인터넷이 될 때 한 번 다시 연다.' }); return; }
+  if (!gl) { intake(root, { said: '지도 그리는 조각을 받지 못했다. 인터넷이 될 때 한 번 다시 연다.', open: again, out }); return; }
   if (!pack) { intake(root, { said: (await packState()) ? '넣어 둔 지도 파일을 읽지 못했다. 다시 넣는다.' : '' }); return; }
   const { meta, piece, info } = pack;
   // 회사를 골라 지도로 온 길(#/floormap/at/…): 이 지도에 그 회사의 칸이 없으면(호텔 방 등) 그리지 않고 넘긴다.
@@ -509,8 +531,9 @@ export async function render({ rest = [], replace = (h) => location.replace(h) }
   const root = el('section', { class: 'fmap', 'aria-label': '층 지도' });
   // 회사를 골라 온 길: #/floormap/at/<회사 id>/<장소|부스 번호>. 이 지도에 없는 곳은 앱 지도가 받는다(끝의 app은 다시 이리로 돌리지 말라는 표시).
   const at = rest[0] === 'at' && rest[1] ? { id: rest[1], code: decodeURIComponent(rest[2] || '').split('|').pop().split('@')[0] } : null;
-  const miss = () => replace(`#/map/at/${rest[1]}/${rest[2] || '-'}/app`);
-  const open = () => viewer(root, { at, miss, giveUp: () => replace('#/map') });
+  const out = at ? `#/map/at/${rest[1]}/${rest[2] || '-'}/app` : '#/map/app'; // 앱 지도의 같은 곳
+  const miss = () => replace(out);
+  const open = () => viewer(root, { at, miss, out, giveUp: () => replace('#/map') });
   const kept = await packState();
   if (kept) {
     const first = open();
@@ -527,12 +550,15 @@ export async function render({ rest = [], replace = (h) => location.replace(h) }
     });
     return root;
   }
-  intake(root, { open });
+  // 지도 탭의 지도가 층 지도로 적혀 있는데 묶음이 없다(아직 못 받았거나 폰이 지웠다). 받을 곳이 있는지 묻는 동안에도 앱 지도로 갈 수 있다.
+  const lost = load(KIND, '') === 'pack';
+  intake(root, { open, out: lost ? out : '' });
   // 이 배포에 지도가 실려 있으면 파일을 고르지 않고 받는다: 그 배포에서는 지도가 층 지도 하나다. 회사를 골라 왔으면 받은 뒤 그 부스를 연다.
-  // 실려 있지 않고 폰에도 없는데 회사를 골라 왔으면 앱 지도로 넘긴다.
+  // 폰에도 없고 받을 수도 없으면(인터넷이 없다 · 실려 있지 않다) 앱 지도로 넘긴다. 앱 지도를 쓰는 폰이 「층 지도」를 눌러 온 때에는 파일을 넣는 곳을 그대로 보인다.
   shipped().then((ship) => {
-    if (root.dataset.state !== 'empty') return;
-    if (ship) intake(root, { ship, open })();
+    if (root.dataset.state !== 'empty' || !location.hash.startsWith('#/floormap')) return;
+    if (ship) intake(root, { ship, open, out })();
+    else if (lost) { backToApp(); replace(at ? out : '#/map'); }
     else if (at) miss();
   });
   return root;
