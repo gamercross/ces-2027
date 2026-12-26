@@ -614,7 +614,6 @@ a.pick-row { text-decoration: none; }
 .stop-row .stop-what { font-size: var(--fs-body); }
 .stops-done { margin-top: var(--s2); }
 .stops-from { margin-top: var(--s3); }
-.legend { display: flex; flex-wrap: wrap; gap: 6px var(--s3); font-size: var(--fs-note); color: var(--ink-2); }
 .swatch { display: inline-flex; align-items: center; gap: 6px; }
 .swatch i { width: 14px; height: 14px; border-radius: 4px; flex: none; }
 .guide { margin-top: var(--s3); padding: var(--s3); border-radius: var(--radius-ctl); background: var(--panel-2); }
@@ -917,6 +916,12 @@ body.scan-open { overflow: hidden; }
 .fc-prep.done { justify-content: flex-start; gap: var(--s1); margin-bottom: var(--s1); padding: var(--s1) 0; border-bottom: 0; font-size: var(--fs-small); font-weight: 400; color: var(--ink-2); }
 .fc-prep.done svg { width: 16px; height: 16px; }
 
+/* ---- 링크드인(#/in): QR을 화면 너비만큼 크게. 흰 바탕에 짙은 칸이라 어두운 판에서도 읽힌다. ---- */
+.in-qr { display: grid; justify-items: center; }
+.in-qr svg { width: min(100%, 420px, calc(100vh - 300px)); min-width: 240px; height: auto; border-radius: var(--radius); }
+.in-url { text-align: center; font-weight: 700; overflow-wrap: anywhere; }
+.in-edit, .in-card { justify-self: center; }
+
 /* ---- 가기 전 준비 (#/prep, views/prep.js) ----
    위의 칩 한 줄로 갈래(지금 · 일정 · 챙길 것 · 말하기 · 참관 · 정해진 것)를 넘기고, 한 번에 한 갈래만 보인다.
    챙길 것은 묶음(제목 + 줄) 한 줄기 목록, 나머지 갈래는 접는 묶음(한 줄 → 누르면 펼침). 그림자 없이 줄과 가는 선으로만 나눈다.
@@ -1042,3 +1047,65 @@ body.scan-open { overflow: hidden; }
 .trip-pack h2:focus { outline: none; }
 a.prep-next-day { text-decoration: none; }
 .prep-paste { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-body); }
+/* 차례에서 건물 · 층이 바뀌는 자리의 한 줄: 줄 사이에 작게, 층이 바뀔 때만 강조색. */
+.stop-hop, .trip-hop { margin: 0; padding: var(--s1) var(--s3); font-size: var(--fs-note); font-weight: 700; color: var(--ink-2); list-style: none; }
+.stop-hop[data-hop="floor"], .trip-hop[data-hop="floor"] { color: var(--accent); }
+
+/* 층 지도(#/floormap): 폰에 넣은 지도 묶음을 3D로. 지도가 화면을 가득 쓰고, 위에 찾기 칸과 층 단추, 아래에 받은 날 한 줄만 얹는다. */
+.fmap[data-state="empty"], .fmap[data-state="busy"], .fmap[data-state="opening"] { padding-top: var(--s4); }
+.fmap[data-state="ready"], .fmap:has(.fmap-map) { position: fixed; inset: 0 0 calc(var(--tabs) + env(safe-area-inset-bottom)) 0; overflow: hidden; overflow: clip; background: var(--bg); word-break: keep-all; }
+.fmap-map { position: absolute; inset: 0; }
+.fmap-map, .fmap-map canvas, .fmap-map .maplibregl-canvas-container { touch-action: none; user-select: none; -webkit-user-select: none; }
+.fmap-map canvas { position: absolute; left: 0; top: 0; outline: none; }
+.fmap-map .maplibregl-control-container { display: none; }
+.maplibregl-canary { background-color: salmon; }
+.fmap-tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.fmap-tag, .fmap-pin { position: absolute; left: 0; top: 0; margin: -14px 0 0 -18px; min-height: 28px; padding: 0 var(--s2); border: 0; border-radius: var(--radius-tag); background: var(--btn); color: var(--on-btn); font-size: var(--fs-fine); font-weight: 700; line-height: 28px; white-space: nowrap; pointer-events: auto; cursor: pointer; }
+.fmap-tag.dim { opacity: 0.4; }
+.fmap-pin { background: var(--accent); color: var(--on-accent); pointer-events: none; }
+.fmap-home { background: var(--accent); color: var(--on-accent); }
+.fmap-stay { position: absolute; right: max(var(--s2), env(safe-area-inset-right)); bottom: var(--s2); min-width: var(--tap-min); min-height: var(--tap-min); background: var(--panel); color: var(--ink); }
+.fmap-card:not([hidden]) ~ .fmap-stay { display: none; }
+.fmap-pin.dot { width: 14px; min-height: 0; height: 14px; margin: -7px 0 0 -7px; padding: 0; border: 2px solid var(--on-accent); border-radius: 50%; }
+.fmap-top { position: absolute; left: 0; right: 0; top: 0; display: grid; gap: var(--s2); max-width: var(--column); margin-inline: auto; padding: calc(var(--bar-h, env(safe-area-inset-top)) + var(--s2)) max(var(--s2), env(safe-area-inset-right)) 0 max(var(--s2), env(safe-area-inset-left)); pointer-events: none; }
+.fmap-top > * { pointer-events: auto; }
+.fmap-q { width: 100%; min-height: var(--tap-min); padding: 0 var(--s3); border: 2px solid transparent; border-radius: var(--radius-ctl); background: var(--panel); color: var(--ink); font-size: var(--fs-body); }
+.fmap-q:focus { outline: none; border-color: var(--accent); }
+.fmap-hits { display: grid; max-height: 40vh; overflow-y: auto; border-radius: var(--radius-ctl); background: var(--panel); }
+.fmap-hits[hidden] { display: none; }
+.fmap-hit { display: grid; gap: 2px; min-height: var(--tap-min); padding: var(--s2) var(--s3); border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.fmap-bar { display: flex; gap: var(--s2); }
+.fmap-bar .segs { flex: 1 1 auto; padding: 0; }
+.fmap-bar .seg { background: var(--panel); }
+.fmap-bar .seg[aria-pressed="true"] { background: var(--btn); }
+.fmap-gap { flex: none; }
+.fmap-card { position: absolute; left: var(--s2); right: var(--s2); bottom: var(--s2); max-width: var(--column); margin-inline: auto; padding: var(--s3) var(--tap-min) var(--s3) var(--s4); }
+.fmap-card[hidden] { display: none; }
+.fmap-card > * + * { margin-top: 2px; }
+.fmap-desc { display: block; width: 100%; padding: 0; border: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: var(--fs-note); text-align: left; cursor: pointer; }
+.fmap-desc[aria-expanded="true"] { max-height: 30vh; overflow-y: auto; }
+/* 석 줄로 접기는 단추가 아니라 안의 글에 건다: 아이폰(WebKit)은 button에 건 줄 자르기를 따르지 않는다. */
+.fmap-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.fmap-desc[aria-expanded="true"] .fmap-text { display: block; }
+.fmap-at { display: block; width: 100%; min-height: var(--tap-min); padding: 0; border: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: var(--fs-note); text-align: left; cursor: pointer; }
+.fmap-at[aria-pressed="true"] { color: var(--ink); font-weight: 700; }
+.fmap-orig { display: none; }
+.fmap-desc[aria-expanded="true"] .fmap-orig { display: block; margin-top: var(--s2); }
+.fmap-close { position: absolute; right: 0; top: 0; display: grid; place-items: center; width: var(--tap-min); height: var(--tap-min); padding: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
+.fmap-close svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.fmap-more { position: absolute; left: var(--s2); bottom: var(--s2); max-width: calc(100% - 2 * var(--s2)); padding: 2px var(--s2); border-radius: var(--radius-tag); background: color-mix(in srgb, var(--panel) 90%, transparent); font-size: var(--fs-fine); color: var(--ink-2); }
+.fmap-more[open] { padding: var(--s2) var(--s3) var(--s3); background: var(--panel); }
+.fmap-more summary { min-height: 28px; line-height: 28px; cursor: pointer; }
+.fmap-more .actions { margin-top: var(--s2); }
+.fmap-card:not([hidden]) ~ .fmap-more { display: none; }
+.fmap-stuck { position: absolute; left: var(--s2); right: var(--s2); top: 50%; z-index: 1; max-width: var(--column); margin-inline: auto; padding: var(--s4); transform: translateY(-50%); }
+.fmap:not(:has(.fmap-map)) .fmap-stuck { position: static; margin-top: var(--s3); transform: none; }
+.floormap-link { justify-self: start; }
+
+/* 고른 것은 강조색으로(12/24): 누른 칩 · 지금 탭 */
+.seg[aria-pressed="true"], .chip-go[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.tabs a[aria-current="page"] { color: var(--accent); }
+.tabs a[aria-current="page"] svg { background: var(--accent-soft); }
+h1 { letter-spacing: -0.02em; }
+/* 지도 위의 판 · 띠는 자리가 좁다: 작은 글은 키우기 전 크기(14 · 13)를 그대로 쓴다. 좁은 폰에서 가장 큰 글자로도 단추를 가리거나 글이 잘리지 않게. */
+.mapx { --fs-small: calc(14px * var(--scale)); --fs-note: calc(13px * var(--scale)); --fs-fine: calc(13px * var(--scale)); }
