@@ -1,0 +1,7 @@
+MapLibre GL JS 5.24.2 — 층 지도(#/floormap)를 그리는 엔진. 그 화면을 열 때만 불러온다.
+출처: npm 꾸러미 maplibre-gl@5.24.2 (https://www.npmjs.com/package/maplibre-gl/v/5.24.2), 저장소 https://github.com/maplibre/maplibre-gl-js (gitHead 0d9cab71d7212212fc4ac72dc4419293b9f0fc72)
+라이선스: BSD 3-Clause — 전문은 같은 폴더의 LICENSE.txt. 고치지 않고 dist의 두 파일(CSP용 묶음: 워커를 따로 둔 것)을 그대로 옮겼다.
+꾸러미 확인값(npm integrity): sha512-DDk/s+91kHQ7FTz967meLpVdb1+H0g8Sn6izPaT7Mlm2LUcOk+VqcMjiTxoMuWsnvTnrkcIEgDSx7hIVAcqWWQ==
+maplibre-gl-csp.js sha256: 14a009703ef66cf393b25ceebec2a2ecaf29d3bca09141b811a94c68bc008ad1
+maplibre-gl-csp-worker.js sha256: 46c0bbcf88ecb561572360061be97f9dead0e97f2f3acb0f5b4d84e90ffb586c
+받은 날: 2026-12-25 · 바깥 코드 관문: 이재엽이 정한다(PR의 본문에 적었다)
