@@ -127,6 +127,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     check(few === 3 && full === 4 && /linkedin\.com\/in\/made-up-7/.test(text) && /메모 7/.test(text) && !/일기 쓰기/.test(text), `최근 세 명이 먼저 보이고(${few}), 모두 보기로 네 명(${full}), 누르면 연락처와 메모가 보인다. 뺀 화면으로 가는 단추는 없다`);
     await card.getByRole('button', { name: '지우기' }).click();
     const once = (await get(a.page, 'people.v1')).length;
+    await a.page.waitForTimeout(700); // 0.6초 안의 둘째 누름은 치지 않는다
     await card.getByRole('button', { name: '정말 지우기' }).click();
     const left = await get(a.page, 'people.v1');
     check(once === 4 && JSON.stringify(left) === JSON.stringify(PEOPLE.filter((p) => p.id !== 'p7')) && /만난 사람 3명/.test(await a.page.locator('#mine-people').innerText()), '한 번으로는 안 지워지고, 두 번 누르면 그 사람만 지워진다');
@@ -353,6 +354,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
       await record(page);
       await page.locator('.stop-open', { hasText: '앞 판의 일기' }).click();
       await page.getByRole('button', { name: '이 기록 지우기' }).click();
+      await page.waitForTimeout(700);
       await page.getByRole('button', { name: '정말 지우기' }).click();
     };
     await k.page.evaluate(async () => { window.__hold = await new Promise((ok, no) => { const q = indexedDB.open('ces2027', 3); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); });

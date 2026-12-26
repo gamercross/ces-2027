@@ -98,8 +98,9 @@ export function parseStops(list, people = []) {
 
 // 저장해 둔 동선 → 지도의 점. 번호는 그 날의 차례다. 자리를 모르는 줄(부스 · 장소 · 위치가 없다)도 번호를 받지만 x · z가 없다(목록에만 보인다).
 //   spotOf(부스) → { x, z, w, d } | null(아직 자료를 못 받았다) · placeOf(장소 기호) → { center: [x, z] } | undefined
+//   skip: 건너뛰기로 한 곳(R94). 다음 갈 곳을 고를 때 다녀온 곳처럼 넘어가도록 seen도 참이다. 거기에 있었던 것은 아니니, 길이 떠나는 곳을 고를 때는 skip을 본다.
 //   rough: 부스를 못 찾아 홀 가운데에 찍었다 · given: 부스를 못 찾았지만 파일이 준 위치에 찍었다
-export function stopPins(days, { info, places, spotOf, placeOf, seen = {} }) {
+export function stopPins(days, { info, places, spotOf, placeOf, seen = {}, skip = {} }) {
   if (!info) return [];
   return (days || []).flatMap((d) => {
     const day = dayKeyOf(info, d.날);
@@ -108,7 +109,7 @@ export function stopPins(days, { info, places, spotOf, placeOf, seen = {} }) {
       const k = s.부스 ? splitBooth(s.부스).place : s.장소 || '';
       const spot = s.부스 ? spotOf(s.부스) : null;
       const at = spot ? [spot.x, spot.z] : s.위치 ? xzOf(places, ...s.위치) : placeOf(k)?.center;
-      return { ...(spot || {}), x: at?.[0], z: at?.[1], id: `stop:${s.id}`, stop: s, no: i + 1, day, name: s.글, booth: s.부스 || (k ? `@${k}` : ''), seen: !!seen[s.id], rough: !!s.부스 && !spot && !s.위치, given: !!s.부스 && !spot && !!s.위치 };
+      return { ...(spot || {}), x: at?.[0], z: at?.[1], id: `stop:${s.id}`, stop: s, no: i + 1, day, name: s.글, booth: s.부스 || (k ? `@${k}` : ''), seen: !!seen[s.id] || !!skip[s.id], skip: !seen[s.id] && !!skip[s.id], rough: !!s.부스 && !spot && !s.위치, given: !!s.부스 && !spot && !!s.위치 };
     });
   });
 }

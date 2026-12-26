@@ -330,7 +330,7 @@ await run({ title: 'traildays', timeout: 25000 }, async (t) => {
   await hop(e.page, '#/record/edit/test-entry-1', '#view');
   const del = e.page.getByRole('button', { name: '이 기록 지우기' });
   const canDel = await del.count();
-  if (canDel) { await del.click(); await e.page.getByRole('button', { name: '정말 지우기' }).click(); await e.page.waitForTimeout(600); }
+  if (canDel) { await del.click(); await e.page.waitForTimeout(700); await e.page.getByRole('button', { name: '정말 지우기' }).click(); await e.page.waitForTimeout(600); }
   const diaryLeft = await e.page.evaluate(() => JSON.parse(localStorage.getItem('ces2027.diary.v1') || '[]').length);
   await hop(e.page, '#/map');
   await menu(e.page, 'full');

@@ -5,7 +5,7 @@
 
 import { chevron, el } from '../dom.js';
 import { getInfo, getPlaces } from '../data.js';
-import { getEvents, getPrepDone, getPrepExtra, getPrepList, getStops, getStopsPeople, getStopsSeen, getStopsWho, setPrepDone } from '../store.js';
+import { getEvents, getPrepDone, getPrepExtra, getPrepList, getStops, getStopsPeople, getStopsSeen, getStopsSkip, getStopsWho, setPrepDone } from '../store.js';
 import { watchDayTurn } from '../dayturn.js';
 import { dayKeyOf } from '../days.js';
 import { shortName } from '../hallgroups.js';
@@ -23,7 +23,7 @@ export async function render() {
   const placeKo = new Map([...(places?.places || []), ...(places?.cityPlaces || [])].map((p) => [p.k, p.ko]));
   const { doc } = activePrep(getPrepList());
   const folds = Array.isArray(doc.일정) ? doc.일정 : [];
-  const stops = getStops(), seen = getStopsSeen(), extra = getPrepExtra();
+  const stops = getStops(), seen = getStopsSeen(), skip = getStopsSkip(), extra = getPrepExtra(); // skip: 현장에서 건너뛰기로 한 정류장(R94). 지도에서 정한다
   // 지도에서 고른 한 사람(R92): 「지금 · 다음」도 그 사람과 모두의 줄에서 고른다. 두 화면이 서로 다른 곳을 가리키지 않게. 사람은 지도에서 바꾼다.
   const people = getStopsPeople();
   const chosen = people.find((p) => p.id === getStopsWho()) || null, who = chosen?.id || '';
@@ -46,7 +46,7 @@ export async function render() {
       mark ? el('span', { class: 'tag trip-mark', text: mark }) : null,
       r.공식 ? el('span', { class: 'tag mint', text: '공식 일정' }) : null,
       r.kind === 'event' ? el('span', { class: 'tag', text: '내 일정' }) : null,
-      r.kind === 'stop' && seen[r.id] ? el('span', { class: 'tag', text: '다녀옴' }) : null,
+      r.kind === 'stop' && (seen[r.id] || skip[r.id]) ? el('span', { class: 'tag', text: seen[r.id] ? '다녀옴' : '건너뜀' }) : null,
     ].filter(Boolean);
     const inside = [
       el('span', { class: 'prep-ftime', text: r.때 || (d.order?.length && r.no ? String(r.no) : '') }),
@@ -58,14 +58,14 @@ export async function render() {
     ];
     const key = r.kind === 'stop' && info ? dayKeyOf(info, d.날) : null;
     const cls = `trip-row${r.공식 ? ' official' : ''}${mark === '지금' ? ' on' : ''}`;
-    return el('li', { class: cls, 'data-kind': r.kind, 'data-row': r.id, 'data-mark': mark || null, 'data-other': forWho(r, who) ? null : '1' }, // 다른 사람만의 줄은 옅다
+    return el('li', { class: cls, 'data-kind': r.kind, 'data-row': r.id, 'data-mark': mark || null, 'data-other': forWho(r, who) && !(r.kind === 'stop' && skip[r.id] && !seen[r.id]) ? null : '1' }, // 다른 사람만의 줄과 건너뛴 줄은 옅다
       key ? el('a', { class: 'trip-go', href: `#/map/day/${key}/${encodeURIComponent(r.id)}` }, inside, chevron()) : el('div', { class: 'trip-go' }, inside));
   }
   const chips = el('div', { class: 'segs prep-tabs trip-days', role: 'group', 'aria-label': '날짜' });
   const dayBox = el('div', { class: 'trip-day' });
   const chipText = (date) => (date === today ? '오늘' : dayLabel(date).split(' ')[0]);
   let said = '';
-  const marksNow = (d) => (d && d.날 === today ? nowNext(d.rows, minuteNow(), who) : { now: null, next: null });
+  const marksNow = (d) => (d && d.날 === today ? nowNext(d.rows.filter((r) => !(r.kind === 'stop' && skip[r.id] && !seen[r.id])), minuteNow(), who) : { now: null, next: null });
   const signature = () => { const d = days.find((x) => x.날 === day), m = marksNow(d); return [today, day, m.now?.id, m.next?.id].join('|'); };
   function paintDay() {
     said = signature();
@@ -75,7 +75,7 @@ export async function render() {
     dayBox.dataset.day = day;
     if (!d) { dayBox.replaceChildren(el('p', { class: 'note', text: '일정을 읽지 못했어요.' })); return; }
     const { now, next } = marksNow(d);
-    const goal = d.order.find((r) => !seen[r.id] && forWho(r, who)) || null; // 때가 없는 차례(앱에 든 것, R93): 다녀오지 않은 첫 곳이 다음이다
+    const goal = d.order.find((r) => !seen[r.id] && !skip[r.id] && forWho(r, who)) || null; // 때가 없는 차례(앱에 든 것, R93): 다녀오지 않은 첫 곳이 다음이다
     const key = info ? dayKeyOf(info, d.날) : null;
     const route = [...d.rows, ...d.order].filter((r) => r.kind === 'stop');
     // 공식 전시 날짜 줄: 전시 시간은 CES 공식 자료다. 내가 넣은 것과 섞이지 않게 머리에만 적는다.
