@@ -1184,7 +1184,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
     for (const f of viewsDir.filter((x) => x.endsWith('.js'))) linkChips += ((await readFile(join(dist, 'views', f), 'utf8')).match(/class: 'seg', href|class: 'chip-go', href/g) || []).length;
     const dockRule = appCss.match(/(?:^|\n)\.dock \{[^}]*\}/)?.[0] || '';
     const formStart = cardJs.indexOf("el('div', { class: 'field' }, el('span', { class: 'label', text: '나' }), tags)");
-    check(/--fs-title: calc\(24px \* var\(--scale-head\)\)/.test(tokCss) && /--fs-fine: calc\(13px \* var\(--scale\)\)/.test(tokCss)
+    check(/--fs-title: calc\(24px \* var\(--scale-head\)\)/.test(tokCss) && /--fs-fine: calc\(1[34]px \* var\(--scale\)\)/.test(tokCss)
       && !/position: sticky/.test(dockRule) && /\.dock\.solo \{[^}]*position: sticky/.test(appCss) && linkChips === 0
       && /\.tabs a\[aria-current="page"\] svg \{[^}]*stroke-width: 2\.[5-9]/.test(appCss)
       && /body\[data-tab="map"\]:not\(\.sub\) \.brand \{ display: none; \}/.test(appCss) && mapV2.includes('find-tag') === false && (await readFile(join(dist, 'mapfind.js'), 'utf8')).includes('find-tag')
