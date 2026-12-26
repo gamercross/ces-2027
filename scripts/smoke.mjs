@@ -4,6 +4,7 @@
 
 import { readFile, appendFile, stat , readdir} from 'node:fs/promises';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { loadCore } from '../web/core.js';
 
 const dist = process.argv[2] || 'dist';
@@ -769,11 +770,11 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       check(joined.묶음 === now.묶음 && joined.이름 === '내 것' && joined.판 === 'v1' && joined.말하기 === now.말하기 && joined.일정[0].id === 'a' && joinPrepList(null, only) === only.doc && joinPrepList(now, full) === full.doc && both.doc.일정.length === 1 && both.stops.length === 1,
         '「묶음」이 없는 파일은 폰의 챙길 것 · 이름 · 다른 갈래를 그대로 두고 든 것만 바꾼다. 일정과 동선이 같이 들었으면 둘 다 읽는다. 「묶음」이 든 파일은 전처럼 목록을 바꾼다');
     }
-    const want = { find: 'map', prep: 'map', map: 'map', record: 'record', interpret: 'record', trip: 'trip', card: 'card', got: 'card' };
+    const want = { find: 'map', prep: 'map', map: 'map', floormap: 'map', record: 'record', interpret: 'record', trip: 'trip', card: 'card', got: 'card' };
     const gone = ['views/topics.js', 'views/askall.js', 'views/apply.js', 'views/onsite.js', 'views/info.js', 'askall.js', 'onsite.js', 'separate.js', 'topics.js', 'data/separate.json', 'data/onsite.json', 'data/topics.json', 'data/faq.json'];
     const stillThere = [];
     for (const f of gone) if (await exists(f)) stillThere.push(f);
-    check(Object.entries(want).every(([k, v]) => tabOf[k] === v) && views.length === Object.keys(want).length && /replaceTo\('#\/find'\)/.test(app) && /new Set\(\['find', 'map', 'trip', 'record', 'card'\]\)/.test(app) && html.includes('<a class="brand" href="#/find">') && /<a href="#\/find" data-tab="map">[\s\S]*?<a href="#\/record" data-tab="record">[\s\S]*?<a href="#\/card" data-tab="card">/.test(html)
+    check(Object.entries(want).every(([k, v]) => tabOf[k] === v) && views.length === Object.keys(want).length && /replaceTo\('#\/find'\)/.test(app) && /new Set\(\['find', 'map', 'floormap', 'trip', 'record', 'card'\]\)/.test(app) && html.includes('<a class="brand" href="#/find">') && /<a href="#\/find" data-tab="map">[\s\S]*?<a href="#\/record" data-tab="record">[\s\S]*?<a href="#\/card" data-tab="card">/.test(html)
       && !/views\/(home|plan|diary|settings|listen|talk|people|collect|rec|days|sessions|list|transit)\.js/.test(app) && stillThere.length === 0,
       `탭 틀(앱 줄이기): 아래 탭은 지도 · 일정·준비 · 내 기록 · 명함 넷(일정·준비는 12/20, R87). 앱을 열면 지도 탭의 "내가 고른 회사"이고 머리의 앱 이름도 그리로 간다. 화면은 ${views.length}개(고른 회사 · 가기 전 준비 · 홀 지도 · 일정과 챙길 것 · 내 기록 · 통역 · 명함 · 받은 명함)뿐이고 홈 · 갈 곳 · 옛 일기 화면 · 설정으로 가는 길이 없다. 옛 회사 · 주제 판 · 알아둘 것 · 따로 신청 · 현장 안내 · 물어보기의 코드와 자료는 지은 것에 없다 (남은 것 ${stillThere.join(' ') || '없음'})`);
     const planV = await readFile(join(dist, 'views/plan.js'), 'utf8');
@@ -1411,7 +1412,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   // 폰에 적는 꼴({ 날짜: 글 })은 그대로다: 지난 날의 줄을 지우거나 옮겨 적는 코드가 없다(적는 곳은 칸이 맡은 날 하나).
   const recSrc = await readFile(join(dist, 'views/record.js'), 'utf8'), prepSrc = await readFile(join(dist, 'views/prep.js'), 'utf8');
   const users = [];
-  for (const f of swFiles.filter((x) => x.endsWith('.js'))) { const src = await readFile(join(dist, f), 'utf8').catch(() => ''); if (/watchDayTurn\(/.test(src) && f !== 'dayturn.js') users.push(f); }
+  for (const f of swFiles.filter((x) => x.endsWith('.js') && !x.startsWith('vendor/maplibre/'))) { const src = await readFile(join(dist, f), 'utf8').catch(() => ''); if (/watchDayTurn\(/.test(src) && f !== 'dayturn.js') users.push(f); }
   check(users.sort().join() === 'views/find.js,views/map.js,views/prep.js,views/record.js,views/trip.js' && swFiles.includes('dayturn.js')
     && /let day = today\(\);/.test(recSrc) && /for \(const kind of \['focus', 'pointerdown', 'blur'\]\) mine\.addEventListener\(kind, turn\);/.test(recSrc) && !/addEventListener\('(keydown|beforeinput)'/.test(recSrc.slice(0, recSrc.indexOf('function form(')))
     && /if \(unsaved && !keepLine\(\)\) \{ paintMine\(now\); return; \}/.test(recSrc) && /if \(now !== day && Date\.now\(\) - typedAt >= WRITING && !getFuture\(\)\[now\]\) \{/.test(recSrc) && (recSrc.match(/\bday = /g) || []).length === 3 && /day = now;\s+typedAt = 0;\s+mine\.value = getFuture\(\)\[day\] \|\| '';/.test(recSrc) && (recSrc.match(/setFuture\(/g) || []).length === 1 && (recSrc.match(/delete future\[/g) || []).length === 1 && /else delete future\[day\];/.test(recSrc)
@@ -1430,7 +1431,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   // 누르기 전에는 위치를 묻지 않는다: 지켜보기를 거는 곳은 하나, 그것을 켜는 곳은 따라가기 단추와 길 안내 시작뿐.
   const asks = (mapSrc83.match(/watchPosition\(/g) || []).length, starts = (mapSrc83.match(/startFollow\(\)/g) || []).length;
   let askers = 0;
-  for (const f of swFiles.filter((x) => x.endsWith('.js'))) { const src = await readFile(join(dist, f), 'utf8').catch(() => ''); if (/watchPosition\(/.test(src)) askers += 1; }
+  for (const f of swFiles.filter((x) => x.endsWith('.js') && !x.startsWith('vendor/maplibre/'))) { const src = await readFile(join(dist, f), 'utf8').catch(() => ''); if (/watchPosition\(/.test(src)) askers += 1; }
   check(asks === 1 && askers === 1 && starts === 3 && /followButton\.addEventListener\('click', \(\) => \(following \? followQuit\(\) : nav \? followNav\(true\) : startFollow\(\)\)\)/.test(mapSrc83) && mapSrc83.includes("followOff.addEventListener('click', () => followQuit())") && /function followQuit\(\) \{\s+stopFollow\(/.test(mapSrc83),
     `위치 지켜보기를 거는 곳은 한 곳(views/map.js)이고, 켜는 것은 따라가기 단추와 길 안내 시작뿐이다. 끄기는 한 번(지도 위 끄기 · 판 속 단추)`);
   check(mapSrc83.includes("const ROUGH_NOTE = '안쪽은 어림 — 가까운 부스 번호를 적으면 맞춰요'") && mapSrc83.includes('화면을 끄거나 다른 앱으로 가면 따라가기가 멈춘다') && mapSrc83.includes("document.addEventListener('visibilitychange'") && /prefers-reduced-motion: reduce/.test(mapSrc83),
@@ -2469,6 +2470,153 @@ if (await exists('data/meta.json')) {
   const dead = [];
   for (const f of tests) { const src = await readFile(new URL(f, dir), 'utf8'); if (!/^import /m.test(src) || !/await run\(|process\.exit/.test(src)) dead.push(f); }
   check(tests.length > 0 && dead.length === 0, `브라우저 시험 ${tests.length}개는 모두 node로 돌면 실제로 도는 꼴이다 ${dead.join(' ')}`);
+}
+
+// 층 지도(R97): 폰에 넣는 지도 묶음을 읽는 셈과 그림 규칙 다듬기. 묶음은 지어낸 것이다(scripts/fake-mappack.mjs).
+{
+  const MP = await import('../web/mappack.js');
+  const FM = await import('../web/views/floormap.js');
+  const { fakePack } = await import('./fake-mappack.mjs');
+  const pack = fakePack();
+  const buf = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+  const head = MP.readHead(buf(pack.raw));
+  const broken = [new ArrayBuffer(3), buf(Buffer.concat([Buffer.from([255, 255, 255, 127]), Buffer.from('{}')])), buf(Buffer.concat([Buffer.from([2, 0, 0, 0]), Buffer.from('{}xx')])), buf(Buffer.concat([Buffer.from([9, 0, 0, 0]), Buffer.from('not json!')]))];
+  check(head && head.meta.layers.length === pack.meta.layers.length && head.base === 4 + pack.raw.readUInt32LE(0) && broken.every((b) => MP.readHead(b) === null)
+    && MP.packInfo(head.meta).got === '2026-12-01' && MP.packInfo({ pack: { got: '12월 1일', credit: 7 } }).got === '' && MP.packInfo({}).credit === '',
+    '지도 묶음: 머리를 읽고, 꼴이 다른 것은 받지 않는다. 받은 날이 날짜 꼴이 아니면 모름으로 둔다');
+  // 지도 HTML 파일에서 묶음만 꺼내기: 파일이 어디서 끊겨 오든(표시 한가운데 · base64 네 글자 사이) 같은 바이트가 나온다.
+  const take = async (bytes, cuts) => {
+    const parts = []; let at = 0;
+    for (const c of [...cuts, bytes.length]) { if (c > at) parts.push(new Uint8Array(bytes.subarray(at, c))); at = Math.max(at, c); }
+    const stream = new ReadableStream({ start(c) { for (const x of parts) c.enqueue(x); c.close(); } });
+    try { return Buffer.from(await new Response(stream.pipeThrough(MP.payloadOf())).arrayBuffer()); } catch { return null; }
+  };
+  const mark = pack.html.indexOf('id="payload"');
+  const outs = [];
+  for (const cuts of [[], [mark + 5], [mark - 3, mark + 11, mark + 60, mark + 61, mark + 63], Array.from({ length: 40 }, (_, i) => 50 + i * 57)]) outs.push(await take(pack.html, cuts));
+  check(outs.every((o) => o && Buffer.compare(o, pack.gz) === 0) && (await take(Buffer.from('<!doctype html><p>지도 아님</p>'), [9])) === null,
+    '지도 HTML 파일에서 묶음만 꺼낸다: 파일이 어디서 끊겨 와도 같고, 묶음이 없는 파일은 거절한다');
+  const style = FM.styleOf(pack.meta);
+  const ids = style.layers.map((l) => l.id);
+  const floors = FM.floorsOf(pack.meta);
+  check(!ids.some((id) => /^(stops|route)/.test(id)) && !('stops' in style.sources) && ['x-b1', 'x-b2', 'x-b4'].every((id) => !style.layers.find((l) => l.id === id).filter)
+    && style.layers.find((l) => l.id === 'ko-lbl').layout.visibility === 'none' && style.sources.booths.data.features.length === pack.meta.geo.b1.features.length && pack.meta.layers.find((l) => l.id === 'x-b1').filter,
+    '층 지도의 그림 규칙: 동선 층과 그 자료는 빼고, 모든 부스를 그리며, 장소 이름표는 숨긴다. 묶음의 원래 규칙은 고치지 않는다');
+  check(floors.map((f) => f.lv).join() === '1,2,4' && floors.map((f) => FM.liftOf(f, 1)).join() === '0,120,240' && floors.map((f) => FM.liftOf(f, 0)).join() === '0,16,34' && FM.liftOf(floors[1], 0.5) === 68,
+    '층 벌리기: 벌리면 층 차례대로 120m씩, 닫으면 실제 높이(0 · 16 · 34m)다');
+  const src = (await readFile(join(dist, 'views/floormap.js'), 'utf8')) + (await readFile(join(dist, 'mappack.js'), 'utf8'));
+  const first = (await readFile(join(dist, 'index.html'), 'utf8')) + (await readFile(join(dist, 'app.js'), 'utf8')) + (await readFile(join(dist, 'views/map.js'), 'utf8'));
+  const { createHash } = await import('node:crypto');
+  const shaOf = async (f) => createHash('sha256').update(await readFile(join(dist, f))).digest('hex');
+  const libOk = (await shaOf('vendor/maplibre/maplibre-gl-csp.js')) === '14a009703ef66cf393b25ceebec2a2ecaf29d3bca09141b811a94c68bc008ad1' && (await shaOf('vendor/maplibre/maplibre-gl-csp-worker.js')) === '46c0bbcf88ecb561572360061be97f9dead0e97f2f3acb0f5b4d84e90ffb586c' && /Redistribution and use/.test(await readFile(join(dist, 'vendor/maplibre/LICENSE.txt'), 'utf8'));
+  // 받는 곳은 같은 주소에 실린 묶음 둘뿐이다(이름표 map-pack.json과 그것이 가리키는 파일). 보내는 것은 없다.
+  const fetches = src.match(/fetch\([^)]*\)/g) || [];
+  const onlyShip = fetches.length === 3 && fetches.filter((f) => f === "fetch(SHIP, { cache: 'no-store' })").length === 2 && fetches.includes("fetch(`./${ship.file}`, { cache: 'no-store' })") && /const SHIP = '\.\/map-pack\.json';/.test(src);
+  check(onlyShip && !/XMLHttpRequest|sendBeacon|WebSocket|geolocation|GeolocateControl|innerHTML|https?:\/\/|method:/.test(src) && !first.includes('vendor/maplibre') && libOk,
+    '층 지도는 스스로 어디로도 보내지 않고 위치를 묻지 않는다. 받는 것은 같은 주소에 실린 지도 묶음뿐이다. 지도 엔진(vendor/maplibre 5.24.2, 받은 그대로 · 라이선스 글과 함께)은 그 화면을 열 때만 불러온다');
+  // 카드: 전시사의 분야 · 소개, 빈 칸은 빈 칸이라고, 옛 목록의 이름은 짐작이라고.
+  const fm = fakePack().meta;
+  const b1 = (id) => fm.geo.b1.features.find((f) => f.properties.id === id).properties;
+  const cA = FM.cardOf(fm, b1('1001'), 'Practice Hall, Level 1', { Robotics: '로봇', Audio: '오디오' });
+  const cE = FM.cardOf(fm, b1('1090'), '1층');
+  const cL = FM.cardOf(fm, b1('1091'), '1층');
+  const cN = FM.cardOf({ ...fm, exh: undefined }, b1('1002'), '1층');
+  check(cA.title === 'Practice Alpha' && cA.lines.join('|') === 'Practice Hall, Level 1 · 부스 1001|로봇 · Made Up Field · 오디오' && cA.desc.startsWith('A made-up company')
+    && cE.title === '부스 1090' && cE.lines.join('|') === '1층 · 부스 1090 · 배정 전' && !cE.desc
+    && cL.title === 'Old List Co' && cL.lines.join('|') === '1층 · 부스 1091 · 짐작 (11/30 목록)'
+    && cN.title === 'Practice Beta' && cN.lines.join('|') === '1층 · 부스 1002' && !cN.desc,
+    `층 지도의 카드: 전시사는 건물 · 부스 번호에 분야 셋까지와 소개, 이름 없는 칸은 「배정 전」, 옛 목록에만 이름이 있는 칸은 그 이름과 「짐작」 (${cE.lines[0]} / ${cL.lines[0]})`);
+  // 지도는 하나(R98): 회사를 골라 온 길은 층 지도의 그 부스로, 층 지도에 없는 회사는 앱 지도로. 「앱 지도」로 고르는 단추는 없다.
+  const appSrc = await readFile(join(dist, 'app.js'), 'utf8');
+  const fmSrc = await readFile(join(dist, 'views', 'floormap.js'), 'utf8');
+  const cG = FM.cardOf(fm, { booth: '1001', exhname: 'Practice Alpha', exhid: 'x10', guest: { name: 'Small Guest Co', day: '11/30' } }, '1층');
+  check(FM.rowOf(fm, { id: 'x40', code: '4001' })?.[1] === '4001' && FM.rowOf(fm, { id: 'x40', code: 'no' })?.[5] === 'x40' && FM.rowOf(fm, { id: 'none' }) === null && FM.rowOf({}, { id: 'x40' }) === null
+    && FM.rowOf(fm, { id: 'none', code: '1001' })?.[5] === 'x10' && FM.rowOf(fm, { id: '', code: '4001' })?.[5] === 'x40' && FM.rowOf(fm, { id: '', code: '' }) === null
+    && cG.title === 'Small Guest Co' && cG.lines.join('|') === '1층 · 부스 1001|Practice Alpha · 11/30 목록' && !cG.desc
+    && appSrc.includes("if (rest[0] === 'at' && rest[1] && rest[3] !== 'app') { replaceTo(`#/floormap/at/${rest[1]}${rest[2] ? `/${rest[2]}` : ''}`); return; }")
+    && !fmSrc.includes("text: '앱 지도'") && !fmSrc.includes("save(KIND, 'app')") && fmSrc.includes("fromFile ? el('div', { class: 'actions' }, drop) : null"),
+    '지도는 하나: 묶음이 있는 폰에서 회사를 골라 지도로 오면 층 지도의 그 부스가 열리고(다른 이름의 칸 안에 있는 회사는 부스 번호로 찾아 그 회사 이름을 제목에 둔다), 층 지도에 없는 회사만 앱 지도로 넘긴다. 「앱 지도」로 고르는 단추는 없고 빼기는 파일로 넣은 지도에만 있다');
+  // 한국어(R99): 묶음에 옮긴 이름 · 소개 · 건물 이름이 있으면 한국어를 앞에 두고 원래 이름을 같이 보인다. 없는 회사는 원래대로.
+  const fk = fakePack({ ko: true }).meta;
+  const koCats = { Robotics: '로봇', Audio: '오디오' };
+  const kA = FM.cardOf(fk, b1('1001'), FM.hallOf(fk, 0), koCats);
+  const kB = FM.cardOf(fk, b1('1002'), FM.hallOf(fk, 0), koCats);
+  const kG = FM.cardOf(fk, { booth: '1001', exhname: 'Practice Alpha', exhid: 'x10', guest: { name: 'Small Guest Co', day: '11/30' } }, '1층');
+  check(kA.title === '연습 알파' && kA.lines.join('|') === 'Practice Alpha|연습 홀 1층 · 부스 1001|로봇 · Made Up Field · 오디오' && kA.desc.startsWith('시험에 쓰는') && kA.orig.startsWith('A made-up company')
+    && kB.title === 'Practice Beta' && kB.lines.join('|') === '연습 홀 1층 · 부스 1002' && !kB.orig && !cA.orig && kG.lines[1] === '연습 알파 · 11/30 목록'
+    && FM.hallOf(fm, 0) === 'Practice Hall, Level 1' && FM.hallOf(fk, 2) === '연습 타워 4층' && FM.koNameOf(fm, 'x10') === '' && FM.koNameOf(fk, 'x10') === '연습 알파'
+    && FM.findRows(fk, '연습 알').map((r) => r[1]).join() === '1001' && FM.findRows(fk, 'practice a').map((r) => r[1]).join() === '1001' && FM.findRows(fk, '4001').map((r) => r[5]).join() === 'x40'
+    && FM.findRows(fk, '연').length === 0 && FM.findRows(fm, '연습 알').length === 0
+    && fmSrc.includes("class: 'fmap-orig', lang: 'en'") && fmSrc.includes('기계가 옮긴 것이라') && /\.fmap-orig \{ display: none; \}/.test(await readFile(join(dist, 'app.css'), 'utf8')),
+    '층 지도의 한국어: 옮긴 이름이 있으면 제목은 한국어, 바로 아래에 원래 이름. 건물 이름과 소개도 한국어이고 원래 소개는 폈을 때 같이 보인다. 한국어 이름으로도 찾는다. 기계가 옮겼다는 말과 옮긴 날을 보인다');
+  // 찾기는 회사마다 한 줄(R100): 칸이 여럿인 회사는 한 줄로 묶고, 고르면 건물마다 나눈다. 부스 번호로 찾은 줄은 그 칸 하나.
+  const fmany = fakePack({ many: true }).meta;
+  const hD = FM.hitsOf(fmany, 'practice');
+  const pD = FM.placesOf(hD.find((g) => g[0][5] === 'x13'));
+  const rooms = [['Co', 'Room A', 5, 0, 0, 'c'], ['Co', 'Room B', 5, 0, 0, 'c'], ['Co', '777', 3, 0, 0, 'c'], ['Co', 'Room C', 5, 0, 0, 'c'], ['Co', 'Room D', 5, 0, 0, 'c']];
+  check(hD.map((g) => `${g[0][0]}:${g.map((r) => r[1]).join('+')}`).join() === 'Practice Alpha:1001,Practice Beta:1002,Practice Delta:1003+1004+2002'
+    && FM.hitsOf(fmany, '1003').map((g) => g.map((r) => r[1]).join('+')).join() === '1003' && FM.hitsOf(fm, 'practice').every((g) => g.length === 1) && FM.hitsOf(fm, 'p').length === 0
+    && pD.map((p) => `${p.view}:${p.rows.length}`).join() === '0:2,1:1' && FM.placeLine(fmany, pD[0]) === 'Practice Hall, Level 1 · 부스 1003 · 1004'
+    && FM.placesOf(rooms).map((p) => p.view).join() === '3,5' && FM.placeLine({ viewNames: [] }, FM.placesOf(rooms)[1]) === ' · 부스 4곳'
+    && FM.zoomFor(0, 390) === 17.6 && FM.zoomFor(100, 390) > 16.5 && FM.zoomFor(100, 390) < 17.3 && FM.zoomFor(1e6, 390) === 15
+    && fmSrc.includes("class: `fmap-pin${dot ? ' dot' : ''}`") && fmSrc.includes("class: 'fmap-at'"),
+    '층 지도의 찾기: 칸이 여럿인 회사는 한 줄로 묶이고(부스 번호로 찾으면 그 칸 하나), 고르면 그 회사의 칸을 건물마다 나눈다. 전시장의 번호 부스가 있는 건물이 먼저다');
+  // 누르기: 위층 바닥판에 가린 아래층 부스는 고르지 않는다.
+  const hit = (...ids) => ids.map((id) => ({ layer: { id } }));
+  check(FM.topHit(hit('x-b1', 'slab2'), [4, 2, 1]) === null && FM.topHit(hit('slab2', 'x-b2', 'x-b1'), [4, 2, 1])?.layer.id === 'x-b2' && FM.topHit(hit('x-b1'), [4, 2, 1])?.layer.id === 'x-b1'
+    && FM.topHit(hit('x-b2', 'slab4'), [4, 2, 1]) === null && FM.topHit(hit('x-b1', 'slab2'), [1]) ?.layer.id === 'x-b1' && FM.topHit([], [4, 2, 1]) === null,
+    '층 지도의 누르기: 위층부터 보아 그 층의 부스를 고르고, 부스 없이 위층 바닥판만 걸린 자리에서는 아래층 부스를 고르지 않는다');
+  // 식사 자리의 점은 그리지 않되 자리 자료는 묶음에 그대로 둔다.
+  const koPts = FM.styleOf(fm).layers.find((l) => l.id === 'ko-pts');
+  const koData = FM.styleOf(fm).sources.ko.data.features.map((f) => f.properties.layer);
+  check(JSON.stringify(koPts.filter) === JSON.stringify(['all', fm.layers.find((l) => l.id === 'ko-pts').filter || true, ['!', ['in', ['coalesce', ['get', 'layer'], ''], ['literal', ['4 식사']]]]]) && koData.includes('4 식사') && koData.length === 2,
+    '층 지도는 식사 자리의 점을 그리지 않는다(공식 배치도의 식당 아이콘이 있다). 자리 자료는 묶음에 그대로 있다');
+  const noneColor = (await import('../web/tokens.js')).T.none;
+  const faint = FM.styleOf(fm).layers.filter((l) => /^x-b\d+$/.test(l.id)).map((l) => l.paint['fill-extrusion-color']);
+  check(faint.length === 3 && faint.every((c) => c[0] === 'case' && JSON.stringify(c[1]) === JSON.stringify(['==', ['coalesce', ['get', 'exhname'], ''], '']) && c[2] === noneColor && c[3] === '#8899aa') && fm.layers.find((l) => l.id === 'x-b1').paint['fill-extrusion-color'] === '#8899aa',
+    '층 지도의 빈 칸: 전시사 이름이 없는 칸은 옅은 색 하나로 그리고, 이름이 있는 칸은 묶음의 색 그대로다');
+  const ship = (o) => MP.readShip(o);
+  check(ship({ v: 1, file: 'map-pack.gz', bytes: 30000000 })?.file === 'map-pack.gz' && [{ v: 1, file: '../map-pack.gz', bytes: 9 }, { v: 1, file: 'a/b.gz', bytes: 9 }, { v: 1, file: '//x.test/a.gz', bytes: 9 }, { v: 1, file: 'https://x.test/a.gz', bytes: 9 }, { v: 1, file: '.hidden', bytes: 9 }, { v: 2, file: 'a.gz', bytes: 9 }, { v: 1, file: 'a.gz', bytes: 0 }, { v: 1, file: 'a.gz', bytes: MP.MAX_PACK_BYTES + 1 }, { v: 1, file: 5, bytes: 9 }, null, 'a.gz'].every((o) => ship(o) === null),
+    '실린 지도 묶음의 이름표: 같은 폴더의 파일 이름만 받고, 다른 폴더 · 다른 주소 · 너무 큰 것은 받지 않는다');
+  // 묶음이 실렸는지는 지을 때 적는다(scripts/stamp.mjs): 두 파일을 놓고 찍은 배포만 'yes'이고, 묶음은 미리 담는 파일에 들지 않는다.
+  const { mkdtemp, mkdir, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { execFileSync } = await import('node:child_process');
+  const room = await mkdtemp(join(tmpdir(), 'ces-stamp-'));
+  const stamped = async (name, more) => {
+    const d = join(room, name);
+    await mkdir(d, { recursive: true });
+    for (const f of ['index.html', 'mappack.js', 'sw.js']) await writeFile(join(d, f), await readFile(new URL(`../web/${f}`, import.meta.url)));
+    for (const [f, body] of Object.entries(more)) await writeFile(join(d, f), body);
+    execFileSync(process.execPath, [fileURLToPath(new URL('./stamp.mjs', import.meta.url)), d], { stdio: 'pipe' });
+    return { here: (await readFile(join(d, 'mappack.js'), 'utf8')).match(/const HERE = '(\w+)'/)?.[1], list: (await readFile(join(d, 'sw.js'), 'utf8')).match(/const FILES = \[(.*)\];/)[1] };
+  };
+  const bare = await stamped('bare', {}), full = await stamped('full', { 'map-pack.json': JSON.stringify({ v: 1, file: 'floor-1.gz', bytes: 3 }), 'floor-1.gz': 'abc' });
+  const hereNow = (await readFile(join(dist, 'mappack.js'), 'utf8')).match(/const HERE = '(\w+)'/)?.[1];
+  const packHere = await readFile(join(dist, 'map-pack.json')).then(() => true, () => false);
+  check(bare.here === 'no' && full.here === 'yes' && !/map-pack|floor-1/.test(full.list) && full.list === bare.list && hereNow === (packHere ? 'yes' : 'no'),
+    `지도 묶음이 실렸는지는 판 이름을 찍을 때 적는다(이 배포: ${hereNow}). 안 실린 배포는 묻지 않고, 실린 묶음은 미리 담지 않는다`);
+  const { packsIn } = await import('./no-map-pack.mjs');
+  const ignored = (await readFile(new URL('../.gitignore', import.meta.url), 'utf8')).split('\n');
+  const flow = await readFile(new URL('../.github/workflows/pages.yml', import.meta.url), 'utf8');
+  check(packsIn(['web/map-pack.json', 'map-pack.gz', 'a/b/MAP-PACK.GZ', 'web/mappack.js', 'scripts/no-map-pack.mjs', 'docs/map-pack.json.md']).length === 3 && ['map-pack.json', 'map-pack.gz'].every((f) => ignored.includes(f)) && flow.indexOf('run: node scripts/no-map-pack.mjs') > 0 && flow.indexOf('run: node scripts/no-map-pack.mjs') < flow.indexOf('cp -R web/. dist/'),
+    '지도 묶음(저작권 자료)은 git에 넣지 않는다: .gitignore에 있고, 들어 있으면 CI가 짓기 앞에서 멈춘다');
+  // 지문(R103): 이름표의 지문을 읽고, 받아 둔 지도와 지문으로 견준다. 지문이 없던 때 받은 폰은 크기가 같으면 다시 받지 않는다.
+  const idA = 'a'.repeat(64), idB = 'b'.repeat(64);
+  check(ship({ v: 1, file: 'a.gz', bytes: 9, id: idA })?.id === idA && ship({ v: 1, file: 'a.gz', bytes: 9, id: 'abcdef12' })?.id === 'abcdef12' && ['ABCDEF12', 'abc', 'z'.repeat(64), 'a'.repeat(65), 5, ''].every((id) => { const r = ship({ v: 1, file: 'a.gz', bytes: 9, id }); return r && !('id' in r); })
+    && MP.sameShip({ ship: 9, shipId: idA }, { bytes: 9, id: idA }) === 'same' && MP.sameShip({ ship: 9, shipId: idA }, { bytes: 9, id: idB }) === 'differ' && MP.sameShip({ ship: 8, shipId: idA }, { bytes: 9, id: idA }) === 'same'
+    && MP.sameShip({ ship: 9 }, { bytes: 9, id: idA }) === 'adopt' && MP.sameShip({ ship: 8 }, { bytes: 9, id: idA }) === 'differ'
+    && MP.sameShip({ ship: 9, shipId: idA }, { bytes: 9 }) === 'same' && MP.sameShip({ ship: 8, shipId: idA }, { bytes: 9 }) === 'differ' && MP.sameShip({ ship: 9 }, { bytes: 9 }) === 'same' && MP.sameShip({}, { bytes: 9 }) === 'differ' && MP.sameShip(null, { bytes: 9 }) === 'differ',
+    '실린 지도 묶음의 지문: 지문이 양쪽에 있으면 지문으로 견주고(크기가 같아도 지문이 다르면 다르다), 이름표에 지문이 없으면 크기로 견준다. 지문 없이 받아 둔 폰은 크기가 같으면 다시 받지 않고 지문만 적는다');
+  // 받은 파일이 이름표의 것인지: 지문이 있으면 앞자리로, 없으면 크기로. 'abc'의 sha256은 ba7816bf…이다.
+  const abc = createHash('sha256').update('abc').digest('hex'), body = new Blob(['abc']);
+  const sum = (o) => MP.shipSum(body, { file: 'a.gz', bytes: 3, ...o });
+  check((await sum({ id: abc })) === abc && (await sum({ id: abc.slice(0, 8) })) === abc && (await sum({})) === abc && (await sum({ id: idA })) === '' && (await sum({ id: `${abc.slice(0, 7)}0` })) === '' && (await sum({ bytes: 4 })) === ''
+    && MP.sameShip({ ship: 3, shipId: abc }, { bytes: 3, id: abc.slice(0, 8) }) === 'same' && MP.sameShip({ ship: 3, shipId: abc.slice(0, 8) }, { bytes: 3, id: abc }) === 'same' && MP.sameShip({ ship: 3, shipId: abc }, { bytes: 3, id: 'ba7816b0' }) === 'differ',
+    '실린 지도를 받은 뒤 sha256을 재어 이름표의 지문과 같을 때만 넣는다(지문은 여덟 자부터 앞자리로 견주고, 지문이 없으면 크기로 본다)');
+  const wrong = await stamped('wrong', { 'map-pack.json': JSON.stringify({ v: 1, file: 'floor-1.gz', bytes: 3, id: idA }), 'floor-1.gz': 'abc' }).then(() => false, () => true);
+  await rm(room, { recursive: true, force: true });
+  check(wrong, '이름표의 지문이 실린 파일과 다르면 판 이름을 찍다가 멈춘다');
 }
 
 const table = ['무엇 | 본 것', '--- | ---', ...lines].join('\n');
