@@ -249,10 +249,37 @@ check(fixProblem(null, { lat: 36.1324, lng: -115.1523, accuracy: 80, at: 1000 })
     check(ends.length > 8 && doors > 4 && bare.length === 0 && gate.length === 1 && go.legs.slice(i + 1).every((l) => l.kind === 'rise' || !l.known) && linesOf(go).some((l) => l.style === 'solid'),
       `짐작 문마다 점선과 「대략」: 홀 · 호텔 ${ends.length}곳을 오가는 길의 짐작 문 ${doors}자리 가운데 실선이거나 말이 없는 자리 ${bare.length}${bare.length ? ` (${bare.map((b) => b.join(' ')).slice(0, 6).join(' · ')})` : ''}. 퐁텐블로는 적힌 문으로 들어가고 그 안은 점선이다(${gate.length})`);
   }
+  // 사우스 홀 1 · 2 · 3은 한 건물이다: 어느 두 홀 사이도 건물 밖으로 멀리 돌지 않는다. 홀 1과 2 사이의 문 자리는 모르는 것이라 「대략」이라고 말하고, 지도에 문으로 그리지 않는다.
+  {
+    const S = ['LVCC_S1', 'LVCC_S2', 'LVCC_S3'], cells = new Map();
+    for (const k of S) {
+      const p = L.list.find((q) => q.k === k), xs = p.world.map((q) => q[0]), zs = p.world.map((q) => q[1]);
+      let n = 1000;
+      for (let z = Math.min(...zs) + 8; z < Math.max(...zs) - 8; z += 6) for (let x = Math.min(...xs) + 8; x < Math.max(...xs) - 8; x += 9) if ([[-5, -4], [5, -4], [5, 4], [-5, 4]].every(([dx, dz]) => inside([x + dx, z + dz], p.world))) cells.set(`${k}|${(n += 1)}`, { x, z, w: 6, d: 3 });
+    }
+    const south = makeWorld({ places: placesAll, osm, guess: paths, boxes: cells }), eye = judgeOf({ places: placesAll, osm, guess: paths, boxes: cells });
+    const spot = (k, f) => { const all = [...cells].filter(([key]) => key.startsWith(`${k}|`)).sort((a, b) => a[1].x - b[1].x), [key, b] = all[Math.floor((all.length - 1) * f)]; return { at: [b.x, b.z], place: k, code: key.split('|')[1] }; };
+    let n = 0, cut = 0, most = 0; const round = [], silent = [];
+    for (const a of S) for (const b of S) if (a !== b) for (const f of [0.1, 0.4, 0.7, 0.95]) for (const g of [0.1, 0.4, 0.7, 0.95]) {
+      const from = spot(a, f), to = spot(b, g), way = findWay(south, from, to);
+      n += 1;
+      if (!way) { round.push(`${a} → ${b} 길 없음`); continue; }
+      // 홀 3과 맞닿은 벽에서는 문 자리를 벽 가운데로 어림한다(잣대는 그것을 벽으로 센다): 그 줄은 부스 · 방만 센다
+      cut += linesOf(way).reduce((m, l) => { const hit = eye(l.pts, from.at, to.at); return m + hit.booths.size + hit.rooms.size + (a === S[2] || b === S[2] ? 0 : hit.walls.length); }, 0);
+      const outside = way.legs.filter((l) => l.kind === 'road').reduce((m, l) => m + l.pts.reduce((q, p, i) => (i ? q + Math.hypot(p[0] - l.pts[i - 1][0], p[1] - l.pts[i - 1][1]) : 0), 0), 0);
+      most = Math.max(most, way.meters);
+      if (outside > 100) round.push(`${a} → ${b} ${Math.round(way.meters)}m`);
+      const seams = way.legs.filter((l) => l.kind === 'door' && Math.hypot(l.pts[0][0] - 915, l.pts[0][1] - 176) < 5);
+      if (seams.length && !(seams.every((l) => !l.known) && stepsOf(way).some((x) => x.k === 'door' && /문 자리는 대략/.test(x.text) && Math.hypot(x.at[0] - 915, x.at[1] - 176) < 5))) silent.push(`${a} → ${b}`);
+    }
+    const guessed = placesAll.indoor.entrances.filter((e) => e[3] === 'guess');
+    check(n === 96 && !round.length && !cut && !silent.length, `사우스 홀 1 · 2 · 3 사이의 걸음 ${n}개: 건물 밖으로 100m 넘게 도는 길 ${round.length}${round.length ? ` (${round.slice(0, 4).join(' · ')})` : ''} · 뚫은 곳 ${cut} · 홀 1과 2 사이를 지나며 「대략」을 말하지 않는 길 ${silent.length} · 가장 긴 길 ${Math.round(most)}m`);
+    check(guessed.length === 1 && (await Promise.all(['views/map.js', 'map3d.js'].map((f) => readFile(new URL(`../web/${f}`, import.meta.url), 'utf8')))).every((s) => /ind\.entrances \|\| \[\]\)\.filter\(\(e\) => e\[3\] !== 'guess'\)/.test(s)), '이어진다는 것만 아는 곳은 2D에도 3D에도 문으로 그리지 않는다');
+  }
   // 방만 그린 건물(윈 회의장)에서도 나가는 길이 있다.
   {
     const far = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]), mid = (k) => ({ at: L.list.find((p) => p.k === k).center, place: k }), long = (l) => l.pts.reduce((m, q, i) => (i ? m + far(q, l.pts[i - 1]) : 0), 0);
-    const doors = [...osm.entrances, ...placesAll.indoor.entrances.map(([k, x, z]) => L.W(L.list.find((p) => p.k === k).c, x, z))];
+    const doors = [...osm.entrances, ...placesAll.indoor.entrances.filter((e) => e[3] !== 'guess').map(([k, x, z]) => L.W(L.list.find((p) => p.k === k).c, x, z))];
     const curb = placesAll.landmarks.find((m) => /^윈 사우스 게이트/.test(m.ko)), trips = [['WYNN_C', { at: L.W(curb.c, ...curb.at) }], ['WYNN_C', at('LVCC_W', 0.5)], ['WYNN_L', at('VEN_AD', 0.5)]].map(([k, to]) => ({ to, way: findWay(world, mid(k), to) }));
     const bad = trips.filter(({ to, way }) => { const holes = way.legs.filter((l) => l.kind === 'gap'); return !way.legs.some((l) => l.kind === 'road' && l.known) || holes.length !== 1 || long(holes[0]) > 40 || !doors.some((d) => far(d, holes[0].pts.at(-1)) < 1) || way.meters > 3 * far(way.legs[0].pts[0], to.at); });
     const climb = findWay(world, mid('WYNN_L'), mid('WYNN_C'));
@@ -821,6 +848,25 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       check(firstUse === 'ces2027-t' && kept && before.latest === 'n' && before.using === 't' && after.using === 'n' && (await usedNow()) === 'ces2027-n' && !store.has('ces2027-t') && store.has('ces2027-n')
         && /const cache = await caches\.open\(await inUse\(\)\);/.test(sw) && /await ask\('use-latest'\); await freshen\(\);/.test(offJs0),
         '서비스 워커: 처음 켜지면 그 판을 쓰는 판으로 적고, 새 판이 켜져도 쓰던 판을 그대로 주며(새 판은 받아만 두고 빈 껍데기는 지운다), "다시 열기"를 누를 때만 쓰는 판을 바꾸고 옛 판을 지운다');
+      // 새 판 둘이 바로 이어 올라온다: 앞 판(p)이 켜지며 치우는 동안 뒤 판(q)이 들어오고 있다. 뒤 판의 담음은 지우지 않고, 못 치운 것은 뒤 판이 켜질 때 치운다.
+      const reg = ctx.self.registration, mineOf = () => [...store.keys()].filter((k) => k.startsWith('ces2027-')).sort().join();
+      const seen = [];
+      for (const how of ['들어오는 중', '이름을 읽는 사이에', '다 담고 기다리는 중']) {
+        store.set('ces2027use', new Map());
+        await fakeCaches.open('ces2027use').then((c) => c.put('use', { text: async () => 'ces2027-n' }));
+        for (const k of ['ces2027-n', 'ces2027-p', 'ces2027-gone']) store.set(k, new Map());
+        const keys = fakeCaches.keys;
+        if (how === '들어오는 중') { reg.installing = {}; store.set('ces2027-q', new Map()); }
+        if (how === '다 담고 기다리는 중') { reg.waiting = {}; store.set('ces2027-q', new Map()); }
+        if (how === '이름을 읽는 사이에') fakeCaches.keys = async () => { reg.installing = {}; store.set('ces2027-q', new Map()); return keys(); };
+        await boot('p');
+        const held = store.has('ces2027-q') && store.has('ces2027-n');
+        fakeCaches.keys = keys;
+        reg.installing = reg.waiting = null;
+        await boot('q');
+        seen.push(`${how} ${held ? '남음' : '지워짐'} → ${mineOf()}`);
+      }
+      check(seen.every((s) => / 남음 → ces2027-n,ces2027-q$/.test(s)), `서비스 워커: 새 판 둘이 바로 이어 올라와도 앞 판이 뒤 판의 담음을 지우지 않고, 뒤 판이 켜지면 쓰는 판과 뒤 판만 남는다 (${seen.join(' · ')})`);
     }
     // 3단계(11/22): 처음 들어오면 명함. 환영 한 줄 → 한 화면(별명 · 나만 필수) → 만든 명함 → "지도로". 홈 · 설정에서 보여 주기 · 고치기 (R75, 12/5에 진행표 명함으로).
     const cardV = await readFile(join(dist, 'views/card.js'), 'utf8');
@@ -1242,6 +1288,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   const moSrc = await readFile(join(dist, 'motion.js'), 'utf8');
   const mapSrc83 = await readFile(join(dist, 'views/map.js'), 'utf8');
   const m3Src83 = await readFile(join(dist, 'map3d.js'), 'utf8');
+  check(/const calm = scene\.route && !scene\.quiet;/.test(m3Src83) && /if \(calm && item\.b && !item\.b\.covers\.some\(\(k\) => goPlaces\.has\(k\)\)\) continue;/.test(m3Src83) && /calm \? \[\] : rides/.test(m3Src83), '3D 지도: 그 날 차례만 볼 때는 둘레 건물과 타는 곳 표시를 그리지 않는다. 가는 장소가 든 건물과 CES 장소는 남는다');
   const M = mo.MOTION;
   // 곧은 길: 초속 v로 n번, every초마다, 정확도 acc.
   const road = (n, v, { every = 3, acc = 8, x0 = 0, t0 = 0 } = {}) => Array.from({ length: n }, (_, i) => ({ x: x0 + v * every * i, z: 0, acc, t: t0 + 1000 * every * i }));
@@ -1816,6 +1863,13 @@ if (await exists('data/meta.json')) {
     check(me.kind === 'mecard' && me.fields.nick === 'Robo Kim' && me.fields.company === 'Fake Robotics' && me.fields.title === 'CTO' && me.fields.email === 'robo@example.com'
       && me.fields.links[0]?.key === 'github:robo' && me.fields.note === 'booth 1234;LVCC' && me.dropped.join() === '전화',
       'QR 글 읽기(MECARD): 이름(성,이름) · 회사 · 직함 · 메일 · 링크 · 메모(이스케이프한 쌍반점), 전화는 넣지 않는다');
+    // 뒤돌아보기 정규식((?<= · (?<!)은 iOS 16.4 아래의 사파리가 못 읽는다: 그 글이 든 파일과 그것을 부르는 화면(내 기록)이 통째로 안 뜬다. 쌍반점 나누기는 전과 같다.
+    const esc = R.readCardText(['BEGIN:VCARD', 'VERSION:3.0', `ORG:Fake${B}; Robotics;R&D`, `N:Kim${B};Lee;Robo;;;`, 'END:VCARD'].join('\n')), esc2 = R.readCardText(`MECARD:N:Kim;NOTE:a${B};${B};b${B}${B};c;ORG:Fake;;`);
+    const scripts = (await readdir(dist, { recursive: true })).map((f) => f.replaceAll('\\', '/')).filter((f) => f.endsWith('.js') && !/^(vendor|lab|board)\//.test(f));
+    const behind = [];
+    for (const f of scripts) if (/\(\?<[=!]/.test(await readFile(join(dist, f), 'utf8'))) behind.push(f);
+    check(scripts.length > 60 && !behind.length && esc.fields.company === 'Fake; Robotics' && esc.fields.nick === 'Robo Kim;Lee' && esc2.fields.note === `a;;b${B};c` && esc2.fields.company === 'Fake',
+      `옛 아이폰(iOS 16.4 아래)도 읽는 글이다: 앱의 파일 ${scripts.length}개에 뒤돌아보기 정규식이 없다 (${behind.join(' ') || '없음'}). 이스케이프한 쌍반점은 그대로 안 나눈다`);
     const li = R.readCardText('https://www.linkedin.com/in/booth-lee'), txt = R.readCardText('Hello from booth 5'), tel = R.readCardText('tel:+15550100'), wifi = R.readCardText('WIFI:T:WPA;S:fake;P:secret;;'), mail = R.readCardText('mailto:robo@example.com?subject=hi');
     check(li.kind === 'link' && li.fields.links[0].kind === 'linkedin' && txt.kind === 'text' && txt.fields.note === 'Hello from booth 5' && R.hasAny(txt.fields)
       && !R.hasAny(tel.fields) && tel.dropped.join() === '전화' && !R.hasAny(wifi.fields) && !JSON.stringify(wifi).includes('secret') && mail.fields.email === 'robo@example.com' && R.readCardText('  ').kind === 'empty',
@@ -2216,6 +2270,12 @@ if (await exists('data/meta.json')) {
       `날마다의 동선(R85): 동선만 든 파일도 받고 때 차례로 세우며(때 없는 줄은 앞 줄을 따라간다: ${rows.map((r) => r.id).join(' ')}), 틀린 꼴 ${bads.length}가지는 한 줄로 거절한다. 동선이 없는 파일은 동선을 말하지 않는다`);
     check(pins.length === 4 && pins.map((p) => p.no).join() === '1,2,3,4' && pins.every((p) => p.day === 1) && pins[0].x === 5 && pins[1].x === 7 && pins[1].seen && !pins[0].seen && Math.abs(pins[2].x) < 1 && Math.abs(pins[2].z) < 1 && !ST.placed(pins[3]) && ST.underground(rows[1]) && !ST.underground(rows[0]),
       '날마다의 동선(R85): 부스 · 장소 · 위도 경도가 지도의 점이 되고, 자리를 모르는 줄은 번호만 받는다');
+    // 건너뛰기(R94): 건너뛴 곳은 다음 갈 곳에서 빠지되(seen) 다녀온 것과 갈린다(skip). 다녀온 곳을 건너뛴 표시가 덮지 않는다.
+    {
+      const sk = ST.stopPins(good.stops, { info, places, spotOf: () => ({ x: 5, z: 6, w: 3, d: 3 }), placeOf: () => null, seen: { b: true }, skip: { a: true, b: true } });
+      check(sk[0].seen && sk[0].skip && sk[1].seen && !sk[1].skip && !sk[2].seen && !sk[2].skip && pins.every((p) => p.skip === false) && sk.map((p) => p.no).join() === '1,2,3,4',
+        '건너뛰기(R94): 건너뛴 정류장은 다음 갈 곳에서 빠지고 다녀온 곳과 갈린다. 다녀온 곳은 그대로 다녀온 곳이고 번호는 바뀌지 않는다');
+    }
     // 자료에 없는 부스: 파일이 준 위치가 있으면 거기에 찍고 「홀 가운데」라고 하지 않는다. 위치도 없을 때만 홀 가운데다.
     const lost = ST.stopPins([{ 날: '2027-01-06', 줄: [{ id: 'p', 글: '연습', 부스: '99998@LVCC_N', 위치: [36.13, -115.16] }, { id: 'q', 글: '연습', 부스: '99999@LVCC_N' }] }], { info, places, spotOf: () => null, placeOf: () => ({ center: [7, 8] }) });
     check(Math.abs(lost[0].x) < 1 && lost[0].given && !lost[0].rough && lost[1].x === 7 && lost[1].rough && !lost[1].given && !pins.some((p) => p.given || p.rough), '날마다의 동선(R85): 자료에 없는 부스는 파일의 위치에 찍고, 위치도 없을 때만 홀 가운데에 찍었다고 말한다');
@@ -2339,7 +2399,7 @@ if (await exists('data/meta.json')) {
       && /getInfo\(\)/.test(prepViewS) && /prep-src/.test(prepViewS),
       `가기 전 준비(기본 일정): 공개판의 일정은 CES 공식 날짜(data/info.json, ${info.show.from} ~ ${info.show.to}) ${official.length}날뿐이고 남은 날 셈도 그 날짜와 같다. 확인한 날짜와 출처 줄을 같이 보인다`);
     // 공개판 코드에 개인 일정이 박혀 있지 않다: 공항 · 편명 · 숙소 · 여권 번호 꼴의 낱말이 준비 쪽 코드에 없다.
-    check(!/인천공항|청사|카운터|KE ?\d{3}|Luxor|Sonesta|Residence Inn|ESTA 승인|[A-Z]\d{8}/.test(prepS + prepViewS),
+    check(!/공항|청사|터미널|카운터|탑승|편명|(?<![A-Za-z])[A-Z]{2} ?\d{3}(?!\d)|호텔|Hotel|Inn\b|Suites|숙소|체크인|로비|ESTA 승인|[A-Z]\d{8}/.test(prepS + prepViewS),
       '가기 전 준비(공개판): 모이는 곳 · 편명 · 숙소 같은 개인 일정은 코드에 없다(폰에서 내 목록으로 넣는다)');
   }
 }

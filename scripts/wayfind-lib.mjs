@@ -35,7 +35,7 @@ const enters = (a, b, poly) => inside(a, poly) || inside(b, poly) || edges(poly)
 // 문의 근거: { known: 문이라고 적힌 자리들, guess: 길 · 통로가 둘레를 넘는 자리와 홀마다 어림해 둔 입구 }
 export function doorsOf(places, osm, guess, plan = null, L = layout(places)) {
   const known = (osm?.entrances || []).map((e) => [e[0], e[1]]), out = [];
-  for (const [k, x, z] of places.indoor?.entrances || []) { const p = L.list.find((q) => q.k === k); if (p) known.push(L.W(p.c, x, z)); }
+  for (const [k, x, z, how] of places.indoor?.entrances || []) { const p = L.list.find((q) => q.k === k); if (p) (how === 'guess' ? out : known).push(L.W(p.c, x, z)); }
   for (const f of plan?.floors.values() || []) for (const s of f.spots) if (s.k === 'door') known.push([s.x, s.z]);
   for (const [k, h] of Object.entries(guess?.halls || {})) { const p = L.list.find((q) => q.k === k); if (p && h.entrance) out.push(L.W(p.c, ...h.entrance)); }
   const ways = [...(osm?.corridors || []).map((c) => pairs(c[1])), ...(osm?.roads || []).map((r) => pairs(r[2])), ...(osm?.steps || []).map((s) => pairs(s[2])),
