@@ -123,6 +123,9 @@ export async function run({ title, timeout = 20000, prepare, lasting = false }, 
     // WebKit은 받는 중에 쪽을 떠나면 같은 곳(127.0.0.1)의 파일도 "access control checks" 오류로 알린다. 시험이 쪽을 옮겨서 생기는 것이라 세지 않는다.
     // 자기 오류 듣기를 따로 두는 시험도 t.left로 같은 것을 거른다.
     const left = (m) => engine === 'webkit' && m.includes(new URL(site.url).host) && m.includes('due to access control checks');
+    // WebKit은 서비스 워커를 지나는 받기가 끊긴 채 실패하면, 앱이 그 실패를 받아 냈어도(try) 오류 둘로 알린다: 이름이 「FetchEvent.respondWith received an error」 · 「Fetch API cannot load http」다.
+    // 시험이 인터넷을 끊어 둔 동안의 이 둘만 세지 않는다. 앱이 받아 내지 못한 실패는 이름이 TypeError라 그대로 센다.
+    const cut = (e) => engine === 'webkit' && !site.net.up && /^(FetchEvent\.respondWith received an error|Fetch API cannot load https?)$/.test(e.name);
     // 폰 하나. 자바스크립트 오류 · CSP 위반 · 밖으로 나간 요청을 모두 모은다. 폰마다 저장소가 따로다.
     // 지도는 3D로 먼저 열린다(R82). 2D 지도를 보는 시험이 많아, 따로 말하지 않으면 "2D를 골라 둔 폰"으로 연다(map: '2d' — 사람이 2D 단추를 누른 것과 같은 저장값). 3D로 먼저 열리는 것을 보는 시험은 map: 'auto'.
     // 앱에는 날마다 볼 차례가 들어 있어(R93) 지도에 번호가 선다. 번호와 상관없는 손짓 · 자리만 재는 시험은 route: false — 동선을 비운 폰(사람이 "동선": [] 파일을 넣은 것과 같은 저장값)으로 연다.
@@ -140,7 +143,7 @@ export async function run({ title, timeout = 20000, prepare, lasting = false }, 
       if (init) await context.addInitScript(init, initArg);
       context.on('request', (r) => { const u = r.url(); if (!u.startsWith(site.url) && !/^(data|blob|about):/.test(u)) outside.push(u); });
       // 빈 쪽(about:blank)에서 시험이 넣은 글이 낸 오류는 앱 것이 아니라서 세지 않는다.
-      context.on('weberror', (e) => { if (!e.page()?.url().startsWith('about:') && !left(e.error().message)) errors.push(`자바스크립트 오류 ${e.error().message}`); });
+      context.on('weberror', (e) => { if (!e.page()?.url().startsWith('about:') && !left(e.error().message) && !cut(e.error())) errors.push(`자바스크립트 오류 ${e.error().message}`); });
       context.on('console', (m) => { if (/Content.Security.Policy|Refused to (load|connect|execute)/i.test(m.text())) errors.push(`CSP 위반 ${m.text()}`); });
       const page = await context.newPage();
       return { context, page };

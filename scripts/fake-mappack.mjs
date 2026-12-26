@@ -24,8 +24,9 @@ export const NAMES = { 1: ['Practice Alpha', 'Practice Beta', 'Practice Gamma', 
 
 // ko를 켜면 한국어로 옮긴 것도 넣는다: 첫 회사의 이름 · 소개, 건물 이름, 옮긴 날(pack.ko). 다른 회사는 원래 이름뿐이다.
 // many를 켜면 한 회사(Practice Delta)가 칸 셋을 쓴다: 1층에 둘(1003 · 1004), 2층에 하나(2002).
+// edit(meta)를 주면 싸기 앞에서 머리를 고친다(속이 깨진 묶음을 만들 때).
 // stay를 켜면 숙소와 오가는 길도 넣는다: 지어낸 숙소 하나, 거기서 타는 셔틀과 그 길, 걷는 길, 그리고 그리지 않을 공항 셔틀과 다른 호텔의 셔틀.
-export function fakePack({ pack = { v: 1, got: '2026-12-01', listed: '2026-11-30', credit: '지어낸 배치도' }, ko = false, many = false, stay = false } = {}) {
+export function fakePack({ pack = { v: 1, got: '2026-12-01', listed: '2026-11-30', credit: '지어낸 배치도' }, ko = false, many = false, stay = false, edit = null } = {}) {
   const booths = (lv, names, first) => names.map((n, i) => feat({ id: String(first + i), booth: String(first + i), exhid: `x${lv}${i}`, exhname: n, objecttype: 'booth', featureLevel: String(lv) }, box(-60 + i * 30, -20 + (lv - 1) * 4, 22, 22)));
   const geo = {
     // 1층에는 빈 칸 둘도 둔다: 배정 전인 칸(1090)과, 더 일찍 받은 목록에 이름이 있던 칸(1091).
@@ -79,6 +80,7 @@ export function fakePack({ pack = { v: 1, got: '2026-12-01', listed: '2026-11-30
     meta.viewNamesKo = ['연습 홀 1층', '연습 홀 2층', '연습 타워 4층'];
     if (meta.pack) meta.pack.ko = '2026-12-02';
   }
+  edit?.(meta);
   const head = Buffer.from(JSON.stringify(meta));
   const len = Buffer.alloc(4); len.writeUInt32LE(head.length);
   const raw = Buffer.concat([len, head, ...Object.values(pieces).map((v) => Buffer.from(v))]);
