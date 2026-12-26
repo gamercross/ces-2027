@@ -917,6 +917,12 @@ body.scan-open { overflow: hidden; }
 .fc-prep.done { justify-content: flex-start; gap: var(--s1); margin-bottom: var(--s1); padding: var(--s1) 0; border-bottom: 0; font-size: var(--fs-small); font-weight: 400; color: var(--ink-2); }
 .fc-prep.done svg { width: 16px; height: 16px; }
 
+/* ---- 링크드인(#/in): QR을 화면 너비만큼 크게. 흰 바탕에 짙은 칸이라 어두운 판에서도 읽힌다. ---- */
+.in-qr { display: grid; justify-items: center; }
+.in-qr svg { width: min(100%, 420px, calc(100vh - 300px)); min-width: 240px; height: auto; border-radius: var(--radius); }
+.in-url { text-align: center; font-weight: 700; overflow-wrap: anywhere; }
+.in-edit, .in-card { justify-self: center; }
+
 /* ---- 가기 전 준비 (#/prep, views/prep.js) ----
    위의 칩 한 줄로 갈래(지금 · 일정 · 챙길 것 · 말하기 · 참관 · 정해진 것)를 넘기고, 한 번에 한 갈래만 보인다.
    챙길 것은 묶음(제목 + 줄) 한 줄기 목록, 나머지 갈래는 접는 묶음(한 줄 → 누르면 펼침). 그림자 없이 줄과 가는 선으로만 나눈다.
@@ -1042,6 +1048,9 @@ body.scan-open { overflow: hidden; }
 .trip-pack h2:focus { outline: none; }
 a.prep-next-day { text-decoration: none; }
 .prep-paste { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-body); }
+/* 차례에서 건물 · 층이 바뀌는 자리의 한 줄: 줄 사이에 작게, 층이 바뀔 때만 강조색. */
+.stop-hop, .trip-hop { margin: 0; padding: var(--s1) var(--s3); font-size: var(--fs-note); font-weight: 700; color: var(--ink-2); list-style: none; }
+.stop-hop[data-hop="floor"], .trip-hop[data-hop="floor"] { color: var(--accent); }
 
 /* 층 지도(#/floormap): 폰에 넣은 지도 묶음을 3D로. 지도가 화면을 가득 쓰고, 위에 찾기 칸과 층 단추, 아래에 받은 날 한 줄만 얹는다. */
 .fmap[data-state="empty"], .fmap[data-state="opening"] { padding-top: var(--s4); }
