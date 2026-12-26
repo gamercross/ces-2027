@@ -42,15 +42,15 @@ const word = (s, max) => typeof s === 'string' && s.length <= max;
 export function parsePlan(text) {
   const no = (error) => ({ ok: false, error });
   let doc;
-  try { doc = typeof text === 'string' ? JSON.parse(text) : text; } catch { return no('배치도 파일이 끝까지 오지 않았다. 다시 보내서 넣는다.'); }
-  if (!doc || doc.kind !== 'ces-floorplan') return no('배치도 파일이 아니다.');
-  if (doc.v !== 1) return no('이 앱이 모르는 판의 배치도다. 앱을 새로 고친 뒤 다시 넣는다.');
-  if (!word(doc.got, 10) || !/^\d{4}-\d\d-\d\d$/.test(doc.got)) return no('배치도에 받은 날이 없다.');
-  if (!Array.isArray(doc.floors) || !doc.floors.length || doc.floors.length > 80) return no('배치도에 층이 없다.');
-  if (!doc.buildings || typeof doc.buildings !== 'object') return no('배치도에 건물 이름이 없다.');
+  try { doc = typeof text === 'string' ? JSON.parse(text) : text; } catch { return no('배치도 파일이 끝까지 오지 않았어요. 다시 보내서 넣어요.'); }
+  if (!doc || doc.kind !== 'ces-floorplan') return no('배치도 파일이 아니에요.');
+  if (doc.v !== 1) return no('이 앱이 모르는 판의 배치도예요. 앱을 새로 고친 뒤 다시 넣어요.');
+  if (!word(doc.got, 10) || !/^\d{4}-\d\d-\d\d$/.test(doc.got)) return no('배치도에 받은 날이 없어요.');
+  if (!Array.isArray(doc.floors) || !doc.floors.length || doc.floors.length > 80) return no('배치도에 층이 없어요.');
+  if (!doc.buildings || typeof doc.buildings !== 'object') return no('배치도에 건물 이름이 없어요.');
   const ids = new Set();
   for (const f of doc.floors) {
-    const bad = (what) => no(`배치도의 ${word(f?.ko, 20) ? `${doc.buildings[f.b] || ''} ${f.ko}` : '어느 층'}에서 ${what}의 꼴이 다르다.`);
+    const bad = (what) => no(`배치도의 ${word(f?.ko, 20) ? `${doc.buildings[f.b] || ''} ${f.ko}` : '어느 층'}에서 ${what}의 꼴이 달라요.`);
     if (!f || !word(f.id, 12) || ids.has(f.id) || !word(f.ko, 20) || !isNum(f.lv) || !word(doc.buildings[f.b], 60)) return bad('층 이름');
     ids.add(f.id);
     if (!Array.isArray(f.places) || !f.places.every((k) => /^[A-Z0-9_]{1,20}$/.test(k))) return bad('장소');
@@ -62,7 +62,7 @@ export function parsePlan(text) {
     if (f.tags != null && !(Array.isArray(f.tags) && f.tags.every((t) => Array.isArray(t) && word(t[1], 120) && isNum(t[2]) && isNum(t[3])))) return bad('이름표');
     if (f.walk != null && !(typeof f.walk === 'object' && [f.walk.x, f.walk.z].every(isNum) && [f.walk.w, f.walk.h].every((n) => Number.isInteger(n) && n > 0 && n <= 4000) && f.walk.cell > 0 && typeof f.walk.bits === 'string' && f.walk.bits.length === Math.ceil(Math.ceil((f.walk.w * f.walk.h) / 8) / 3) * 4)) return bad('걷는 자리');
   }
-  if (!Array.isArray(doc.links) || !doc.links.every((l) => Array.isArray(l) && KINDS.has(l[0]) && ids.has(l[1]) && ids.has(l[4]) && [l[2], l[3], l[5], l[6]].every(isNum) && (l[7] == null || LINK_GUESS.has(l[7])))) return no('배치도의 층 잇기가 맞지 않는다.');
+  if (!Array.isArray(doc.links) || !doc.links.every((l) => Array.isArray(l) && KINDS.has(l[0]) && ids.has(l[1]) && ids.has(l[4]) && [l[2], l[3], l[5], l[6]].every(isNum) && (l[7] == null || LINK_GUESS.has(l[7])))) return no('배치도의 층 잇기가 맞지 않아요.');
   return { ok: true, doc };
 }
 

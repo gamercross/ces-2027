@@ -16,12 +16,12 @@ const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slic
 // 녹음해도 되는지 상대에게 알리는 말 (영어로 크게 띄운다).
 const NOTICE = { ko: '제 메모를 위해 이 대화를 녹음해도 될까요?', en: 'May I record this conversation for my own notes?' };
 const WHY = {
-  'not-allowed': '마이크를 허락하지 않았다',
-  'service-not-allowed': '이 폰이 받아쓰기를 막아 두었다',
-  network: '인터넷이 없다',
-  'audio-capture': '마이크를 잡지 못했다',
-  'language-not-supported': '이 폰이 영어 받아쓰기를 돕지 않는다',
-  stopped: '폰이 받아쓰기를 멈췄다',
+  'not-allowed': '마이크를 허락하지 않았어요',
+  'service-not-allowed': '이 폰이 받아쓰기를 막아 두었어요',
+  network: '인터넷이 없어요',
+  'audio-capture': '마이크를 잡지 못했어요',
+  'language-not-supported': '이 폰이 영어 받아쓰기를 돕지 않아요',
+  stopped: '폰이 받아쓰기를 멈췄어요',
 };
 
 export async function render({ rest, go }) {
@@ -51,9 +51,9 @@ export async function render({ rest, go }) {
   const time = el('span', { class: 'tag mint', hidden: true });
   const dock = el('div', { class: 'dock' });
   const capsBox = el('div');
-  const nameBox = el('input', { maxlength: 80, placeholder: '회사 이름을 적는다', 'aria-label': '회사 이름' });
+  const nameBox = el('input', { maxlength: 80, placeholder: '회사 이름을 적어요', 'aria-label': '회사 이름' });
   const keep = el('input', { type: 'checkbox', checked: caps.record.ok, disabled: !caps.record.ok });
-  const typed = el('input', { maxlength: 300, placeholder: '들은 말을 손으로 적는다 (영어나 한국어)', 'aria-label': '손으로 적기' });
+  const typed = el('input', { maxlength: 300, placeholder: '들은 말을 손으로 적어요 (영어나 한국어)', 'aria-label': '손으로 적기' });
 
   function addLine(text) {
     const line = { t: startAt ? (Date.now() - startAt) / 1000 : 0, en: text, ko: '' };
@@ -78,7 +78,7 @@ export async function render({ rest, go }) {
       } catch {
         stream = null;
         recorder = null;
-        status.textContent = '마이크를 쓰지 못했다 (허락을 본다). 녹음 없이 한다.';
+        status.textContent = '마이크를 쓰지 못했어요 (허락을 봐요). 녹음 없이 해요.';
       }
     }
     if (caps.dictate.ok) {
@@ -89,10 +89,10 @@ export async function render({ rest, go }) {
           session = null;
           live.textContent = '';
           if (!running) return;
-          status.textContent = `받아쓰기가 멈췄다: ${WHY[why] || why}.${recorder ? ' 녹음은 계속한다. 녹음과 받아쓰기를 같이 못 하는 폰이면 "소리도 남기기"를 끄고 다시 한다.' : ''} 아래에 손으로 적어도 된다.`;
+          status.textContent = `받아쓰기가 멈췄어요: ${WHY[why] || why}.${recorder ? ' 녹음은 계속해요. 녹음과 받아쓰기를 같이 못 하는 폰이면 "소리도 남기기"를 끄고 다시 해요.' : ''} 아래에 손으로 적어도 돼요.`;
         },
       }, stream);
-      if (!session) status.textContent = '받아쓰기를 시작하지 못했다. 아래에 손으로 적는다.';
+      if (!session) status.textContent = '받아쓰기를 시작하지 못했어요. 아래에 손으로 적어요.';
     }
     if (!recorder && !session) { running = false; startAt = 0; drawDock(); return; }
     try { lock = await navigator.wakeLock?.request('screen'); } catch { lock = null; }
@@ -112,7 +112,7 @@ export async function render({ rest, go }) {
     time.hidden = true;
     live.textContent = '';
     // 폰 안 모델은 마지막 토막을 다 받아 적을 때까지 기다린다.
-    if (session && caps.dictate.engine === 'model') status.textContent = '마지막 말을 받아 적는 중이다.';
+    if (session && caps.dictate.engine === 'model') status.textContent = '마지막 말을 받아 적는 중이에요.';
     await session?.stop();
     session = null;
     let blob = null;
@@ -126,8 +126,8 @@ export async function render({ rest, go }) {
     stream = null;
     try { await lock?.release(); } catch { /* 이미 풀렸다 */ }
     lock = null;
-    if (!lines.length && !blob) { saved = false; status.textContent = '받아 적은 글도 녹음도 없다. 초안을 만들지 않았다.'; drawDock(); return; }
-    status.textContent = '일기 초안을 만드는 중이다.';
+    if (!lines.length && !blob) { saved = false; status.textContent = '받아 적은 글도 녹음도 없어요. 초안을 만들지 않았어요.'; drawDock(); return; }
+    status.textContent = '일기 초안을 만드는 중이에요.';
     const summary = await summarize(lines.map((l) => l.en).join(' '));
     const who = company.id ? company : { id: '', name: nameBox.value.trim() || '회사 이름 없음', booth: '' };
     const entry = makeDraft(who, lines, today(), newId(), summary);
@@ -138,7 +138,7 @@ export async function render({ rest, go }) {
         entry.audio = { bytes: blob.size, type: blob.type, secs: Math.round(secs) };
       } catch { /* 소리는 못 남겼어도 글은 남긴다 */ }
     }
-    if (!setDiary([...getDiary(), entry])) { saved = false; status.textContent = '이 폰에 저장하지 못했다. 사생활 보호 창이면 보통 창으로 다시 연다.'; drawDock(); return; }
+    if (!setDiary([...getDiary(), entry])) { saved = false; status.textContent = '이 폰에 저장하지 못했어요. 사생활 보호 창이면 보통 창으로 다시 열어요.'; drawDock(); return; }
     // 같은 줄이 그 회사의 대화 칸에도 남는다 (폰에만).
     if (lines.length) {
       const talk = makeTalk({ src: 'listen', kind: 'pairs', pairs: lines.filter((l) => (l.en || '').trim()).map((l) => ({ who: 'them', en: l.en, ko: l.ko, t: l.t })) }, who, entry.date, newId());
@@ -162,9 +162,9 @@ export async function render({ rest, go }) {
   function askFirst() {
     const box = el('section', { class: 'panel band ask', role: 'alertdialog', 'aria-label': '상대에게 알렸나요' },
       el('h2', { text: '상대에게 알렸나요?' }),
-      el('p', { text: '받아 적거나 녹음하기 전에 알린다. 싫다고 하면 손으로 적는다.' }),
+      el('p', { text: '받아 적거나 녹음하기 전에 알려요. 싫다고 하면 손으로 적어요.' }),
       el('div', { class: 'actions' },
-        el('button', { class: 'btn', type: 'button', text: '알렸다 · 듣기 시작', onclick: () => { save('listenAsked.v1', today()); box.remove(); begin(); } }),
+        el('button', { class: 'btn', type: 'button', text: '알렸어요 · 듣기 시작', onclick: () => { save('listenAsked.v1', today()); box.remove(); begin(); } }),
         el('button', { class: 'btn ghost', type: 'button', text: '알리는 말', onclick: () => showBig(NOTICE.en, NOTICE.ko, mode, caps.speak) })));
     dock.before(box);
     box.querySelector('button').focus();
@@ -175,7 +175,7 @@ export async function render({ rest, go }) {
     const kids = [];
     if (running) kids.push(el('button', { class: 'btn', type: 'button', text: '멈추고 일기 초안 만들기', onclick: () => finish(false) }));
     else {
-      kids.push(el('button', { class: 'btn', type: 'button', disabled: !can, text: can ? '상대에게 알렸다 · 듣기 시작' : '이 폰에서는 듣기가 안 됨', onclick: () => { if (load('listenAsked.v1', null)) begin(); else if (!document.querySelector('.band.ask[role=alertdialog]')) askFirst(); } }));
+      kids.push(el('button', { class: 'btn', type: 'button', disabled: !can, text: can ? '상대에게 알렸어요 · 듣기 시작' : '이 폰에서는 듣기가 안 됨', onclick: () => { if (load('listenAsked.v1', null)) begin(); else if (!document.querySelector('.band.ask[role=alertdialog]')) askFirst(); } }));
       if (lines.length) kids.push(el('button', { class: 'btn ghost', type: 'button', text: '적은 것으로 초안 만들기', onclick: () => finish(false) }));
     }
     dock.replaceChildren(...kids);
@@ -186,10 +186,10 @@ export async function render({ rest, go }) {
       capRows([['받아쓰기', caps.dictate], ['녹음', caps.record]]),
       caps.dictate.installable ? el('div', { class: 'actions' }, el('button', { class: 'btn ghost', type: 'button', text: '받아쓰기 말 꾸러미 받기', onclick: async (ev) => {
         ev.target.disabled = true;
-        status.textContent = '말 꾸러미를 받는 중이다. 와이파이에서 받는다.';
+        status.textContent = '말 꾸러미를 받는 중이에요. 와이파이에서 받아요.';
         const ok = await installDictation();
         caps = await getCaps();
-        status.textContent = ok ? '말 꾸러미를 받았다.' : '말 꾸러미를 받지 못했다.';
+        status.textContent = ok ? '말 꾸러미를 받았어요.' : '말 꾸러미를 받지 못했어요.';
         drawCaps();
         drawDock();
       } })) : null,
@@ -199,7 +199,7 @@ export async function render({ rest, go }) {
         drawCaps();
         drawDock();
       }) : null,
-      modePicker(mode, () => { if (running || lines.length) status.textContent = '길을 바꿨다. 지금 듣는 것을 초안으로 남긴 다음부터 쓴다.'; else go(location.hash); })].filter(Boolean));
+      modePicker(mode, () => { if (running || lines.length) status.textContent = '길을 바꿨어요. 지금 듣는 것을 초안으로 남긴 다음부터 써요.'; else go(location.hash); })].filter(Boolean));
   }
   keep.addEventListener('change', drawDock);
   const addTyped = () => { const t = typed.value.trim(); if (t) { addLine(t); typed.value = ''; } };
@@ -210,7 +210,7 @@ export async function render({ rest, go }) {
   return el('div', { class: 'page' },
     el('section', { class: 'panel' },
       el('h1', {}, '듣기', company.name ? ` · ${company.name}` : ''),
-      el('p', { class: 'lead', text: '받아 적고 멈추면 일기 초안이 된다. 이 폰에만 남는다.' }),
+      el('p', { class: 'lead', text: '받아 적고 멈추면 일기 초안이 돼요. 이 폰에만 남아요.' }),
       company.id ? (company.booth ? el('p', { class: 'note', text: `부스 ${company.booth.split('@')[0]}` }) : null) : el('label', { class: 'field' }, el('span', { class: 'label', text: '회사' }), nameBox),
       el('div', { class: 'actions' },
         el('a', { class: 'btn ghost', href: `#/talk${company.id ? `/${encodeURIComponent(company.id)}` : ''}`, text: '대화 칸' }))),

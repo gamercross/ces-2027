@@ -132,8 +132,8 @@ await run({ title: 'walk', timeout: 25000 }, async (t) => {
   check(JSON.stringify(await where(page)) === JSON.stringify(before) && dist([spike.x, spike.z], B) < 1 && spike.mode === 'walk', '튀는 값(3초에 2.7km): 자리도 「걷는 중」도 바꾸지 않는다');
   await menu(page, 'full');
   await page.waitForTimeout(400);
-  check(/한 번 튀었다/.test(await page.locator('#map-where-note').innerText()), '튀는 값: 자리를 바꾸지 않았다고 글로 알린다');
-  check(/화면을 끄거나 다른 앱으로 가면 따라가기가 멈춘다/.test(await page.locator('.sheet').innerText()), '화면을 끄거나 앱을 뒤로 보내면 멈춘다는 것을 화면 글로 알린다');
+  check(/한 번 튀었어요/.test(await page.locator('#map-where-note').innerText()), '튀는 값: 자리를 바꾸지 않았어요고 글로 알린다');
+  check(/화면을 끄거나 다른 앱으로 가면 따라가기가 멈춰요/.test(await page.locator('.sheet').innerText()), '화면을 끄거나 앱을 뒤로 보내면 멈춘다는 것을 화면 글로 알린다');
   const small = await page.evaluate(() => [...document.querySelectorAll('.sheet .me-part .note, .sheet .me-part .btn, .map-follow p, .map-follow button')].filter((n) => n.checkVisibility?.() !== false).map((n) => parseFloat(getComputedStyle(n).fontSize)).sort((a, b) => a - b)[0]);
   check(small >= 14, `내 위치 칸 · 지도 위 한 줄의 글자는 14px 이상이다 (가장 작은 것 ${small}px)`);
   await menu(page, 'closed');
@@ -227,7 +227,7 @@ await run({ title: 'walk', timeout: 25000 }, async (t) => {
   await menu(page, 'full');
   await page.waitForTimeout(500);
   const sayTrail = await page.locator('.sheet-part', { hasText: '걸은 길' }).last().innerText();
-  check(/걸은 길 \d[\d.,]*\s?(m|km)/.test(sayTrail) && /타고 간 길/.test(sayTrail) && /이 폰에만 있고 밖으로 보내지 않는다/.test(sayTrail), `「걸은 길」 칸에 걸은 거리 · 타고 간 거리와 폰에만 있다는 말이 보인다 (${sayTrail.split('\n').find((l) => /걸은 길 \d/.test(l))?.slice(0, 60)})`);
+  check(/걸은 길 \d[\d.,]*\s?(m|km)/.test(sayTrail) && /타고 간 길/.test(sayTrail) && /이 폰에만 있고 밖으로 보내지 않아요/.test(sayTrail), `「걸은 길」 칸에 걸은 거리 · 타고 간 거리와 폰에만 있다는 말이 보인다 (${sayTrail.split('\n').find((l) => /걸은 길 \d/.test(l))?.slice(0, 60)})`);
   const lines0 = await three(page, (th) => th.linesOnScreen().length);
   await page.getByRole('button', { name: /걸은 길 보기$/ }).click();
   await menu(page, 'closed');
@@ -239,17 +239,17 @@ await run({ title: 'walk', timeout: 25000 }, async (t) => {
   await page.waitForTimeout(500);
   await page.getByRole('button', { name: '걸은 길 지우기' }).click();
   check(Object.keys((await trail(page))?.days || {}).length >= 1, '지우기를 한 번 누른 것으로는 지워지지 않는다(한 번 더 묻는다)');
-  await page.getByRole('button', { name: '한 번 더 누르면 지운다' }).click();
+  await page.getByRole('button', { name: '한 번 더 누르면 지워요' }).click();
   await page.waitForTimeout(300);
   const gone = await trail(page);
-  check(Object.keys(gone?.days || {}).length === 0 && /걸은 길을 지웠다/.test(await page.locator('.sheet').innerText()), '한 번 더 누르면 걸은 길이 모두 지워진다');
+  check(Object.keys(gone?.days || {}).length === 0 && /걸은 길을 지웠어요/.test(await page.locator('.sheet').innerText()), '한 번 더 누르면 걸은 길이 모두 지워진다');
   const keys1 = await page.evaluate(() => Object.keys(localStorage).filter((k) => k !== 'ces2027.trail.v1').sort().map((k) => `${k}=${localStorage.getItem(k).length}`));
   const others = keys0.filter((k) => !k.startsWith('ces2027.where.v1='));
   check(others.length === keys0.length - 1 && JSON.stringify(others) === JSON.stringify(keys1), `걸은 길을 지우면 마지막 위치도 같이 지워지고, 다른 기록(${others.length}가지)은 그대로다`);
   await menu(page, 'closed');
   check(sent.length === 0 && t.outside.length === 0, `위치 · 걸은 길을 밖으로 보내지 않는다 (GET이 아닌 요청 · 위치가 든 주소 ${sent.length} · 밖으로 나간 요청 ${t.outside.length})`);
 
-  // ---- 9. 화면이 뒤로 가면 멈추고, 돌아오면 다시 잇는다
+  // ---- 9. 화면이 뒤로 가면 멈추고, 돌아오면 다시 이어요
   await startFollow(page);
   clock += 120 * 1000;
   let D = await move(page, A, [1, 0], 1.4, 4);
@@ -299,14 +299,14 @@ await run({ title: 'walk', timeout: 25000 }, async (t) => {
   await denied.page.waitForTimeout(400);
   const dn = await data(denied.page);
   check(dn.follow === '0' && await denied.page.getByRole('button', { name: '따라가기 켜기' }).count() === 1 && await denied.page.locator('.map-follow').isHidden(), '권한 거부: 따라가기가 켜지지 않는다(단추가 「켜기」로 돌아온다)');
-  check(/위치를 못 쓴다\. 부스 번호 적기/.test(await denied.page.locator('#map-where-note').innerText()), '권한 거부: 「위치를 못 쓴다. 부스 번호 적기」고 알린다');
+  check(/위치를 못 써요\. 부스 번호 적기/.test(await denied.page.locator('#map-where-note').innerText()), '권한 거부: 「위치를 못 써요. 부스 번호 적기」고 알린다');
   check((await meAt(denied.page)) === null && (await where(denied.page)) === null, '권한 거부: 「나」를 세우지 않고 자리도 적지 않는다');
 
-  // 홀 안팎의 사실: 장소 카드에 공식 안내에서 읽은 것과 본 날이 보인다(자리는 모른다고 적는다).
+  // 홀 안팎의 사실: 장소 카드에 공식 안내에서 읽은 것과 본 날이 보인다(자리는 몰라요고 적는다).
   await three(denied.page, (th, m) => m.pickPlace(m.L.list.find((p) => p.k === 'LVCC_CP')));
   await denied.page.waitForTimeout(900);
   const cardText = await denied.page.locator('.sheet .card').innerText();
-  check(/이 안팎에서/.test(cardText) && /더 가든/.test(cardText) && /Tech Express/.test(cardText) && /CES 공식 안내에서 읽었다 \(\d{4}-\d{2}-\d{2}\)/.test(cardText) && /자리는 모른다/.test(cardText), '센트럴 플라자 카드: 쉬는 곳 · 짐 · 타는 곳이 공식 안내에서 읽은 날과 함께 보이고, 자리는 모른다고 적혀 있다');
+  check(/이 안팎에서/.test(cardText) && /더 가든/.test(cardText) && /Tech Express/.test(cardText) && /CES 공식 안내에서 읽었어요 \(\d{4}-\d{2}-\d{2}\)/.test(cardText) && /자리는 몰라요/.test(cardText), '센트럴 플라자 카드: 쉬는 곳 · 짐 · 타는 곳이 공식 안내에서 읽은 날과 함께 보이고, 자리는 몰라요고 적혀 있다');
   await three(denied.page, (th, m) => m.pickPlace(m.L.list.find((p) => p.k === 'RW')));
   await denied.page.waitForTimeout(700);
   check(!/이 안팎에서/.test(await denied.page.locator('.sheet .card').innerText()), '읽은 사실이 없는 곳(호텔)의 카드에는 그 칸이 없다');

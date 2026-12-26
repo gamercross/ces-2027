@@ -69,7 +69,7 @@ function startWorker(info) {
         else reject(new Error(m.message));
       }
     };
-    worker.onerror = (e) => reject(new Error(e.message || '일꾼을 열지 못했다'));
+    worker.onerror = (e) => reject(new Error(e.message || '일꾼을 열지 못했어요'));
     worker.postMessage({ type: 'load', runtime: info.runtime, model: info.dictation });
   }).catch((e) => { worker?.terminate(); worker = null; loading = null; throw e; });
   return loading;
@@ -86,7 +86,7 @@ export async function downloadModel(onProgress) {
     const url = runtimeUrl(info, f);
     if (!(await keep.match(url))) {
       const res = await fetch(url, { cache: 'reload' });
-      if (!res.ok) throw new Error(`실행기를 받지 못했다 (${f.name})`);
+      if (!res.ok) throw new Error(`실행기를 받지 못했어요 (${f.name})`);
       await keep.put(url, res);
     }
     got.set(f.name, f.bytes);
@@ -142,8 +142,8 @@ export async function startModelDictation(handlers, stream) {
   let chain = Promise.resolve();
   const send = (piece) => {
     busy += 1;
-    handlers.onInterim?.('폰 안에서 받아 적는 중이다');
-    chain = chain.then(() => transcribe(info, piece)).then((m) => { if (m.text) handlers.onLine?.(m.text); }, (e) => handlers.onEnd?.(String(e.message || e))).finally(() => { busy -= 1; if (!busy) handlers.onInterim?.(stopped ? '' : '듣는 중이다'); });
+    handlers.onInterim?.('폰 안에서 받아 적는 중이에요');
+    chain = chain.then(() => transcribe(info, piece)).then((m) => { if (m.text) handlers.onLine?.(m.text); }, (e) => handlers.onEnd?.(String(e.message || e))).finally(() => { busy -= 1; if (!busy) handlers.onInterim?.(stopped ? '' : '듣는 중이에요'); });
   };
   node.onaudioprocess = (ev) => {
     if (stopped) return;
@@ -155,7 +155,7 @@ export async function startModelDictation(handlers, stream) {
   node.connect(quiet);
   quiet.connect(ctx.destination);
   if (ctx.state === 'suspended') await ctx.resume().catch(() => {});
-  handlers.onInterim?.('듣는 중이다');
+  handlers.onInterim?.('듣는 중이에요');
   return {
     async stop() {
       if (stopped) return;

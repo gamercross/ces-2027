@@ -266,7 +266,7 @@ export function create(L, places, on = {}) {
   canvas.setAttribute('role', 'application');
   canvas.setAttribute('aria-roledescription', '3D 지도');
   canvas.tabIndex = 0;
-  canvas.setAttribute('aria-label', 'CES 2027 캠퍼스 3D 지도. 화살표로 옮기고 더하기 빼기로 크기를 바꾼다. 홀과 회사는 위의 홀 칩과 찾기 칸으로 고른다.' + (on.plan ? '' : ' 홀 안 부스 자리는 짐작이다.'));
+  canvas.setAttribute('aria-label', 'CES 2027 캠퍼스 3D 지도. 화살표로 옮기고 더하기 빼기로 크기를 바꿔요. 홀과 회사는 위의 홀 칩과 찾기 칸으로 골라요.' + (on.plan ? '' : ' 홀 안 부스 자리는 짐작이에요.'));
   const ctx = canvas.getContext('2d');
   // 배치도 층의 줄들: 둘레 상자를 붙여 한 번만 만든다.
   const drafts = new Map();

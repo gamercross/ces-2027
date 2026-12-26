@@ -129,7 +129,7 @@ await run({ title: 'trip', timeout: 15000 }, async (t) => {
     await page.locator('.trip-days [data-day="2027-01-12"]').click();
     const only = await look(page);
     check(/연습 마감/.test(only.head) && only.rows.length === 0 && only.empty === '', `${width}px: 제목만 적어 둔 날은 제목이 보이고 비었다고 하지 않는다 ("${only.head}")`);
-    check(order(e) === '10:00 연습 늦잠 / 13:00 연습 산책' && !e.notes && g.rows.length === 0 && g.empty === '이 날은 넣은 일정이 없다.' && /CES 전시/.test(g.official), `${width}px: 동선이 없는 날은 적어 둔 일정이 때 차례로, 아무것도 없는 날은 비었다고만 (${order(e)} / "${g.empty}")`);
+    check(order(e) === '10:00 연습 늦잠 / 13:00 연습 산책' && !e.notes && g.rows.length === 0 && g.empty === '이 날은 넣은 일정이 없어요.' && /CES 전시/.test(g.official), `${width}px: 동선이 없는 날은 적어 둔 일정이 때 차례로, 아무것도 없는 날은 비었다고만 (${order(e)} / "${g.empty}")`);
     const kept = await page.evaluate(() => ({ list: JSON.parse(localStorage.getItem('ces2027.prepList.v1')).묶음.flatMap((x) => x.줄).length, extra: JSON.parse(localStorage.getItem('ces2027.prepExtra.v1')).length, days: JSON.parse(localStorage.getItem('ces2027.stops.v1')).length, done: Object.keys(JSON.parse(localStorage.getItem('ces2027.prepDone.v1'))).sort().join() }));
     check(kept.list === 5 && kept.extra === 1 && kept.days === 2 && kept.done === 'p1,p5', `${width}px: 넣은 목록 · 체크 · 내 줄 · 동선이 그대로다 (${JSON.stringify(kept)})`);
     await context.close();
@@ -172,6 +172,7 @@ await run({ title: 'trip', timeout: 15000 }, async (t) => {
     const hint = await page.locator('.trip-page .prep-hint .trip-file').innerText();
     check(a.days.length === 5 && a.rows.length === 0 && a.empty && hint === '일정 파일 넣기' && /24개 남음/.test(a.left) && a.open.length === 24 && a.foldOpen === null, `${width}px 빈 폰: 공식 날짜만 있고 비었다고 적힌다. 넣는 곳이 있고, 챙길 것은 기본 목록 ${a.open.length}줄이다 ("${a.empty}")`);
     await t.shot(page, `${width}-빈폰`);
+    check(await page.locator('.trip-pack .prep-more').count() === 0 && (await page.locator('.trip-edit').textContent()).startsWith('설명 보기'), `${width}px 챙길 것은 제목만 서고, 설명은 「가기 전 준비」로 간다`);
     if (width === 375) {
       await page.evaluate(() => localStorage.setItem('ces2027.events.v1', JSON.stringify([{ id: 'e1', date: '2027-01-07', from: '18:30', to: '19:30', name: '연습 옛 일정', place: '연습 자리' }])));
       await openTrip(page);

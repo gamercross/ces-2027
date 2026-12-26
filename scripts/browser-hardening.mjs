@@ -47,7 +47,7 @@ await run({ title: 'hardening' }, async (t) => {
   await page.evaluate(() => document.querySelector('#view > .page').mapApi.sheet.setState('full'));
   await page.waitForTimeout(600);
   await page.getByRole('button', { name: 'GPS로 찾기' }).click();
-  await page.getByText('위치를 못 쓴다. 부스 번호 적기').waitFor();
+  await page.getByText('위치를 못 써요. 부스 번호 적기').waitFor();
   check(true, 'R12: 위치 권한을 거부하면 부스 번호로 맞추는 방법을 알린다');
 
   await page.getByRole('button', { name: '따라가기 켜기' }).click();

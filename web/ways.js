@@ -2,7 +2,7 @@
 // 색만으로 가르지 않는다: 글자로도 쓰고, 줄의 꼴(지하 = 끊은 겹줄 · 고가 = 가로 마디가 선 줄 · 땅 위 = 가는 한 줄)도 다르다. 흑백으로 봐도 갈린다.
 // 다니는 길이 지하여도 타는 곳은 역마다 다르다: 역의 높이는 장소 자료(data/places.json의 rides)에 출처와 함께 적힌 것만 말하고, 없으면 「모름」이다.
 
-export const WAYS = { under: { ko: '지하', who: '루프', long: '땅속 굴로 다닌다' }, ground: { ko: '땅 위', who: '걷기 · 셔틀 · 차', long: '땅 위로 다닌다' }, high: { ko: '고가', who: '모노레일', long: '기둥 위의 길로 다닌다' } };
+export const WAYS = { under: { ko: '지하', who: '루프', long: '땅속 굴로 다녀요' }, ground: { ko: '땅 위', who: '걷기 · 셔틀 · 차', long: '땅 위로 다녀요' }, high: { ko: '고가', who: '모노레일', long: '기둥 위의 길로 다녀요' } };
 // 정류장의 「탈것」 글 → 갈래들(적힌 차례). 「루프 타고 내려서 걸어서」는 지하 · 땅 위 둘이다.
 const WORDS = [['under', /루프|지하철|땅속|터널|loop/i], ['high', /모노레일|monorail/i], ['ground', /셔틀|버스|걸어|걷|도보|택시|우버|리프트|차 (한|두)|차로|테크 ?익스프레스|tech express/i]];
 export function waysOf(text) {

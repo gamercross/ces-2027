@@ -85,26 +85,26 @@ export async function packState() {
 // 파일을 넣는다. { ok: true, info } 또는 { ok: false, error(한 줄) }. 하나라도 꼴이 다르면 받지 않고, 넣어 둔 것은 그대로다.
 export async function putPack(file, { ship = 0, id = '' } = {}) {
   const no = (error) => ({ ok: false, error });
-  if (!cacheOk() || typeof DecompressionStream === 'undefined') return no('이 폰의 브라우저는 지도 파일을 넣지 못한다.');
-  if (!file || !file.size) return no('빈 파일이다.');
-  if (file.size > MAX_PACK_BYTES) return no('지도 파일이 너무 크다.');
+  if (!cacheOk() || typeof DecompressionStream === 'undefined') return no('이 폰의 브라우저는 지도 파일을 넣지 못해요.');
+  if (!file || !file.size) return no('빈 파일이에요.');
+  if (file.size > MAX_PACK_BYTES) return no('지도 파일이 너무 커요.');
   let blob;
   try {
     const head = new Uint8Array(await file.slice(0, 2).arrayBuffer());
     const zipped = head[0] === 0x1f && head[1] === 0x8b ? file.stream() : file.stream().pipeThrough(payloadOf());
     blob = await new Response(zipped.pipeThrough(new DecompressionStream('gzip'))).blob();
-  } catch { return no('지도 파일이 아니거나 끝까지 오지 않았다. 다시 보내서 넣는다.'); }
-  if (blob.size < 8 || blob.size > MAX_PACK_BYTES * 2) return no('지도 파일이 아니다.');
+  } catch { return no('지도 파일이 아니거나 끝까지 오지 않았어요. 다시 보내서 넣어요.'); }
+  if (blob.size < 8 || blob.size > MAX_PACK_BYTES * 2) return no('지도 파일이 아니에요.');
   const n = headLength(await blob.slice(0, 4).arrayBuffer());
   const read = n > 0 && n < blob.size ? readHead(await blob.slice(0, 4 + n).arrayBuffer()) : null;
-  if (!read) return no('지도 파일이 아니다.');
+  if (!read) return no('지도 파일이 아니에요.');
   // bytes는 푼 뒤의 크기다. ship은 이 배포에 실린 파일(풀기 전)의 크기, shipId는 그 파일의 지문: 배포의 지도가 바뀌었는지 볼 때 견준다(sameShip).
   const info = { ...packInfo(read.meta), bytes: blob.size, name: String(file.name || '').slice(0, 80), ...(ship ? { ship } : {}), ...(id ? { shipId: id } : {}) };
   try {
     const cache = await caches.open(KEEP);
     await cache.put(KEY, new Response(blob, { headers: { 'content-type': 'application/octet-stream' } }));
     await cache.put(INFO, new Response(JSON.stringify(info), { headers: { 'content-type': 'application/json' } }));
-  } catch { return no('이 폰에 남기지 못했다. 폰 공간이 모자란지 본다.'); }
+  } catch { return no('이 폰에 남기지 못했어요. 폰 공간이 모자란지 봐요.'); }
   return { ok: true, info };
 }
 
@@ -169,9 +169,9 @@ export async function takeShipped(ship, said = () => {}) {
       said(got);
     }
     blob = new Blob(parts);
-  } catch { return { ok: false, error: '지도를 받지 못했다. 인터넷이 될 때 다시 연다.' }; }
+  } catch { return { ok: false, error: '지도를 받지 못했어요. 인터넷이 될 때 다시 열어요.' }; }
   const sum = await shipSum(blob, ship).catch(() => '');
-  if (!sum) return { ok: false, error: '받은 지도가 이 배포의 것이 아니다. 잠시 뒤에 다시 연다.' };
+  if (!sum) return { ok: false, error: '받은 지도가 이 배포의 것이 아니에요. 잠시 뒤에 다시 열어요.' };
   return putPack(blob, { ship: ship.bytes, id: sum });
 }
 // 앱을 열 때 한 번: 이 배포에 묶음이 실려 있으면 지도 탭의 지도를 층 지도로 둔다(true). 그 배포에서는 지도가 층 지도 하나다.

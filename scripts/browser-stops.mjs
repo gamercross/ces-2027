@@ -190,7 +190,7 @@ await run({ title: 'stops', timeout: 15000 }, async (t) => {
     const n0 = await next();
     await page.locator('.daybar').getByRole('button', { name: '차례 보기' }).click();
     await page.locator('.stop-row[data-stop="a1"]').click();
-    await page.locator('.stop-card').getByRole('button', { name: '다녀왔다' }).click();
+    await page.locator('.stop-card').getByRole('button', { name: '다녀왔어요' }).click();
     await page.waitForTimeout(300);
     const n1 = await next();
     check(/연습 회사 가/.test(n0) && /연습 회사 나/.test(n1), `다녀왔다고 하면 다음 갈 곳이 다음 정류장이 된다 ("${n0}" → "${n1}")`);
