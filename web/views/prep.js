@@ -9,7 +9,7 @@ import { chevron, el, out } from '../dom.js';
 import { forgetPlan, getInfo, getPlan } from '../data.js';
 import { MAX_PLAN_BYTES, dropPlanDoc, looksLikePlan, parsePlan, savePlanDoc } from '../floorplan.js';
 import { getInterests, getPrepDone, getPrepExtra, getPrepList, getStops, getStopsPeople, getStopsWho, keepStops, setPrepDone, setPrepExtra, setPrepList, setStops, setStopsPeople, setStopsWho } from '../store.js';
-import { savePrepImport } from '../prepsave.js';
+import { importSays, savePrepImport } from '../prepsave.js';
 import { watchDayTurn } from '../dayturn.js';
 import { dayKeyOf } from '../days.js';
 import { prepRow, tie } from './prep-rows.js';
@@ -299,7 +299,7 @@ export async function render({ rest = [] } = {}) {
     pasteInput.value = '';
     showImportError('');
     toggleImport(false);
-    importStatus.textContent = [res.doc ? (res.keepList ? `${[['일정', '일정'], ['말하기', '말하기'], ['참관', '참관'], ['정해진것', '정해진 것']].filter(([k]) => res.doc[k]).map(([, ko]) => ko).join(' · ')} 갈래를 넣었다. 챙길 것과 체크는 그대로다.` : `내 목록(${res.count}개)으로 바꿨다.`) : '', res.stops ? (res.stops.length ? `동선 ${res.stops.map((d) => `${dayLabel(d.날)} ${d.줄.length}곳`).join(' · ')}을 넣었다.` : '동선을 비웠다. 앱에 든 차례도 보이지 않는다.') : ''].filter(Boolean).join(' ');
+    importStatus.textContent = importSays(res);
     importLinks.replaceChildren(...(res.stops ? stopLinks() : []));
     paint();
   }
