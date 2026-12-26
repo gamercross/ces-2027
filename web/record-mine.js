@@ -7,20 +7,20 @@ import { isBusy, run } from './idb.js';
 import { getPeople } from './people-store.js';
 import { personCard, personRow } from './people-ui.js';
 import { createCardShell } from './plancard.js';
-import { clearMine, getDiary, getEvents, getFuture, getInterests, getMyStops, getPrepDone, getPrepExtra, getPrepList, getProfile, getStopsPeople, getStopsSeen, getStopsSkip, getTopics, getWhere, hasTrail, load } from './store.js';
+import { clearMine, getDiary, getEvents, getFuture, getInterests, getLinkedin, getMyStops, getPrepDone, getPrepExtra, getPrepList, getProfile, getStopsPeople, getStopsSeen, getStopsSkip, getTopics, getWhere, hasTrail, load } from './store.js';
 
 const FEW = 3; // 만난 사람은 최근 몇 명만 먼저 보인다
 const ASK_MS = 5000; // 한 번 누른 뒤 이만큼 안에 한 번 더 눌러야 지운다
 
-// "파일로 받기"에 더 담는 것: 만난 사람 · 고른 회사(다녀온 표시 seen 포함) · 폰에 넣은 동선 · 동선을 같이 쓰는 사람(동선의 「누구」가 이 id를 가리킨다) · 다녀온 정류장. 폰에 적힌 꼴 그대로이고, 없는 것은 칸도 없다.
+// "파일로 받기"에 더 담는 것: 만난 사람 · 고른 회사(다녀온 표시 seen 포함) · 폰에 넣은 동선 · 동선을 같이 쓰는 사람(동선의 「누구」가 이 id를 가리킨다) · 다녀온 정류장 · 링크드인 탭에 적은 내 주소. 폰에 적힌 꼴 그대로이고, 없는 것은 칸도 없다.
 export function extras() {
-  const all = { people: getPeople(), interests: getInterests(), stops: getMyStops(), stopsPeople: getStopsPeople(), stopsSeen: getStopsSeen(), stopsSkip: getStopsSkip() };
+  const all = { people: getPeople(), interests: getInterests(), stops: getMyStops(), stopsPeople: getStopsPeople(), stopsSeen: getStopsSeen(), stopsSkip: getStopsSkip(), linkedin: getLinkedin() };
   return Object.fromEntries(Object.entries(all).filter(([, v]) => Object.keys(v).length));
 }
 export function extrasText(x) {
   const mates = x.stopsPeople && `같이 다니는 사람 ${x.stopsPeople.length}명`;
   const visited = (x.interests || []).filter((it) => it.seen).length + Object.keys(x.stopsSeen || {}).length;
-  return [x.people && `만난 사람 ${x.people.length}명`, x.interests && `고른 회사 ${x.interests.length}곳`, x.stops ? `동선 ${x.stops.length}일 치${mates ? `(${mates})` : ''}` : mates, visited && `다녀온 표시 ${visited}개`, x.stopsSkip && `건너뛴 표시 ${Object.keys(x.stopsSkip).length}개`].filter(Boolean).map((s) => ` · ${s}`).join('');
+  return [x.people && `만난 사람 ${x.people.length}명`, x.interests && `고른 회사 ${x.interests.length}곳`, x.stops ? `동선 ${x.stops.length}일 치${mates ? `(${mates})` : ''}` : mates, visited && `다녀온 표시 ${visited}개`, x.stopsSkip && `건너뛴 표시 ${Object.keys(x.stopsSkip).length}개`, x.linkedin && '내 링크드인 주소'].filter(Boolean).map((s) => ` · ${s}`).join('');
 }
 
 // 지우기 전에 무엇이 지워지는지 한 줄. 센 것은 0이면 뺀다.
@@ -28,7 +28,7 @@ function wipeLine() {
   const diary = getDiary();
   const n = (count, name, unit) => (count ? `${name} ${count}${unit}` : '');
   return `${[n(diary.length, '기록', '개'), n(diary.filter((e) => e.photo).length, '사진', '장'), n(Object.keys(getFuture()).length, '하루 한 줄', '개'), n(getPeople().length, '만난 사람', '명'), n(getInterests().length, '고른 회사', '곳'),
-    getProfile() ? '내 명함' : '', '걸은 길과 위치', '넣은 일정 · 배치도', '설정'].filter(Boolean).join(' · ')}을 모두 지운다.`;
+    getProfile() ? '내 명함' : '', getLinkedin() ? '내 링크드인 주소' : '', '걸은 길과 위치', '넣은 일정 · 배치도', '설정'].filter(Boolean).join(' · ')}을 모두 지운다.`;
 }
 
 // 지우면 사라지는데 "파일로 받기"에는 안 드는 것. 이 폰에 있는 것만 말하고, 없으면 빈 줄이다.

@@ -145,12 +145,17 @@ await run({ title: 'uxhome' }, async (t) => {
     const count = () => page.evaluate(() => ({ groups: document.querySelectorAll('#view .fc-group').length, rows: document.querySelectorAll('#view .fc-row').length, pages: document.querySelectorAll('#view > .page').length }));
     const first = await count();
     for (let round = 0; round < 2; round += 1) {
-      for (const [name, wait] of [['명함', '.nc-page'], ['지도', '.fc-group']]) {
+      for (const [name, wait] of [['링크드인', '.in-view'], ['지도', '.fc-group']]) {
         const tab = page.locator('.tabs a', { hasText: new RegExp(`^${name}$`) });
         await tab.tap().catch(() => tab.click());
         await page.locator(wait).first().waitFor();
         await page.waitForTimeout(200);
         if (round === 1) await scan(`${tag} 탭 ${name}`);
+        if (name !== '링크드인') continue; // 명함은 이 탭의 단추로 간다
+        await page.locator('.in-card').click();
+        await page.locator('.nc-page').waitFor();
+        await page.waitForTimeout(200);
+        if (round === 1) await scan(`${tag} 명함`);
       }
     }
     const afterTabs = await count();

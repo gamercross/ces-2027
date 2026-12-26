@@ -5,6 +5,10 @@ dist/
 *.log
 .cache/
 
+# 지도 묶음(공식 플로어플랜)은 저작권 자료라 공개 레포에 두지 않는다. 억지로 넣으면 CI가 멈춘다 (scripts/no-map-pack.mjs)
+map-pack.json
+map-pack.gz
+
 # 모은 일기와 정리한 한 장은 올리지 않는다 (별명과 일기가 들어 있다)
 모은일기/
 diaries/
