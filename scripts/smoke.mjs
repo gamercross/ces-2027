@@ -1296,8 +1296,11 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
     check(kindOf({ 부스: '50017@VEN_AD' }, { 부스: '60310@VEN_G' }) === 'floor' && say({ 부스: '50017@VEN_AD' }, { 부스: '60310@VEN_G' }) === '층 이동 · 2층에서 1층으로'
       && kindOf({ 부스: '3067@LVCC_W' }, { 부스: '14338@LVCC_N' }) === 'building' && /^건물 이동 · 다음은 /.test(say({ 부스: '3067@LVCC_W' }, { 부스: '14338@LVCC_N' }))
       && kindOf({ 장소: 'LVCC_S1' }, { 장소: 'LVCC_S2' }) === 'hall' && say({ 부스: '1@LVCC_W' }, { 부스: '2@LVCC_W' }) === null && say({ 곳: '어딘가' }, { 부스: '2@LVCC_W' }) === null && say({ 장소: 'NOPE' }, { 장소: 'LVCC_W' }) === null
-      && /hopLine\(a\.stop, b\.stop, placeKo\)/.test(await readFile(join(dist, 'views/map.js'), 'utf8')) && /hopLine\(a, b, placeKo\)/.test(await readFile(join(dist, 'views/trip.js'), 'utf8')),
+      && /hopsOf\(/.test(await readFile(join(dist, 'views/map.js'), 'utf8')) && /hopsOf\(d\.order, placeKo, who, /.test(await readFile(join(dist, 'views/trip.js'), 'utf8')),
       '차례의 옮겨 가기 한 줄: 층이 바뀌면 「층 이동 · 2층에서 1층으로」, 건물이 바뀌면 「건물 이동」, 같은 건물의 옆 홀은 「옆으로 이동」. 같은 장소 · 모르는 장소에는 줄이 없다. 지도의 차례와 일정 화면이 같은 함수를 쓴다');
+    const line = [{ id: 'a', 장소: 'LVCC_W' }, { id: 'b', 장소: 'LVCC_N', 누구: ['A'] }, { id: 'c', 장소: 'LVCC_S1', 누구: ['B'] }, { id: 'd', 장소: 'LVCC_N', 누구: ['A'] }, { id: 'e', 장소: 'LVCC_W' }];
+    const at = (who, skip) => H.hopsOf(line, ko, who, skip).map((h, i) => (h ? line[i].id : '')).join('');
+    check(at('') === 'bce' && at('A') === 'be' && at('B') === 'ce' && at('A', { b: true }) === 'de' && at('A', { b: true, d: true }) === '', '차례의 옮겨 가기 한 줄: 그 사람이 거쳐 온 앞 곳과 견준다. 다른 사람 둘의 정류장 사이와 건너뛴 곳(R94)은 세지 않는다');
   }
   check(/const calm = scene\.route && !scene\.quiet;/.test(m3Src83) && /if \(calm && item\.b && !item\.b\.covers\.some\(\(k\) => goPlaces\.has\(k\)\)\) continue;/.test(m3Src83) && /calm \? \[\] : rides/.test(m3Src83), '3D 지도: 그 날 차례만 볼 때는 둘레 건물과 타는 곳 표시를 그리지 않는다. 가는 장소가 든 건물과 CES 장소는 남는다');
   const M = mo.MOTION;
