@@ -50,23 +50,22 @@ await run({ title: 'ourroute', timeout: 15000 }, async (t) => {
     const stored = await page.evaluate(() => Object.keys(localStorage).filter((k) => /stops/.test(k)));
     check(stored.length === 0, `빈 폰: 앱에 든 차례를 폰에 적지 않는다 (${stored.join(', ') || '없음'})`);
 
-    // 날을 안 고르면 하루치만, "모두 보기"를 누르면 사흘 다
-    const pinned = () => page.locator('[data-pin^="stop:"]').count();
+    // 그냥 연 지도에는 앱에 든 차례의 번호가 없다(R95). 날을 골라 왔을 때만 보이고 "모두 보기"를 누르면 다시 걷힌다
+    const pinned = () => page.locator('[data-pin^="stop:"]').count(), days = () => page.locator('.chip-go[data-day]').count();
     await page.evaluate(() => sessionStorage.clear());
     await cold(page, '#/map');
-    await until(page, async () => (await pinned()) > 0);
-    await page.waitForTimeout(500);
-    const oneDay = await pinned(), lit = () => page.evaluate(() => [...document.querySelectorAll('.chips .chip-go[aria-pressed="true"]')].map((b) => b.dataset.day || b.textContent).join());
-    const lit0 = await lit();
+    await page.locator('.map-frame .map').first().waitFor();
+    await page.waitForTimeout(1200);
+    const plain = [await pinned(), await days(), (await rows(page)).length];
     await t.shot(page, '1-처음 연 지도');
-    await page.locator('.chip-go', { hasText: /^전체$/ }).click();
-    await until(page, async () => (await pinned()) > oneDay, 4000);
-    const all3 = await pinned(), lit1 = await lit();
-    await page.locator('.chip-go[data-day="1"]').click();
+    check(plain.join() === '0,0,0', `빈 폰: 그냥 연 지도에는 앱에 든 차례의 번호 · 날 칩 · 줄이 없다 (${plain.join(' · ')})`);
+    await openDay(page, 1);
+    await until(page, async () => (await pinned()) > 0);
+    const oneDay = await pinned();
     await page.locator('.daybar').getByRole('button', { name: '모두 보기' }).click();
-    const every = await pinned(), sum = OUR_ROUTE.reduce((a, d) => a + d.줄.length, 0);
-    check(oneDay === OUR_ROUTE[0].줄.length && every === sum, `빈 폰: 지도를 처음 열면 하루치 번호만(${oneDay}개), "모두 보기"를 누르면 사흘 다 보인다(${every}개)`);
-    check(lit0 === '1' && all3 === sum && lit1 === '전체', `빈 폰: 하루치만 보일 때는 그 날 칩이 눌려 있고(${lit0}), 「전체」를 누르면 사흘이 다 보이며 「전체」가 눌린다(${all3}개 · ${lit1})`);
+    await until(page, async () => (await pinned()) === 0, 4000);
+    const bare = [await pinned(), await days(), (await rows(page)).length];
+    check(oneDay === OUR_ROUTE[0].줄.length && bare.join() === '0,0,0', `빈 폰: 날을 골라 오면 그 날 번호만(${oneDay}개), "모두 보기"를 누르면 번호가 다시 걷힌다 (${bare.join(' · ')})`);
 
     // 폰에 적어 둔 그 날 일정은 앱에 든 차례와 함께 보인다(사라지지 않는다)
     await page.evaluate(() => localStorage.setItem('ces2027.events.v1', JSON.stringify([{ id: 'e1', date: '2027-01-06', from: '18:30', to: '19:30', name: '지어낸 옛 일정', place: '지어낸 자리' }])));
@@ -99,7 +98,7 @@ await run({ title: 'ourroute', timeout: 15000 }, async (t) => {
       const Real = Date; window.__shift = Number(sessionStorage.getItem('test.shift')) || 0;
       window.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(Real.now() + window.__shift); } static now() { return Real.now() + window.__shift; } };
     } });
-    await cold(page, '#/map');
+    await cold(page, '#/map/day/1');
     await page.evaluate((ms) => sessionStorage.setItem('test.shift', String(ms)), Date.parse('2027-01-06T23:00:00-08:00') - Date.now());
     await page.reload();
     const now = () => page.evaluate(() => ({ next: document.querySelector('.stop-row[aria-current="true"]')?.dataset.stop, n: document.querySelectorAll('.stop-row').length, pins: document.querySelectorAll('[data-pin^="stop:"]').length, view: [...document.querySelector('#view > .page').mapApi.view].map((v) => Math.round(v)).join() }));

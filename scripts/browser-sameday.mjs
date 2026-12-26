@@ -29,6 +29,9 @@ await run({ title: 'sameday', timeout: 15000 }, async (t) => {
   // ---- 1. 네 화면이 같은 날이다
   for (const [ko, tz] of ZONES) {
     const { page, context } = await phone(tz);
+    // 그냥 연 지도는 앱에 든 차례를 보이지 않는다(R95). 같은 차례를 이 폰에 넣은 것으로 두고 지도의 날을 본다.
+    await page.goto(t.url);
+    await set(page, 'stops.v1', OUR_ROUTE);
     for (const time of TIMES) {
       const date = `2027-01-${time.slice(0, 2)}`, iso = `2027-01-${time}:00-08:00`;
       const today = OUR_ROUTE.find((d) => d.날 === date), shown = today || (date < '2027-01-06' ? OUR_ROUTE[0] : OUR_ROUTE.at(-1));
@@ -51,7 +54,7 @@ await run({ title: 'sameday', timeout: 15000 }, async (t) => {
     await open(page, '2027-01-06T10:00:00-08:00', '#/trip');
     const marks = await page.evaluate(() => [...document.querySelectorAll('.trip-row[data-mark]')].map((r) => `${r.dataset.mark}:${r.dataset.row}`).join());
     check(marks === '지금:z1,다음:z2', `${ko} 폰: 때가 있는 차례의 지금 · 다음이 라스베이거스 시각이다 (${marks || '없음'})`);
-    await page.evaluate(() => localStorage.removeItem('ces2027.stops.v1'));
+    await set(page, 'stops.v1', OUR_ROUTE);
     // ---- 3. 켜 둔 채 라스베이거스의 자정을 넘긴다(시계가 스스로 울린다)
     for (const [name, hash, says, a, b] of [
       ['지도', '#/map', mapSays, `오늘 동선 ${OUR_ROUTE[0].줄.length}곳 / ${OUR_ROUTE[0].줄[0].id}`, `오늘 동선 ${OUR_ROUTE[1].줄.length}곳 / ${OUR_ROUTE[1].줄[0].id}`],
