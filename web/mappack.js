@@ -121,7 +121,7 @@ export function readShip(o) {
 // 지문을 적기 전에 받은 폰(kept에 지문이 없다)은 크기가 같으면 같은 것으로 보고 지문만 적는다: 30MB를 다시 받게 하지 않는다.
 export function sameShip(kept, ship) {
   if (!kept || !ship) return 'differ';
-  if (ship.id && kept.shipId) return ship.id === kept.shipId ? 'same' : 'differ';
+  if (ship.id && kept.shipId) return ship.id.startsWith(kept.shipId) || kept.shipId.startsWith(ship.id) ? 'same' : 'differ'; // 지문은 앞자리만 적혀 있을 수 있다
   if (ship.bytes !== kept.ship) return 'differ';
   return ship.id ? 'adopt' : 'same';
 }
@@ -143,7 +143,16 @@ export async function shipped() {
     return res.ok ? readShip(await res.json()) : null;
   } catch { return null; }
 }
-// 실린 묶음을 받아 넣는다. said(받은 바이트)는 받는 동안 불린다. 돌려주는 것은 putPack과 같다.
+// 받은 파일이 이름표가 말한 그 파일인가. 배포 직후에는 새 이름표에 옛 파일이 섞여 올 수 있다. 맞으면 그 파일의 지문(sha256, 64글자), 아니면 ''.
+// 지문이 적혀 있으면 앞자리로 견주고, 없으면 크기로 견준다.
+export async function shipSum(blob, ship) {
+  if (!ship.id && blob.size !== ship.bytes) return '';
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()));
+  const sum = [...hash].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return sum.startsWith(ship.id || '') ? sum : '';
+}
+// 실린 묶음을 받아 넣는다. 이름표의 것과 다른 파일이 오면 넣지 않는다(넣어 둔 것은 그대로다). 다음에 열 때 다시 받는다.
+// said(받은 바이트)는 받는 동안 불린다. 돌려주는 것은 putPack과 같다.
 export async function takeShipped(ship, said = () => {}) {
   let blob;
   try {
@@ -161,7 +170,9 @@ export async function takeShipped(ship, said = () => {}) {
     }
     blob = new Blob(parts);
   } catch { return { ok: false, error: '지도를 받지 못했다. 인터넷이 될 때 다시 연다.' }; }
-  return putPack(blob, { ship: ship.bytes, id: ship.id || '' });
+  const sum = await shipSum(blob, ship).catch(() => '');
+  if (!sum) return { ok: false, error: '받은 지도가 이 배포의 것이 아니다. 잠시 뒤에 다시 연다.' };
+  return putPack(blob, { ship: ship.bytes, id: sum });
 }
 // 앱을 열 때 한 번: 이 배포에 묶음이 실려 있으면 지도 탭의 지도를 층 지도로 둔다(true). 그 배포에서는 지도가 층 지도 하나다.
 // 묶음을 실은 배포에서만, 하루에 한 번 묻는다. 인터넷이 없어 못 물은 날은 적지 않는다.

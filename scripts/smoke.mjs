@@ -2531,7 +2531,6 @@ if (await exists('data/meta.json')) {
     return { here: (await readFile(join(d, 'mappack.js'), 'utf8')).match(/const HERE = '(\w+)'/)?.[1], list: (await readFile(join(d, 'sw.js'), 'utf8')).match(/const FILES = \[(.*)\];/)[1] };
   };
   const bare = await stamped('bare', {}), full = await stamped('full', { 'map-pack.json': JSON.stringify({ v: 1, file: 'floor-1.gz', bytes: 3 }), 'floor-1.gz': 'abc' });
-  await rm(room, { recursive: true, force: true });
   const hereNow = (await readFile(join(dist, 'mappack.js'), 'utf8')).match(/const HERE = '(\w+)'/)?.[1];
   const packHere = await readFile(join(dist, 'map-pack.json')).then(() => true, () => false);
   check(bare.here === 'no' && full.here === 'yes' && !/map-pack|floor-1/.test(full.list) && full.list === bare.list && hereNow === (packHere ? 'yes' : 'no'),
@@ -2548,6 +2547,15 @@ if (await exists('data/meta.json')) {
     && MP.sameShip({ ship: 9 }, { bytes: 9, id: idA }) === 'adopt' && MP.sameShip({ ship: 8 }, { bytes: 9, id: idA }) === 'differ'
     && MP.sameShip({ ship: 9, shipId: idA }, { bytes: 9 }) === 'same' && MP.sameShip({ ship: 8, shipId: idA }, { bytes: 9 }) === 'differ' && MP.sameShip({ ship: 9 }, { bytes: 9 }) === 'same' && MP.sameShip({}, { bytes: 9 }) === 'differ' && MP.sameShip(null, { bytes: 9 }) === 'differ',
     '실린 지도 묶음의 지문: 지문이 양쪽에 있으면 지문으로 견주고(크기가 같아도 지문이 다르면 다르다), 이름표에 지문이 없으면 크기로 견준다. 지문 없이 받아 둔 폰은 크기가 같으면 다시 받지 않고 지문만 적는다');
+  // 받은 파일이 이름표의 것인지: 지문이 있으면 앞자리로, 없으면 크기로. 'abc'의 sha256은 ba7816bf…이다.
+  const abc = createHash('sha256').update('abc').digest('hex'), body = new Blob(['abc']);
+  const sum = (o) => MP.shipSum(body, { file: 'a.gz', bytes: 3, ...o });
+  check((await sum({ id: abc })) === abc && (await sum({ id: abc.slice(0, 8) })) === abc && (await sum({})) === abc && (await sum({ id: idA })) === '' && (await sum({ id: `${abc.slice(0, 7)}0` })) === '' && (await sum({ bytes: 4 })) === ''
+    && MP.sameShip({ ship: 3, shipId: abc }, { bytes: 3, id: abc.slice(0, 8) }) === 'same' && MP.sameShip({ ship: 3, shipId: abc.slice(0, 8) }, { bytes: 3, id: abc }) === 'same' && MP.sameShip({ ship: 3, shipId: abc }, { bytes: 3, id: 'ba7816b0' }) === 'differ',
+    '실린 지도를 받은 뒤 sha256을 재어 이름표의 지문과 같을 때만 넣는다(지문은 여덟 자부터 앞자리로 견주고, 지문이 없으면 크기로 본다)');
+  const wrong = await stamped('wrong', { 'map-pack.json': JSON.stringify({ v: 1, file: 'floor-1.gz', bytes: 3, id: idA }), 'floor-1.gz': 'abc' }).then(() => false, () => true);
+  await rm(room, { recursive: true, force: true });
+  check(wrong, '이름표의 지문이 실린 파일과 다르면 판 이름을 찍다가 멈춘다');
 }
 
 const table = ['무엇 | 본 것', '--- | ---', ...lines].join('\n');

@@ -148,14 +148,15 @@ export function floorsOf(meta) {
 export const liftOf = (f, g) => f.real + (f.i * GAP - f.real) * g;
 
 // 넣는 곳. ship(이 배포에 실린 묶음)이 있으면 「지도 받기」가 먼저 온다. 받기를 시작하는 함수를 돌려준다(없으면 null).
-function intake(root, { said = '', ship = null, open = () => viewer(root) } = {}) {
+// back: 넣어 둔 지도를 새것으로 바꾸는 중이다. 받지 못하면 그 지도를 다시 연다.
+function intake(root, { said = '', ship = null, open = () => viewer(root), back = false } = {}) {
   const status = el('p', { class: 'note', role: 'status', text: said });
   const file = el('input', { type: 'file', accept: '.html,.htm,.gz,text/html,application/gzip', class: 'file-hidden', tabindex: '-1', 'aria-label': '지도 파일 고르기' });
   const pick = el('button', { class: ship ? 'btn ghost' : 'btn', type: 'button', text: '지도 파일 고르기', onclick: () => file.click() });
   const mb = (n) => Math.max(1, Math.round(n / 1e6));
   const get = ship ? el('button', { class: 'btn fmap-get', type: 'button', text: `지도 받기 (${mb(ship.bytes)}MB)` }) : null;
   const busy = (on) => { pick.disabled = on; if (get) get.disabled = on; root.dataset.state = on ? 'busy' : 'empty'; };
-  const done = (res) => { if (!res.ok) { busy(false); status.textContent = res.error; return; } open(); };
+  const done = (res) => { if (!res.ok && !back) { busy(false); status.textContent = res.error; return; } open(); };
   file.addEventListener('change', async () => {
     const f = file.files?.[0];
     file.value = '';
@@ -447,7 +448,7 @@ export async function render({ rest = [], replace = (h) => location.replace(h) }
   if (kept) {
     const first = open();
     // 이 배포에서 받은 지도인데 배포의 지도가 바뀌었으면(실린 파일의 지문이 받을 때와 다르다. 지문이 없는 배포는 크기) 새것으로 바꾼다. 파일로 넣은 지도(이름이 있다)는 건드리지 않는다.
-    // 메모리를 아끼려고 그리던 지도를 먼저 내리고 받는다. 받지 못하면 넣어 둔 지도는 그대로다.
+    // 메모리를 아끼려고 그리던 지도를 먼저 내리고 받는다. 받지 못하거나 이름표의 것과 다른 파일이 오면 넣어 둔 지도를 다시 연다.
     if (!kept.name) shipped().then(async (ship) => {
       const same = ship ? sameShip(kept, ship) : 'same';
       if (same === 'adopt') await noteShipId(ship.id);
@@ -455,7 +456,7 @@ export async function render({ rest = [], replace = (h) => location.replace(h) }
       await first;
       if (!root.isConnected || root.dataset.state === 'busy') return;
       if (root.fmap) { root.fmap.map.remove(); root.fmap = null; }
-      intake(root, { ship, open })();
+      intake(root, { ship, open, back: true })();
     });
     return root;
   }

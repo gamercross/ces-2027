@@ -394,13 +394,30 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     await reopen();
     const adopted = await until(b.page, async () => (await noted(b.page)) === idNow, 4000);
     check(adopted && pulls === was && (await state(b.page)).state === 'ready', `이름표에 지문이 생겨도 이미 받은 폰은 다시 받지 않고 지문만 적는다 (받은 횟수 ${pulls - was})`);
-    // 내용이 바뀌었는데 크기가 같을 때: 지문이 다르니 새로 받는다. 그다음에는 다시 받지 않는다.
-    const idNext = createHash('sha256').update('바뀐 지도').digest('hex');
-    await writeFile(files[0], JSON.stringify({ v: 1, file: 'map-pack.gz', bytes: next.gz.length, id: idNext }));
+    // 새 이름표에 옛 파일이 섞여 온 배포(배포 직후): 받은 파일의 지문이 이름표와 다르니 넣지 않고, 갖고 있던 지도를 그대로 연다.
+    const later = fakePack({ pack: { v: 1, got: '2026-12-26', credit: '지어낸 배치도, 셋째 판' } });
+    const idLater = createHash('sha256').update(later.gz).digest('hex');
+    await writeFile(files[0], JSON.stringify({ v: 1, file: 'map-pack.gz', bytes: later.gz.length, id: idLater }));
     await cold(b.page, '#/floormap');
-    const retaken = await until(b.page, async () => pulls === was + 1 && (await state(b.page)).state === 'ready' && (await noted(b.page)) === idNext);
+    await until(b.page, async () => pulls > was, 6000);
+    await b.page.waitForTimeout(1500);
+    const stale = (await ready(b.page)) && pulls === was + 1 && (await noted(b.page)) === idNow && /12\/25/.test(await gotDay(b.page)) && (await kept(b.page)) === 2;
+    check(stale, `이름표는 새것인데 파일이 옛것이면 넣지 않고, 갖고 있던 지도를 그대로 쓴다 (적힌 지문 ${(await noted(b.page)).slice(0, 8)} · 받은 파일 ${idNow.slice(0, 8)} · 이름표 ${idLater.slice(0, 8)})`);
+    // 파일도 새것이 되면 다음에 열 때 다시 받아 바꾼다.
+    await writeFile(files[1], later.gz);
+    await cold(b.page, '#/floormap');
+    const caught = await until(b.page, async () => (await state(b.page)).state === 'ready' && (await noted(b.page)) === idLater && /12\/26/.test(await gotDay(b.page)));
+    check(caught && pulls === was + 2, `파일도 새것이 되면 다음에 열 때 새 지도로 바꾼다 (${await gotDay(b.page)})`);
+    // 내용이 바뀌었는데 크기가 같을 때: 지문이 다르니 새로 받는다. 그다음에는 다시 받지 않는다.
+    const twin = Buffer.from(later.gz);
+    twin[4] ^= 1; // gzip 머리의 때 한 자리: 크기와 푼 내용은 같고 지문만 다르다
+    const idNext = createHash('sha256').update(twin).digest('hex'), was2 = pulls;
+    await writeFile(files[1], twin);
+    await writeFile(files[0], JSON.stringify({ v: 1, file: 'map-pack.gz', bytes: twin.length, id: idNext }));
+    await cold(b.page, '#/floormap');
+    const retaken = await until(b.page, async () => pulls === was2 + 1 && (await state(b.page)).state === 'ready' && (await noted(b.page)) === idNext);
     await reopen();
-    check(retaken && pulls === was + 1 && (await kept(b.page)) === 2, `크기가 같아도 지문이 다르면 새로 받고, 그다음에는 다시 받지 않는다 (받은 횟수 ${pulls - was})`);
+    check(retaken && pulls === was2 + 1 && (await kept(b.page)) === 2, `크기가 같아도 지문이 다르면 새로 받고, 그다음에는 다시 받지 않는다 (받은 횟수 ${pulls - was2})`);
     // 배포에서 받은 지도: 고르거나 빼는 단추가 없다. 예전에 「앱 지도」를 골라 둔 폰도 층 지도로 열린다.
     await cold(b.page, '#/floormap');
     await ready(b.page);
