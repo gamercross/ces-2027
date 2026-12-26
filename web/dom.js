@@ -16,6 +16,17 @@ export function el(tag, attrs, ...kids) {
   return node;
 }
 
+// 되돌릴 수 없는 단추: 첫 누름에는 글을 ask로 바꾸기만 하고, 4초 안에 한 번 더 눌러야 true다. 손가락이 튀어 두 번 눌린 것(TWICE_MS 안)은 둘째로 치지 않는다.
+export const TWICE_MS = 600;
+export function sure(button, ask) {
+  if (button.dataset.ask) return Date.now() - button.dataset.ask >= TWICE_MS;
+  const was = button.textContent;
+  button.dataset.ask = Date.now();
+  button.textContent = ask;
+  setTimeout(() => { delete button.dataset.ask; button.textContent = was; }, 4000);
+  return false;
+}
+
 export const num = (n) => Number(n).toLocaleString('ko-KR');
 
 // 바깥 링크. 새 창으로 열고 연 쪽을 넘기지 않는다.
