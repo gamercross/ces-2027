@@ -151,6 +151,11 @@ await run({ title: 'uxhome' }, async (t) => {
         await page.locator(wait).first().waitFor();
         await page.waitForTimeout(200);
         if (round === 1) await scan(`${tag} 탭 ${name}`);
+        if (name !== '링크드인') continue; // 명함은 이 탭의 단추로 간다
+        await page.locator('.in-card').click();
+        await page.locator('.nc-page').waitFor();
+        await page.waitForTimeout(200);
+        if (round === 1) await scan(`${tag} 명함`);
       }
     }
     const afterTabs = await count();

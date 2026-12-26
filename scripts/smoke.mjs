@@ -756,11 +756,6 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
     const views = [...app.matchAll(/^  (\w+): \(\) => import\('\.\/views\/(\w+)\.js'\),$/gm)].map((m) => m[1]);
     const tabOf = Object.fromEntries([...(app.match(/const TAB_OF = \{([^}]*)\}/)?.[1] || '').matchAll(/(\w+): '(\w+)'/g)].map((m) => [m[1], m[2]]));
     {
-      const inV = await readFile(join(dist, 'views/in.js'), 'utf8');
-      check(inV.includes("qrSvg(url, '내 링크드인 QR')") && inV.includes('linkedinUrl(input.value)') && /setLinkedin\(url\)/.test(inV) && !/fetch\(/.test(inV) && html.includes('<span>링크드인</span>'),
-        '링크드인 탭: 명함 탭 자리에 링크드인 QR 화면(#/in)이 온다. 주소를 한 번 적으면 폰에서 QR을 만들어 보이고(인터넷을 쓰지 않는다) 주소는 폰에만 남는다');
-    }
-    {
       const tripV = await readFile(join(dist, 'views/trip.js'), 'utf8');
       const prepV = await readFile(join(dist, 'views/prep.js'), 'utf8');
       const { parsePrepList, DEFAULT_PREP } = await import('../web/prep.js');
@@ -768,6 +763,9 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       check(only.ok && only.doc.일정.length === 1 && only.doc.묶음.length === DEFAULT_PREP.묶음.length && !parsePrepList('{"이름":"빈"}').ok
         && tripV.includes("text: filled ? '일정 파일 다시 넣기' : '일정 파일 넣기'") && tripV.includes('savePrepImport(res)') && prepV.includes('savePrepImport(res)') && !/fetch\(/.test(tripV),
         '일정 파일 넣기: 일정·준비 탭에서 바로 파일을 골라 넣는다. 일정만 든 파일도 받고(챙길 것은 기본 목록 그대로) 아무 갈래도 없는 파일은 받지 않는다. 적는 길은 가기 전 준비와 같다(prepsave.js)');
+      const bad = parsePrepList(JSON.stringify({ 일정: { id: 'a' }, 동선: [{ 날: '2027-01-06', 줄: [{ id: 'a1', 때: '10:00', 글: '연습', 부스: '1@LVCC_N' }] }] }));
+      check(tripV.includes('fileSaid = importSays(res)') && prepV.includes('importSays(res)') && !bad.ok && bad.error.includes('"일정"'),
+        '파일을 넣으면 두 화면이 같은 말로 무엇이 바뀌었는지 알리고(importSays), 동선과 같이 든 일정의 꼴이 틀리면 말없이 빼지 않고 틀렸다고 한다');
       const { joinPrepList } = await import('../web/prep.js');
       const now = { 이름: '내 것', 판: 'v1', 묶음: [{ id: 'g', 제목: '묶음', 줄: [{ id: 'i', 글: '줄' }] }], 일정: [{ id: 'z', 제목: '앞', 줄: [] }], 말하기: [{ id: 's', 제목: '말', 줄: [] }] };
       const joined = joinPrepList(now, only), full = parsePrepList(JSON.stringify({ 이름: '새것', 묶음: now.묶음 }));
@@ -775,10 +773,16 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       check(joined.묶음 === now.묶음 && joined.이름 === '내 것' && joined.판 === 'v1' && joined.말하기 === now.말하기 && joined.일정[0].id === 'a' && joinPrepList(null, only) === only.doc && joinPrepList(now, full) === full.doc && both.doc.일정.length === 1 && both.stops.length === 1,
         '「묶음」이 없는 파일은 폰의 챙길 것 · 이름 · 다른 갈래를 그대로 두고 든 것만 바꾼다. 일정과 동선이 같이 들었으면 둘 다 읽는다. 「묶음」이 든 파일은 전처럼 목록을 바꾼다');
     }
-    const want = { find: 'map', prep: 'map', map: 'map', floormap: 'map', record: 'record', interpret: 'record', trip: 'trip', card: 'card', got: 'card', in: 'card' };
+    const want = { find: 'map', prep: 'map', map: 'map', floormap: 'map', record: 'record', interpret: 'record', trip: 'trip', card: 'card', got: 'card' };
     const gone = ['views/topics.js', 'views/askall.js', 'views/apply.js', 'views/onsite.js', 'views/info.js', 'askall.js', 'onsite.js', 'separate.js', 'topics.js', 'data/separate.json', 'data/onsite.json', 'data/topics.json', 'data/faq.json'];
     const stillThere = [];
     for (const f of gone) if (await exists(f)) stillThere.push(f);
+    want.in = 'card'; // 링크드인 탭
+    {
+      const inV = await readFile(join(dist, 'views/in.js'), 'utf8');
+      check(inV.includes("qrSvg(url, '내 링크드인 QR')") && inV.includes('linkedinUrl(input.value)') && /show\(url, setLinkedin\(url\)\)/.test(inV) && inV.includes('whyNotSaved()') && inV.split('toCard(),').length === 3 && inV.includes("href: '#/card'") && !/fetch\(/.test(inV) && html.includes('<span>링크드인</span>'),
+        '링크드인 탭: 명함 탭 자리에 링크드인 QR 화면(#/in)이 온다. 주소를 한 번 적으면 폰에서 QR을 만들어 보이고(인터넷을 쓰지 않는다) 주소는 폰에만 남는다. 못 적으면 알리고, 두 화면 모두에 명함으로 가는 단추가 있다');
+    }
     check(Object.entries(want).every(([k, v]) => tabOf[k] === v) && views.length === Object.keys(want).length && /replaceTo\('#\/find'\)/.test(app) && /new Set\(\['find', 'map', 'floormap', 'trip', 'record', 'card', 'in'\]\)/.test(app) && html.includes('<a class="brand" href="#/find">') && /<a href="#\/find" data-tab="map">[\s\S]*?<a href="#\/record" data-tab="record">[\s\S]*?<a href="#\/in" data-tab="card">/.test(html)
       && !/views\/(home|plan|diary|settings|listen|talk|people|collect|rec|days|sessions|list|transit)\.js/.test(app) && stillThere.length === 0,
       `탭 틀(앱 줄이기): 아래 탭은 지도 · 일정·준비 · 내 기록 · 명함 넷(일정·준비는 12/20, R87). 앱을 열면 지도 탭의 "내가 고른 회사"이고 머리의 앱 이름도 그리로 간다. 화면은 ${views.length}개(고른 회사 · 가기 전 준비 · 홀 지도 · 일정과 챙길 것 · 내 기록 · 통역 · 명함 · 받은 명함)뿐이고 홈 · 갈 곳 · 옛 일기 화면 · 설정으로 가는 길이 없다. 옛 회사 · 주제 판 · 알아둘 것 · 따로 신청 · 현장 안내 · 물어보기의 코드와 자료는 지은 것에 없다 (남은 것 ${stillThere.join(' ') || '없음'})`);
@@ -1309,6 +1313,20 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   const moSrc = await readFile(join(dist, 'motion.js'), 'utf8');
   const mapSrc83 = await readFile(join(dist, 'views/map.js'), 'utf8');
   const m3Src83 = await readFile(join(dist, 'map3d.js'), 'utf8');
+  {
+    // 차례의 옮겨 가기 한 줄(web/hops.js): 건물 · 층 · 옆 홀을 가르고, 모르는 곳은 말하지 않는다.
+    const H = await import('../web/hops.js');
+    const ko = new Map(JSON.parse(await readFile(new URL('../data/places.json', import.meta.url), 'utf8')).places.map((q) => [q.k, q.ko]));
+    const say = (a, b) => H.hopLine(a, b, ko)?.text ?? null, kindOf = (a, b) => H.hopLine(a, b, ko)?.kind ?? null;
+    check(kindOf({ 부스: '50017@VEN_AD' }, { 부스: '60310@VEN_G' }) === 'floor' && say({ 부스: '50017@VEN_AD' }, { 부스: '60310@VEN_G' }) === '층 이동 · 2층에서 1층으로'
+      && kindOf({ 부스: '3067@LVCC_W' }, { 부스: '14338@LVCC_N' }) === 'building' && /^건물 이동 · 다음은 /.test(say({ 부스: '3067@LVCC_W' }, { 부스: '14338@LVCC_N' }))
+      && kindOf({ 장소: 'LVCC_S1' }, { 장소: 'LVCC_S2' }) === 'hall' && say({ 부스: '1@LVCC_W' }, { 부스: '2@LVCC_W' }) === null && say({ 곳: '어딘가' }, { 부스: '2@LVCC_W' }) === null && say({ 장소: 'NOPE' }, { 장소: 'LVCC_W' }) === null
+      && /hopsOf\(/.test(await readFile(join(dist, 'views/map.js'), 'utf8')) && /hopsOf\(d\.order, placeKo, who, /.test(await readFile(join(dist, 'views/trip.js'), 'utf8')),
+      '차례의 옮겨 가기 한 줄: 층이 바뀌면 「층 이동 · 2층에서 1층으로」, 건물이 바뀌면 「건물 이동」, 같은 건물의 옆 홀은 「옆으로 이동」. 같은 장소 · 모르는 장소에는 줄이 없다. 지도의 차례와 일정 화면이 같은 함수를 쓴다');
+    const line = [{ id: 'a', 장소: 'LVCC_W' }, { id: 'b', 장소: 'LVCC_N', 누구: ['A'] }, { id: 'c', 장소: 'LVCC_S1', 누구: ['B'] }, { id: 'd', 장소: 'LVCC_N', 누구: ['A'] }, { id: 'e', 장소: 'LVCC_W' }];
+    const at = (who, skip) => H.hopsOf(line, ko, who, skip).map((h, i) => (h ? line[i].id : '')).join('');
+    check(at('') === 'bce' && at('A') === 'be' && at('B') === 'ce' && at('A', { b: true }) === 'de' && at('A', { b: true, d: true }) === '', '차례의 옮겨 가기 한 줄: 그 사람이 거쳐 온 앞 곳과 견준다. 다른 사람 둘의 정류장 사이와 건너뛴 곳(R94)은 세지 않는다');
+  }
   check(/const calm = scene\.route && !scene\.quiet;/.test(m3Src83) && /if \(calm && item\.b && !item\.b\.covers\.some\(\(k\) => goPlaces\.has\(k\)\)\) continue;/.test(m3Src83) && /calm \? \[\] : rides/.test(m3Src83), '3D 지도: 그 날 차례만 볼 때는 둘레 건물과 타는 곳 표시를 그리지 않는다. 가는 장소가 든 건물과 CES 장소는 남는다');
   {
     // 차례의 옮겨 가기 한 줄(web/hops.js): 건물 · 층 · 옆 홀을 가르고, 모르는 곳은 말하지 않는다.
