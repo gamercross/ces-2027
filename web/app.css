@@ -1042,3 +1042,43 @@ body.scan-open { overflow: hidden; }
 .trip-pack h2:focus { outline: none; }
 a.prep-next-day { text-decoration: none; }
 .prep-paste { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-body); }
+
+/* 층 지도(#/floormap): 폰에 넣은 지도 묶음을 3D로. 지도가 화면을 가득 쓰고, 위에 찾기 칸과 층 단추, 아래에 받은 날 한 줄만 얹는다. */
+.fmap[data-state="empty"], .fmap[data-state="opening"] { padding-top: var(--s4); }
+.fmap[data-state="ready"], .fmap:has(.fmap-map) { position: fixed; inset: 0 0 calc(var(--tabs) + env(safe-area-inset-bottom)) 0; overflow: hidden; overflow: clip; background: var(--bg); word-break: keep-all; }
+.fmap-map { position: absolute; inset: 0; }
+.fmap-map, .fmap-map canvas, .fmap-map .maplibregl-canvas-container { touch-action: none; user-select: none; -webkit-user-select: none; }
+.fmap-map canvas { position: absolute; left: 0; top: 0; outline: none; }
+.fmap-map .maplibregl-control-container { display: none; }
+.maplibregl-canary { background-color: salmon; }
+.fmap-tags { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.fmap-tag, .fmap-pin { position: absolute; left: 0; top: 0; margin: -14px 0 0 -18px; min-height: 28px; padding: 0 var(--s2); border: 0; border-radius: var(--radius-tag); background: var(--btn); color: var(--on-btn); font-size: var(--fs-fine); font-weight: 700; line-height: 28px; white-space: nowrap; pointer-events: auto; cursor: pointer; }
+.fmap-tag.dim { opacity: 0.4; }
+.fmap-pin { background: var(--accent); color: var(--on-accent); pointer-events: none; }
+.fmap-top { position: absolute; left: 0; right: 0; top: 0; display: grid; gap: var(--s2); max-width: var(--column); margin-inline: auto; padding: calc(var(--bar-h, env(safe-area-inset-top)) + var(--s2)) max(var(--s2), env(safe-area-inset-right)) 0 max(var(--s2), env(safe-area-inset-left)); pointer-events: none; }
+.fmap-top > * { pointer-events: auto; }
+.fmap-q { width: 100%; min-height: var(--tap-min); padding: 0 var(--s3); border: 2px solid transparent; border-radius: var(--radius-ctl); background: var(--panel); color: var(--ink); font-size: var(--fs-body); }
+.fmap-q:focus { outline: none; border-color: var(--accent); }
+.fmap-hits { display: grid; max-height: 40vh; overflow-y: auto; border-radius: var(--radius-ctl); background: var(--panel); }
+.fmap-hits[hidden] { display: none; }
+.fmap-hit { display: grid; gap: 2px; min-height: var(--tap-min); padding: var(--s2) var(--s3); border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.fmap-bar { display: flex; gap: var(--s2); }
+.fmap-bar .segs { flex: 1 1 auto; padding: 0; }
+.fmap-bar .seg { background: var(--panel); }
+.fmap-bar .seg[aria-pressed="true"] { background: var(--btn); }
+.fmap-gap { flex: none; }
+.fmap-card { position: absolute; left: var(--s2); right: var(--s2); bottom: var(--s2); max-width: var(--column); margin-inline: auto; padding: var(--s3) var(--tap-min) var(--s3) var(--s4); }
+.fmap-card[hidden] { display: none; }
+.fmap-card > * + * { margin-top: 2px; }
+.fmap-desc { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; width: 100%; padding: 0; border: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: var(--fs-note); text-align: left; cursor: pointer; }
+.fmap-desc[aria-expanded="true"] { display: block; max-height: 30vh; overflow-y: auto; }
+.fmap-orig { display: none; }
+.fmap-desc[aria-expanded="true"] .fmap-orig { display: block; margin-top: var(--s2); }
+.fmap-close { position: absolute; right: 0; top: 0; display: grid; place-items: center; width: var(--tap-min); height: var(--tap-min); padding: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
+.fmap-close svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.fmap-more { position: absolute; left: var(--s2); bottom: var(--s2); max-width: calc(100% - 2 * var(--s2)); padding: 2px var(--s2); border-radius: var(--radius-tag); background: color-mix(in srgb, var(--panel) 90%, transparent); font-size: var(--fs-fine); color: var(--ink-2); }
+.fmap-more[open] { padding: var(--s2) var(--s3) var(--s3); background: var(--panel); }
+.fmap-more summary { min-height: 28px; line-height: 28px; cursor: pointer; }
+.fmap-more .actions { margin-top: var(--s2); }
+.fmap-card:not([hidden]) ~ .fmap-more { display: none; }
+.floormap-link { justify-self: start; }
