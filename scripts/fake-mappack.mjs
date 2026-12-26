@@ -18,7 +18,9 @@ export function fakePack({ pack = { v: 1, got: '2026-12-01', listed: '2026-11-30
     b1: fc([...booths(1, NAMES[1], 1001), feat({ id: '1090', booth: '1090', exhid: '', exhname: '', objecttype: 'booth', featureLevel: '1' }, box(-60, 20, 22, 22)), feat({ id: '1091', booth: '1091', exhid: '', exhname: '', listed: 'Old List Co', objecttype: 'booth', featureLevel: '1' }, box(-30, 20, 22, 22))]), b2: fc(booths(2, NAMES[2], 2001)), b4: fc(booths(4, NAMES[4], 4001)),
     slabs: fc([feat({ featureLevel: '2' }, box(-80, -40, 160, 80)), feat({ featureLevel: '4' }, box(-70, -35, 120, 70))]),
     stops: fc([feat({ sid: 's1', base: 0, top: 13 }, box(-60, -20, 22, 22))]),
-    ko: fc([{ type: 'Feature', properties: { name: '지어낸 역', description: '연습', color: '#555555' }, geometry: { type: 'Point', coordinates: [C[0] + 90 * M[0], C[1]] } }]),
+    // 장소 점 둘: 역 하나와 식사 자리 하나(층 지도는 식사 자리의 점을 그리지 않는다).
+    ko: fc([{ type: 'Feature', properties: { layer: '2 모노레일·루프', name: '지어낸 역', description: '연습', color: '#555555' }, geometry: { type: 'Point', coordinates: [C[0] + 90 * M[0], C[1]] } },
+      { type: 'Feature', properties: { layer: '4 식사', name: '지어낸 식당', description: '연습', color: '#2b8a3e' }, geometry: { type: 'Point', coordinates: [C[0] + 90 * M[0], C[1] + 30 * M[1]] } }]),
   };
   const ext = (id, source, lv, z) => ({ id, type: 'fill-extrusion', source, filter: ['!', ['in', ['get', 'id'], ['literal', [String(lv * 1000 + 1)]]]], paint: { 'fill-extrusion-color': '#8899aa', 'fill-extrusion-base': z, 'fill-extrusion-height': z + 4 } });
   const slab = (lv, z) => ({ id: `slab${lv}`, type: 'fill-extrusion', source: 'slabs', filter: ['==', ['get', 'featureLevel'], String(lv)], paint: { 'fill-extrusion-color': '#f4f1ec', 'fill-extrusion-base': z - 0.8, 'fill-extrusion-height': z, 'fill-extrusion-opacity': 0.55 } });
