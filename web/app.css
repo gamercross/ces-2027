@@ -1051,6 +1051,9 @@ a.prep-next-day { text-decoration: none; }
 .fmap-tag, .fmap-pin { position: absolute; left: 0; top: 0; margin: -14px 0 0 -18px; min-height: 28px; padding: 0 var(--s2); border: 0; border-radius: var(--radius-tag); background: var(--btn); color: var(--on-btn); font-size: var(--fs-fine); font-weight: 700; line-height: 28px; white-space: nowrap; pointer-events: auto; cursor: pointer; }
 .fmap-tag.dim { opacity: 0.4; }
 .fmap-pin { background: var(--accent); color: var(--on-accent); pointer-events: none; }
+.fmap-home { background: var(--accent); color: var(--on-accent); }
+.fmap-stay { position: absolute; right: max(var(--s2), env(safe-area-inset-right)); bottom: var(--s2); min-width: var(--tap-min); min-height: var(--tap-min); background: var(--panel); color: var(--ink); }
+.fmap-card:not([hidden]) ~ .fmap-stay { display: none; }
 .fmap-pin.dot { width: 14px; min-height: 0; height: 14px; margin: -7px 0 0 -7px; padding: 0; border: 2px solid var(--on-accent); border-radius: 50%; }
 .fmap-top { position: absolute; left: 0; right: 0; top: 0; display: grid; gap: var(--s2); max-width: var(--column); margin-inline: auto; padding: calc(var(--bar-h, env(safe-area-inset-top)) + var(--s2)) max(var(--s2), env(safe-area-inset-right)) 0 max(var(--s2), env(safe-area-inset-left)); pointer-events: none; }
 .fmap-top > * { pointer-events: auto; }

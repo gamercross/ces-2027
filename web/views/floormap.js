@@ -121,18 +121,61 @@ export function topHit(feats, levels) {
 // 묶음의 그림 규칙을 이 화면의 것으로 다듬는다: 동선 층(stops · route)은 빼고, 동선에 든 부스를 빼던 거름도 걷는다(모든 부스를 같은 꼴로). 장소 이름표는 누를 때만.
 // 식사 자리의 점은 그리지 않는다: 공식 배치도의 식당 아이콘이 이미 있다. 자리 자료는 묶음(geo.ko)에 그대로 있다.
 const NO_DOTS = ['4 식사'];
+// 장소 자료(geo.ko)의 갈래. 숙소와 오가는 길은 이름을 달아 그린다: 'home' 숙소 · 'bus' 셔틀(타는 곳과 길) · 'rail' 모노레일 · 루프 · 트램 · 'walk' 걷는 길 · 'ride' 택시 타는 곳.
+// 'off'는 그리지 않는다(식사 자리 · 공항 · 다른 호텔의 셔틀). 자료는 묶음에 그대로 있다. 묶음이 kind를 적었으면 그것을 쓰고, 없으면 이름과 묶음 이름으로 가른다.
+// 어느 호텔이 숙소인지는 묶음에만 있다(저장소에 적지 않는다).
+export function placeKind(p = {}) {
+  if (p.kind) return String(p.kind);
+  const n = String(p.name || ''), l = String(p.layer || '');
+  if (NO_DOTS.includes(l) || /공항/.test(n) || /공항/.test(l)) return 'off';
+  if (/^숙소/.test(n)) return 'home';
+  if (/^도보/.test(n)) return 'walk';
+  if (/모노레일|루프|트램/.test(n)) return 'rail';
+  if (/셔틀|익스프레스/.test(n)) return 'bus';
+  if (/택시|라이드셰어/.test(n)) return 'ride';
+  return '';
+}
+// 숙소와 거기서 타는 것. home은 숙소의 점, stops는 숙소에서 700m 안의 셔틀 타는 곳, box는 숙소와 셔틀 길 · 타는 곳을 모두 담는 네모([서, 남, 동, 북]).
+export function stayOf(features = []) {
+  const kind = (f) => placeKind(f.properties), pt = (f) => f.geometry?.type === 'Point';
+  const home = features.find((f) => pt(f) && kind(f) === 'home');
+  if (!home) return null;
+  const h = home.geometry.coordinates, far = (c) => Math.hypot((c[0] - h[0]) * 89900, (c[1] - h[1]) * 110574);
+  const bus = features.filter((f) => kind(f) === 'bus');
+  const all = [h, ...bus.flatMap((f) => (pt(f) ? [f.geometry.coordinates] : f.geometry?.type === 'LineString' ? f.geometry.coordinates : []))];
+  const xs = all.map((c) => c[0]), ys = all.map((c) => c[1]);
+  return { home, stops: bus.filter((f) => pt(f) && far(f.geometry.coordinates) < 700), box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+}
+const K = ['coalesce', ['get', 'k'], ''];
+const isPoint = ['==', ['geometry-type'], 'Point'];
+const kindIn = (...ks) => ['in', K, ['literal', ks]];
 const dataOf = (meta, s) => (typeof s?.data === 'string' && s.data[0] === '@' ? meta.geo?.[s.data.slice(1)] || { type: 'FeatureCollection', features: [] } : s?.data);
 export function styleOf(meta) {
   const layers = meta.layers.filter((l) => !/^(stops|route)/.test(l.id) && (l.type === 'background' || meta.sources[l.source])).map((l) => {
     const c = { ...l };
     if (/^x-b\d+$/.test(c.id)) { delete c.filter; c.paint = { ...c.paint, 'fill-extrusion-color': ['case', EMPTY, T.none, c.paint?.['fill-extrusion-color'] ?? T.plain] }; }
     if (c.id === 'ko-lbl') c.layout = { ...c.layout, visibility: 'none' };
-    if (c.id === 'ko-pts') c.filter = ['all', c.filter || true, ['!', ['in', ['coalesce', ['get', 'layer'], ''], ['literal', NO_DOTS]]]];
+    // 숙소는 점 대신 이름표(「숙소」)로 세운다. 셔틀은 강조색, 모노레일 · 루프는 회색 하나, 그 밖의 점 · 선은 묶음의 색 그대로.
+    if (c.id === 'ko-pts') { c.filter = ['all', c.filter || true, ['!', kindIn('off', 'home')]]; c.paint = { ...c.paint, 'circle-color': ['match', K, 'bus', T.accent, 'rail', T.transit, 'ride', T.shuttle, c.paint?.['circle-color'] ?? T.plain] }; }
+    if (c.id === 'ko-lines') { c.filter = ['all', c.filter || true, ['!', kindIn('off', 'walk')]]; c.paint = { ...c.paint, 'line-color': ['match', K, 'bus', T.accent, 'rail', T.transit, c.paint?.['line-color'] ?? T.plain] }; }
     return c;
   });
+  // 걷는 길은 점선으로, 타는 곳의 이름은 가까이 보면 뜬다(셔틀이 먼저, 역과 택시는 더 가까이에서). 장소 이름표(ko-lbl)는 그대로 숨긴다.
+  // 이름은 맨 위에 그린다(층 판에 가리지 않게). 자리가 겹치면 셔틀 타는 곳의 이름이 남는다.
+  const lbl = layers.find((l) => l.id === 'ko-lbl');
+  if (lbl) {
+    const at = layers.findIndex((l) => l.id === 'ko-pts'), src = lbl.source;
+    const name = (id, minzoom, ...ks) => ({ id, type: 'symbol', source: src, minzoom, filter: ['all', isPoint, kindIn(...ks)],
+      layout: { 'text-field': ['get', 'name'], 'text-font': lbl.layout?.['text-font'] || ['Open Sans Bold'], 'text-size': 12, 'text-offset': [0, 0.9], 'text-anchor': 'top', 'text-max-width': 9, 'text-optional': true },
+      paint: { 'text-color': T.ink, 'text-halo-color': T.panel, 'text-halo-width': 1.6 } });
+    layers.splice(at < 0 ? layers.length : at, 0, { id: 'fm-walk', type: 'line', source: src, filter: ['all', ['==', ['geometry-type'], 'LineString'], kindIn('walk')], layout: { 'line-cap': 'butt', 'line-join': 'round' }, paint: { 'line-color': T.transit, 'line-width': 3, 'line-dasharray': [1.2, 1.2] } });
+    layers.push(name('fm-rail-lbl', 15, 'rail', 'ride'), name('fm-bus-lbl', 13.2, 'bus'));
+  }
   const used = new Set(layers.map((l) => l.source));
   const sources = {};
   for (const [k, s] of Object.entries(meta.sources)) if (used.has(k)) sources[k] = s.type === 'geojson' ? { ...s, data: dataOf(meta, s) } : { ...s };
+  // 장소 자료에 갈래(k)를 적어 준다. 묶음의 자료는 고치지 않는다.
+  if (lbl && sources[lbl.source]?.data?.features) sources[lbl.source] = { ...sources[lbl.source], data: { ...sources[lbl.source].data, features: sources[lbl.source].data.features.map((f) => ({ ...f, properties: { ...f.properties, k: placeKind(f.properties) } })) } };
   const style = { version: 8, sources, layers };
   if (meta.index['sprite/sprite.json']) style.sprite = 'off://sprite/sprite';
   if (Object.keys(meta.index).some((k) => k.startsWith('g/'))) style.glyphs = 'off://g/{fontstack}/{range}.pbf';
@@ -215,13 +258,16 @@ async function viewer(root, { at = null, miss = () => {}, giveUp = () => {} } = 
   const segs = el('div', { class: 'segs fmap-floors', role: 'group', 'aria-label': '층 고르기' });
   const gapBtn = el('button', { class: 'seg fmap-gap', type: 'button', text: '벌리기', 'aria-pressed': 'true', 'aria-label': '층 벌려 보기' });
   const card = el('div', { class: 'fmap-card panel', hidden: true });
+  // 숙소가 든 묶음이면 「숙소」 단추가 생긴다: 숙소와 전시장을 오가는 길이 한 화면에 들어오게 간다.
+  const stay = stayOf(dataOf(meta, meta.sources.ko)?.features);
+  const stayBtn = stay ? el('button', { class: 'btn fmap-stay', type: 'button', text: '숙소', 'aria-label': '숙소와 오가는 길 보기' }) : null;
   const drop = el('button', { class: 'btn ghost', type: 'button', text: '지도 파일 빼기' });
   const more = el('details', { class: 'more fmap-more' },
     el('summary', { text: `공식 배치도 · 받은 날 ${dayOf(info.got)}` }),
-    el('p', { class: 'note', text: `${info.credit || 'CES 공식 플로어플랜'} · © OpenStreetMap 기여자. 층 사이는 보기 쉽게 벌린 것이고 실제 높이가 아니다. 세로 기둥은 오르내리는 곳이고, 옅은 기둥은 짐작한 자리다.${meta.pack?.ko ? ` 한국어 이름과 소개는 기계가 옮긴 것이라(${dayOf(String(meta.pack.ko))}) 원래 글과 다를 수 있다.` : ''}` }),
+    el('p', { class: 'note', text: `${info.credit || 'CES 공식 플로어플랜'} · © OpenStreetMap 기여자. 층 사이는 보기 쉽게 벌린 것이고 실제 높이가 아니다. 세로 기둥은 오르내리는 곳이고, 옅은 기둥은 짐작한 자리다.${stay ? ' 색이 있는 선은 CES 셔틀, 회색 선은 모노레일과 루프, 점선은 걷는 길이다. 셔틀 길과 걷는 길은 도로를 따라 그린 짐작이다.' : ''}${meta.pack?.ko ? ` 한국어 이름과 소개는 기계가 옮긴 것이라(${dayOf(String(meta.pack.ko))}) 원래 글과 다를 수 있다.` : ''}` }),
     // 지도는 이것 하나다(앱 지도와 고르지 않는다). 사람이 파일로 넣은 지도만 뺄 수 있다: 빼면 지도를 넣기 전으로 돌아간다.
     fromFile ? el('div', { class: 'actions' }, drop) : null);
-  root.replaceChildren(mapBox, tags, el('div', { class: 'fmap-top' }, q, hits, el('div', { class: 'fmap-bar' }, segs, gapBtn)), card, more);
+  root.replaceChildren(mapBox, tags, el('div', { class: 'fmap-top' }, q, hits, el('div', { class: 'fmap-bar' }, segs, gapBtn)), card, more, stayBtn);
   drop.addEventListener('click', async () => { await dropPack().catch(() => {}); save(KIND, ''); if (root.fmap) { root.fmap.map.remove(); root.fmap = null; } intake(root, { said: '지도 파일을 뺐다.' }); });
 
   // 지도 칸이 화면에 붙은 뒤에 만든다(크기를 알아야 한다).
@@ -304,6 +350,8 @@ async function viewer(root, { at = null, miss = () => {}, giveUp = () => {} } = 
       tags.append(b); pins.push({ el: b, c: at, lv, tag: true });
     };
     if (st.gap && !st.lv) for (const p of [...plates].sort((a, b) => b.w - a.w)) { tag(p.lv, p.at[3]); tag(floors[0].lv, p.at[3]); }
+    // 숙소의 이름표. 멀리서도 보이고, 누르면 숙소와 거기서 타는 셔틀이 카드에 뜬다.
+    if (stay) { const b = el('button', { class: 'fmap-tag fmap-home', type: 'button', text: '숙소', onclick: () => showStay() }); tags.append(b); pins.push({ el: b, c: stay.home.geometry.coordinates }); }
     // 찾은 곳. 칸이 여럿인 회사는 칸마다 하나씩(넷부터는 번호 없이 점으로), 고른 층이 있으면 그 층의 것만.
     if (st.find) {
       const all = st.find.many || [st.find], dot = all.length > 3;
@@ -371,6 +419,18 @@ async function viewer(root, { at = null, miss = () => {}, giveUp = () => {} } = 
         el('span', { text: desc }), orig ? el('span', { class: 'fmap-orig', lang: 'en', text: orig }) : null)] : []));
     card.hidden = false;
   };
+  const showPlace = (p) => showCard(String(p.name || ''), [String(p.description || '')]);
+  function showStay() { showCard(String(stay.home.properties.name || '숙소'), [String(stay.home.properties.description || ''), ...stay.stops.map((f) => [f.properties.name, f.properties.description].filter(Boolean).join(' · '))]); }
+  stayBtn?.addEventListener('click', () => {
+    // 네모의 네 귀를 지금 보는 방향으로 돌려, 화면의 가로와 세로에 다 들어오는 크기를 고른다. 기울여 보면 세로는 그만큼 눌려 보인다.
+    const [w, s, e, n] = stay.box, mid = [(w + e) / 2, (s + n) / 2], b = (map.getBearing() * Math.PI) / 180, tilt = Math.max(0.4, Math.cos((map.getPitch() * Math.PI) / 180));
+    const uv = [[w, s], [w, n], [e, s], [e, n]].map((c) => { const x = (c[0] - mid[0]) * 89900, y = (c[1] - mid[1]) * 110574; return [Math.abs(x * Math.cos(b) - y * Math.sin(b)), Math.abs(x * Math.sin(b) + y * Math.cos(b))]; });
+    const wide = 2 * Math.max(...uv.map((p) => p[0]), 1), tall = 2 * Math.max(...uv.map((p) => p[1]), 1) * tilt;
+    st.find = null;
+    if (st.lv) setLv(0); else buildTags();
+    fly({ center: mid, elev: 0, zoom: Math.max(11.5, Math.min(16, Math.log2(63200 * Math.min((mapBox.clientWidth * 0.8) / wide, (mapBox.clientHeight * 0.5) / tall)))) });
+    showStay();
+  });
   let ko = {};
   getCategories().then((d) => { ko = d?.ko || {}; }).catch(() => { /* 분야의 한글 이름이 없으면 받은 이름 그대로 */ });
   const showBooth = (p, where) => { const c = cardOf(meta, p, where, ko); showCard(c.title, c.lines, c.desc, c.orig); };
@@ -401,9 +461,14 @@ async function viewer(root, { at = null, miss = () => {}, giveUp = () => {} } = 
     const ids = tops.flatMap((lv) => [`x-b${lv}`, `slab${lv}`]).concat('ko-pts').filter((id) => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none');
     const feats = map.queryRenderedFeatures(e.point, { layers: ids });
     const f = feats[0]?.layer.id === 'ko-pts' ? feats[0] : topHit(feats, tops);
-    if (!f) return;
+    if (!f) {
+      // 부스가 아닌 자리: 오가는 길(셔틀 · 모노레일 · 걷는 길)을 눌렀으면 그 길의 이름과 설명(짐작인지도 거기 있다).
+      const road = map.queryRenderedFeatures([[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]], { layers: ['ko-lines', 'fm-walk'].filter((id) => map.getLayer(id)) })[0];
+      if (road) showPlace(road.properties);
+      return;
+    }
     const p = f.properties;
-    if (f.layer.id === 'ko-pts') { showCard(String(p.name || ''), [String(p.description || '')]); return; }
+    if (f.layer.id === 'ko-pts') { showPlace(p); return; }
     const code = String(p.booth || p.id || '');
     const row = (meta.search || []).find((r) => String(r[1]) === code && (!p.exhname || r[0] === p.exhname));
     showBooth(p, row ? hallOf(meta, row[2]) : levelKo(Number(p.featureLevel)));

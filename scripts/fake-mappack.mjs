@@ -13,7 +13,8 @@ export const NAMES = { 1: ['Practice Alpha', 'Practice Beta', 'Practice Gamma', 
 
 // ko를 켜면 한국어로 옮긴 것도 넣는다: 첫 회사의 이름 · 소개, 건물 이름, 옮긴 날(pack.ko). 다른 회사는 원래 이름뿐이다.
 // many를 켜면 한 회사(Practice Delta)가 칸 셋을 쓴다: 1층에 둘(1003 · 1004), 2층에 하나(2002).
-export function fakePack({ pack = { v: 1, got: '2026-12-01', listed: '2026-11-30', credit: '지어낸 배치도' }, ko = false, many = false } = {}) {
+// stay를 켜면 숙소와 오가는 길도 넣는다: 숙소 하나(남쪽 1.2km), 거기서 타는 셔틀과 그 길, 걷는 길, 그리고 그리지 않을 공항 셔틀과 다른 호텔의 셔틀.
+export function fakePack({ pack = { v: 1, got: '2026-12-01', listed: '2026-11-30', credit: '지어낸 배치도' }, ko = false, many = false, stay = false } = {}) {
   const booths = (lv, names, first) => names.map((n, i) => feat({ id: String(first + i), booth: String(first + i), exhid: `x${lv}${i}`, exhname: n, objecttype: 'booth', featureLevel: String(lv) }, box(-60 + i * 30, -20 + (lv - 1) * 4, 22, 22)));
   const geo = {
     // 1층에는 빈 칸 둘도 둔다: 배정 전인 칸(1090)과, 더 일찍 받은 목록에 이름이 있던 칸(1091).
@@ -36,7 +37,8 @@ export function fakePack({ pack = { v: 1, got: '2026-12-01', listed: '2026-11-30
     layers: [
       { id: 'background', type: 'background', paint: { 'background-color': '#f7f7f7' } },
       ext('x-b1', 'booths', 1, 0),
-      { id: 'ko-pts', type: 'circle', source: 'ko', paint: { 'circle-color': ['get', 'color'], 'circle-radius': 6 } },
+      { id: 'ko-lines', type: 'line', source: 'ko', filter: ['==', ['geometry-type'], 'LineString'], paint: { 'line-color': ['get', 'color'], 'line-width': 4 } },
+      { id: 'ko-pts', type: 'circle', source: 'ko', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-color': ['get', 'color'], 'circle-radius': 6 } },
       { id: 'ko-lbl', type: 'symbol', source: 'ko', layout: { 'text-field': ['get', 'name'], 'text-font': ['Open Sans Bold'], 'text-size': 12 } },
       { id: 'stops-lo', type: 'fill-extrusion', source: 'stops', paint: { 'fill-extrusion-color': '#7048e8', 'fill-extrusion-height': ['get', 'top'] } },
       slab(2, 16), ext('x-b2', 'b2', 2, 16), slab(4, 34), ext('x-b4', 'b4', 4, 34),
@@ -47,6 +49,15 @@ export function fakePack({ pack = { v: 1, got: '2026-12-01', listed: '2026-11-30
     rises: [['esc', C[0] - 70 * M[0], C[1] - 30 * M[1], 1, 2, 0], ['lift', C[0] + 40 * M[0], C[1] + 20 * M[1], 2, 4, 1], ['esc', C[0], C[1], 2, 3, 0]],
   };
   if (pack) meta.pack = { ...pack, start: { center: C, zoom: 15.7 } };
+  if (stay) {
+    const at = (x, y) => [C[0] + x * M[0], C[1] + y * M[1]];
+    const pt = (layer, name, description, x, y) => ({ type: 'Feature', properties: { layer, name, description, color: '#f08c00' }, geometry: { type: 'Point', coordinates: at(x, y) } });
+    const line = (layer, name, description, ...xy) => ({ type: 'Feature', properties: { layer, name, description, color: '#f08c00' }, geometry: { type: 'LineString', coordinates: xy.map((c) => at(...c)) } });
+    geo.ko.features.push(pt('1 숙소·일정·장소', '숙소: 지어낸 호텔', 'Made Up Hotel', 0, -1200), pt('1 숙소·일정·장소', '셔틀 9번 탑승', '지어낸 버스 구역 · 20분마다', 60, -1130),
+      line('3 셔틀·도보 경로', '셔틀 9번 → 연습 홀', '셔틀 예상 경로', [60, -1130], [150, -1000], [150, -60]), pt('3 셔틀·도보 경로', '연습 홀 셔틀 승하차장', '셔틀 9번', 150, -60),
+      line('3 셔틀·도보 경로', '도보 약 2분', '도보 경로', [0, -1200], [60, -1130]),
+      pt('8 기타 호텔 셔틀·공항', '공항 셔틀 탑승', '지어낸 공항행', 150, -90), line('8 기타 호텔 셔틀·공항', '셔틀 1번 다른 호텔 → 연습 홀', '다른 호텔', [400, -900], [150, -60]));
+  }
   if (many) {
     const own = { 1003: 1, 2002: 1 };
     for (const k of ['b1', 'b2']) for (const f of geo[k].features) if (own[f.properties.id]) Object.assign(f.properties, { exhid: 'x13', exhname: NAMES[1][3] });
