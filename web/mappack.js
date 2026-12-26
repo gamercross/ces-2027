@@ -190,6 +190,9 @@ export async function noteShipped() {
   return true;
 }
 
+// 지도 묶음이 폰에 없는데 지금은 받을 수도 없다: 지도를 앱 지도로 되돌린다. 물어본 날도 지워, 다음에 앱을 열 때 인터넷이 되면 다시 묻고 받는다.
+export function backToApp() { save(KIND, ''); save(ASKED, ''); }
+
 // 넣어 둔 묶음을 연다. { meta, piece(이름) → ArrayBuffer | null, info } 또는 null(안 넣었거나 읽지 못했다).
 export async function openPack() {
   if (!cacheOk()) return null;

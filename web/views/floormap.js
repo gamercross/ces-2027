@@ -6,23 +6,26 @@
 
 import { getCategories, getExhibitors } from '../data.js';
 import { cross, el } from '../dom.js';
-import { save } from '../store.js';
+import { load, save } from '../store.js';
 import { T } from '../tokens.js';
-import { KIND, dropPack, noteShipId, openPack, packState, putPack, sameShip, shipped, takeShipped } from '../mappack.js';
+import { KIND, backToApp, dropPack, noteShipId, openPack, packState, putPack, sameShip, shipped, takeShipped } from '../mappack.js';
 
 const LIB = 'vendor/maplibre/maplibre-gl-csp.js';
 const WORKER = 'vendor/maplibre/maplibre-gl-csp-worker.js';
 export { KIND };
 const GAP = 120; // 벌렸을 때 층 사이(미터). 실제 높이가 아니다.
 const BEAR = -15, PITCH = 58;
+const SLOW = 12000, WRONG = 3000; // 지도가 이만큼(밀리초) 안 열리면 앱 지도로 갈 길을 얹는다. 엔진이 오류를 알렸으면 더 일찍
 const TWIST = (3 * Math.PI) / 180; // 두 손가락을 이만큼(3도) 돌리면 지도가 따라 돈다. 손 떨림만 거른다
 const dayOf = (got) => (got ? `${Number(got.slice(5, 7))}/${Number(got.slice(8, 10))}` : '모름');
 
-let libP = null;
+let libP = null, libAt = 0; // libAt: 엔진 파일을 기다리기 시작한 때(기다리는 중이 아니면 0)
 let pieceNow = () => null;
 function lib() {
   libP ||= new Promise((ok, no) => {
+    libAt = Date.now();
     const done = () => {
+      libAt = 0;
       const gl = window.maplibregl;
       gl.setWorkerUrl(new URL(WORKER, document.baseURI).href);
       gl.addProtocol('off', async (req) => {
@@ -38,7 +41,7 @@ function lib() {
     if (window.maplibregl) { done(); return; }
     const s = el('script', { src: LIB });
     s.addEventListener('load', done);
-    s.addEventListener('error', () => { libP = null; s.remove(); no(new Error('lib')); });
+    s.addEventListener('error', () => { libP = null; libAt = 0; s.remove(); no(new Error('lib')); });
     document.head.append(s);
   });
   return libP;
@@ -190,16 +193,36 @@ export function floorsOf(meta) {
 // 층의 바닥 높이: g가 0이면 실제 높이, 1이면 벌린 높이.
 export const liftOf = (f, g) => f.real + (f.i * GAP - f.real) * g;
 
+// 막힌 때에만 보이는, 앱 지도로 가는 길. 끝이 app인 주소는 다시 층 지도로 돌려지지 않는다. 폰에 묶음이 없으면 지도도 앱 지도로 되돌려 둔다.
+const wayOut = (href) => el('a', { class: 'btn ghost fmap-out', href, text: '앱 지도 보기', onclick: () => { packState().then((kept) => { if (!kept) backToApp(); }); } });
+
+// 실린 묶음을 받는다. 받는 중에 앱 지도에 다녀와도 처음부터 다시 받지 않고, 받던 것을 이어 본다. 드나드는 사이에 이미 다 받아 넣었으면 그것을 쓴다.
+let taking = null;
+async function takeOnce(ship, said) {
+  if (!taking && sameShip(await packState(), ship) !== 'differ') return { ok: true };
+  if (!taking) {
+    const mine = taking = { on: new Set() };
+    mine.done = takeShipped(ship, (got) => { for (const f of mine.on) f(got); }).finally(() => { taking = null; });
+  }
+  taking.on.add(said);
+  return taking.done;
+}
+
 // 넣는 곳. ship(이 배포에 실린 묶음)이 있으면 「지도 받기」가 먼저 온다. 받기를 시작하는 함수를 돌려준다(없으면 null).
-// back: 넣어 둔 지도를 새것으로 바꾸는 중이다. 받지 못하면 그 지도를 다시 연다.
-function intake(root, { said = '', ship = null, open = () => viewer(root), back = false } = {}) {
+// out: 앱 지도로 가는 주소. 지도 탭이 층 지도인데 보일 지도가 없는 때(받는 동안 · 못 받은 때)에만 준다.
+function intake(root, { said = '', ship = null, open = () => viewer(root), out = '' } = {}) {
   const status = el('p', { class: 'note', role: 'status', text: said });
   const file = el('input', { type: 'file', accept: '.html,.htm,.gz,text/html,application/gzip', class: 'file-hidden', tabindex: '-1', 'aria-label': '지도 파일 고르기' });
   const pick = el('button', { class: ship ? 'btn ghost' : 'btn', type: 'button', text: '지도 파일 고르기', onclick: () => file.click() });
   const mb = (n) => Math.max(1, Math.round(n / 1e6));
   const get = ship ? el('button', { class: 'btn fmap-get', type: 'button', text: `지도 받기 (${mb(ship.bytes)}MB)` }) : null;
   const busy = (on) => { pick.disabled = on; if (get) get.disabled = on; root.dataset.state = on ? 'busy' : 'empty'; };
-  const done = (res) => { if (!res.ok && !back) { busy(false); status.textContent = res.error; return; } open(); };
+  const done = (res) => {
+    // 받는 사이에 이 화면을 떠났다: 보던 화면은 그대로 두고, 다음에 지도를 열 때부터 층 지도다.
+    if (!root.isConnected) { if (res.ok && load(KIND, '') !== 'cant') save(KIND, 'pack'); return; }
+    if (!res.ok) { busy(false); status.textContent = res.error; return; }
+    open();
+  };
   file.addEventListener('change', async () => {
     const f = file.files?.[0];
     file.value = '';
@@ -212,25 +235,72 @@ function intake(root, { said = '', ship = null, open = () => viewer(root), back 
     if (root.dataset.state === 'busy') return;
     busy(true);
     status.textContent = '지도를 받는 중이에요';
-    done(await takeShipped(ship, (got) => { status.textContent = `지도를 받는 중이에요 · ${mb(got)} / ${mb(ship.bytes)}MB`; }));
+    done(await takeOnce(ship, (got) => { status.textContent = `지도를 받는 중이에요 · ${mb(got)} / ${mb(ship.bytes)}MB`; }));
   } : null;
   if (get) get.addEventListener('click', take);
   root.dataset.state = 'empty';
   root.replaceChildren(el('div', { class: 'fmap-empty stack' },
     el('h1', { text: '층 지도' }),
     el('p', { class: 'note', text: ship ? '지도를 한 번 받으면 층마다의 부스를 인터넷 없이 봐요. 받은 것은 이 폰에만 남아요.' : '지도 파일을 한 번 넣으면 층마다의 부스를 인터넷 없이 봐요. 파일은 이 폰에만 남아요.' }),
-    el('div', { class: 'actions' }, get, pick),
+    el('div', { class: 'actions' }, get, pick, out ? wayOut(out) : null),
     file, status));
   return take;
 }
 
-async function viewer(root, { at = null, miss = () => {}, giveUp = () => {} } = {}) {
+// 화면에 붙을 때까지 기다린다(200장면까지). size를 주면 그 칸에 너비가 생길 때까지.
+async function attached(root, size = null) {
+  for (let i = 0; i < 200 && !(root.isConnected && (!size || size.clientWidth)); i++) await new Promise((r) => requestAnimationFrame(r));
+}
+
+// 지도를 연다. 겉은 맞는데 속이 깨진 묶음이면 말없이 멈추지 않고, 한 줄로 알리고 앱 지도로 갈 길을 둔다.
+const BROKEN = '지도 파일의 속이 깨져 그리지 못했어요. 앱 지도로 보거나 지도 파일을 다시 넣어요.';
+const viewer = (root, opts = {}) => {
+  const wait = waiting(root, opts.out || '#/map/app');
+  return draw(root, opts, wait).then((on) => { if (!on) wait.stop(); }, (e) => { wait.stop(); return broken(root, opts, e); });
+};
+// 여는 동안을 지켜본다. 엔진 파일을 기다릴 때부터 센다. 오래 안 열리면 한 줄과 앱 지도로 갈 길을 얹고, 늦게라도 열리면 걷는다. 느린 폰일 수도 있으니 여는 일은 멈추지 않는다.
+// 엔진 파일을 기다리다 나갔다 오면 처음부터 다시 세지 않는다. 화면을 떠나면 그친다(onGone).
+function waiting(root, out) {
+  const from = Date.now();
+  let due = (libAt || from) + SLOW, text = '지도가 아직 열리지 않아요. 기다리거나 앱 지도로 봐요.', told = false, seen = false, stuck = null;
+  const gone = () => { seen ||= root.isConnected; return seen && !root.isConnected; };
+  const w = {
+    onGone: () => {}, gone,
+    stuck: () => !!stuck,
+    stop: () => clearInterval(tick),
+    // 엔진이 오류를 알렸다. 묶음 탓인지 느린 탓인지는 모르니 조금만 더 기다린다.
+    trouble: () => { if (told || root.dataset.state === 'ready') return; told = true; due = Math.min(due, Date.now() + WRONG); text = '지도를 여는 데 문제가 있어요. 기다려도 안 열리면 앱 지도로 봐요.'; },
+    opened: () => { due = Infinity; if (stuck) { stuck.remove(); stuck = null; save(KIND, 'pack'); } },
+  };
+  const tick = setInterval(() => {
+    if (gone() || (!seen && Date.now() - from > SLOW)) { w.stop(); w.onGone(); return; }
+    if (!seen || stuck || Date.now() < due) return;
+    save(KIND, '');
+    stuck = el('div', { class: 'fmap-stuck panel stack' }, el('p', { class: 'note', role: 'status', text }), wayOut(out));
+    root.append(stuck);
+  }, 700);
+  return w;
+}
+async function broken(root, opts, e) {
+  console.error(e);
+  root.fmap?.close();
+  await attached(root);
+  if (!root.isConnected) return; // 여는 사이에 이 화면을 떠났다: 묶음 탓이 아닐 수 있다
+  save(KIND, ''); // 지도 탭의 지도는 앱 지도로. 새 묶음을 넣어 열리면 다시 층 지도가 된다
+  intake(root, { said: BROKEN, open: () => viewer(root, opts), out: opts.out || '#/map/app' });
+}
+
+// 지도를 띄웠으면 true. 넣는 곳이나 다른 화면으로 넘겼으면 아무것도 주지 않는다.
+async function draw(root, opts, wait) {
+  const { at = null, miss = () => {}, giveUp = () => {}, out = '#/map/app' } = opts;
+  const again = () => viewer(root, opts);
   root.dataset.state = 'opening';
   root.replaceChildren(el('p', { class: 'note fmap-wait', role: 'status', text: '지도를 여는 중이에요' }));
   let gl, pack;
   try { [gl, pack] = await Promise.all([lib(), openPack()]); } catch { gl = null; }
-  if (!gl) { intake(root, { said: '지도 그리는 조각을 받지 못했어요. 인터넷이 될 때 한 번 다시 열어요.' }); return; }
-  if (!pack) { intake(root, { said: (await packState()) ? '넣어 둔 지도 파일을 읽지 못했어요. 다시 넣어요.' : '' }); return; }
+  if (wait.gone()) return; // 기다리는 사이에 이 화면을 떠났다
+  if (!gl) { intake(root, { said: '지도 그리는 조각을 받지 못했어요. 인터넷이 될 때 한 번 다시 열어요.', open: again, out }); return; }
+  if (!pack) { const had = await packState(); save(KIND, ''); intake(root, { said: had ? '넣어 둔 지도 파일을 읽지 못했어요. 다시 넣어요.' : '넣어 둔 지도가 폰에 남아 있지 않아요. 다시 넣어요.', open: again, out }); return; }
   const { meta, piece, info } = pack;
   // 회사를 골라 지도로 온 길(#/floormap/at/…): 이 지도에 그 회사의 칸이 없으면(호텔 방 등) 그리지 않고 넘긴다.
   let atRow = at ? rowOf(meta, at) : null;
@@ -246,7 +316,7 @@ async function viewer(root, { at = null, miss = () => {}, giveUp = () => {} } = 
   }
   if (at && !atRow) { miss(); return; }
   const fromFile = !!(await packState())?.name; // 사람이 파일로 넣은 지도인가(이 배포에서 받은 지도는 이름이 없다)
-  save(KIND, 'pack');
+  if (!wait.stuck()) save(KIND, 'pack'); // 나갈 길을 얹은 뒤면 다 열렸을 때 적는다
   pieceNow = piece;
   const floors = floorsOf(meta);
   const st = { lv: 0, gap: 1, g: 1, find: null };
@@ -264,15 +334,15 @@ async function viewer(root, { at = null, miss = () => {}, giveUp = () => {} } = 
   const stayBtn = stay ? el('button', { class: 'btn fmap-stay', type: 'button', text: '숙소', 'aria-label': '숙소와 오가는 길 보기' }) : null;
   const drop = el('button', { class: 'btn ghost', type: 'button', text: '지도 파일 빼기' });
   const more = el('details', { class: 'more fmap-more' },
-    el('summary', { text: `공식 배치도 · 받은 날 ${dayOf(info.got)}` }),
+    el('summary', {}, `공식 배치도 · 받은 날 ${dayOf(info.got)}`, el('span', { class: 'fmap-new' })),
     el('p', { class: 'note', text: `${info.credit || 'CES 공식 플로어플랜'} · © OpenStreetMap 기여자. 층 사이는 보기 쉽게 벌린 것이고 실제 높이가 아니에요. 세로 기둥은 오르내리는 곳이고, 옅은 기둥은 짐작한 자리예요.${stay ? ' 색이 있는 선은 CES 셔틀, 회색 선은 모노레일과 루프, 점선은 걷는 길이에요. 셔틀 길과 걷는 길은 도로를 따라 그린 짐작이에요.' : ''}${meta.pack?.ko ? ` 한국어 이름과 소개는 기계가 옮긴 것이라(${dayOf(String(meta.pack.ko))}) 원래 글과 다를 수 있어요.` : ''}` }),
     // 지도는 이것 하나다(앱 지도와 고르지 않는다). 사람이 파일로 넣은 지도만 뺄 수 있다: 빼면 지도를 넣기 전으로 돌아간다.
     fromFile ? el('div', { class: 'actions' }, drop) : null);
-  root.replaceChildren(mapBox, tags, el('div', { class: 'fmap-top' }, q, hits, el('div', { class: 'fmap-bar' }, segs, gapBtn)), card, more, stayBtn);
-  drop.addEventListener('click', async () => { await dropPack().catch(() => {}); save(KIND, ''); if (root.fmap) { root.fmap.map.remove(); root.fmap = null; } intake(root, { said: '지도 파일을 뺐어요.' }); });
+  root.replaceChildren(mapBox, tags, el('div', { class: 'fmap-top' }, q, hits, el('div', { class: 'fmap-bar' }, segs, gapBtn)), card, more, ...(stayBtn ? [stayBtn] : []), ...root.querySelectorAll('.fmap-stuck'));
+  drop.addEventListener('click', async () => { await dropPack().catch(() => {}); save(KIND, ''); root.fmap?.close(); intake(root, { said: '지도 파일을 뺐어요.' }); });
 
   // 지도 칸이 화면에 붙은 뒤에 만든다(크기를 알아야 한다).
-  for (let i = 0; i < 200 && !(root.isConnected && mapBox.clientWidth); i++) await new Promise((r) => requestAnimationFrame(r));
+  await attached(root, mapBox);
   if (!root.isConnected) return;
   const cam = (() => { try { return JSON.parse(sessionStorage.getItem('ces2027.fmapCam') || 'null'); } catch { return null; } })();
   const start = cam || meta.pack?.start || { center: [-115.1518, 36.1325], zoom: 15.6 };
@@ -280,7 +350,10 @@ async function viewer(root, { at = null, miss = () => {}, giveUp = () => {} } = 
   try {
     map = new gl.Map({ container: mapBox, style: styleOf(meta), center: start.center, zoom: start.zoom, bearing: start.bearing ?? BEAR, pitch: start.pitch ?? PITCH, maxPitch: 72, maxZoom: 21, minZoom: 11, attributionControl: false,
       localIdeographFontFamily: "'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif" });
-  } catch { save(KIND, 'cant'); if (at) miss(); else giveUp(); return; } // 이 폰은 층 지도를 그리지 못한다: 적어 두고 앱 지도로 보낸다
+  } catch (e) {
+    if (!/webgl/i.test(String(e?.message))) throw e; // 폰이 아니라 묶음 탓이다(시작 자리가 숫자가 아니다 …)
+    save(KIND, 'cant'); if (at) miss(); else giveUp(); return; // 이 폰은 층 지도를 그리지 못한다: 적어 두고 앱 지도로 보낸다
+  }
   map.setCenterClampedToGround(false); // 위층의 부스로 갈 때 그 높이를 가운데에 둔다
   // 두 손가락으로 벌리면서 돌리면 키우기와 돌리기가 함께 된다. 지도 엔진은 손가락이 원둘레로 25px(160px 벌렸을 때 18도쯤) 돌 때까지
   // 돌리기를 버려서, 키우는 동안에는 방향이 거의 안 바뀌었다. 그 문턱만 낮춘다. 엔진의 안쪽 이름이 바뀌면 엔진의 문턱 그대로 돈다.
@@ -288,13 +361,16 @@ async function viewer(root, { at = null, miss = () => {}, giveUp = () => {} } = 
   if (twist && typeof twist._isBelowThreshold === 'function') {
     twist._isBelowThreshold = function (v) { const s = this._startVector; return !!s && Math.abs(Math.atan2(v.x * s.y - v.y * s.x, v.x * s.x + v.y * s.y)) < TWIST; };
   }
-  root.fmap = { map };
-  const leave = setInterval(() => {
-    if (root.isConnected) return;
-    clearInterval(leave);
+  // 그리던 지도를 내린다. 보던 자리는 적어 두어 다시 열 때 이어 본다.
+  const close = () => {
+    wait.stop();
+    if (root.fmap?.map === map) root.fmap = null;
     try { const c = map.getCenter(); sessionStorage.setItem('ces2027.fmapCam', JSON.stringify({ center: [c.lng, c.lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() })); } catch { /* 못 남겨도 된다 */ }
     map.remove();
-  }, 700);
+  };
+  root.fmap = { map, close };
+  wait.onGone = close;
+  map.on('error', (e) => { console.error(e.error || e); wait.trouble(); });
 
   // 묶음의 작은 그림(화장실 · 에스컬레이터 표시 …)
   const imgs = {};
@@ -417,7 +493,7 @@ async function viewer(root, { at = null, miss = () => {}, giveUp = () => {} } = 
       el('h2', { text: title }), ...lines.filter(Boolean).map((t) => (typeof t === 'string' ? el('p', { class: 'note', text: t }) : el('button', { class: 'fmap-at', type: 'button', text: t.text, 'aria-pressed': String(!!t.on), onclick: t.go }))),
       // 소개는 석 줄로 접어 두고 누르면 편다. 한국어로 옮긴 소개는 폈을 때 원래 글을 아래에 같이 보인다.
       ...(desc ? [el('button', { class: 'fmap-desc', type: 'button', 'aria-expanded': 'false', onclick: (e) => { const b = e.currentTarget; b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true')); } },
-        el('span', { text: desc }), orig ? el('span', { class: 'fmap-orig', lang: 'en', text: orig }) : null)] : []));
+        el('span', { class: 'fmap-text', text: desc }), orig ? el('span', { class: 'fmap-orig', lang: 'en', text: orig }) : null)] : []));
     card.hidden = false;
   };
   const showPlace = (p) => showCard(String(p.name || ''), [String(p.description || '')]);
@@ -500,39 +576,51 @@ async function viewer(root, { at = null, miss = () => {}, giveUp = () => {} } = 
     map.on('render', place);
     paint(); buildTags();
     root.dataset.state = 'ready';
+    wait.opened();
     if (atRow) goRow(atRow, guest);
   };
-  if (map.isStyleLoaded()) ready(); else map.once('load', ready);
+  if (map.isStyleLoaded()) ready(); else map.once('load', () => { try { ready(); } catch (e) { broken(root, opts, e); } });
+  return true;
 }
 
 export async function render({ rest = [], replace = (h) => location.replace(h) } = {}) {
   const root = el('section', { class: 'fmap', 'aria-label': '층 지도' });
   // 회사를 골라 온 길: #/floormap/at/<회사 id>/<장소|부스 번호>. 이 지도에 없는 곳은 앱 지도가 받는다(끝의 app은 다시 이리로 돌리지 말라는 표시).
   const at = rest[0] === 'at' && rest[1] ? { id: rest[1], code: decodeURIComponent(rest[2] || '').split('|').pop().split('@')[0] } : null;
-  const miss = () => replace(`#/map/at/${rest[1]}/${rest[2] || '-'}/app`);
-  const open = () => viewer(root, { at, miss, giveUp: () => replace('#/map') });
+  const out = at ? `#/map/at/${rest[1]}/${rest[2] || '-'}/app` : '#/map/app'; // 앱 지도의 같은 곳
+  const miss = () => replace(out);
+  const open = () => viewer(root, { at, miss, out, giveUp: () => replace('#/map') });
   const kept = await packState();
   if (kept) {
     const first = open();
     // 이 배포에서 받은 지도인데 배포의 지도가 바뀌었으면(실린 파일의 지문이 받을 때와 다르다. 지문이 없는 배포는 크기) 새것으로 바꾼다. 파일로 넣은 지도(이름이 있다)는 건드리지 않는다.
-    // 메모리를 아끼려고 그리던 지도를 먼저 내리고 받는다. 받지 못하거나 이름표의 것과 다른 파일이 오면 넣어 둔 지도를 다시 연다.
+    // 받는 동안에는 갖고 있던 지도를 그대로 본다. 다 받아 지문이 맞을 때만 바꾸고(보던 자리는 이어진다), 받지 못하거나 다른 파일이 오면 그대로 둔다.
     if (!kept.name) shipped().then(async (ship) => {
       const same = ship ? sameShip(kept, ship) : 'same';
       if (same === 'adopt') await noteShipId(ship.id);
       if (same !== 'differ') return;
       await first;
       if (!root.isConnected || root.dataset.state === 'busy') return;
-      if (root.fmap) { root.fmap.map.remove(); root.fmap = null; }
-      intake(root, { ship, open, back: true })();
+      const mb = (n) => Math.max(1, Math.round(n / 1e6));
+      const say = (text) => { const line = root.querySelector('.fmap-new'); if (line) line.textContent = text; };
+      say(' · 새 지도 받는 중');
+      const res = await takeOnce(ship, (got) => say(` · 새 지도 받는 중 ${mb(got)} / ${mb(ship.bytes)}MB`));
+      say('');
+      if (!res.ok || !root.isConnected || root.dataset.state === 'busy') return;
+      root.fmap?.close(); // 두 지도를 한꺼번에 띄우지 않는다
+      open();
     });
     return root;
   }
-  intake(root, { open });
+  // 지도 탭의 지도가 층 지도로 적혀 있는데 묶음이 없다(아직 못 받았거나 폰이 지웠다). 받을 곳이 있는지 묻는 동안에도 앱 지도로 갈 수 있다.
+  const lost = load(KIND, '') === 'pack';
+  intake(root, { open, out: lost ? out : '' });
   // 이 배포에 지도가 실려 있으면 파일을 고르지 않고 받는다: 그 배포에서는 지도가 층 지도 하나다. 회사를 골라 왔으면 받은 뒤 그 부스를 연다.
-  // 실려 있지 않고 폰에도 없는데 회사를 골라 왔으면 앱 지도로 넘긴다.
+  // 폰에도 없고 받을 수도 없으면(인터넷이 없다 · 실려 있지 않다) 앱 지도로 넘긴다. 앱 지도를 쓰는 폰이 「층 지도」를 눌러 온 때에는 파일을 넣는 곳을 그대로 보인다.
   shipped().then((ship) => {
-    if (root.dataset.state !== 'empty') return;
-    if (ship) intake(root, { ship, open })();
+    if (root.dataset.state !== 'empty' || !location.hash.startsWith('#/floormap')) return;
+    if (ship) intake(root, { ship, open, out })();
+    else if (lost) { backToApp(); replace(at ? out : '#/map'); }
     else if (at) miss();
   });
   return root;
