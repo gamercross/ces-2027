@@ -1,4 +1,4 @@
-// 전시 날의 「다음 갈 곳」 한 곳(R97): 고른 회사 화면(views/find.js)의 맨 위 칸이 보일 것을 고른다. 여기는 셈만 있다(화면과 따로 두어 Node에서도 시험한다).
+// 전시 날의 「다음 갈 곳」 한 곳(R104): 고른 회사 화면(views/find.js)의 맨 위 칸이 보일 것을 고른다. 여기는 셈만 있다(화면과 따로 두어 Node에서도 시험한다).
 // 새 셈을 짓지 않는다: 날은 라스베이거스 날짜(alerts.js의 vegasNow), 차례의 다음 곳은 지도의 「차례」와 같은 것(stops.js의 goalOf), 차례가 없거나 다 돌았으면 그 날로 고른 회사(route.js의 nextStop).
 
 import { vegasNow } from './alerts.js';

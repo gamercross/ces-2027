@@ -418,6 +418,8 @@ export async function render({ rest = [] } = {}) {
     countLine = null;
     body.replaceChildren(...PAINT[tab]().filter(Boolean));
     body.dataset.tab = tab;
+    // 「챙길 것」에서 적다 만 글을 둔 채 다른 갈래로 왔다: 돌아가면 그대로 있으니 그동안에도 새 판 띠를 숨긴다(app.js)
+    body.toggleAttribute('data-unsaved', tab !== 'list' && !!(addInput.value.trim() || pasteInput.value.trim()));
   }
 
   // 칩 줄과 지금 갈래를 다시 그린다.

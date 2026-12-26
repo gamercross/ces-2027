@@ -1,19 +1,20 @@
 // 지도 탭의 첫 화면: 내가 고른 회사(★). 현장에서 "다음 회사가 몇 홀 몇 번이지?"를 한눈에 읽게 한다.
 // 홀마다 묶고, 묶음 머리에 그 홀까지 가는 구글맵 길 찾기(바깥 길은 구글맵, 홀 안은 우리 지도).
 // 줄을 누르면 그 홀 지도에서 부스 자리가 열린다(#/map/at/<id>/<부스>). 고른 것은 폰에만 남는다(store.js의 관심 목록).
-// 전시 날에는 맨 위에 「다음 갈 곳」 한 칸이 선다(R97, 셈은 nextup.js). 그 아래는 다른 날과 같다.
+// 전시 날에는 맨 위에 「다음 갈 곳」 한 칸이 선다(R104, 셈은 nextup.js). 그 아래는 다른 날과 같다.
 // 고른 것이 없으면 찾기 칸 + 전체 목록이 먼저 보인다. ?pick=<id>,<id>로 열면 그 회사들이 ★로 들어간다(app.js가 받아 두고 여기서 넣는다).
 
 import { chevron, el, out } from '../dom.js';
 import { getExhibitors, getFinder, getInfo, getMeta, getPlaces } from '../data.js';
-import { getInterests, getMyStops, getPrepDone, getPrepExtra, getPrepList, getStops, getStopsPeople, getStopsSeen, getStopsWho, setInterests, toggleInterest, whyNotSaved } from '../store.js';
+import { getInterests, getMyStops, getPrepDone, getPrepExtra, getPrepList, getProfile, getStops, getStopsPeople, getStopsSeen, getStopsWho, setInterests, toggleInterest, whyNotSaved } from '../store.js';
 import { watchDayTurn } from '../dayturn.js';
 import { failed, loading } from '../frame.js';
 import { mayBeFair, nextToday, todayIn } from '../nextup.js';
-import { compareKeys, placeTable, splitBooth, walkKey } from '../route.js';
+import { boothFor, compareKeys, placeTable, splitBooth, walkKey } from '../route.js';
 import { GATES, gateOf, mergePicks, parsePick, routeUrl } from '../picks.js';
 import { activePrep, prepCounts } from '../prep.js';
 import { offline, reopen, savedState } from '../offline.js';
+import { tipBox } from '../tips.js';
 
 const STEP = 40;
 // 찾던 글자와 펼친 수는 회사 지도를 보고 "뒤로" 와도 남는다. 폰 저장소에는 두지 않는다.
@@ -22,7 +23,7 @@ const PICK_IN = 'ces2027.pickIn';
 // 붙임표가 든 낱말(날짜 · "A-D")은 붙임표 뒤에서 줄이 바뀌지 않게 한 칸으로 묶는다(app.css의 .fc-tie). 글자는 그대로다.
 const tie = (s) => s.split(/(\S*-\S*)/).filter(Boolean).map((w) => (w.includes('-') ? el('span', { class: 'fc-tie', text: w }) : w));
 
-// ---- 전시 날의 「다음 갈 곳」 칸(R97)
+// ---- 전시 날의 「다음 갈 곳」 칸(R104)
 // 앱이 뒤에 가 있다가 돌아왔나: 켜 둔 채 날이 바뀌었을 때 보던 글을 밀어도 되는지 가른다.
 let away = false;
 document.addEventListener('visibilitychange', () => { if (document.hidden) away = true; });
@@ -161,10 +162,11 @@ async function renderList() {
   window.addEventListener('ces-offline', paintSaved);
 
   // 줄 하나: 왼쪽 큰 칸(이름 · 부스 번호 · 홀, 누르면 지도) + 오른쪽 ★.
-  function line(row, { onToggle } = {}) {
+  // q: 찾는 말. 부스가 여럿인 회사를 번호로 찾았으면 그 부스가 앞에 선다.
+  function line(row, { onToggle, q = '' } = {}) {
     const [id, name] = row;
     const booths = row[7] || [];
-    const first = booths[0];
+    const first = boothFor(row, q);
     const where = first ? splitBooth(first) : null;
     const code = where?.code || '';
     // ★ 단추의 이름은 늘 "<회사> 고르기"이고, 골랐는지는 aria-pressed가 알린다(이름과 눌림을 둘 다 바꾸면 거꾸로 읽힌다).
@@ -191,7 +193,10 @@ async function renderList() {
         code ? el('b', { class: /^\d{3,6}[A-Za-z]?$/.test(code) ? 'fc-booth' : 'fc-booth long', text: code }) : el('b', { class: 'fc-booth long', text: '부스 미정' }),
         hallKo ? el('span', { class: 'fc-hall' }, tie(hallKo)) : null),
       el('span', { class: 'sr-only', text: ', 부스 자리 지도에서 보기' }));
-    const more = booths.slice(1, 3).map((b) => { const w = splitBooth(b); return el('a', { class: 'fc-more', href: mapHref(row, b) }, el('span', {}, tie(`또 ${w.code} · ${placeBy.has(w.place) ? short(w.place) : '장소 모름'}`))); });
+    const others = booths.filter((b) => b !== first);
+    const more = others.slice(0, 2).map((b) => { const w = splitBooth(b); return el('a', { class: 'fc-more', href: mapHref(row, b) }, el('span', {}, tie(`또 ${w.code} · ${placeBy.has(w.place) ? short(w.place) : '장소 모름'}`))); });
+    // 셋까지만 적는다. 더 있으면 몇 곳인지 말하고, 누르면 모두 적힌 카드로 간다.
+    if (others.length > 2) more.push(el('a', { class: 'fc-more', href: mapHref(row, first) }, el('span', { text: `외 ${others.length - 2}곳` }), el('span', { class: 'sr-only', text: `, ${name} 부스 모두 보기` })));
     return el('li', { class: 'fc-item' }, el('div', { class: 'fc-row' }, go, star), fail, more.length ? el('div', { class: 'fc-mores' }, more) : null);
   }
 
@@ -269,7 +274,7 @@ async function renderList() {
     const show = hits.slice(0, state.shown);
     found.textContent = state.q ? (hits.length ? `${hits.length}곳` : '맞는 회사가 없다. 영어 이름이나 부스 번호 앞자리로 찾아 본다.') : `전체 ${ex.length}곳 · 이름순`;
     clearBtn.hidden = !state.q || hits.length > 0;
-    listBox.replaceChildren(...show.map((row) => line(row, { onToggle: paintPicks })));
+    listBox.replaceChildren(...show.map((row) => line(row, { onToggle: paintPicks, q: state.q })));
     moreBtn.hidden = hits.length <= show.length;
   }
   input.addEventListener('input', () => { state.shown = STEP; search(); });
@@ -295,5 +300,6 @@ async function renderList() {
   const head = el('section', { class: 'head' }, prepLink, title, saved, said.textContent ? said : null, undo,
     el('a', { class: 'fc-all-map', href: '#/map', text: '전체 지도 보기' }));
   // 고른 것이 있으면: 고른 회사 → 다른 홀까지 길 → 더 고르기. 없으면: 찾기 → 홀까지 길.
-  return el('div', { class: 'page fc-page' }, head, ...(has ? [picksBox, routesBox, chooser] : [picksBox, chooser, routesBox]));
+  // 머리 바로 아래: 카카오톡 안의 창이나 브라우저 탭으로 열었을 때만 「Safari로 연다 · 홈 화면에 추가한다」(R72, 닫을 수 있다). 홈 화면 앱 · 컴퓨터에서는 없다.
+  return el('div', { class: 'page fc-page' }, head, tipBox(getProfile() ? 'after' : 'before'), ...(has ? [picksBox, routesBox, chooser] : [picksBox, chooser, routesBox]));
 }
