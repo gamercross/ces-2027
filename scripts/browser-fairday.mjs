@@ -87,7 +87,7 @@ await run({ title: 'fairday', timeout: 15000 }, async (t) => {
     await page.locator('#back').tap();
     check(await until(async () => (await box(page))?.id === a.id) && (await hash(page)) === '#/find', '뒤로: 다음 갈 곳으로 돌아온다');
     await page.locator('.nextup .btn').tap();
-    await page.locator('.stop-card').getByRole('button', { name: '다녀왔다' }).tap();
+    await page.locator('.stop-card').getByRole('button', { name: '다녀왔어요' }).tap();
     await page.locator('#back').tap();
     check(await until(async () => (await box(page))?.id === b.id), `다녀왔다: 돌아오면 다음 곳이 "${b.글}"다`);
     await page.reload();
