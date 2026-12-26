@@ -39,6 +39,7 @@ import { attachFeel, groundAt } from '../mapfeel.js';
 import { estimate, fmtDistance } from '../nav.js';
 import { MOTION, along, createTracker, dayKey, modeText, readTrail, rideName, trailAdd, trailRuns as runsOf, trailSummary } from '../motion.js';
 import { watchDayTurn } from '../dayturn.js';
+import { hopLine } from '../hops.js';
 import { getNav, getWhereNow, navOld, passWhere, setNav, whereOld } from '../store.js';
 import { textWidth, BOOTH_BOXES, BOOTH_DOTS, MAX_W, MIN_FONT, MIN_W, clip, layoutLabels, levelOf, nearPlaces, widthOf } from '../mapmath.js';
 
@@ -1267,6 +1268,8 @@ export async function render({ rest = [] } = {}) {
         what ? el('span', { class: 'stop-what' }, tie(what)) : null,
         el('span', {}, tie([p === goal ? '다음 갈 곳' : p.skip ? '건너뜀' : p.seen ? '다녀옴' : '', p.stop.공식 ? '공식 일정' : '', whoNames(p.stop), wayLine(p.stop.탈것), stopWhere(p), ...stopExtra(p)].filter(Boolean).join(' · '))));
     };
+    // 이웃한 두 곳 사이에 건물 · 층이 바뀌면 한 줄로 말한다(web/hops.js). 누르는 줄이 아니다.
+    const hopNode = (a, b) => { const h = a && b ? hopLine(a.stop, b.stop, placeKo) : null; return h ? el('p', { class: 'stop-hop', 'data-hop': h.kind, text: h.text }) : null; };
     const rowOf = (p) => { const b = row(p); if (!mine(p)) b.dataset.other = '1'; return b; }; // 다른 사람만의 정류장은 옅다(R92)
     const todo = list.filter((p) => !p.seen), done = list.filter((p) => p.seen);
     const skipped = done.filter((p) => p.skip).length, went = done.length - skipped; // 건너뛴 곳(R94)은 다녀온 곳과 같이 접되 따로 센다
@@ -1277,7 +1280,7 @@ export async function render({ rest = [] } = {}) {
     if (at != null) box.style.overflowAnchor = 'none';
     const name = who ? getStopsPeople().find((x) => x.id === who)?.이름 : '';
     stopsPart.replaceChildren(...[el('h2', { text: name ? `${dayName(day)} 동선 · ${name} ${list.filter(mine).length}곳 (모두 ${list.length}곳)` : `${dayName(day)} 동선 ${list.length}곳` }),
-      todo.length ? el('div', { class: 'pick-list' }, todo.map(rowOf)) : el('p', { class: 'note', text: '이 날 차례를 다 돌았다.' }),
+      todo.length ? el('div', { class: 'pick-list' }, todo.flatMap((p, i) => [hopNode(todo[i - 1], p), rowOf(p)]).filter(Boolean)) : el('p', { class: 'note', text: '이 날 차례를 다 돌았다.' }),
       done.length ? el('details', { class: 'more stops-done', open: wasOpen }, el('summary', { text: skipped ? [went ? `다녀온 곳 ${went}곳` : '', `건너뛴 곳 ${skipped}곳`].filter(Boolean).join(' · ') : `다녀온 곳 ${went}곳` }), el('div', { class: 'pick-list' }, done.map(rowOf))) : null,
       stopsMine ? null : el('p', { class: 'note stops-from' }, '앱에 들어 있는 차례다. 모이는 때와 곳은 ', el('a', { href: '#/prep/list', text: '내 목록' }), '에 파일을 넣으면 보인다.')].filter(Boolean));
     if (at != null) {

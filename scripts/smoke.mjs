@@ -1303,6 +1303,17 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   const moSrc = await readFile(join(dist, 'motion.js'), 'utf8');
   const mapSrc83 = await readFile(join(dist, 'views/map.js'), 'utf8');
   const m3Src83 = await readFile(join(dist, 'map3d.js'), 'utf8');
+  {
+    // 차례의 옮겨 가기 한 줄(web/hops.js): 건물 · 층 · 옆 홀을 가르고, 모르는 곳은 말하지 않는다.
+    const H = await import('../web/hops.js');
+    const ko = new Map(JSON.parse(await readFile(new URL('../data/places.json', import.meta.url), 'utf8')).places.map((q) => [q.k, q.ko]));
+    const say = (a, b) => H.hopLine(a, b, ko)?.text ?? null, kindOf = (a, b) => H.hopLine(a, b, ko)?.kind ?? null;
+    check(kindOf({ 부스: '50017@VEN_AD' }, { 부스: '60310@VEN_G' }) === 'floor' && say({ 부스: '50017@VEN_AD' }, { 부스: '60310@VEN_G' }) === '층 이동 · 2층에서 1층으로'
+      && kindOf({ 부스: '3067@LVCC_W' }, { 부스: '14338@LVCC_N' }) === 'building' && /^건물 이동 · 다음은 /.test(say({ 부스: '3067@LVCC_W' }, { 부스: '14338@LVCC_N' }))
+      && kindOf({ 장소: 'LVCC_S1' }, { 장소: 'LVCC_S2' }) === 'hall' && say({ 부스: '1@LVCC_W' }, { 부스: '2@LVCC_W' }) === null && say({ 곳: '어딘가' }, { 부스: '2@LVCC_W' }) === null && say({ 장소: 'NOPE' }, { 장소: 'LVCC_W' }) === null
+      && /hopLine\(a\.stop, b\.stop, placeKo\)/.test(await readFile(join(dist, 'views/map.js'), 'utf8')) && /hopLine\(a, b, placeKo\)/.test(await readFile(join(dist, 'views/trip.js'), 'utf8')),
+      '차례의 옮겨 가기 한 줄: 층이 바뀌면 「층 이동 · 2층에서 1층으로」, 건물이 바뀌면 「건물 이동」, 같은 건물의 옆 홀은 「옆으로 이동」. 같은 장소 · 모르는 장소에는 줄이 없다. 지도의 차례와 일정 화면이 같은 함수를 쓴다');
+  }
   check(/const calm = scene\.route && !scene\.quiet;/.test(m3Src83) && /if \(calm && item\.b && !item\.b\.covers\.some\(\(k\) => goPlaces\.has\(k\)\)\) continue;/.test(m3Src83) && /calm \? \[\] : rides/.test(m3Src83), '3D 지도: 그 날 차례만 볼 때는 둘레 건물과 타는 곳 표시를 그리지 않는다. 가는 장소가 든 건물과 CES 장소는 남는다');
   const M = mo.MOTION;
   // 곧은 길: 초속 v로 n번, every초마다, 정확도 acc.
