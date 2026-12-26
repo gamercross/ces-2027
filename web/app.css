@@ -198,7 +198,7 @@ body:has(.mappage) .bar .tag { display: none; }
 /* 만난 사람 카드의 "링크드인 팔로우함" 한 줄 (R62): 체크 칸 + 글, 링크드인 주소가 있으면 옆에 "링크드인 열기" */
 .follow-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .follow-toggle { flex: 1 1 auto; min-height: var(--tap-min); }
-[data-offline] .follow-row:has(a[href*="linkedin.com"])::after { content: "링크드인은 인터넷이 있어야 열린다"; display: block; flex: 1 1 100%; font-size: var(--fs-note); color: var(--ink-2); }
+[data-offline] .follow-row:has(a[href*="linkedin.com"])::after { content: "링크드인은 인터넷이 있어야 열려요"; display: block; flex: 1 1 100%; font-size: var(--fs-note); color: var(--ink-2); }
 .seg.daychip { flex-direction: column; gap: 0; min-width: 44px; min-height: 56px; line-height: 1.2; }
 .dc-day { font-size: var(--fs-body); font-weight: 800; }
 .dc-n { font-size: var(--fs-note); font-weight: 400; opacity: 0.8; }
@@ -250,11 +250,11 @@ body:has(.mappage) .bar .tag { display: none; }
 /* 인터넷이 끊겼을 때만(html[data-offline], app.js의 paintNet) 구글맵 · CES 공식 사이트로 나가는 링크 가까이에 한 줄. 평소에는 아무것도 없다.
    카드의 단추 줄은 그 줄 아래에, 줄마다 링크가 있는 목록은 줄마다 되풀이하지 않고 목록 맨 위에 한 번만. */
 [data-offline] :is(.actions, .pcard-links, .navbar, :not(li) > .row-actions):has(a[href*="ces.tech"], a[href*="google.com/maps"])::after,
-[data-offline] :is(ul, ol):not(li *):has(> li :is(a[href*="ces.tech"], a[href*="google.com/maps"]))::before { content: "공식 사이트는 인터넷이 있어야 열린다"; display: block; flex: 1 1 100%; font-size: var(--fs-note); font-weight: 400; color: var(--ink-2); }
+[data-offline] :is(ul, ol):not(li *):has(> li :is(a[href*="ces.tech"], a[href*="google.com/maps"]))::before { content: "공식 사이트는 인터넷이 있어야 열려요"; display: block; flex: 1 1 100%; font-size: var(--fs-note); font-weight: 400; color: var(--ink-2); }
 [data-offline] :is(.actions, .pcard-links, .navbar, :not(li) > .row-actions):has(a[href*="google.com/maps"])::after,
-[data-offline] :is(ul, ol):not(li *):has(> li a[href*="google.com/maps"])::before { content: "구글맵은 인터넷이 있어야 열린다"; }
+[data-offline] :is(ul, ol):not(li *):has(> li a[href*="google.com/maps"])::before { content: "구글맵은 인터넷이 있어야 열려요"; }
 [data-offline] :is(.actions, .pcard-links, .navbar, :not(li) > .row-actions):has(a[href*="google.com/maps"]):has(a[href*="ces.tech"])::after,
-[data-offline] :is(ul, ol):not(li *):has(> li a[href*="google.com/maps"]):has(> li a[href*="ces.tech"])::before { content: "구글맵 · 공식 사이트는 인터넷이 있어야 열린다"; }
+[data-offline] :is(ul, ol):not(li *):has(> li a[href*="google.com/maps"]):has(> li a[href*="ces.tech"])::before { content: "구글맵 · 공식 사이트는 인터넷이 있어야 열려요"; }
 
 /* ---- 적는 칸 ---- */
 .form { display: grid; gap: 14px; }
