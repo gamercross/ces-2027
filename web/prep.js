@@ -164,6 +164,8 @@ export function parsePrepList(raw, byteLength) {
     people = who.people;
   }
   // 일정만 든 파일(묶음 없음, 접는 갈래가 하나라도 있음)도 받는다. keepList: 챙길 것은 폰의 것을 그대로 둔다(joinPrepList). 내 목록이 없는 폰이면 기본 목록이다.
+  const bad = FOLD_KEYS.find((k) => doc[k] != null && !Array.isArray(doc[k]));
+  if (bad) return parseFolds(bad, doc[bad]); // 꼴이 틀린 갈래를 말없이 빼지 않는다
   const keepList = doc.묶음 == null && FOLD_KEYS.some((k) => Array.isArray(doc[k]) && doc[k].length);
   if (stops && doc.묶음 == null && !keepList) return { ok: true, doc: null, count: 0, stops, people };
   if (keepList) doc = { ...doc, 묶음: DEFAULT_PREP.묶음 };
