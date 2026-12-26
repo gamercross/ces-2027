@@ -5,6 +5,7 @@
 // 이 배포에 지도 묶음(map-pack.json)이 실려 있는지도 여기서 적는다(web/mappack.js의 HERE). 그래서 묶음의 두 파일은 찍기 앞에 놓는다.
 // 이 뒤에 dist의 파일을 고치면 지문이 어긋나 폰이 담지 못한다: 찍기는 맨 끝에 한다.
 
+import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { sumOf } from './sums.mjs';
@@ -34,6 +35,11 @@ const LAZY = ['vendor/speech/', 'data/logos.json', 'lab/', 'vendor/translate/'];
 // 지도 묶음(수십 MB)과 그 이름표도 미리 담지 않는다: 층 지도를 열 때 받아 다른 담음에 둔다(web/mappack.js).
 const pack = await readFile(join(dist, 'map-pack.json'), 'utf8').then(JSON.parse, () => null);
 const PACK = pack ? ['map-pack.json', pack.file] : [];
+// 이름표와 파일이 어긋난 채 나가면 폰이 열 때마다 받고 버린다(web/mappack.js의 shipSum). 여기서 멈춘다.
+if (pack) {
+  const body = await readFile(join(dist, pack.file));
+  if (body.length !== pack.bytes || (pack.id && !createHash('sha256').update(body).digest('hex').startsWith(pack.id))) throw new Error(`map-pack.json의 크기나 지문이 ${pack.file}와 다르다`);
+}
 const packJs = join(dist, 'mappack.js');
 const packSrc = await readFile(packJs, 'utf8');
 if (!packSrc.includes("'__MAP_PACK__'")) throw new Error('mappack.js에 채울 자리가 없다 (이미 찍었거나 꼴이 바뀌었다)');
