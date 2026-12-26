@@ -2541,6 +2541,13 @@ if (await exists('data/meta.json')) {
   const flow = await readFile(new URL('../.github/workflows/pages.yml', import.meta.url), 'utf8');
   check(packsIn(['web/map-pack.json', 'map-pack.gz', 'a/b/MAP-PACK.GZ', 'web/mappack.js', 'scripts/no-map-pack.mjs', 'docs/map-pack.json.md']).length === 3 && ['map-pack.json', 'map-pack.gz'].every((f) => ignored.includes(f)) && flow.indexOf('run: node scripts/no-map-pack.mjs') > 0 && flow.indexOf('run: node scripts/no-map-pack.mjs') < flow.indexOf('cp -R web/. dist/'),
     '지도 묶음(저작권 자료)은 git에 넣지 않는다: .gitignore에 있고, 들어 있으면 CI가 짓기 앞에서 멈춘다');
+  // 지문(R103): 이름표의 지문을 읽고, 받아 둔 지도와 지문으로 견준다. 지문이 없던 때 받은 폰은 크기가 같으면 다시 받지 않는다.
+  const idA = 'a'.repeat(64), idB = 'b'.repeat(64);
+  check(ship({ v: 1, file: 'a.gz', bytes: 9, id: idA })?.id === idA && ship({ v: 1, file: 'a.gz', bytes: 9, id: 'abcdef12' })?.id === 'abcdef12' && ['ABCDEF12', 'abc', 'z'.repeat(64), 'a'.repeat(65), 5, ''].every((id) => { const r = ship({ v: 1, file: 'a.gz', bytes: 9, id }); return r && !('id' in r); })
+    && MP.sameShip({ ship: 9, shipId: idA }, { bytes: 9, id: idA }) === 'same' && MP.sameShip({ ship: 9, shipId: idA }, { bytes: 9, id: idB }) === 'differ' && MP.sameShip({ ship: 8, shipId: idA }, { bytes: 9, id: idA }) === 'same'
+    && MP.sameShip({ ship: 9 }, { bytes: 9, id: idA }) === 'adopt' && MP.sameShip({ ship: 8 }, { bytes: 9, id: idA }) === 'differ'
+    && MP.sameShip({ ship: 9, shipId: idA }, { bytes: 9 }) === 'same' && MP.sameShip({ ship: 8, shipId: idA }, { bytes: 9 }) === 'differ' && MP.sameShip({ ship: 9 }, { bytes: 9 }) === 'same' && MP.sameShip({}, { bytes: 9 }) === 'differ' && MP.sameShip(null, { bytes: 9 }) === 'differ',
+    '실린 지도 묶음의 지문: 지문이 양쪽에 있으면 지문으로 견주고(크기가 같아도 지문이 다르면 다르다), 이름표에 지문이 없으면 크기로 견준다. 지문 없이 받아 둔 폰은 크기가 같으면 다시 받지 않고 지문만 적는다');
 }
 
 const table = ['무엇 | 본 것', '--- | ---', ...lines].join('\n');

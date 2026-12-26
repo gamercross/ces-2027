@@ -17,6 +17,7 @@
 // 지도 묶음은 지어낸 것이다(scripts/fake-mappack.mjs).
 // 쓰는 법: node scripts/browser-floormap.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]
 
+import { createHash } from 'node:crypto';
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { run } from './lib-browser.mjs';
@@ -385,6 +386,21 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     const mine = (await state(c.page)).state === 'ready' && /12\/1$/.test(await gotDay(c.page));
     check(next.gz.length !== pack.gz.length && swapped && (await kept(b.page)) === 2 && mine, `배포의 지도가 바뀌면 거기서 받은 폰은 다음에 열 때 새 지도로 바뀌고(${await gotDay(b.page)}), 파일로 넣은 폰은 그대로다(${await gotDay(c.page)})`);
     await c.context.close();
+    // 지문(R103). 이름표에 지문이 생기면: 지문 없이 받아 둔 폰은 크기가 같으니 다시 받지 않고 지문만 적는다.
+    const noted = (pg) => pg.evaluate(async () => (await (await (await caches.open('ces2027keep-map-v1')).match('./map-pack-info'))?.json())?.shipId || '');
+    const reopen = async () => { await cold(b.page, '#/floormap'); await ready(b.page); await b.page.waitForTimeout(1500); };
+    const idNow = createHash('sha256').update(next.gz).digest('hex'), was = pulls;
+    await writeFile(files[0], JSON.stringify({ v: 1, file: 'map-pack.gz', bytes: next.gz.length, id: idNow }));
+    await reopen();
+    const adopted = await until(b.page, async () => (await noted(b.page)) === idNow, 4000);
+    check(adopted && pulls === was && (await state(b.page)).state === 'ready', `이름표에 지문이 생겨도 이미 받은 폰은 다시 받지 않고 지문만 적는다 (받은 횟수 ${pulls - was})`);
+    // 내용이 바뀌었는데 크기가 같을 때: 지문이 다르니 새로 받는다. 그다음에는 다시 받지 않는다.
+    const idNext = createHash('sha256').update('바뀐 지도').digest('hex');
+    await writeFile(files[0], JSON.stringify({ v: 1, file: 'map-pack.gz', bytes: next.gz.length, id: idNext }));
+    await cold(b.page, '#/floormap');
+    const retaken = await until(b.page, async () => pulls === was + 1 && (await state(b.page)).state === 'ready' && (await noted(b.page)) === idNext);
+    await reopen();
+    check(retaken && pulls === was + 1 && (await kept(b.page)) === 2, `크기가 같아도 지문이 다르면 새로 받고, 그다음에는 다시 받지 않는다 (받은 횟수 ${pulls - was})`);
     // 배포에서 받은 지도: 고르거나 빼는 단추가 없다. 예전에 「앱 지도」를 골라 둔 폰도 층 지도로 열린다.
     await cold(b.page, '#/floormap');
     await ready(b.page);
