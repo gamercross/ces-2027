@@ -255,7 +255,7 @@ export function create(L, places, on = {}) {
   const nearWall = (x, z, poly) => { for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [ax, az] = poly[j], [bx, bz] = poly[i]; const dx = bx - ax, dz = bz - az; const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - ax - dx * t, z - az - dz * t) < 15) return true; } return false; };
   const doors = [
     ...(osm?.entrances || []).filter(([x, z]) => L.list.some((p) => (p.kind === 'hall' || p.kind === 'room') && nearWall(x, z, p.world))).map(([x, z]) => ({ x, z, y: 1.5 })),
-    ...(ind.entrances || []).map(([pk, x, z]) => ({ pk, x, z, y: (floorOf.get(pk) ?? 0) + 1.5 })),
+    ...(ind.entrances || []).filter((e) => e[3] !== 'guess').map(([pk, x, z]) => ({ pk, x, z, y: (floorOf.get(pk) ?? 0) + 1.5 })),
   ];
   // 세계의 한 점이 놓일 높이: 장소를 알면 그 꼭대기, 모르면 그 자리에 선 가장 높은 것의 꼭대기(없으면 바닥).
   const onPlan = (x, z, k) => planMode && (k != null ? covers(k) : L.list.some((p) => covers(p.k) && p.kind !== 'out' && inPoly(x, z, p.world)));
@@ -489,8 +489,13 @@ export function create(L, places, on = {}) {
       if (p) shapes.push({ p, polys: floorPolys });
       drawnFaces += 1;
     }
+    // 그 날 차례만 보는 중(R93)에는 갈 곳이 먼저 읽히게 덜어 낸다: 둘레 건물(CES 장소가 아닌 것)과 타는 곳 표시는 그리지 않는다. 가는 장소가 든 건물은 남긴다.
+    const calm = scene.route && !scene.quiet;
+    const goPlaces = new Set(scene.pins.map((q) => q.k));
+    canvas.dataset.calm = calm ? '1' : '';
     for (const item of solids) {
       if (item.f) { drawFloor(item.f); continue; }
+      if (calm && item.b && !item.b.covers.some((k) => goPlaces.has(k))) continue;
       if (item.p && planMode && covers(item.p.k) && item.p.kind !== 'out') {
         // 배치도가 덮는 장소: 상자 대신 배치도의 층이 선다. 고른 층의 장소만 이름과 자료 받기에 남는다.
         if (P.state.placeOn(item.p.k)) { const q = item.p; open.add(q.k); if (q.kind !== 'room' && level !== 'campus') { const [nx, ny] = project(q.center[0], 0, q.center[1]); if (nx > 30 && nx < w - 30 && ny > band.top && ny < band.top + band.height) cands.push({ id: `p:${q.k}`, x: nx, y: ny, text: shortName(q.ko), size: LABEL + 1, prio: level === 'hall' ? 41 : 29, anchor: 'middle' }); } } else open.delete(item.p.k);
@@ -902,7 +907,7 @@ export function create(L, places, on = {}) {
     const markY = (s) => (s.kind ? (s.board === 'high' ? RAIL_Y : 0.5) : WALL_H);
     {
       if (!moving || !markKept.length) {
-        const spots = (planMode ? P.view.spotsFor(P.plan, P.state, { w: wide, box: seen, only: P.only(), extra: rides }) : rides).filter((v) => { const [sx, sy] = project(v.x, markY(v), v.z); return sx > -10 && sy > -10 && sx < w + 10 && sy < h + 10; });
+        const spots = (planMode ? P.view.spotsFor(P.plan, P.state, { w: wide, box: seen, only: P.only(), extra: calm ? [] : rides }) : calm ? [] : rides).filter((v) => { const [sx, sy] = project(v.x, markY(v), v.z); return sx > -10 && sy > -10 && sx < w + 10 && sy < h + 10; });
         const pinsAt = scene.pins.map((q) => { const [px, py] = project(q.x, seatAt(q.x, q.z, q.k), q.z); return [px - 12, py - 40, px + 12, py - 14]; }).concat(tagRects.map((t) => t.rect)); // 길 위의 짧은 글도 비킨다
         markKept = placeMarks(spots, (x, z, s) => project(x, markY(s), z), { scale: SCALE, blocked: pinsAt, say: (s) => (s.kind ? `${s.text}, ${s.under}` : P.view.sayOf(P.plan, s)) }).map((m) => { const x = m.spots.reduce((n, v) => n + v.x, 0) / m.spots.length, z = m.spots.reduce((n, v) => n + v.z, 0) / m.spots.length; const y = markY(m.spots[0]); const [ax, ay] = project(x, y, z); return { m, x, y, z, dx: m.sx - ax, dy: m.sy - ay, label: planMode ? P.view.markLabel(P.plan, m, wide) : rideLabel(m) }; });
       }

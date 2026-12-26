@@ -529,7 +529,7 @@ a.chip-go { display: inline-flex; align-items: center; gap: 6px; text-decoration
 .way-steps { display: grid; gap: var(--s2); margin: var(--s2) 0 0; padding-inline-start: 1.6em; line-height: 1.45; }
 .way-steps li[data-k="rough"], .way-steps li[data-k="gap"] { color: var(--ink-2); }
 .nav-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
-.nav-actions .btn { flex: 1 1 0; }
+.nav-actions .btn { flex: 1 1 0; min-width: max-content; white-space: nowrap; } /* 큰 글자에서는 글을 가르지 않고 단추가 다음 줄로 내려간다 */
 /* 다른 캠퍼스: 검정 "구글맵으로 가기" 하나가 넓게, 글자 단추 둘은 제 폭만큼. 큰 글자에서는 글자 단추가 다음 줄로 내려간다. */
 .nav-actions.far .btn { flex: 1 1 auto; }
 .nav-actions.far .btn.ghost { flex: 0 0 auto; padding: 0 var(--s2); }
@@ -637,6 +637,8 @@ a.pick-row { text-decoration: none; }
 /* ---- 한 손으로 닿게: 주요 단추 줄. 막대를 두 겹으로 쌓지 않는다 — 내용 끝에 서고, solo(일기 쓰기)만 탭 바로 위에 붙는다 ---- */
 .dock { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-top: var(--s3); }
 .dock .btn { flex: 1 1 auto; }
+.dock.stack { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+.dock.stack .btn { flex: none; }
 .dock .field { flex: 1 1 100%; }
 .dock .field input { background: var(--panel-2); }
 .dock .chip { flex: 1 1 auto; max-width: none; background: var(--panel); }
@@ -823,7 +825,7 @@ body.scan-open { overflow: hidden; }
 /* 글자 단추들이 360px 한 줄에 들게 옆 여백을 줄인다 */
 .setrow-btns .pick { padding: 0 var(--s2); }
 
-/* 안내 칸(web/tips.js). 홈에만 선다. 지금은 아이폰 Safari 탭에서만 보이는 "홈 화면에 추가" 하나다. 색은 무채색만 쓴다. */
+/* 안내 칸(web/tips.js). 지도 탭의 첫 화면에만 선다. 지금은 폰의 브라우저 탭과 앱 안 창에서만 보이는 "홈 화면에 추가" 하나다. 색은 무채색만 쓴다. */
 .tip-box { display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s1) var(--s1) var(--s4); border-radius: var(--radius); background: var(--panel); font-size: var(--fs-small); }
 .tip-box p { flex: 1 1 auto; min-width: 0; word-break: keep-all; overflow-wrap: break-word; }
 .tip-box .pick { flex: none; }
