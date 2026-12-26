@@ -4,8 +4,10 @@
 // 묶음의 꼴(풀고 나면): [4바이트: 머리의 길이][머리 JSON][조각들]. 머리의 index가 조각의 자리 { 이름: [어디부터, 몇 바이트] }다.
 //   머리: { layers, sources, index, geo?, search?, exh?, viewNames?, viewLevel?, pack?: { v, got(받은 날), credit }, rises?: [[탈것, 경도, 위도, 층, 층, 짐작?]] }
 // 배포에 묶음이 같이 실려 있으면(map-pack.json이 그 파일을 가리킨다) 파일을 고르지 않고 같은 주소에서 받아 넣는다.
-//   공개판에는 싣지 않는다. 저작권 자료를 둘 수 있는 곳(로그인해야 열리는 확인용 주소)에 배포하는 쪽이 지은 뒤에 두 파일을 놓는다.
-//   map-pack.json: { "v": 1, "file": "map-pack.gz", "bytes": 묶음의 크기 }. file은 같은 폴더의 파일 이름만 된다.
+//   공개판에는 싣지 않는다. 저작권 자료를 둘 수 있는 곳(로그인해야 열리는 확인용 주소)에 배포하는 쪽이 두 파일을 dist에 놓고 나서 판 이름을 찍는다(scripts/stamp.mjs).
+//   찍을 때 묶음이 있었는지가 HERE에 적힌다. 없던 배포(공개판)에서는 묻지도 않고 폰에 적지도 않는다.
+//   map-pack.json: { "v": 1, "file": "map-pack.gz", "bytes": 묶음의 크기, "id": 묶음의 지문 }. file은 같은 폴더의 파일 이름만 된다.
+//   id는 그 파일의 sha256(16진 글자)이고 없어도 된다. 있으면 배포의 지도가 바뀌었는지를 지문으로 견준다(없으면 크기로).
 // 여기는 넣기 · 읽기 · 빼기만 있고, 그리는 것은 views/floormap.js가 한다.
 
 import { load, save } from './store.js';
@@ -13,6 +15,7 @@ import { load, save } from './store.js';
 export const KIND = 'mapKind.v1'; // 'pack' = 지도는 층 지도 · 'cant' = 이 폰은 층 지도를 그리지 못한다(앱 지도) · 그 밖 = 지도 묶음이 없다(앱 지도)
 const ASKED = 'mapShipAsked.v1'; // 실린 묶음이 있는지 물어본 날
 const SHIP = './map-pack.json';
+const HERE = '__MAP_PACK__'; // 지을 때 scripts/stamp.mjs가 'yes'(이 배포에 묶음이 실려 있다) · 'no'로 채운다
 
 export const KEEP = 'ces2027keep-map-v1';
 export const MAX_PACK_BYTES = 150 * 1024 * 1024;
@@ -80,7 +83,7 @@ export async function packState() {
 }
 
 // 파일을 넣는다. { ok: true, info } 또는 { ok: false, error(한 줄) }. 하나라도 꼴이 다르면 받지 않고, 넣어 둔 것은 그대로다.
-export async function putPack(file, { ship = 0 } = {}) {
+export async function putPack(file, { ship = 0, id = '' } = {}) {
   const no = (error) => ({ ok: false, error });
   if (!cacheOk() || typeof DecompressionStream === 'undefined') return no('이 폰의 브라우저는 지도 파일을 넣지 못한다.');
   if (!file || !file.size) return no('빈 파일이다.');
@@ -95,8 +98,8 @@ export async function putPack(file, { ship = 0 } = {}) {
   const n = headLength(await blob.slice(0, 4).arrayBuffer());
   const read = n > 0 && n < blob.size ? readHead(await blob.slice(0, 4 + n).arrayBuffer()) : null;
   if (!read) return no('지도 파일이 아니다.');
-  // bytes는 푼 뒤의 크기다. ship은 이 배포에 실린 파일(풀기 전)의 크기: 배포의 지도가 바뀌었는지 볼 때 이것과 견준다.
-  const info = { ...packInfo(read.meta), bytes: blob.size, name: String(file.name || '').slice(0, 80), ...(ship ? { ship } : {}) };
+  // bytes는 푼 뒤의 크기다. ship은 이 배포에 실린 파일(풀기 전)의 크기, shipId는 그 파일의 지문: 배포의 지도가 바뀌었는지 볼 때 견준다(sameShip).
+  const info = { ...packInfo(read.meta), bytes: blob.size, name: String(file.name || '').slice(0, 80), ...(ship ? { ship } : {}), ...(id ? { shipId: id } : {}) };
   try {
     const cache = await caches.open(KEEP);
     await cache.put(KEY, new Response(blob, { headers: { 'content-type': 'application/octet-stream' } }));
@@ -106,19 +109,50 @@ export async function putPack(file, { ship = 0 } = {}) {
 }
 
 // 배포에 실린 묶음의 이름표를 읽는다. 꼴이 다르면 null. 다른 폴더나 다른 주소를 가리키는 이름은 받지 않는다.
+// id는 실린 파일의 지문(sha256의 16진 글자, 여덟 자부터)이다. 없거나 꼴이 다르면 없는 것으로 친다(크기로 견준다).
 export function readShip(o) {
   if (!o || o.v !== 1 || typeof o.file !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,60}$/.test(o.file)) return null;
   const bytes = Number(o.bytes);
-  return bytes > 0 && bytes <= MAX_PACK_BYTES ? { file: o.file, bytes } : null;
+  if (!(bytes > 0 && bytes <= MAX_PACK_BYTES)) return null;
+  return typeof o.id === 'string' && /^[0-9a-f]{8,64}$/.test(o.id) ? { file: o.file, bytes, id: o.id } : { file: o.file, bytes };
+}
+// 폰에 받아 둔 지도(kept: packState)가 이 배포에 실린 것(ship)과 같은가. 'same' 같다 · 'differ' 다르다(새로 받는다) · 'adopt' 같다고 보고 지문만 적어 둔다.
+// 지문이 양쪽에 있으면 지문으로 견준다: 내용이 바뀌었는데 크기가 우연히 같아도 알아챈다. 이름표에 지문이 없으면 전처럼 크기로 견준다.
+// 지문을 적기 전에 받은 폰(kept에 지문이 없다)은 크기가 같으면 같은 것으로 보고 지문만 적는다: 30MB를 다시 받게 하지 않는다.
+export function sameShip(kept, ship) {
+  if (!kept || !ship) return 'differ';
+  if (ship.id && kept.shipId) return ship.id.startsWith(kept.shipId) || kept.shipId.startsWith(ship.id) ? 'same' : 'differ'; // 지문은 앞자리만 적혀 있을 수 있다
+  if (ship.bytes !== kept.ship) return 'differ';
+  return ship.id ? 'adopt' : 'same';
+}
+// 받아 둔 지도의 적어 둔 것에 지문을 더한다(지도는 건드리지 않는다).
+export async function noteShipId(id) {
+  if (!cacheOk() || !id) return false;
+  try {
+    const cache = await caches.open(KEEP), hit = await cache.match(INFO);
+    if (!hit) return false;
+    await cache.put(INFO, new Response(JSON.stringify({ ...(await hit.json()), shipId: id }), { headers: { 'content-type': 'application/json' } }));
+    return true;
+  } catch { return false; }
 }
 // 이 배포에 묶음이 실려 있는가. { file, bytes } 또는 null(없다 · 인터넷이 없다).
 export async function shipped() {
+  if (HERE !== 'yes') return null;
   try {
     const res = await fetch(SHIP, { cache: 'no-store' });
     return res.ok ? readShip(await res.json()) : null;
   } catch { return null; }
 }
-// 실린 묶음을 받아 넣는다. said(받은 바이트)는 받는 동안 불린다. 돌려주는 것은 putPack과 같다.
+// 받은 파일이 이름표가 말한 그 파일인가. 배포 직후에는 새 이름표에 옛 파일이 섞여 올 수 있다. 맞으면 그 파일의 지문(sha256, 64글자), 아니면 ''.
+// 지문이 적혀 있으면 앞자리로 견주고, 없으면 크기로 견준다.
+export async function shipSum(blob, ship) {
+  if (!ship.id && blob.size !== ship.bytes) return '';
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()));
+  const sum = [...hash].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return sum.startsWith(ship.id || '') ? sum : '';
+}
+// 실린 묶음을 받아 넣는다. 이름표의 것과 다른 파일이 오면 넣지 않는다(넣어 둔 것은 그대로다). 다음에 열 때 다시 받는다.
+// said(받은 바이트)는 받는 동안 불린다. 돌려주는 것은 putPack과 같다.
 export async function takeShipped(ship, said = () => {}) {
   let blob;
   try {
@@ -136,11 +170,14 @@ export async function takeShipped(ship, said = () => {}) {
     }
     blob = new Blob(parts);
   } catch { return { ok: false, error: '지도를 받지 못했다. 인터넷이 될 때 다시 연다.' }; }
-  return putPack(blob, { ship: ship.bytes });
+  const sum = await shipSum(blob, ship).catch(() => '');
+  if (!sum) return { ok: false, error: '받은 지도가 이 배포의 것이 아니다. 잠시 뒤에 다시 연다.' };
+  return putPack(blob, { ship: ship.bytes, id: sum });
 }
 // 앱을 열 때 한 번: 이 배포에 묶음이 실려 있으면 지도 탭의 지도를 층 지도로 둔다(true). 그 배포에서는 지도가 층 지도 하나다.
-// 하루에 한 번만 묻는다(공개판에는 없어서 날마다 한 번 헛물음이 된다). 인터넷이 없어 못 물은 날은 적지 않는다.
+// 묶음을 실은 배포에서만, 하루에 한 번 묻는다. 인터넷이 없어 못 물은 날은 적지 않는다.
 export async function noteShipped() {
+  if (HERE !== 'yes') return false;
   if (['pack', 'cant'].includes(load(KIND, ''))) return false;
   const day = new Date().toISOString().slice(0, 10);
   if (load(ASKED, '') === day) return false;
