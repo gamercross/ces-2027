@@ -20,6 +20,14 @@ export function splitBooth(booth) {
   return { code, place: floorOf(code, booth.slice(at + 1)) };
 }
 
+// 찾는 말(q)로 나온 회사(row)의 어느 부스를 보일까: 번호가 친 말과 같은 부스 → 앞자리가 같은 부스 → 첫 부스. 없으면 undefined.
+// 부스가 여럿인 회사를 번호로 찾았는데 첫 부스로 데려가면 다른 건물로 걷는다. 숫자가 없는 말과 회사 이름에 든 말은 이름으로 찾은 것이라 첫 부스다.
+export function boothFor(row, q) {
+  const list = row[7] || [], flat = (s) => String(s || '').toLowerCase().replace(/[^0-9a-z가-힣]/g, ''), t = flat(q), code = (b) => flat(splitBooth(b).code);
+  if (!/\d/.test(t)) return list[0];
+  return list.find((b) => code(b) === t) || (flat(row[1]).includes(t) ? null : list.find((b) => code(b).startsWith(t))) || list[0];
+}
+
 // 부스 하나의 걷는 자리: 캠퍼스 → 장소 → 통로 → 통로 안 순서(통로마다 방향을 바꿔 지그재그) → 부스 글.
 // 숫자 부스는 앞자리(백의 자리 위)를 통로, 뒤 두 자리를 통로 안 순서로 읽는다. 짐작이다.
 export function walkKey(booth, table) {

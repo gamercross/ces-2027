@@ -25,7 +25,14 @@ await run({ title: 'draft', timeout: 15000 }, async (t) => {
   let fresh = false;
   net.swap = (path, body) => (fresh ? next.body(path, body) : body);
 
-  const band = (page) => page.locator('#update').isVisible();
+  // 띠가 바라는 모습(want: 보임 true · 숨음 false)이 될 때까지 BAND_WAIT까지만 기다린 뒤, 지금 모습을 돌려준다. 앱은 누르거나 적은 일이 끝난 한 박자 뒤에 띠를 다시 그린다(app.js의 paintUpdate).
+  // 끝내 안 바뀌면 바뀌지 않은 모습이 돌아와 검사가 떨어진다. 바뀐 뒤에 도로 바뀌는 것도 잡게 조금 뒤에 한 번 더 본다.
+  const BAND_WAIT = 3000;
+  const band = async (page, want) => {
+    await page.locator('#update').waitFor({ state: want ? 'visible' : 'hidden', timeout: BAND_WAIT }).catch(() => {});
+    await page.waitForTimeout(80);
+    return page.locator('#update').isVisible();
+  };
   // 옛 판을 다 담은 폰
   const phone = async (width, height, size) => {
     fresh = false;
@@ -70,7 +77,7 @@ await run({ title: 'draft', timeout: 15000 }, async (t) => {
     });
     const was = await look();
     await arrive(page);
-    const now = await look(), up = await band(page);
+    const now = await look(), up = await band(page, false);
     await t.shot(page, `edit-${width}x${height}-${size}`);
     check(!up && !now.covered.length && now.text === '고치던 글이다' && now.at === 3 && now.photo && now.scroll === was.scroll, `${tag}: 기록을 고치는 도중에 새 판이 와도 띠가 단추를 덮지 않고 글 · 사진 · 커서 · 자리가 그대로다 (띠 ${up ? '뜸' : '없음'}${now.covered.length ? ` · 덮인 것 ${now.covered.join(', ')}` : ''})`);
     // 나오면 뜨고, 띠가 뜬 채 다시 들어가면 숨고, 나오면 또 뜬다
@@ -81,9 +88,9 @@ await run({ title: 'draft', timeout: 15000 }, async (t) => {
     await page.evaluate(() => { location.hash = '#/record/new'; });
     await page.locator('.diary-form').waitFor();
     await page.waitForTimeout(200);
-    steps.push(!(await band(page)));
+    steps.push(!(await band(page, false)));
     await page.getByLabel('본 것').fill('새로 적는 글');
-    steps.push(!(await band(page)));
+    steps.push(!(await band(page, false)));
     await page.evaluate(() => { [...document.querySelectorAll('.diary-form .btn')].find((x) => x.textContent === '폰에 남기기').click(); });
     await page.locator('.record-page').waitFor();
     steps.push(await page.locator('#update').waitFor({ timeout: 3000 }).then(() => true, () => false));
@@ -98,40 +105,40 @@ await run({ title: 'draft', timeout: 15000 }, async (t) => {
   const go = async (hash, sel) => { await page.evaluate((h) => { location.hash = h; }, hash); await page.locator(sel).first().waitFor(); await page.waitForTimeout(200); };
   const typing = async (what, sel) => {
     const box = page.locator(sel).first();
-    const before = await band(page);
+    const before = await band(page, true);
     await box.fill('적다 만 글');
-    const during = await band(page);
+    const during = await band(page, false);
     await box.fill('');
-    const after = await band(page);
+    const after = await band(page, true);
     check(before && !during && after, `${what}: 적는 동안에는 띠가 숨고, 비우면 다시 뜬다 (${[before, during, after].map(Number).join('')})`);
   };
   await go('#/prep/list', '.prep-add-input');
   await typing('챙길 것 더하기', '.prep-add-input');
   await page.locator('.prep-add-input').fill('지어낸 준비물');
   await page.locator('.prep-add-input').press('Enter');
-  check(await band(page), '챙길 것을 더하고 나면 띠가 다시 뜬다');
+  check(await band(page, true), '챙길 것을 더하고 나면 띠가 다시 뜬다');
   await page.locator('.prep-add-input').fill('적다 만 준비물');
   await page.locator('.seg[data-tab="now"]').click();
-  const away = await band(page);
+  const away = await band(page, false);
   await page.locator('.seg[data-tab="list"]').click();
   const held = await page.locator('.prep-add-input').inputValue();
   await page.locator('.prep-add-input').fill('');
-  check(!away && held === '적다 만 준비물' && (await band(page)), '적다 만 준비물을 두고 다른 갈래로 가도 띠가 숨어 있고, 돌아오면 글이 그대로다');
+  check(!away && held === '적다 만 준비물' && (await band(page, true)), '적다 만 준비물을 두고 다른 갈래로 가도 띠가 숨어 있고, 돌아오면 글이 그대로다');
   await page.locator('.prep-open-import').press('Enter'); // 띠가 떠 있으면 이 단추는 띠 밑에 있어 자판으로 연다
   await typing('내 목록 붙여 넣기', '.prep-paste');
   const code = await page.evaluate(async () => { const [C, Q] = await Promise.all([import(`${location.origin}/cardcode.js`), import(`${location.origin}/qr.js`)]); return C.encodeCard({ nick: '새로 만난 이', tag: 'job', linkedin: 'made-up-new', lang: 'ko' }, Q.versionFor).code; });
   await go(`#card=${code}`, '.nc-nextform input');
   await typing('받은 명함의 「다음」', '.nc-nextform input');
   await go('#/card', '.nc-acts');
-  const card = [await band(page)];
+  const card = [await band(page, true)];
   await page.getByRole('button', { name: '명함 고치기' }).click();
   await page.locator('.nc-form').waitFor();
   await page.waitForTimeout(200);
-  card.push(!(await band(page)));
+  card.push(!(await band(page, false)));
   await page.locator('.nc-form').getByRole('button', { name: '그만두기' }).click();
   await page.locator('.nc-acts').waitFor();
   await page.waitForTimeout(200);
-  card.push(await band(page));
+  card.push(await band(page, true));
   check(card.every(Boolean), `명함 고치기: 들어가면 띠가 숨고 나오면 다시 뜬다 (${card.map(Number).join('')})`);
   // 처음 만드는 명함: 빈 칸이면 띠를 보이고, 적거나 고르거나 링크로 채웠으면 숨긴다. 다시 열어도 적던 것이 있으면 숨는다
   await go('#/record', '.record-page');
@@ -143,32 +150,32 @@ await run({ title: 'draft', timeout: 15000 }, async (t) => {
   await typing('명함 링크 붙이는 칸(못 읽는 글)', '.nc-bring input');
   await page.locator('.nc-bring input').fill(`${url}#card=${code}`);
   await page.locator('.nc-first input[name="nick"]').waitFor();
-  const filled = [await page.locator('.nc-first input[name="nick"]').inputValue() === '새로 만난 이', !(await band(page))];
+  const filled = [await page.locator('.nc-first input[name="nick"]').inputValue() === '새로 만난 이', !(await band(page, false))];
   await go('#/record', '.record-page');
-  filled.push(await band(page));
+  filled.push(await band(page, true));
   await go('#/card', '.nc-first');
-  filled.push(!(await band(page)));
+  filled.push(!(await band(page, false)));
   check(filled.every(Boolean), `처음 명함을 링크로 채우면 띠가 숨고, 나가면 뜨고, 돌아오면 숨는다 (${filled.map(Number).join('')})`);
   const tag = page.locator('.nc-first .choice').first();
   await page.evaluate(() => { sessionStorage.clear(); });
   await go('#/record', '.record-page');
   await go('#/card', '.nc-first');
-  const chose = [await band(page)];
+  const chose = [await band(page, true)];
   await tag.click();
   await page.waitForTimeout(100);
-  chose.push(!(await band(page)));
+  chose.push(!(await band(page, false)));
   check(chose.every(Boolean), `처음 명함에서 「나」만 골라도 띠가 숨는다 (${chose.map(Number).join('')})`);
   await page.evaluate(() => { sessionStorage.clear(); });
   // 하루 한 줄은 적는 대로 남는다: 남았으면 띠를 가리지 않고, 폰이 꽉 차 못 남겼을 때만 가린다
   await go('#/record', '.record-page');
   const mine = page.locator('.record-page textarea').first();
   await mine.fill('남은 글');
-  const kept = await band(page);
+  const kept = await band(page, true);
   await page.evaluate(() => { const put = Storage.prototype.setItem; window.__put = put; Storage.prototype.setItem = function full(k, v) { if (k === 'ces2027.future.v1') throw new DOMException('full', 'QuotaExceededError'); return put.call(this, k, v); }; });
   await mine.fill('못 남긴 글');
-  const stuck = await band(page);
+  const stuck = await band(page, false);
   await page.evaluate(() => { Storage.prototype.setItem = window.__put; });
   await mine.fill('다시 남은 글');
-  check(kept && !stuck && (await band(page)), `하루 한 줄: 폰에 남기지 못한 글이 칸에 있을 때만 띠가 숨는다 (${[kept, stuck].map(Number).join('')})`);
+  check(kept && !stuck && (await band(page, true)), `하루 한 줄: 폰에 남기지 못한 글이 칸에 있을 때만 띠가 숨는다 (${[kept, stuck].map(Number).join('')})`);
   await context.close();
 });
