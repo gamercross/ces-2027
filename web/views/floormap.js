@@ -82,12 +82,15 @@ export function topHit(feats, levels) {
 }
 
 // 묶음의 그림 규칙을 이 화면의 것으로 다듬는다: 동선 층(stops · route)은 빼고, 동선에 든 부스를 빼던 거름도 걷는다(모든 부스를 같은 꼴로). 장소 이름표는 누를 때만.
+// 식사 자리의 점은 그리지 않는다: 공식 배치도의 식당 아이콘이 이미 있다. 자리 자료는 묶음(geo.ko)에 그대로 있다.
+const NO_DOTS = ['4 식사'];
 const dataOf = (meta, s) => (typeof s?.data === 'string' && s.data[0] === '@' ? meta.geo?.[s.data.slice(1)] || { type: 'FeatureCollection', features: [] } : s?.data);
 export function styleOf(meta) {
   const layers = meta.layers.filter((l) => !/^(stops|route)/.test(l.id) && (l.type === 'background' || meta.sources[l.source])).map((l) => {
     const c = { ...l };
     if (/^x-b\d+$/.test(c.id)) { delete c.filter; c.paint = { ...c.paint, 'fill-extrusion-color': ['case', EMPTY, T.none, c.paint?.['fill-extrusion-color'] ?? T.plain] }; }
     if (c.id === 'ko-lbl') c.layout = { ...c.layout, visibility: 'none' };
+    if (c.id === 'ko-pts') c.filter = ['all', c.filter || true, ['!', ['in', ['coalesce', ['get', 'layer'], ''], ['literal', NO_DOTS]]]];
     return c;
   });
   const used = new Set(layers.map((l) => l.source));

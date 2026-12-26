@@ -143,6 +143,11 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   check(through === '' && alone === NAMES[1][3], `위층 바닥판에 가린 아래층 부스는 눌리지 않고(${through || '안 눌림'}), 1층만 보면 눌린다(${alone})`);
   await page.locator('.fmap-floors .seg[data-lv="0"]').click();
   await settled(page);
+  // 6-라. 식사 자리의 점은 그리지 않는다. 자리 자료는 묶음에 그대로 있다.
+  await map(page, (m) => { const fs = m.getSource('ko').serialize().data.features; const c = fs.map((f) => f.geometry.coordinates); m.jumpTo({ center: [(c[0][0] + c[1][0]) / 2, (c[0][1] + c[1][1]) / 2], zoom: 18, pitch: 0, bearing: 0, elevation: 0 }); });
+  await settled(page);
+  const dots = await map(page, (m) => ({ drawn: [...new Set(m.queryRenderedFeatures({ layers: ['ko-pts'] }).map((f) => f.properties.name))].join(), kept: m.getSource('ko').serialize().data.features.map((f) => f.properties.name).join() }));
+  check(dots.drawn === '지어낸 역' && dots.kept === '지어낸 역,지어낸 식당', `식사 자리의 점은 그리지 않고 자리 자료는 그대로 있다 (그린 것 ${dots.drawn} · 자료 ${dots.kept})`);
   check(hold.title === '부스 1090' && hold.notes.join('|') === '1층 · 부스 1090 · 배정 전' && !hold.desc && old.title === 'Old List Co' && old.notes.join('|') === '1층 · 부스 1091 · 짐작 (11/30 목록)' && /^\["case",\["==",\["coalesce",\["get","exhname"\],""\],""\],/.test(paint),
     `이름 없는 칸을 누르면 「배정 전」, 옛 목록에만 이름이 있는 칸은 그 이름과 「짐작」이 뜨고, 빈 칸은 옅은 색으로 그린다 (${hold.notes[0]} / ${old.notes[0]})`);
   await page.locator('.fmap-close').click();
