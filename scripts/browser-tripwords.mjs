@@ -1,4 +1,5 @@
 // 브라우저 시험: 파일을 넣은 뒤 무엇이 바뀌었는지 말하고, 다 바뀌거나 하나도 안 바뀌고, 꼴이 틀린 갈래를 말없이 빼지 않는다.
+//   적거나 되돌리는 사이 어느 걸음에서 앱이 꺼져도 앞의 동선과 목록이 통째로 사라지지 않는다.
 //   「일정과 챙길 것」(#/trip)과 「가기 전 준비」(#/prep/list) 두 길에서 본다. 저장이 꽉 찬 폰은 저장 칸을 정말로 가득 채워 만든다.
 // 목록 · 일정 · 동선 · 사람은 지어낸 것이다(이 저장소는 공개다).
 // 쓰는 법: node scripts/browser-tripwords.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]
@@ -44,20 +45,23 @@ await run({ title: 'tripwords', timeout: 15000 }, async (t) => {
   // 2. 저장 칸이 꽉 찬 폰: 다 바뀌거나 하나도 안 바뀐다. 앞의 동선은 길고, 새 파일은 동선이 짧은 대신 사람과 목록이 길다.
   const people = Array.from({ length: 6 }, (_, i) => ({ id: `p${i}`, 이름: `연습 사람 ${i}` }));
   const heavy = { ...pack('연습 새 줄 '.repeat(40)), 사람: people, 동선: route('새 회사') };
+  const FULL = { prepList: pack('앞 줄'), stops: route('연습 앞 회사 '.repeat(10)), stopsPeople: [], stopsWho: '' };
+  // 저장 칸에 남은 자리가 room 글자만 되게 채운다
+  const fill = (page, room) => page.evaluate((r) => {
+    const fits = (n) => { try { localStorage.setItem('fill', 'x'.repeat(n)); return true; } catch { return false; } };
+    let lo = 0, hi = 12e6;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (fits(mid)) lo = mid; else hi = mid; }
+    localStorage.setItem('fill', 'x'.repeat(lo - r));
+    return r;
+  }, room);
   for (const [way, hash, input, alert] of WAYS) {
     for (const [name, values] of [
-      ['넣어 둔 동선이 있다', { prepList: pack('앞 줄'), stops: route('연습 앞 회사 '.repeat(10)), stopsPeople: [], stopsWho: '' }],
+      ['넣어 둔 동선이 있다', FULL],
       ['넣어 둔 동선이 없다', { prepList: pack('앞 줄') }],
     ]) {
       const { page, context } = await t.phone({ hasTouch: true });
       await seed(page, hash, values);
-      const left = await page.evaluate((room) => { // 남은 자리가 room 글자만 되게 채운다
-        const fits = (n) => { try { localStorage.setItem('fill', 'x'.repeat(n)); return true; } catch { return false; } };
-        let lo = 0, hi = 12e6;
-        while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (fits(mid)) lo = mid; else hi = mid; }
-        localStorage.setItem('fill', 'x'.repeat(lo - room));
-        return room;
-      }, values.stops ? 110 : 520);
+      const left = await fill(page, values.stops ? 110 : 520);
       const before = await raw(page);
       await page.locator(input).setInputFiles(file(heavy));
       const told = await until(async () => /저장하지 못했다/.test(await page.locator(alert).first().innerText()));
@@ -70,7 +74,36 @@ await run({ title: 'tripwords', timeout: 15000 }, async (t) => {
       check(all, `${way} · ${name}: 자리가 나면 같은 파일이 모두 들어간다`);
       await context.close();
     }
-    // 3. 동선과 같이 든 갈래의 꼴이 틀렸다: 동선만 넣고 넘어가지 않는다
+    // 3. 적기와 되돌리기의 걸음마다 꺼진 폰: 저장 칸을 바꾸는 부름마다 그때의 네 칸을 떠 두고, 그 네 칸만 든 폰을 새로 연다
+    for (const [name, room] of [['꽉 차서 되돌린다', 110], ['자리가 있어 다 적는다', 5000]]) {
+      const { page, context } = await t.phone({ hasTouch: true });
+      await seed(page, hash, FULL);
+      await fill(page, room);
+      await page.evaluate((keys) => {
+        const now = () => keys.map((k) => localStorage.getItem(`ces2027.${k}.v1`));
+        window.__steps = [];
+        for (const f of ['setItem', 'removeItem', 'clear']) { const real = Storage.prototype[f]; Storage.prototype[f] = function (...a) { try { return real.apply(this, a); } finally { if (this === localStorage) window.__steps.push(now()); } }; }
+      }, KEYS);
+      const before = await raw(page);
+      await page.locator(input).setInputFiles(file(heavy));
+      if (room < 1000) await until(async () => /저장하지 못했다/.test(await page.locator(alert).first().innerText())); else await until(async () => JSON.parse(await raw(page))[3]?.includes('연습 새 줄'));
+      const after = await raw(page), steps = await page.evaluate(() => window.__steps);
+      await context.close();
+      const kinds = [...new Set(steps.map((s) => JSON.stringify(s)))], lost = [];
+      const again = await t.phone({ hasTouch: true });
+      await again.page.goto(t.url);
+      for (const [i, s] of kinds.entries()) {
+        await again.page.evaluate(([keys, vals]) => keys.forEach((k, j) => (vals[j] == null ? localStorage.removeItem(`ces2027.${k}.v1`) : localStorage.setItem(`ces2027.${k}.v1`, vals[j]))), [KEYS, JSON.parse(s)]);
+        await open(again.page, '#/trip');
+        await again.page.locator('.trip-days [data-day="2027-01-06"]').click();
+        const text = await again.page.locator('.trip-page').innerText();
+        if (!/연습 앞 회사|새 회사/.test(text)) lost.push(`${i + 1}째에 동선`);
+        if (!/앞 줄|연습 새 줄/.test(text)) lost.push(`${i + 1}째에 목록`);
+      }
+      await again.context.close();
+      check(steps.length >= 2 && !lost.length && (room < 1000) === (after === before), `${way} · ${name}: 걸음 ${steps.length}개(서로 다른 상태 ${kinds.length}개) 어디서 꺼져도 다시 열면 동선과 목록이 있다 (없어진 것: ${lost.join(' · ') || '없음'})`);
+    }
+    // 4. 동선과 같이 든 갈래의 꼴이 틀렸다: 동선만 넣고 넘어가지 않는다
     for (const [name, doc, word] of [['일정이 배열이 아니다', { 일정: PLAN[0], 동선: route('연습 회사') }, '일정'], ['말하기가 글이다', { 일정: PLAN, 말하기: '안녕', 동선: route('연습 회사') }, '말하기']]) {
       const { page, context } = await t.phone({ hasTouch: true });
       await seed(page, hash, { prepList: pack('앞 줄') });
