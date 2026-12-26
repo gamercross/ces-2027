@@ -15,6 +15,7 @@ const WORKER = 'vendor/maplibre/maplibre-gl-csp-worker.js';
 export { KIND };
 const GAP = 120; // 벌렸을 때 층 사이(미터). 실제 높이가 아니다.
 const BEAR = -15, PITCH = 58;
+const TWIST = (3 * Math.PI) / 180; // 두 손가락을 이만큼(3도) 돌리면 지도가 따라 돈다. 손 떨림만 거른다
 const dayOf = (got) => (got ? `${Number(got.slice(5, 7))}/${Number(got.slice(8, 10))}` : '모름');
 
 let libP = null;
@@ -234,6 +235,12 @@ async function viewer(root, { at = null, miss = () => {}, giveUp = () => {} } = 
       localIdeographFontFamily: "'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif" });
   } catch { save(KIND, 'cant'); if (at) miss(); else giveUp(); return; } // 이 폰은 층 지도를 그리지 못한다: 적어 두고 앱 지도로 보낸다
   map.setCenterClampedToGround(false); // 위층의 부스로 갈 때 그 높이를 가운데에 둔다
+  // 두 손가락으로 벌리면서 돌리면 키우기와 돌리기가 함께 된다. 지도 엔진은 손가락이 원둘레로 25px(160px 벌렸을 때 18도쯤) 돌 때까지
+  // 돌리기를 버려서, 키우는 동안에는 방향이 거의 안 바뀌었다. 그 문턱만 낮춘다. 엔진의 안쪽 이름이 바뀌면 엔진의 문턱 그대로 돈다.
+  const twist = map.touchZoomRotate?._touchRotate;
+  if (twist && typeof twist._isBelowThreshold === 'function') {
+    twist._isBelowThreshold = function (v) { const s = this._startVector; return !!s && Math.abs(Math.atan2(v.x * s.y - v.y * s.x, v.x * s.x + v.y * s.y)) < TWIST; };
+  }
   root.fmap = { map };
   const leave = setInterval(() => {
     if (root.isConnected) return;
