@@ -506,7 +506,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     const g2 = await t.phone({ width: 390, height: 844, hasTouch: true });
     t.net.swap = async (p, body) => (p === '/map-pack.gz' ? null : ship(p, body));
     await cold(g2.page, '#/floormap');
-    await until(g2.page, async () => /받지 못했다/.test(await said(g2.page)));
+    await until(g2.page, async () => /받지 못했어요/.test(await said(g2.page)));
     check((await wayOut(g2.page)) && (await onApp(g2.page)), '지도를 받지 못했을 때도 앱 지도로 갈 수 있다');
     t.net.swap = ship;
     await g2.context.close();
@@ -531,7 +531,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     await h.context.close();
     // 11-라. 겉은 맞고 속이 깨진 묶음: 말없이 머물지 않는다. 앱 지도로 갈 수 있고, 성한 묶음을 다시 넣으면 열린다.
     for (const [what, edit] of [['칸의 모양이 없는', (m) => { m.geo.slabs.features[0].geometry = null; }], ['그림 규칙이 깨진', (m) => { m.layers[1].type = 'nope'; }], ['시작 자리가 깨진', (m) => { m.pack.start.center = ['x', 'y']; }]]) {
-      const told = what.startsWith('그림') ? /여는 데 문제가 있다/ : /깨져/; // 엔진이 오류만 알린 때에는 깨졌다고 단정하지 않는다
+      const told = what.startsWith('그림') ? /여는 데 문제가 있어요/ : /깨져/; // 엔진이 오류만 알린 때에는 깨졌다고 단정하지 않는다
       const k = await t.phone({ width: 390, height: 844, hasTouch: true });
       await lay(fakePack({ edit }));
       await cold(k.page, '#/map/app');
