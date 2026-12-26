@@ -33,7 +33,7 @@ export function nextToday({ date, info, places, stops, seen = {}, skip = {}, who
   const where = (booth, none) => { const { code, place } = splitBooth(booth); const p = placeOf(place); return { code, hall: p ? shortName(p.ko) : code ? '' : none }; };
   const list = stopPins(stops, { info, places, spotOf: () => null, placeOf, seen, skip }).filter((p) => p.day === day);
   const goal = goalOf(list, who);
-  if (goal) return { day, ko, kind: 'stop', id: goal.stop.id, name: goal.name, ...where(goal.booth, placed(goal) ? '' : '자리는 지도에 없다'), when: goal.stop.때 || '', no: goal.no, total: list.length, href: `#/map/day/${day}/${encodeURIComponent(goal.stop.id)}` };
+  if (goal) return { day, ko, kind: 'stop', id: goal.stop.id, name: goal.name, ...where(goal.booth, placed(goal) ? '' : '자리는 지도에 없어요'), when: goal.stop.때 || '', no: goal.no, total: list.length, href: `#/map/day/${day}/${encodeURIComponent(goal.stop.id)}` };
   const pick = nextStop(interests.filter((it) => rows?.has(it.id)), day);
   if (pick) {
     const row = rows.get(pick.id), booth = row[7]?.[0];

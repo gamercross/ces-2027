@@ -161,7 +161,7 @@
       "from": "LVCC · 웨스트게이트", "to": "스트립의 호텔들 (Horseshoe/Paris · Flamingo · Harrah's/LINQ · MGM Grand · Sahara)",
       "stops": [{ "ko": "LVCC 모노레일 역", "board": "센트럴 플라자 쪽", "venue": "LVCC", "query": "Las Vegas Convention Center Monorail Station" }],
       "arrive": "",
-      "schedule": null, "when": "월 7시 ~ 24시 · 화 ~ 목 7시 ~ 새벽 2시 · 금 ~ 일 7시 ~ 새벽 3시", "fare": "유료 · 등록 때 할인 표를 살 수 있어요 (표가 있으면 배지가 표다)", "status": "confirmed",
+      "schedule": null, "when": "월 7시 ~ 24시 · 화 ~ 목 7시 ~ 새벽 2시 · 금 ~ 일 7시 ~ 새벽 3시", "fare": "유료 · 등록 때 할인 표를 살 수 있어요 (표가 있으면 배지가 표예요)", "status": "confirmed",
       "note": "베네시안 엑스포에는 서지 않아요. 그곳은 Tech Express(9번)를 타요.",
       "sources": [{ "ko": "CES 공식 교통 안내", "url": "https://www.ces.tech/attendee-guides/transportation/", "read": "2026-11-21" }, { "ko": "CES 2027 무료 교통 전단", "url": "https://www.ces.tech/media/ujcpm5xz/final-ces-2027-transportation-flyer_1022.pdf", "read": "2026-11-21" }]
     },

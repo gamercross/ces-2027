@@ -146,10 +146,10 @@ await run({ title: 'hometip' }, async (t) => {
   const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)', DROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9';
   const CHROME = 'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
   const FROM = [
-    ['아이폰 카카오톡', `${IPHONE} Mobile/15E148 KAKAOTALK 11.0`, /^Safari로 연 뒤 공유 단추에서 "홈 화면에 추가"를 누른다\.$/],
-    ['아이폰 사파리 탭', `${IPHONE} Version/18.0 Mobile/15E148 Safari/604.1`, /아래 공유 단추에서 "홈 화면에 추가"를 누른다/],
-    ['안드로이드 크롬', `${DROID}) ${CHROME}`, /오른쪽 위 점 셋 메뉴에서 "홈 화면에 추가"를 누른다|홈 화면에 두면 전시장에서 바로 연다/],
-    ['안드로이드 카카오톡', `${DROID}; wv) ${CHROME} KAKAOTALK 10.4.5`, /메뉴에서 "다른 브라우저로 열기"를 눌러 크롬으로 연다/],
+    ['아이폰 카카오톡', `${IPHONE} Mobile/15E148 KAKAOTALK 11.0`, /^Safari로 연 뒤 공유 단추에서 "홈 화면에 추가"를 눌러요\.$/],
+    ['아이폰 사파리 탭', `${IPHONE} Version/18.0 Mobile/15E148 Safari/604.1`, /아래 공유 단추에서 "홈 화면에 추가"를 눌러요/],
+    ['안드로이드 크롬', `${DROID}) ${CHROME}`, /오른쪽 위 점 셋 메뉴에서 "홈 화면에 추가"를 눌러요|홈 화면에 두면 전시장에서 바로 열어요/],
+    ['안드로이드 카카오톡', `${DROID}; wv) ${CHROME} KAKAOTALK 10.4.5`, /메뉴에서 "다른 브라우저로 열기"를 눌러 크롬으로 열어요/],
     ['아이폰 홈 화면 앱', `${IPHONE} Version/18.0 Mobile/15E148 Safari/604.1`, null, true],
     ['컴퓨터', undefined, null],
   ];

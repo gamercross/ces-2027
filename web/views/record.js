@@ -134,11 +134,13 @@ function list(go) {
   const take = el('button', { class: 'btn ghost', type: 'button', text: '파일로 받기', disabled: true });
   const contacts = el('p', { class: 'note', id: 'record-contacts' });
   const nothing = el('p', { class: 'note', text: '남긴 것이 생기면 받을 수 있어요.' });
+  const about = el('p', { class: 'note', text: '사진과 동선까지 파일 하나에 담아요(녹음은 빼고). 폰의 자료는 지워질 수 있으니 날마다 받아 두세요.' });
   const paintTake = () => {
     const more = extras();
     const any = all.length || Object.keys(getFuture()).length || Object.keys(more).length;
     take.disabled = !photos || !any;
     nothing.hidden = !!any;
+    about.hidden = !any; // 받을 것이 없을 때는 한 줄만
     const names = [more.people && '만난 사람의 연락처', more.stopsPeople && '같이 다니는 사람의 이름'].filter(Boolean);
     if (more.linkedin) names.push('내 링크드인 주소');
     contacts.textContent = `${names.length > 2 ? names.join(' · ') : names.join(names[0]?.endsWith('이름') ? '과 ' : '와 ')}도 들어 있어요. 남에게 건넬 때 조심하세요.`;
@@ -254,7 +256,7 @@ function list(go) {
   let dayNodes = daySections();
   const moving = el('section', { class: 'panel' },
     el('h2', { text: '기록 옮기기' }),
-    el('p', { class: 'note', text: '사진 · 만난 사람 · 고른 회사 · 동선까지 파일 하나에 담아요(녹음은 빼고). 날마다 받아 두세요.' }),
+    about,
     nothing,
     el('div', { class: 'actions' }, take),
     contacts,

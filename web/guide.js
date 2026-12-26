@@ -23,7 +23,7 @@ export function guideTo(where, target, placeOf) {
   // GPS로 받았는데 어느 전시장 안도 아니다(라스베이거스 밖이거나 전시장 사이). "다른 캠퍼스"가 아니라 "전시장 밖"이다.
   if (where.by === 'gps' && where.inside === false) {
     const far = Number.isFinite(where.meters) ? ` (가장 가까운 전시장까지 약 ${farText(where.meters)})` : '';
-    return { kind: 'outside', maps: true, lines: [`전시장 밖이다${far}.`, `${toName}까지는 구글맵 길찾기로 가요. 전시장에 들어가면 여기서부터의 안내가 나와요.`, `도착하면 찾을 부스: ${target.code}.`] };
+    return { kind: 'outside', maps: true, lines: [`전시장 밖이에요${far}.`, `${toName}까지는 구글맵 길찾기로 가요. 전시장에 들어가면 여기서부터의 안내가 나와요.`, `도착하면 찾을 부스: ${target.code}.`] };
   }
   const myPlaces = where.by === 'booth' ? [where.place] : (where.area?.places || []);
   const myCampus = where.campus || null;
@@ -45,5 +45,5 @@ export function guideTo(where, target, placeOf) {
     const from = myPlaces.map((k) => placeOf(k)?.ko).filter(Boolean)[0];
     return { kind: 'same-campus', maps: true, lines: [`같은 캠퍼스의 다른 곳이에요: ${from ? `${from} → ` : ''}${toName}.`, '지도에 그은 줄 쪽으로 걸어가거나, 구글맵 길찾기를 써요.', `도착하면 찾을 부스: ${target.code}.`] };
   }
-  return { kind: 'other-campus', maps: true, lines: [`가는 곳이 다른 캠퍼스다: ${toName}.`, '걸어가기에는 멀어요. 구글맵 길찾기를 쓰거나 "셔틀"을 봐요.', `도착하면 찾을 부스: ${target.code}.`] };
+  return { kind: 'other-campus', maps: true, lines: [`가는 곳이 다른 캠퍼스예요: ${toName}.`, '걸어가기에는 멀어요. 구글맵 길찾기를 쓰거나 "셔틀"을 봐요.', `도착하면 찾을 부스: ${target.code}.`] };
 }

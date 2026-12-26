@@ -336,7 +336,7 @@ export async function render({ rest, go }) {
       markSent(unsent.map((e) => e.id));
       const n = Object.keys(photos || {}).length;
       const with_ = n ? ` (사진 ${n}장 포함)` : '';
-      show(how === 'shared' ? `${unsent.length}개를 건넸다${with_}.` : `${unsent.length}개를 파일로 내보냈다${with_}. 이 파일을 정리하는 사람에게 건네요.`);
+      show(how === 'shared' ? `${unsent.length}개를 건넸어요${with_}.` : `${unsent.length}개를 파일로 내보냈어요${with_}. 이 파일을 정리하는 사람에게 건네요.`);
     } });
     const copy = el('button', { class: 'pick', type: 'button', text: '글로 복사', disabled: ready.length === 0, onclick: async () => {
       try { await navigator.clipboard.writeText(asText(ready, getProfile(), tagKo)); status.textContent = '글로 복사했어요. 단톡방에 붙여 넣을 수 있어요.'; } catch { status.textContent = '복사하지 못했어요.'; }

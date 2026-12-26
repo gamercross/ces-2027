@@ -586,7 +586,7 @@ check(packProblem.v === 1 && packProblem.entries[0].problem === '물류 창고 �
   ];
   check(kinds.map((g) => g.kind).join(' ') === 'unknown same-place same-place same-campus other-campus same-place' && kinds[1].lines[1].includes('작아지는') && kinds[1].lines[1].includes('147번대') && kinds[2].lines[1].includes('같은 통로') && !kinds[1].maps && kinds[3].maps && kinds[4].maps && kinds[5].lines[0].includes('짐작'), '부스까지 길 안내: 같은 곳이면 부스 번호 쪽으로, 같은 캠퍼스의 다른 곳 · 다른 캠퍼스면 구글맵, 내 자리를 모르면 묻는다');
   const far = G.guideTo({ by: 'gps', campus: 'lvcc', inside: false, meters: 9612345 }, { place: 'LVCC_N', code: '11835' }, placeOf);
-  check(far.kind === 'outside' && far.maps && far.lines[0] === '전시장 밖이다 (가장 가까운 전시장까지 약 9,612km).' && !far.lines.join(' ').includes('다른 캠퍼스') && G.farText(420) === '420m' && G.farText(4560) === '4.6km' && kinds[4].lines[0].startsWith('가는 곳이 다른 캠퍼스다'), '전시장 밖(GPS로 어느 캠퍼스 안도 아님)이면 "다른 캠퍼스"가 아니라 "전시장 밖 · 거리"라고 말한다 (폰 확인 2차 D)');
+  check(far.kind === 'outside' && far.maps && far.lines[0] === '전시장 밖이에요 (가장 가까운 전시장까지 약 9,612km).' && !far.lines.join(' ').includes('다른 캠퍼스') && G.farText(420) === '420m' && G.farText(4560) === '4.6km' && kinds[4].lines[0].startsWith('가는 곳이 다른 캠퍼스예요'), '전시장 밖(GPS로 어느 캠퍼스 안도 아님)이면 "다른 캠퍼스"가 아니라 "전시장 밖 · 거리"라고 말한다 (폰 확인 2차 D)');
   check((placesAll.cityPlaces || []).length >= 3 && placesAll.cityPlaces.every((p) => p.shapeGuess === true && p.maps.query && p.maps.address && (p.maps.addressChecked === null || /^\d{4}-\d\d-\d\d$/.test(p.maps.addressChecked))), `전시장 밖 공개 장소 ${(placesAll.cityPlaces || []).length}곳: 자리는 어림으로 표시, 주소는 확인한 날 또는 미확인`);
 }
 
@@ -1143,7 +1143,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       check(/startNav\(/.test(mapSrc) && /길 안내 시작/.test(mapSrc) && /function endNav/.test(mapSrc) && /navFollow/.test(mapSrc) && /map\/go|rest\[0\] === 'go'/.test(mapSrc) && /estimate\(/.test(mapSrc) && /\/\/ ---- 길 안내/.test(mapSrc),
         '길 안내: 카드의 "길 안내 시작" · 아래 띠(남은 거리 · 걷는 시간 · 방향 · 끝내기) · 걸으면 지도가 따라오고 손으로 끌면 멈춘다 · 다음 갈 곳에서도 시작한다(#/map/go/<회사>)');
       // 길 판 안에 다음에 누를 것 (편의성 점검 6절 2 · 4번): 위치를 못 쓰면 부스 번호 칸 + 맞추기, 다른 캠퍼스면 구글맵으로 가기 + 셔틀 보기. 같은 칸 · 같은 구글맵 단추는 한 곳에만
-      check(mapSrc.includes("const NO_GPS = '위치를 못 써요. 부스 번호 적기'") && !mapSrc.includes('위치 권한을 거부했다') && mapSrc.includes("class: 'inline nav-form'") && mapSrc.includes('function fitBooth(') && mapSrc.includes('boothForm.hidden = needBooth') && mapSrc.includes("'구글맵으로 가기'") && !mapSrc.includes('#/transit') && mapSrc.includes('navMaps !== next.id') && !/api[_-]?key|maps\.googleapis/i.test(mapSrc),
+      check(mapSrc.includes("const NO_GPS = '위치를 못 써요. 부스 번호 적기'") && !mapSrc.includes('위치 권한을 거부했어요') && mapSrc.includes("class: 'inline nav-form'") && mapSrc.includes('function fitBooth(') && mapSrc.includes('boothForm.hidden = needBooth') && mapSrc.includes("'구글맵으로 가기'") && !mapSrc.includes('#/transit') && mapSrc.includes('navMaps !== next.id') && !/api[_-]?key|maps\.googleapis/i.test(mapSrc),
         '길 판: 위치를 못 쓰면 한 줄 말 + 판 안의 "가까운 부스 번호" 칸 · 맞추기, 다른 캠퍼스면 "구글맵으로 가기"(링크만, 키 없음, 셔틀 화면은 뺐다). 아래 묶음의 같은 칸 · 같은 구글맵 단추와 겹치지 않는다');
       // R74(2026-12-05): 손짓 모듈 하나(mapfeel.js)를 2D와 3D가 같이 쓴다. 한 손가락은 옮기기(3D도), 떼면 미끄러지고, 두 손가락은 벌리기 · 돌리기 · 기울이기.
       const m3Feel = await readFile(join(dist, 'map3d.js'), 'utf8');

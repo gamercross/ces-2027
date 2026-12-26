@@ -148,7 +148,7 @@ await run({ title: 'nav' }, async (t) => {
   await page.goto(`${URL}#/map/at/${encodeURIComponent(row.id)}`);
   await page.locator('.sheet .card h2').waitFor({ timeout: 15000 });
   const way = await page.locator('.card-way').innerText();
-  check(way.includes('전시장 밖이다') && !way.includes('다른 캠퍼스'), `카드의 "여기까지 길"도 "전시장 밖"이라고 말한다 (${way.split('\n')[1] || way})`);
+  check(way.includes('전시장 밖이에요') && !way.includes('다른 캠퍼스'), `카드의 "여기까지 길"도 "전시장 밖"이라고 말한다 (${way.split('\n')[1] || way})`);
 
   // 7. 위치를 못 쓸 때(허락하지 않음): 판 안에 "가까운 부스 번호" 칸 + 맞추기가 바로 있다 (2026-11-24, 편의성 점검 6절 2번. 예전에는 GPS 다시 묻기만 있고 칸은 두 화면 아래였다)
   const others = await page.evaluate(async () => { const d = await (await fetch('data/exhibitors.json')).json(); const one = (h) => d.ex.filter((x) => x[7].length === 1 && x[7][0].endsWith(`@${h}`)); return { near: one('LVCC_N')[1][7][0].split('@')[0], far: one('VEN_G')[0][0] }; });

@@ -115,6 +115,7 @@ await run({ title: 'keepdraft', timeout: 6000, lasting: true }, async (t) => {
   });
   await part('내 자료 줄', async () => {
     await open(a.page, '#/record', '.record-page');
+    await a.page.locator('#mine-box summary').click(); // 접어 둔 줄을 편다(R87)
     await a.page.locator('#mine-left').waitFor();
     check(/파일에 안 들어가요: .*쓰던 글/.test(await a.page.locator('#mine-left').innerText()), '「파일에 안 들어가요」 목록에 고치다 만 글도 「쓰던 글」로 든다');
   });
@@ -208,6 +209,7 @@ await run({ title: 'keepdraft', timeout: 6000, lasting: true }, async (t) => {
   await part('모두 지우기', async () => {
     await open(a.page, '#/record', '.record-page');
     const during = await edits(a.page);
+    await a.page.locator('#mine-box summary').click(); // 접어 둔 줄을 편다(R87)
     await a.page.locator('#mine-wipe').click();
     await a.page.waitForTimeout(700);
     await a.page.locator('#mine-wipe').click();

@@ -229,7 +229,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   await page.locator('.fmap-more summary').click();
   await page.locator('.fmap-more button').click();
   await until(page, async () => (await state(page)).state === 'empty');
-  const dropped = (await kept(page)) === 0 && /뺐/.test(await said(page)) && !(await page.evaluate(() => !!document.querySelector('.fmap canvas')));
+  const dropped = (await kept(page)) === 0 && /뺐어요/.test(await said(page)) && !(await page.evaluate(() => !!document.querySelector('.fmap canvas')));
   await cold(page, '#/map');
   await page.locator('.map-frame .map, .map-frame canvas').first().waitFor();
   check(dropped && (await page.evaluate(() => location.hash)) === '#/map', '지도 파일을 빼면 폰에서 지워지고, 지도는 넣기 전처럼 앱 지도로 열린다');
