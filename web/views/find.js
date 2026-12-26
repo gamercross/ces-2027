@@ -6,7 +6,7 @@
 
 import { chevron, el, out } from '../dom.js';
 import { getExhibitors, getFinder, getInfo, getMeta, getPlaces } from '../data.js';
-import { getInterests, getMyStops, getPrepDone, getPrepExtra, getPrepList, getProfile, getStops, getStopsPeople, getStopsSeen, getStopsWho, setInterests, toggleInterest, whyNotSaved } from '../store.js';
+import { getInterests, getMyStops, getPrepDone, getPrepExtra, getPrepList, getProfile, getStops, getStopsPeople, getStopsSeen, getStopsSkip, getStopsWho, setInterests, toggleInterest, whyNotSaved } from '../store.js';
 import { watchDayTurn } from '../dayturn.js';
 import { failed, loading } from '../frame.js';
 import { mayBeFair, nextToday, todayIn } from '../nextup.js';
@@ -32,7 +32,7 @@ async function todayNext(date) {
   if (!mayBeFair(date)) return null;
   const [info, places] = await Promise.all([getInfo(), getPlaces()]);
   const who = getStopsPeople().find((p) => p.id === getStopsWho()) || null;
-  const given = { date, info, places, stops: getStops(), seen: getStopsSeen(), who: who?.id || '', interests: getInterests() };
+  const given = { date, info, places, stops: getStops(), seen: getStopsSeen(), skip: getStopsSkip(), who: who?.id || '', interests: getInterests() };
   let next = nextToday(given);
   // 차례가 없거나 다 돈 날에만 고른 회사를 본다: 그때만 전시사 자료를 기다린다.
   if (next?.kind !== 'stop' && given.interests.some((it) => it.day && !it.seen)) {
