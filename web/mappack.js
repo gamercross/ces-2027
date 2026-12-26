@@ -11,7 +11,7 @@
 
 import { load, save } from './store.js';
 
-export const KIND = 'mapKind.v1'; // 'pack' = 지도 탭의 지도는 층 지도 · 'app' = 앱 지도 · 없음 = 아직 고른 적 없다
+export const KIND = 'mapKind.v1'; // 'pack' = 지도는 층 지도 · 'cant' = 이 폰은 층 지도를 그리지 못한다(앱 지도) · 그 밖 = 지도 묶음이 없다(앱 지도)
 const ASKED = 'mapShipAsked.v1'; // 실린 묶음이 있는지 물어본 날
 const SHIP = './map-pack.json';
 const HERE = '__MAP_PACK__'; // 지을 때 scripts/stamp.mjs가 'yes'(이 배포에 묶음이 실려 있다) · 'no'로 채운다
@@ -141,18 +141,18 @@ export async function takeShipped(ship, said = () => {}) {
   } catch { return { ok: false, error: '지도를 받지 못했다. 인터넷이 될 때 다시 연다.' }; }
   return putPack(blob, { ship: ship.bytes });
 }
-// 앱을 열 때 한 번: 지도를 아직 고른 적 없는 폰이고 이 배포에 묶음이 실려 있으면 지도 탭의 지도를 층 지도로 둔다(true).
+// 앱을 열 때 한 번: 이 배포에 묶음이 실려 있으면 지도 탭의 지도를 층 지도로 둔다(true). 그 배포에서는 지도가 층 지도 하나다.
 // 묶음을 실은 배포에서만, 하루에 한 번 묻는다. 인터넷이 없어 못 물은 날은 적지 않는다.
 export async function noteShipped() {
   if (HERE !== 'yes') return false;
-  if (load(KIND, '') !== '') return false;
+  if (['pack', 'cant'].includes(load(KIND, ''))) return false;
   const day = new Date().toISOString().slice(0, 10);
   if (load(ASKED, '') === day) return false;
   let res;
   try { res = await fetch(SHIP, { cache: 'no-store' }); } catch { return false; }
   save(ASKED, day);
   const ship = res.ok ? readShip(await res.json().catch(() => null)) : null;
-  if (!ship || load(KIND, '') !== '') return false;
+  if (!ship || ['pack', 'cant'].includes(load(KIND, ''))) return false;
   save(KIND, 'pack');
   return true;
 }

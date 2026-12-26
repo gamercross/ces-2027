@@ -4,9 +4,9 @@
 // 층 사이는 보기 쉽게 벌린 것이고 실제 높이가 아니다. 오르내리는 자리(에스컬레이터 · 승강기)는 세로 기둥으로 잇고, 짐작한 자리는 옅게 그린다.
 // 동선 · 사람 이름은 그리지 않는다(묶음에 들어 있어도 읽지 않는다).
 
-import { getCategories } from '../data.js';
+import { getCategories, getExhibitors } from '../data.js';
 import { cross, el } from '../dom.js';
-import { load, save } from '../store.js';
+import { save } from '../store.js';
 import { T } from '../tokens.js';
 import { KIND, dropPack, openPack, packState, putPack, shipped, takeShipped } from '../mappack.js';
 
@@ -51,6 +51,8 @@ export function cardOf(meta, p, where, ko = {}) {
   const code = String(p.booth || p.id || '');
   const at = `${where} · 부스 ${code}`;
   const name = String(p.exhname || '');
+  // 앱의 회사 목록에서 골라 왔는데 칸의 이름은 다른 곳일 때(여럿이 함께 쓰는 관): 고른 회사를 제목에, 칸의 이름과 목록을 받은 날을 아래에 둔다.
+  if (p.guest) return { title: String(p.guest.name), lines: [at, [name, p.guest.day ? `${p.guest.day} 목록` : ''].filter(Boolean).join(' · ')].filter(Boolean), desc: '' };
   if (!name) {
     const day = /^\d{4}-(\d\d)-(\d\d)/.exec(String(meta.pack?.listed || ''));
     return p.listed ? { title: String(p.listed), lines: [`${at} · 짐작${day ? ` (${Number(day[1])}/${Number(day[2])} 목록)` : ''}`], desc: '' } : { title: `부스 ${code}`, lines: [`${at} · 배정 전`], desc: '' };
@@ -58,6 +60,14 @@ export function cardOf(meta, p, where, ko = {}) {
   const e = meta.exh?.[p.exhid] || {};
   const cats = (Array.isArray(e.cats) ? e.cats : []).slice(0, 3).map((c) => ko[c] || c).join(' · ');
   return { title: name, lines: [at, cats].filter(Boolean), desc: String(e.desc || '') };
+}
+
+// 회사 id(와 부스 번호)로 찾기 줄을 고른다. 그 회사의 줄 가운데 부스 번호가 맞는 줄이 먼저이고, 없으면 그 회사의 첫 줄.
+// 그 회사의 줄이 없으면 부스 번호가 같은 줄(다른 이름의 칸: 여럿이 함께 쓰는 관)을 준다. 이 지도에 없으면 null.
+export function rowOf(meta, { id, code = '' }) {
+  const all = meta.search || [];
+  const rows = id ? all.filter((r) => r[5] === id) : [];
+  return rows.find((r) => String(r[1]) === code) || rows[0] || (code && all.find((r) => String(r[1]) === code)) || null;
 }
 
 // 누른 자리에 걸린 것들에서 눈에 보이는 부스를 고른다. levels는 위층부터.
@@ -101,14 +111,14 @@ export function floorsOf(meta) {
 export const liftOf = (f, g) => f.real + (f.i * GAP - f.real) * g;
 
 // 넣는 곳. ship(이 배포에 실린 묶음)이 있으면 「지도 받기」가 먼저 온다. 받기를 시작하는 함수를 돌려준다(없으면 null).
-function intake(root, { said = '', ship = null } = {}) {
+function intake(root, { said = '', ship = null, open = () => viewer(root) } = {}) {
   const status = el('p', { class: 'note', role: 'status', text: said });
   const file = el('input', { type: 'file', accept: '.html,.htm,.gz,text/html,application/gzip', class: 'file-hidden', tabindex: '-1', 'aria-label': '지도 파일 고르기' });
   const pick = el('button', { class: ship ? 'btn ghost' : 'btn', type: 'button', text: '지도 파일 고르기', onclick: () => file.click() });
   const mb = (n) => Math.max(1, Math.round(n / 1e6));
   const get = ship ? el('button', { class: 'btn fmap-get', type: 'button', text: `지도 받기 (${mb(ship.bytes)}MB)` }) : null;
   const busy = (on) => { pick.disabled = on; if (get) get.disabled = on; root.dataset.state = on ? 'busy' : 'empty'; };
-  const done = (res) => { if (!res.ok) { busy(false); status.textContent = res.error; return; } viewer(root); };
+  const done = (res) => { if (!res.ok) { busy(false); status.textContent = res.error; return; } open(); };
   file.addEventListener('change', async () => {
     const f = file.files?.[0];
     file.value = '';
@@ -128,12 +138,12 @@ function intake(root, { said = '', ship = null } = {}) {
   root.replaceChildren(el('div', { class: 'fmap-empty stack' },
     el('h1', { text: '층 지도' }),
     el('p', { class: 'note', text: ship ? '지도를 한 번 받으면 층마다의 부스를 인터넷 없이 본다. 받은 것은 이 폰에만 남는다.' : '지도 파일을 한 번 넣으면 층마다의 부스를 인터넷 없이 본다. 파일은 이 폰에만 남는다.' }),
-    el('div', { class: 'actions' }, get, pick, el('a', { class: 'btn ghost', href: '#/map', text: '앱 지도', onclick: () => save(KIND, 'app') })),
+    el('div', { class: 'actions' }, get, pick),
     file, status));
   return take;
 }
 
-async function viewer(root) {
+async function viewer(root, { at = null, miss = () => {}, giveUp = () => {} } = {}) {
   root.dataset.state = 'opening';
   root.replaceChildren(el('p', { class: 'note fmap-wait', role: 'status', text: '지도를 여는 중이다' }));
   let gl, pack;
@@ -141,6 +151,20 @@ async function viewer(root) {
   if (!gl) { intake(root, { said: '지도 그리는 조각을 받지 못했다. 인터넷이 될 때 한 번 다시 연다.' }); return; }
   if (!pack) { intake(root, { said: (await packState()) ? '넣어 둔 지도 파일을 읽지 못했다. 다시 넣는다.' : '' }); return; }
   const { meta, piece, info } = pack;
+  // 회사를 골라 지도로 온 길(#/floormap/at/…): 이 지도에 그 회사의 칸이 없으면(호텔 방 등) 그리지 않고 넘긴다.
+  let atRow = at ? rowOf(meta, at) : null;
+  let guest = null;
+  if (at && atRow?.[5] !== at.id) {
+    // 묶음에 그 회사 이름의 칸이 없다: 여럿이 함께 쓰는 관 안일 수 있다. 앱의 회사 목록에 적힌 부스 번호로 그 칸을 찾는다.
+    const doc = await getExhibitors().catch(() => null);
+    const ex = doc?.ex?.find((r) => r[0] === at.id);
+    if (ex) {
+      atRow ||= (ex[7] || []).map((b) => rowOf(meta, { id: '', code: String(b).slice(0, String(b).lastIndexOf('@')) })).find(Boolean) || null;
+      if (atRow) guest = { name: String(ex[1]), day: doc.fetchedAt ? dayOf(doc.fetchedAt) : '' };
+    }
+  }
+  if (at && !atRow) { miss(); return; }
+  const fromFile = !!(await packState())?.name; // 사람이 파일로 넣은 지도인가(이 배포에서 받은 지도는 이름이 없다)
   save(KIND, 'pack');
   pieceNow = piece;
   const floors = floorsOf(meta);
@@ -158,9 +182,10 @@ async function viewer(root) {
   const more = el('details', { class: 'more fmap-more' },
     el('summary', { text: `공식 배치도 · 받은 날 ${dayOf(info.got)}` }),
     el('p', { class: 'note', text: `${info.credit || 'CES 공식 플로어플랜'} · © OpenStreetMap 기여자. 층 사이는 보기 쉽게 벌린 것이고 실제 높이가 아니다. 세로 기둥은 오르내리는 곳이고, 옅은 기둥은 짐작한 자리다.` }),
-    el('div', { class: 'actions' }, el('a', { class: 'btn ghost', href: '#/map', text: '앱 지도', onclick: () => save(KIND, 'app') }), drop));
+    // 지도는 이것 하나다(앱 지도와 고르지 않는다). 사람이 파일로 넣은 지도만 뺄 수 있다: 빼면 지도를 넣기 전으로 돌아간다.
+    fromFile ? el('div', { class: 'actions' }, drop) : null);
   root.replaceChildren(mapBox, tags, el('div', { class: 'fmap-top' }, q, hits, el('div', { class: 'fmap-bar' }, segs, gapBtn)), card, more);
-  drop.addEventListener('click', async () => { await dropPack().catch(() => {}); save(KIND, 'app'); if (root.fmap) { root.fmap.map.remove(); root.fmap = null; } intake(root, { said: '지도 파일을 뺐다.' }); });
+  drop.addEventListener('click', async () => { await dropPack().catch(() => {}); save(KIND, ''); if (root.fmap) { root.fmap.map.remove(); root.fmap = null; } intake(root, { said: '지도 파일을 뺐다.' }); });
 
   // 지도 칸이 화면에 붙은 뒤에 만든다(크기를 알아야 한다).
   for (let i = 0; i < 200 && !(root.isConnected && mapBox.clientWidth); i++) await new Promise((r) => requestAnimationFrame(r));
@@ -171,7 +196,7 @@ async function viewer(root) {
   try {
     map = new gl.Map({ container: mapBox, style: styleOf(meta), center: start.center, zoom: start.zoom, bearing: start.bearing ?? BEAR, pitch: start.pitch ?? PITCH, maxPitch: 72, maxZoom: 21, minZoom: 11, attributionControl: false,
       localIdeographFontFamily: "'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif" });
-  } catch { intake(root, { said: '이 폰에서는 층 지도를 그리지 못한다. 앱 지도를 쓴다.' }); return; }
+  } catch { save(KIND, 'cant'); if (at) miss(); else giveUp(); return; } // 이 폰은 층 지도를 그리지 못한다: 적어 두고 앱 지도로 보낸다
   map.setCenterClampedToGround(false); // 위층의 부스로 갈 때 그 높이를 가운데에 둔다
   root.fmap = { map };
   const leave = setInterval(() => {
@@ -300,12 +325,12 @@ async function viewer(root) {
   getCategories().then((d) => { ko = d?.ko || {}; }).catch(() => { /* 분야의 한글 이름이 없으면 받은 이름 그대로 */ });
   const showBooth = (p, where) => { const c = cardOf(meta, p, where, ko); showCard(c.title, c.lines, c.desc); };
   const hallOf = (row) => String(meta.viewNames?.[row[2]] || '').split(', ').slice(0, 3).join(', ');
-  const goRow = (row) => {
+  const goRow = (row, guest = null) => {
     const lv = Number(meta.viewLevel?.[row[2]]) || floors[0].lv;
     st.find = { n: String(row[1]), c: [row[3], row[4]], lv: floors.some((f) => f.lv === lv) ? lv : floors[0].lv };
     if (st.lv && st.lv !== st.find.lv) setLv(st.find.lv); else buildTags();
     fly({ center: st.find.c, elev: zOf(st.find.lv), zoom: Math.max(map.getZoom(), 17.6) });
-    showBooth({ booth: row[1], exhname: row[0], exhid: row[5] }, hallOf(row));
+    showBooth({ booth: row[1], exhname: row[0], exhid: row[5], guest }, hallOf(row));
   };
   map.on('click', (e) => {
     const tops = [...floors].reverse().map((f) => f.lv);
@@ -339,15 +364,20 @@ async function viewer(root) {
     map.on('render', place);
     paint(); buildTags();
     root.dataset.state = 'ready';
+    if (atRow) goRow(atRow, guest);
   };
   if (map.isStyleLoaded()) ready(); else map.once('load', ready);
 }
 
-export async function render() {
+export async function render({ rest = [], replace = (h) => location.replace(h) } = {}) {
   const root = el('section', { class: 'fmap', 'aria-label': '층 지도' });
+  // 회사를 골라 온 길: #/floormap/at/<회사 id>/<장소|부스 번호>. 이 지도에 없는 곳은 앱 지도가 받는다(끝의 app은 다시 이리로 돌리지 말라는 표시).
+  const at = rest[0] === 'at' && rest[1] ? { id: rest[1], code: decodeURIComponent(rest[2] || '').split('|').pop().split('@')[0] } : null;
+  const miss = () => replace(`#/map/at/${rest[1]}/${rest[2] || '-'}/app`);
+  const open = () => viewer(root, { at, miss, giveUp: () => replace('#/map') });
   const kept = await packState();
   if (kept) {
-    const first = viewer(root);
+    const first = open();
     // 이 배포에서 받은 지도인데 배포의 지도가 바뀌었으면(실린 파일의 크기가 받을 때와 다르다) 새것으로 바꾼다. 파일로 넣은 지도(이름이 있다)는 건드리지 않는다.
     // 메모리를 아끼려고 그리던 지도를 먼저 내리고 받는다. 받지 못하면 넣어 둔 지도는 그대로다.
     if (!kept.name) shipped().then(async (ship) => {
@@ -355,16 +385,17 @@ export async function render() {
       await first;
       if (!root.isConnected || root.dataset.state === 'busy') return;
       if (root.fmap) { root.fmap.map.remove(); root.fmap = null; }
-      intake(root, { ship })();
+      intake(root, { ship, open })();
     });
     return root;
   }
-  intake(root);
-  // 이 배포에 지도가 실려 있으면 파일을 고르지 않고 받는다. 「앱 지도」를 고른 폰(지도 파일을 뺀 폰)에서는 단추만 보이고 저절로 받지 않는다.
+  intake(root, { open });
+  // 이 배포에 지도가 실려 있으면 파일을 고르지 않고 받는다: 그 배포에서는 지도가 층 지도 하나다. 회사를 골라 왔으면 받은 뒤 그 부스를 연다.
+  // 실려 있지 않고 폰에도 없는데 회사를 골라 왔으면 앱 지도로 넘긴다.
   shipped().then((ship) => {
-    if (!ship || root.dataset.state !== 'empty') return;
-    const take = intake(root, { ship });
-    if (load(KIND, '') !== 'app') take();
+    if (root.dataset.state !== 'empty') return;
+    if (ship) intake(root, { ship, open })();
+    else if (at) miss();
   });
   return root;
 }
