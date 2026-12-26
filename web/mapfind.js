@@ -4,7 +4,7 @@
 
 import { cross, el } from './dom.js';
 import { getFinder, getMeta } from './data.js';
-import { splitBooth } from './route.js';
+import { boothFor, splitBooth } from './route.js';
 
 const SHOW = 8;
 const SESSIONS = 2;
@@ -19,7 +19,7 @@ export function sessionHits(items, q, searchSessions, n = SESSIONS) {
     .map((s) => ({ session: s, title: s.title, sub: `강연 · ${dayMd(s.date)} ${s.from} · ${(s.place || '장소 미정').split(',')[0]}` }));
 }
 
-// opts: { places: [{ k, ko, ... }], onCompany(row, data, finder), onPlace(place) }
+// opts: { places: [{ k, ko, ... }], onCompany(row, finder, 부스 글), onPlace(place) }
 // 부스 번호만 적었을 때 공식 지도의 번호 범위로 어느 홀인지 짐작한다. ranges: [{ from, to, place }]
 export function hallOfNumber(q, ranges) {
   const m = /^(\d{3,5})[a-zA-Z]?$/.exec(String(q).trim());
@@ -48,7 +48,7 @@ export function findBox({ places, ranges = [], onCompany, onPlace, onType, onSho
     input.value = '';
     input.blur();
     if (item.session) location.hash = `#/sessions/q/${encodeURIComponent(item.session.title)}`;
-    else if (item.place) onPlace(item.place); else onCompany(item.row, item.finder);
+    else if (item.place) onPlace(item.place); else onCompany(item.row, item.finder, item.booth);
   }
   function show(items) {
     current = items;
@@ -83,9 +83,9 @@ export function findBox({ places, ranges = [], onCompany, onPlace, onType, onSho
     if (mine !== turn) return;
     const rows = finder.core.search(q, SHOW * 3).map((i) => finder.data.ex[i]).slice(0, SHOW);
     const items = [...hallHits, ...rows.map((row) => {
-      const b = row[7][0];
+      const b = boothFor(row, q); // 번호로 찾았으면 그 번호의 부스: 줄에 적힌 곳과 누르면 가는 곳이 같다
       const where = b ? splitBooth(b) : null;
-      return { row, finder, title: row[1], sub: where ? `${finder.placeKo.get(where.place) || '장소 모름'} · 부스 ${where.code}` : '부스 미정' };
+      return { row, finder, booth: b, title: row[1], sub: where ? `${finder.placeKo.get(where.place) || '장소 모름'} · 부스 ${where.code}` : '부스 미정' };
     })];
     // 회사 자료에 없는 부스 번호도 공식 지도의 번호 범위로 홀은 알려 준다.
     const rule = rows.length ? null : hallOfNumber(q, ranges);
