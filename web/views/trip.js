@@ -9,7 +9,8 @@ import { getEvents, getPrepDone, getPrepExtra, getPrepList, getStops, getStopsPe
 import { watchDayTurn } from '../dayturn.js';
 import { dayKeyOf } from '../days.js';
 import { shortName } from '../hallgroups.js';
-import { activePrep, dayLabel, prepCounts, rowDay, todayKey } from '../prep.js';
+import { activePrep, dayLabel, MAX_PREP_BYTES, parsePrepList, prepCounts, rowDay, todayKey } from '../prep.js';
+import { savePrepImport } from '../prepsave.js';
 import { fairNow } from '../nextup.js';
 import { splitBooth } from '../route.js';
 import { forWho, whoText } from '../stops.js';
@@ -101,13 +102,32 @@ export async function render() {
     const on = chips.querySelector('[aria-pressed="true"]');
     if (on && chips.scrollWidth > chips.clientWidth) chips.scrollLeft = Math.max(0, on.offsetLeft - (chips.clientWidth - on.offsetWidth) / 2);
   }
+  // 일정 파일 넣기: 여기서 바로 파일을 고른다(가기 전 준비까지 가지 않는다). 넣으면 이 화면을 다시 그린다. 파일은 폰 안에서만 읽는다.
+  const fileError = el('p', { class: 'field-error', role: 'alert', hidden: true });
+  const fileInput = el('input', { type: 'file', accept: '.json,application/json', class: 'file-hidden', tabindex: '-1', 'aria-label': '일정 JSON 파일 고르기' });
+  const fileBtn = el('button', { class: filled ? 'btn ghost trip-file' : 'btn trip-file', type: 'button', text: filled ? '일정 파일 다시 넣기' : '일정 파일 넣기', onclick: () => fileInput.click() });
+  const fileFail = (msg) => { fileError.textContent = msg; fileError.hidden = false; };
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = '';
+    if (!file) return;
+    if (file.size > MAX_PREP_BYTES) { fileFail('파일 크기가 100KB를 넘는다. 100KB 안으로 줄여 넣는다.'); return; }
+    let raw = '';
+    try { raw = await file.text(); } catch { fileFail('파일을 읽지 못했다. 다시 골라 본다.'); return; }
+    const res = parsePrepList(raw, file.size);
+    if (!res.ok) { fileFail(res.error); return; }
+    if (!savePrepImport(res)) { fileFail(BLOCKED); return; }
+    window.dispatchEvent(new Event('hashchange'));
+  });
   const loose = folds.filter((f) => !f.날).flatMap((f) => (f.줄?.length ? f.줄 : [{ 글: f.한줄 || f.제목 }]).map((r, i) => ({ ...r, kind: 'note', id: `${f.id}-${i}` })));
   const schedule = el('section', { class: 'panel prep-sheet', 'aria-labelledby': 'trip-sched-h' },
     el('h2', { id: 'trip-sched-h', text: '일정' }),
     chips,
     dayBox,
     loose.length ? el('details', { class: 'more trip-notes' }, el('summary', { text: `날짜를 적지 않은 일정 ${loose.length}줄` }), el('ol', { class: 'trip-rows' }, loose.map((r) => rowNode(r, {}, '')))) : null,
-    filled ? null : el('div', { class: 'prep-hint' }, el('p', { class: 'note', text: '내 일정과 동선은 파일로 한 번 넣으면 여기 날마다 선다. 이 폰에만 남는다.' }), el('a', { class: 'btn ghost prep-go-import', href: '#/prep/list', text: '내 목록 넣기' })));
+    el('div', { class: 'prep-hint trip-import' },
+      filled ? null : el('p', { class: 'note', text: '내 일정과 동선은 파일로 한 번 넣으면 여기 날마다 선다. 이 폰에만 남는다.' }),
+      fileBtn, fileInput, fileError));
 
   // ---- 챙길 것
   const expanded = new Set();
