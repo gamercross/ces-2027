@@ -19,9 +19,9 @@ function checkSvg() {
 }
 
 // expanded: 펼쳐 둔 긴 「더」의 id들 · onCheck(켰나, 줄): 체크를 적는다 · onRemove: 있으면 「지우기」가 붙는다.
-export function prepRow(item, { checked = false, late = false, expanded = new Set(), onCheck, onRemove = null } = {}) {
+export function prepRow(item, { checked = false, late = false, expanded = new Set(), onCheck, onRemove = null, brief = false } = {}) {
   const id = item.id;
-  const moreText = typeof item.더 === 'string' ? item.더.trim() : '';
+  const moreText = !brief && typeof item.더 === 'string' ? item.더.trim() : ''; // brief: 제목만(설명은 「가기 전 준비」의 챙길 것에 있다)
   const whenText = typeof item.언제 === 'string' ? item.언제.trim() : '';
   const longMore = moreText.length > MORE_CLAMP;
 
