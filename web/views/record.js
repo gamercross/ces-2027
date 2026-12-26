@@ -5,7 +5,7 @@
 // 옛 일기와 같은 자리(diary.v1)를 쓴다: 옛 기록이 여기 그대로 보이고, 옛 칸(회사 · 느낀 점 · 푸는 문제 …)은 고쳐도 남는다. 옛 "이게 뭐였나"가 "본 것"(saw) 칸이다.
 
 import { watchDayTurn } from '../dayturn.js';
-import { chevron, el } from '../dom.js';
+import { chevron, el, sure } from '../dom.js';
 import { bundle, fileName, talksFor } from '../diary.js';
 import { extras, extrasText, mineSections } from '../record-mine.js';
 import { handFile } from '../handoff.js';
@@ -17,10 +17,28 @@ const DRAFT = 'recordDraft.v1';
 const NOTE = 'ces2027.recordNote';
 // 저장 공간이 꽉 차 적던 글(DRAFT)을 폰에 못 남길 때만 여기에 맡긴다. 앱을 끄기 전까지는 남는다.
 const SPARE = 'ces2027.recordDraft';
-const spare = () => { try { return JSON.parse(sessionStorage.getItem(SPARE)); } catch { return null; } };
-const setDraft = (texts) => {
-  const ok = save(DRAFT, texts);
-  try { if (ok) sessionStorage.removeItem(SPARE); else sessionStorage.setItem(SPARE, JSON.stringify(texts)); } catch { /* 여기도 막혔으면 칸에만 있다 */ }
+const spare = (key = SPARE) => { try { return JSON.parse(sessionStorage.getItem(key)); } catch { return null; } };
+const setDraft = (texts, name = DRAFT, key = SPARE) => {
+  const ok = save(name, texts);
+  try { if (ok) sessionStorage.removeItem(key); else sessionStorage.setItem(key, JSON.stringify(texts)); } catch { /* 여기도 막혔으면 칸에만 있다 */ }
+};
+// 남긴 기록을 고치다 만 글: { 기록 id: { of, now, left } }. 남긴 기록(diary.v1)은 "폰에 남기기"를 눌러야만 바뀐다.
+//   now는 칸의 글, of는 고치기 전 글의 짧은 지문이다(글을 통째로 또 적으면 거의 찬 폰에서 자리를 먹는다).
+//   다시 열 때 지문이 다르면 그 사이 다른 곳에서 기록이 바뀐 것이다: 칸에 넣지 않고 left로 옮겨 "안 남긴 글이 있다"로 보인다. left는 사람이 칸에 붙이거나 버릴 때까지 남는다.
+const EDITS = 'recordEdit.v1';
+const SPARE_EDITS = 'ces2027.recordEdit';
+const getEdits = () => { const v = spare(SPARE_EDITS) || load(EDITS, null); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
+const setEdit = (id, edit) => {
+  const all = getEdits();
+  if (!edit && !(id in all)) return;
+  if (edit) all[id] = edit; else delete all[id];
+  setDraft(Object.keys(all).length ? all : null, EDITS, SPARE_EDITS);
+};
+const markOf = (texts) => {
+  const s = JSON.stringify(texts);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+  return `${(h >>> 0).toString(36)}.${s.length}`;
 };
 // 사진을 담는 동안(기록 id → 이번 담기의 표). 글은 먼저 목록에 남아 있어, 그 사이 다른 화면으로 가거나 다른 기록을 남길 수 있다.
 const storing = new Map();
@@ -291,6 +309,17 @@ function form(entry, done) {
     return [k, box];
   }));
   const texts = () => Object.fromEntries(FIELDS.map(({ k }) => [k, inputs[k].value.trim()]));
+  const same = (a, b) => FIELDS.every(({ k }) => (a?.[k] || '') === (b?.[k] || ''));
+  const base = entry ? texts() : null; // 고치기 전 글
+  const kept = entry ? getEdits()[entry.id] : null; // 지난번에 고치다 만 글
+  const left = [...(kept?.left || [])];
+  let revived = !entry && !!draft;
+  if (kept?.now && !same(kept.now, base)) {
+    if (kept.of === markOf(base)) { for (const { k } of FIELDS) inputs[k].value = kept.now[k] || ''; revived = true; } else {
+      left.push(kept.now);
+      setEdit(entry.id, { left });
+    }
+  }
   const error = el('p', { class: 'error', id: 'record-error', role: 'alert', hidden: true });
   inputs.saw.setAttribute('aria-describedby', 'record-error');
 
@@ -307,6 +336,7 @@ function form(entry, done) {
   const ask = el('span', { class: 'photo-ask', text: '사진 넣기' });
   const pick = el('button', { class: 'photo-pick', type: 'button', onclick: () => file.click() }, img, ask);
   const drop = el('button', { class: 'pick', type: 'button', text: '사진 빼기', hidden: true });
+  const revivedNote = revived ? el('p', { class: 'note', id: 'record-revived', text: `${entry ? '아직 안 남긴 글을 되살렸어요. 새로 고른' : '쓰던 글을 되살렸어요. 고른'} 사진은 "폰에 남기기" 전이면 돌아오지 않아요.` }) : null;
   const showPhoto = (blob) => {
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     photoUrl = blob ? URL.createObjectURL(blob) : '';
@@ -348,8 +378,36 @@ function form(entry, done) {
   });
   drop.addEventListener('click', () => { photoNew = null; photoGone = true; showPhoto(null); photoNote.textContent = ''; });
 
-  // 새 기록에 적던 글은 앱을 닫아도 돌아온다.
-  const keepDraft = () => { if (!entry) setDraft(Object.values(texts()).some(Boolean) ? texts() : null); };
+  // 적던 글은 앱을 닫아도 돌아온다: 새 기록도, 남긴 기록을 고치던 것도.
+  const keepDraft = () => {
+    const now = texts();
+    if (!entry) { setDraft(Object.values(now).some(Boolean) ? now : null); return; }
+    const edit = { ...(same(now, base) ? {} : { of: markOf(base), now }), ...(left.length ? { left } : {}) };
+    setEdit(entry.id, Object.keys(edit).length ? edit : null);
+  };
+  // 남겼거나 그만뒀다: 칸의 글은 이제 초안이 아니다. 사람이 아직 정하지 않은 left는 둔다.
+  const dropDraft = () => {
+    if (!entry) { setDraft(null); return; }
+    const rest = getEdits()[entry.id]?.left;
+    setEdit(entry.id, rest ? { left: rest } : null);
+  };
+  // 그 사이 기록이 바뀌어 칸에 넣지 않은 글. 칸에 붙이면 있던 글 아래에 이어진다.
+  const leftBox = el('div');
+  const paintLeft = () => leftBox.replaceChildren(...left.map((old) => {
+    const settle = () => { left.splice(left.indexOf(old), 1); keepDraft(); paintLeft(); };
+    const away = el('button', { class: 'btn ghost warn-btn', type: 'button', text: '버리기', onclick: () => { if (sure(away, '정말 버리기')) settle(); } });
+    return el('div', { class: 'field record-left' },
+      el('p', { text: '안 남긴 글이 있어요. 그 뒤에 이 기록이 바뀌어 칸에 넣지 않았어요.' }),
+      ...FIELDS.filter(({ k }) => old[k]).map(({ k, label }) => el('p', { class: 'note' }, el('span', { class: 'label', text: label }), ` ${old[k]}`)),
+      el('div', { class: 'actions' },
+        el('button', { class: 'btn ghost', type: 'button', text: '칸에 붙이기', onclick: () => {
+          if (saving) return;
+          for (const { k } of FIELDS) if (old[k] && old[k] !== inputs[k].value.trim()) inputs[k].value = [inputs[k].value.trim(), old[k]].filter(Boolean).join('\n');
+          settle();
+        } }),
+        away));
+  }));
+  paintLeft();
   for (const box of Object.values(inputs)) box.addEventListener('input', () => { error.hidden = true; inputs.saw.removeAttribute('aria-invalid'); keepDraft(); });
 
   const submit = el('button', { class: 'btn', type: 'submit', text: '폰에 남기기' });
@@ -363,13 +421,9 @@ function form(entry, done) {
 
   const del = entry ? el('button', { class: 'btn ghost warn-btn', type: 'button', text: '이 기록 지우기' }) : null;
   del?.addEventListener('click', async () => {
-    if (!del.dataset.ask) {
-      del.dataset.ask = '1';
-      del.textContent = '정말 지우기';
-      setTimeout(() => { delete del.dataset.ask; del.textContent = '이 기록 지우기'; }, 4000);
-      return;
-    }
+    if (!sure(del, '정말 지우기')) return;
     if (!setDiary(getDiary().filter((x) => x.id !== entry.id))) return fail(whyNotSaved());
+    setEdit(entry.id, null);
     lock(true); // 사진 칸이 대답하지 않으면 몇 초 걸린다. 그 사이 또 눌리지 않게
     quit.disabled = true; // 끝나는 순간과 겹치면 두 번 뒤로 간다
     const stuck = (await Promise.all([
@@ -386,15 +440,23 @@ function form(entry, done) {
   const paintWhen = () => { when.textContent = `${entry?.date || today()} · 이 폰에만 남아요`; };
   paintWhen();
 
-  const quit = el('button', { class: 'btn ghost', type: 'button', text: '그만두기', onclick: () => { if (!entry) setDraft(null); done(); } });
+  const quit = el('button', { class: 'btn ghost', type: 'button', text: '그만두기', onclick: () => {
+    // 남기지 않은 것이 있으면 「폰에 남기기」 바로 옆의 이 단추를 한 번 잘못 눌러 버려지지 않게 두 번 묻는다.
+    const now = texts();
+    if ((photoNew || photoGone || (entry ? !same(now, base) : Object.values(now).some(Boolean))) && !sure(quit, '쓰던 것 버리기')) return;
+    dropDraft();
+    done();
+  } });
   const node = el('form', { class: 'panel form diary-form', novalidate: true },
     el('h1', { text: entry ? '기록 고치기' : '기록 쓰기' }),
     when,
-    el('div', { class: 'field photo-field', role: 'group', 'aria-label': '사진' }, pick, file, el('div', { class: 'row-actions' }, drop), photoNote),
+    el('div', { class: 'field photo-field', role: 'group', 'aria-label': '사진' }, pick, file, el('div', { class: 'row-actions' }, drop), photoNote, revivedNote),
+    leftBox,
     ...FIELDS.map(({ k, label, hint }) => el('label', { class: 'field' }, el('span', { class: 'label', text: label }), inputs[k], hint ? el('span', { class: 'hint', text: hint }) : null)),
     old.length ? el('div', {}, old.map(([label, v]) => el('p', { class: 'note' }, el('span', { class: 'label', text: label }), ` ${v}`))) : null,
     error,
-    el('div', { class: 'dock' },
+    // 한 줄에 하나씩 세운다: 「그만두기」의 글이 「쓰던 것 버리기」로 길어져도 줄이 접히지 않아, 누른 자리에 「폰에 남기기」가 오지 않는다.
+    el('div', { class: 'dock stack' },
       submit,
       quit),
     del);
@@ -422,7 +484,7 @@ function form(entry, done) {
     if (!setDiary([...list.filter((x) => x.id !== id), next])) return fail(`${whyNotSaved()} 쓰던 글은 칸에 그대로 있어요.`);
     // 글이 목록에 있으니 초안은 여기서 비운다. 사진을 담는 중에 앱이 꺼져도 같은 글이 초안으로 다시 나와 둘이 되지 않는다(목록에는 "사진이 빠졌다"가 보인다).
     // 사진을 줄이는 사이 화면을 떠나 다른 글을 쓰기 시작했으면 그 초안은 두고 간다.
-    if (!entry && (node.isConnected || JSON.stringify(spare() || load(DRAFT, null)) === JSON.stringify(now))) setDraft(null);
+    if (node.isConnected || (entry ? same(getEdits()[id]?.now, now) : JSON.stringify(spare() || load(DRAFT, null)) === JSON.stringify(now))) dropDraft();
     if (photoNew) {
       const tag = Symbol(id);
       storing.set(id, tag);

@@ -255,7 +255,7 @@ export function create(L, places, on = {}) {
   const nearWall = (x, z, poly) => { for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [ax, az] = poly[j], [bx, bz] = poly[i]; const dx = bx - ax, dz = bz - az; const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - ax - dx * t, z - az - dz * t) < 15) return true; } return false; };
   const doors = [
     ...(osm?.entrances || []).filter(([x, z]) => L.list.some((p) => (p.kind === 'hall' || p.kind === 'room') && nearWall(x, z, p.world))).map(([x, z]) => ({ x, z, y: 1.5 })),
-    ...(ind.entrances || []).map(([pk, x, z]) => ({ pk, x, z, y: (floorOf.get(pk) ?? 0) + 1.5 })),
+    ...(ind.entrances || []).filter((e) => e[3] !== 'guess').map(([pk, x, z]) => ({ pk, x, z, y: (floorOf.get(pk) ?? 0) + 1.5 })),
   ];
   // 세계의 한 점이 놓일 높이: 장소를 알면 그 꼭대기, 모르면 그 자리에 선 가장 높은 것의 꼭대기(없으면 바닥).
   const onPlan = (x, z, k) => planMode && (k != null ? covers(k) : L.list.some((p) => covers(p.k) && p.kind !== 'out' && inPoly(x, z, p.world)));

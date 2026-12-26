@@ -1,6 +1,7 @@
 // 브라우저 시험: 첫 화면의 담김 한 줄(인터넷 없이 열릴 준비가 됐나, web/offline.js의 savedState). 사실대로만 말하는지 본다.
 //   담는 중 · 못 담았다 · 다 담았다(그때 정말 담겨 있었다) · 담지 못하는 브라우저. 두 번째로 열 때 · 인터넷을 끊었을 때, 360px · 가장 큰 글자 · 밝게 · 어둡게.
-// #129(앱 줄이기) 뒤: 홈이 없어져 "홈 화면에 추가" 안내 칸 · 설정의 "인터넷 없이" 줄 · 후기 띠 검사는 뺐다. 담김 줄은 지도 탭의 첫 화면에 남았다.
+// #129(앱 줄이기) 뒤: 홈이 없어져 설정의 "인터넷 없이" 줄 · 후기 띠 검사는 뺐다. 담김 줄은 지도 탭의 첫 화면에 남았다.
+// "홈 화면에 추가" 안내 칸(web/tips.js, R72)도 지도 탭의 첫 화면에 있다: 폰의 앱 안 창 · 브라우저 탭마다 맞는 글이 뜨고, 홈 화면 앱과 컴퓨터에서는 없고, 닫으면 다시 안 뜬다.
 // 쓰는 법: node scripts/browser-hometip.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]  (틀: scripts/lib-browser.mjs)
 
 import { run } from './lib-browser.mjs';
@@ -136,6 +137,47 @@ await run({ title: 'hometip' }, async (t) => {
       v = await line(p);
       check(v.over <= 0 && v.seen && loud(v), `360px · ${theme === 'light' ? '밝게' : '어둡게'} · 글자 ${text === 1 ? '기본' : '가장 크게'} · ${name}: 옆으로 넘치지 않고 담김 줄이 굵은 경고색으로 보인다(대비 ${v.contrast})`);
     }
+  }
+
+  // "홈 화면에 추가" 안내 칸: 어디서 열었나마다 맞는 글.
+  if (open) await open.context.close();
+  open = null;
+  t.net.swap = null;
+  const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)', DROID = 'Mozilla/5.0 (Linux; Android 15; Pixel 9';
+  const CHROME = 'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
+  const FROM = [
+    ['아이폰 카카오톡', `${IPHONE} Mobile/15E148 KAKAOTALK 11.0`, /^Safari로 연 뒤 공유 단추에서 "홈 화면에 추가"를 누른다\.$/],
+    ['아이폰 사파리 탭', `${IPHONE} Version/18.0 Mobile/15E148 Safari/604.1`, /아래 공유 단추에서 "홈 화면에 추가"를 누른다/],
+    ['안드로이드 크롬', `${DROID}) ${CHROME}`, /오른쪽 위 점 셋 메뉴에서 "홈 화면에 추가"를 누른다|홈 화면에 두면 전시장에서 바로 연다/],
+    ['안드로이드 카카오톡', `${DROID}; wv) ${CHROME} KAKAOTALK 10.4.5`, /메뉴에서 "다른 브라우저로 열기"를 눌러 크롬으로 연다/],
+    ['아이폰 홈 화면 앱', `${IPHONE} Version/18.0 Mobile/15E148 Safari/604.1`, null, true],
+    ['컴퓨터', undefined, null],
+  ];
+  for (const [name, userAgent, want, app] of FROM) for (const [size, width] of want ? [[1, 390], [4, 360]] : [[1, 390]]) {
+    const { context, page } = await t.phone({ width, height: 780, ...(userAgent ? { userAgent } : {}), init: ([s, on]) => {
+      try { localStorage.setItem('ces2027.text.v1', JSON.stringify(s)); } catch { /* 빈 쪽에는 저장소가 없다 */ }
+      if (on) Object.defineProperty(Navigator.prototype, 'standalone', { configurable: true, get: () => true });
+    }, initArg: [size, !!app] });
+    await page.goto(`${t.url}#/find`);
+    await page.locator('.fc-row').first().waitFor();
+    const tip = page.locator('.fc-page .tip-box');
+    const text = (await tip.count()) ? await tip.locator('p').innerText() : '';
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    check(want ? want.test(text) && over <= 0 : !text, `${name}${want ? ` · ${width}px · 글자 ${size}단계` : ''}: ${want ? '맞는 안내가 뜬다' : '안내가 없다'} ("${text}")`);
+    if (want) await t.shot(page, `hometip-tip-${name.replace(/ /g, '-')}-${width}`);
+    if (want && size === 1) {
+      const keys = () => page.evaluate(() => Object.keys(localStorage).sort().join());
+      const before = await keys();
+      const row = await page.locator('.fc-row').first().isVisible();
+      await tip.getByRole('button', { name: '안내 닫기' }).click();
+      const gone = !(await tip.count());
+      const added = (await keys()).split(',').filter((k) => !before.split(',').includes(k));
+      await page.goto('about:blank');
+      await page.goto(`${t.url}#/find`);
+      await page.locator('.fc-row').first().waitFor();
+      check(row && gone && !(await tip.count()) && added.filter((k) => k !== 'ces2027.boot.v1').join() === 'ces2027.tipsClosed.v1', `${name}: 닫으면 사라지고 다시 열어도 안 뜬다. 새로 남는 것은 닫았다는 표시 하나다 (${added.join(' ')})`);
+    }
+    await context.close();
   }
   check(t.outside.length === 0, `밖으로 나간 요청 0 (${t.outside.slice(0, 3).join(' ')})`);
 });

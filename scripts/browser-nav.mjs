@@ -77,7 +77,7 @@ await run({ title: 'nav' }, async (t) => {
   await page.evaluate((s) => { localStorage.setItem('ces2027.where.v1', JSON.stringify({ by: 'booth', campus: 'lvcc', place: 'LVCC_N', code: '1', x: s.x + 4, z: s.z + 4, at: Date.now() })); }, spot);
   await api((m) => m.drawMe());
   text = await bar();
-  check(text && text.includes('도착했어요') && text.includes('다녀왔어요'), `목적지 가까이(30m 안)면 "도착했어요"와 "다녀왔다"가 나온다 (${(text || '').replace(/\n/g, ' · ')})`);
+  check(text && text.includes('도착했어요') && text.includes('다녀왔어요'), `목적지 가까이(30m 안)면 "도착했어요"와 "다녀왔어요"가 나온다 (${(text || '').replace(/\n/g, ' · ')})`);
   // 도착한 띠의 단추 글은 가장 큰 글자에서도 한 줄이다. 다음 차례가 있어 단추가 셋인 때(가장 좁다)를 본다.
   {
     const p = await t.phone({ route: false, width: 390 });

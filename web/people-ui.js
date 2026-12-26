@@ -2,7 +2,7 @@
 // 줄: 이니셜 · 이름 · 회사 · 부스 · 만난 날 + 연락처 열기 하나. 줄을 누르면 카드(plancard.js의 큰 창)가 열린다.
 // 폰에만 남고 일기 보내기 묶음에는 들어가지 않는다.
 
-import { el, out } from './dom.js';
+import { el, out, sure } from './dom.js';
 import { cardHref, kindKo, NICK_MAX, NOTE_MAX, parseScan, removePerson, safeHref, setFollowed, upsert, withTalk } from './people.js';
 import { dateOf } from './alerts.js';
 import { checkAlerts } from './notify.js';
@@ -62,15 +62,10 @@ export function personCard(p, ctx) {
   const { shell } = ctx;
   const del = el('button', { class: 'btn ghost warn-btn', type: 'button', text: '지우기' });
   del.addEventListener('click', () => {
-    if (del.dataset.ask) {
-      const gone = setPeople(removePerson(getPeople(), p.id));
-      shell.close();
-      ctx.after(gone ? `${nameOf(p)} 님을 지웠어요.` : '이 폰에 저장하지 못해 지우지 못했어요.');
-      return;
-    }
-    del.dataset.ask = '1';
-    del.textContent = '정말 지우기';
-    setTimeout(() => { if (del.isConnected) { delete del.dataset.ask; del.textContent = '지우기'; } }, 4000);
+    if (!sure(del, '정말 지우기')) return;
+    const gone = setPeople(removePerson(getPeople(), p.id));
+    shell.close();
+    ctx.after(gone ? `${nameOf(p)} 님을 지웠어요.` : '이 폰에 저장하지 못해 지우지 못했어요.');
   });
   const href = diaryHref(p);
   return [

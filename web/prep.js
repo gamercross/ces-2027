@@ -2,6 +2,7 @@
 // 내 목록에는 챙길 것(묶음) 말고도 접는 갈래 넷(일정 · 말하기 · 참관 · 정해진것)과 떠나는 날을 넣을 수 있다. 모두 폰에만 남는다.
 // 화면과 따로 두어 첫 화면(남은 수 한 줄)과 Node 시험(scripts/smoke.mjs)이 함께 쓴다.
 
+import { fairNow } from './nextup.js';
 import { parsePeople, parseStops } from './stops.js';
 
 export const MAX_PREP_BYTES = 100 * 1024;
@@ -73,9 +74,9 @@ export function validDay(s) {
   const t = dayStamp(s);
   return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === s;
 }
-// 이 폰의 오늘.
+// 일정과 챙길 것의 오늘: 전시 기간에는 라스베이거스의 날, 아니면 이 폰의 날(nextup.js의 fairNow).
 export function todayKey(now = new Date()) {
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  return fairNow(now).date;
 }
 // a에서 b까지 며칠 (b가 뒤면 +).
 export const daysBetween = (a, b) => Math.round((dayStamp(b) - dayStamp(a)) / 86400000);

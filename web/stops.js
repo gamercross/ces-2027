@@ -114,6 +114,8 @@ export function stopPins(days, { info, places, spotOf, placeOf, seen = {}, skip 
   });
 }
 export const placed = (pin) => Number.isFinite(pin.x) && Number.isFinite(pin.z);
+// 하루치 차례(stopPins의 점들)에서 다음 갈 곳: 아직 안 간 첫 곳. 지도에 자리가 있는 곳이 먼저이고, 한 사람을 골랐으면 그 사람 것에서(R92). 지도의 「차례」와 첫 화면(nextup.js)이 같이 쓴다.
+export const goalOf = (list, who) => list.find((p) => !p.seen && placed(p) && forWho(p.stop, who)) || list.find((p) => !p.seen && forWho(p.stop, who)) || null;
 
 // 루프는 땅속 길이라 길 자료에 없다: 지도에 선을 긋지 않는다(R89).
 export const underground = (stop) => /루프/.test(stop?.탈것 || '');

@@ -438,6 +438,8 @@ await step('내 기록', '아무것도 안 적고 "폰에 남기기"를 누르�
   await page.locator('form.diary-form').waitFor({ timeout: 8000 });
   const back = await page.getByLabel('배운 것').inputValue();
   await page.getByRole('button', { name: '그만두기' }).click();
+  await sleep(700); // 쓰던 것이 있으면 두 번 눌러야 버린다. 0.6초 안의 둘째 누름은 치지 않는다
+  await page.getByRole('button', { name: '쓰던 것 버리기' }).click();
   await recList();
   const n = (await store('diary.v1')).length;
   return { status: said === '사진을 넣거나 한 칸은 적어 주세요.' && back === '적다 만 글' && n === 1 ? '됨' : '안 됨', note: `"${said}" · "${back}" · 기록 ${n}` };
@@ -479,6 +481,7 @@ await step('내 기록', '"이 기록 지우기"는 두 번 눌러야 지우고,
   await page.locator('form.diary-form').waitFor({ timeout: 8000 });
   await page.getByRole('button', { name: '이 기록 지우기' }).click();
   const still = (await store('diary.v1')).length;
+  await sleep(700); // 0.6초 안의 둘째 누름은 치지 않는다
   await page.getByRole('button', { name: '정말 지우기' }).click();
   await recList();
   const n = (await store('diary.v1')).length, photos = await idbPhotos();

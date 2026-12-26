@@ -15,8 +15,9 @@ import { boothSpots, spotOf } from '../spots.js';
 import { mapsLink } from '../maps.js';
 import { findBooth, fixProblem, nearBooth, nearestArea, nearestCampus } from '../locate.js';
 import { nextStop, splitBooth } from '../route.js';
+import { fairNow } from '../nextup.js';
 import { dayByKey, dayKeyOf, dayList, dayRank } from '../days.js';
-import { beforeFor, forWho, peopleIn, placed, stopPins, whoText } from '../stops.js';
+import { beforeFor, forWho, goalOf, peopleIn, placed, stopPins, whoText } from '../stops.js';
 import { companyAt, introOf, stopIntro } from '../intros.js';
 import { boardText, partDash, partWidth, partsOf, rideNear, rideSpots, WAYS, wayLine, wayNames, wayOf, waySample } from '../ways.js';
 import { markLayer, placeMarks, rideLabel } from '../planmarks.js';
@@ -39,7 +40,7 @@ import { estimate, fmtDistance } from '../nav.js';
 import { MOTION, along, createTracker, dayKey, modeText, readTrail, rideName, trailAdd, trailRuns as runsOf, trailSummary } from '../motion.js';
 import { watchDayTurn } from '../dayturn.js';
 import { hopLine } from '../hops.js';
-import { getNav, navOld, setNav } from '../store.js';
+import { getNav, getWhereNow, navOld, passWhere, setNav, whereOld } from '../store.js';
 import { textWidth, BOOTH_BOXES, BOOTH_DOTS, MAX_W, MIN_FONT, MIN_W, clip, layoutLabels, levelOf, nearPlaces, widthOf } from '../mapmath.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -307,7 +308,7 @@ export async function render({ rest = [] } = {}) {
       ...(ind.steps || []).map(([, , [x0, z0, x1, z1]]) => mark('steps', (x0 + x1) / 2, (z0 + z1) / 2)),
       ...(m?.elevators || []).filter(([, x, z]) => near(x, z)).map(([, x, z]) => mark('lift', x, z)),
       ...(ind.elevators || []).map(([, x, z]) => mark('lift', x, z)),
-      ...(ind.entrances || []).map(([, x, z]) => mark('door', x, z)));
+      ...(ind.entrances || []).filter((e) => e[3] !== 'guess').map(([, x, z]) => mark('door', x, z)));
     mapx.dataset.indoor = String(indoorRooms.length + indoorMarks.length);
     lastUnit = 0;
     if (mapx.isConnected) sizeMarks();
@@ -640,7 +641,7 @@ export async function render({ rest = [] } = {}) {
     const at = (x, z) => { const [X, Z] = R(x, z); return [(X - view[0]) / unit, (Z - view[1]) / unit]; };
     const box = ([x, y], hw, hh = hw, up = 0) => [x - hw, y - hh - up, x + hw, y + hh - up];
     const out = shownPins().map((p) => box(at(...pinCenter(p, unit)), PIN_R - 2)); // 글자 네모에는 틈(pad)이 붙어 있어 2px 덜 잡는다(제 이름이 막히지 않게)
-    const where = getWhere();
+    const where = getWhereNow();
     const mine = myPoint(where);
     // 내 자리: 부스로 맞췄으면 점 + 작은 고리(16px), GPS면 넓은 고리 안의 가운데 점만(넓은 고리 아래 글자는 그대로 읽힌다).
     if (mine) out.push(box(at(...mine), where.by === 'gps' ? 8 : 17));
@@ -839,7 +840,7 @@ export async function render({ rest = [] } = {}) {
     }
     return h.way ? { way: h.way, gone: on?.s || 0 } : null;
   }
-  const nowEnd = (to, was) => { const where = getWhere(), at = meMove && meShown ? meShown : myPoint(where); return at ? myEnd(where, at, to, was) : null; };
+  const nowEnd = (to, was) => { const where = getWhereNow(), at = meMove && meShown ? meShown : myPoint(where); return at ? myEnd(where, at, to, was) : null; };
   let stepKey = '', stepLost = false; // stepLost: 다음 곳까지 길을 몰라 줄이 하나도 없다
   function drawSteps(hide = !!nav) {
     const next = hide ? null : nextOfDay();
@@ -925,11 +926,11 @@ export async function render({ rest = [] } = {}) {
     const list = getInterests();
     let day = dayFocus;
     if (day == null) { try { const saved = sessionStorage.getItem('ces2027.planDay'); if (saved !== null && Number.isFinite(Number(saved))) day = Number(saved); } catch { /* 저장이 막혀도 지도는 된다 */ } }
-    if (day == null) { const d = new Date(); day = info ? dayKeyOf(info, `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`) : null; }
+    if (day == null) day = nowDay();
     if (day == null) day = [...stopList.filter((p) => placed(p) && mine(p)), ...list].filter((it) => !it.seen).map((it) => it.day || 0).sort((a, b) => dayRank(a) - dayRank(b))[0] ?? null;
     return day == null ? null : stopList.find((p) => p.day === day && !p.seen && placed(p) && mine(p)) || nextStop(list, day);
   }
-  const nowDay = () => (info ? dayKeyOf(info, dayKey(Date.now())) : null); // 폰의 오늘이 전시 날이면 그 번호
+  const nowDay = () => (info ? dayKeyOf(info, fairNow().date) : null); // 오늘이 전시 날이면 그 번호. 라스베이거스의 날이다(걸은 길의 날은 폰의 날 그대로)
   function todayIndex() {
     if (dayFocus != null) return dayFocus;
     const key = nowDay();
@@ -1254,7 +1255,7 @@ export async function render({ rest = [] } = {}) {
     const keys = stopKeys();
     if (keys.includes(dayFocus)) return dayFocus;
     if (keys.includes(nowDay())) return nowDay();
-    const iso = dayKey(Date.now());
+    const iso = fairNow().date;
     return keys.find((k) => dayByKey(info, k).date >= iso) ?? keys[keys.length - 1];
   }
   function paintStops() {
@@ -1264,7 +1265,7 @@ export async function render({ rest = [] } = {}) {
     const list = stopList.filter((p) => p.day === day);
     stopsPart.dataset.day = String(day);
     // 다음 한 곳이 가장 먼저 읽히게(R93): 그 줄만 크게, 한 줄 소개와 함께. 다녀온 곳은 아래에 접는다(번호는 그대로).
-    const goal = list.find((p) => !p.seen && placed(p) && mine(p)) || list.find((p) => !p.seen && mine(p)); // 한 사람을 골랐으면 그 사람 것에서(R92)
+    const goal = goalOf(list, who);
     const row = (p) => {
       const what = p === goal ? stopIntro(p.stop.글, boothEx.get(targetOf(p).key), p.stop.부스) : '';
       return el('button', { class: 'pick-row stop-row', type: 'button', 'data-stop': p.stop.id, 'aria-current': p === goal ? 'true' : null, onclick: () => openStop(p) },
@@ -1333,7 +1334,7 @@ export async function render({ rest = [] } = {}) {
   // 여기서 가는 길: 같은 홀이면 짐작 길(홀 입구나 내 자리에서), 다른 캠퍼스면 구글맵.
   function guideBlock(key, place, spot, row) {
     const bar = key.indexOf('|');
-    const where = getWhere();
+    const where = getWhereNow();
     const g = guideTo(where, { place: key.slice(0, bar), code: key.slice(bar + 1) }, (k) => placeBy.get(k));
     const route = mapsLink(places, place, 'directions');
     const at = myPoint(where);
@@ -1611,10 +1612,10 @@ export async function render({ rest = [] } = {}) {
     onHide: () => { if (sheet.kind() === 'find') sheet.close(); },
     ranges: places.boothRules?.numbers || [],
     onPlace: (p) => pickPlace(placeBy.get(p.k)),
-    onCompany: async (row, f) => {
+    onCompany: async (row, f, booth) => {
       // 찾은 자료로 지도 자료를 채운다(전체), 그 부스로 날아가 카드를 연다.
       try { await ensureFull(); } catch { /* 전체를 못 받아도 줄은 있다 */ }
-      openCompany(rows.get(row[0]) || row);
+      openCompany(rows.get(row[0]) || row, booth ? boothKey(booth) : undefined);
     },
   });
   const chips = el('div', { class: 'chips', role: 'group', 'aria-label': '홀 바로 가기' });
@@ -1683,7 +1684,7 @@ export async function render({ rest = [] } = {}) {
     try { drawMeNow(); } finally { holdStill = still; }
   }
   function drawMeNow() {
-    const where = getWhere();
+    const where = getWhereNow();
     const next = nextOfDay();
     const nextPin = next ? pins.find((p) => p.id === next.id) : null;
     const at = meMove && meShown ? meShown : myPoint(where);
@@ -1722,7 +1723,9 @@ export async function render({ rest = [] } = {}) {
       }
     }
     sync3d();
-    if (!where) whereText.replaceChildren('아직 내 위치를 몰라요.');
+    const old = where ? null : getWhere(); // 번호로 맞췄다가 떠났거나 오래된 자리: 지금 자리로 치지 않고, 어디였는지만 말한다
+    if (old) whereText.replaceChildren(...tie(`지금 자리를 몰라요. 앞에 맞춘 곳은 ${placeBy.get(old.place)?.ko || '장소 모름'} · 부스 ${old.code} 근처예요.`));
+    else if (!where) whereText.replaceChildren('아직 내 위치를 몰라요.');
     else if (where.by === 'booth') whereText.replaceChildren(...tie(`${placeBy.get(where.place)?.ko || '장소 모름'} · 부스 ${where.code} 근처`));
     else if (where.area) whereText.replaceChildren(...tie(`${where.area.ko} 근처 (GPS, 짐작)`));
     else if (where.inside) whereText.replaceChildren(`${L.campuses.find((c) => c.k === where.campus)?.ko} 안 (GPS)`);
@@ -2157,7 +2160,7 @@ export async function render({ rest = [] } = {}) {
     if (!('geolocation' in navigator)) return noGps();
     navOwnsFollow = true;
     startFollow();
-    gpsNote = myPoint(getWhere()) ? '' : '위치를 받는 중이에요. 위치를 묻는 창이 뜨면 허락해요.';
+    gpsNote = myPoint(getWhereNow()) ? '' : '위치를 받는 중이에요. 위치를 묻는 창이 뜨면 허락해요.';
     if (!pressed) return;
     if (nav.off) { nav.off = false; markNav(); }
     paintNav();
@@ -2173,6 +2176,7 @@ export async function render({ rest = [] } = {}) {
       whereNote.textContent = '돌아왔어요. 다시 따라가요. 뒤에 있던 동안의 길은 몰라요.';
       watchFollow();
     } else if (nav && !navLeft) askGps(); // 폰 설정에서 허락을 바꾸고 돌아왔을 수 있다: 띠의 말만 맞춘다
+    if (!document.hidden && !navLeft && frame.isConnected && meShown && whereOld(getWhere())) drawMe(); // 주머니에 넣어 둔 사이 번호로 맞춘 자리가 낡았다
   });
   window.addEventListener('pagehide', saveTrail);
   // 주소가 바뀌면 이 지도는 떠나거나 다시 그려진다(앱은 주소가 바뀔 때마다 화면을 새로 그린다). 어느 쪽이든 바로 멈추고 걸은 길을 적는다:
@@ -2194,7 +2198,7 @@ export async function render({ rest = [] } = {}) {
     const exact = findBooth(spots, text, plan);
     const hit = exact[0] || nearBooth(spots, text, plan);
     if (!hit) return { hit: null, note: '그 부스를 찾지 못했어요. 번호를 다시 봐요.' };
-    const from = meShown || myPoint(getWhere());
+    const from = meShown || myPoint(getWhereNow());
     setWhere({ by: 'booth', campus: placeBy.get(hit.place)?.c, place: hit.place, code: hit.code, x: hit.x, z: hit.z, at: Date.now() });
     paintClear();
     return { hit, from, note: exact.length > 1 ? `같은 이름의 부스가 ${exact.length}곳 있어 첫 곳으로 맞췄어요.` : exact.length ? (hit.official ? '부스 번호로 맞췄어요. 자리는 정식 배치도의 것이에요.' : '부스 번호로 맞췄어요. 자리는 짐작이에요.') : `그 번호는 자료에 없어 가장 가까운 ${hit.code}로 맞췄어요.` };
@@ -2267,10 +2271,11 @@ export async function render({ rest = [] } = {}) {
   // 날이 바뀌었으면 걸은 길의 글 · 칩 · 단추를 다시 적고, 갈 곳의 굵은 선(오늘 차례)과 「다음 갈 곳」도 새 날로 다시 센다. 지도는 옮기지 않는다.
   // 새 날에 갈 곳이 없어 아래 띠가 사라지거나 새로 생겨도 지도는 화면에서 그 자리다(holdStill). 걷는 모습 중에는 내 자리 · 아래 띠를 그 끝에 그린다(끝날 때 drawMe가 dayHeld를 보고 지도를 붙든 채 그린다).
   // 넘긴 날은 여기서만 적는다: 걸은 길의 글(paintTrail)은 위치가 올 때마다 다시 적혀서, 그것을 보면 위치가 먼저 온 날에 골라 둔 「오늘 동선」이 어제에 남는다.
-  let turnedDay = dayKey(Date.now());
+  const daysNow = () => `${dayKey(Date.now())} ${fairNow().date}`; // 폰의 날(걸은 길)과 라스베이거스의 날(차례) 가운데 하나라도 바뀌면
+  let turnedDay = daysNow();
   watchDayTurn('map', () => {
     if (!mapx.isConnected) return false;
-    const now = dayKey(Date.now());
+    const now = daysNow();
     if (now !== turnedDay) {
       turnedDay = now;
       holdStill = true;
@@ -2434,6 +2439,7 @@ export async function render({ rest = [] } = {}) {
     // 사람이 끈 따라가기는 이을 때도 「다음」으로 넘어갈 때도 끈 채로 둔다. 새로 누른 「길 안내 시작」은 다시 켠다.
     const quit = back ? !following && (off || navHeld === 'off') : !!(target.prev && nav?.off);
     const goOn = back ? navHeld === 'on' : !cold;
+    if (target.prev) passWhere(); // 「다음」: 번호로 맞춘 자리는 떠났다. 이제 앞 곳에서 잰다
     nav = { ...target, prev: target.prev || null, on: null, since: Date.now(), off: quit };
     writeNav();
     if (nav.prev) dropPicks();
@@ -2449,14 +2455,14 @@ export async function render({ rest = [] } = {}) {
     // 걸을 때 따라오게 위치를 받는다 (안내를 끝내면 같이 끈다).
     // 내 자리를 아직 모르면 띠가 "받는 중"부터 말한다(첫 위치가 오면 바뀐다).
     // 앱을 새로 열어 잇는 때는 누른 것이 없다: 위치 허락이 이미 난 것이 확실할 때만 켜고, 아니면 띠가 위치 단추를 누르라고 말한다.
-    if (!('geolocation' in navigator)) { if (!myPoint(getWhere())) gpsNote = NO_GPS; }
+    if (!('geolocation' in navigator)) { if (!myPoint(getWhereNow())) gpsNote = NO_GPS; }
     else if (quit) { gpsNote = gpsWord(); askGps(); }
     else if (!following && goOn) followNav();
     else if (!following) {
       gpsNote = gpsWord();
       const mine = nav;
       askGps().then((state) => { if (state === 'granted' && nav === mine && !navLeft && !following && !nav.off && mapx.isConnected) { followNav(); paintNav(); } });
-    } else if (!myPoint(getWhere())) gpsNote = '위치를 받는 중이에요. 위치를 묻는 창이 뜨면 허락해요.';
+    } else if (!myPoint(getWhereNow())) gpsNote = '위치를 받는 중이에요. 위치를 묻는 창이 뜨면 허락해요.';
     navKey = '';
     drawMe();
     showWayFloors();
@@ -2487,9 +2493,9 @@ export async function render({ rest = [] } = {}) {
   // 목적지와 내 자리가 한 화면에 들어오게. 내 자리를 모르면 목적지로.
   function navView(atArg) {
     if (!nav) return;
-    const at = atArg || myPoint(getWhere());
+    const where = getWhereNow();
+    const at = atArg || myPoint(where);
     const t = [nav.spot.x, nav.spot.z];
-    const where = getWhere();
     const same = at && (!where?.campus || where.campus === nav.place?.c);
     // 길의 모든 꺾인 점이 보이는 자리(찾기 칸 아래 · 판 위)에 들어오게 맞춘다. 길을 따라가지 못했고 캠퍼스가 다르면 가는 곳만.
     const whole = navPath && (same || navPath.meters != null) ? navPath.pts : null;
@@ -2511,7 +2517,7 @@ export async function render({ rest = [] } = {}) {
   function paintNav() {
     // 카드가 올라와 있으면 판의 머리 줄(다음 갈 곳 · 길 안내)은 쉰다.
     if (sheet.kind() !== 'menu') { navKey = ''; navMaps = null; boothForm.hidden = false; return; }
-    const where = getWhere();
+    const where = getWhereNow();
     const at = myPoint(where);
     let target = nav;
     let kind = 'nav';
@@ -2699,7 +2705,7 @@ export async function render({ rest = [] } = {}) {
     from: (b) => {
       if (nearFrom) return nearFrom;
       const box = pad(plan.buildingOf.get(b).box, 60), has = (x, z) => x > box[0] && x < box[2] && z > box[1] && z < box[3];
-      const mine = myPoint(getWhere());
+      const mine = myPoint(getWhereNow());
       if (mine && has(...mine)) return { at: mine, ko: '내 자리' };
       const c = chosenBooth && spots.get(chosenBooth);
       if (c && has(c.x, c.z)) return { at: [c.x, c.z], ko: '고른 부스' };
