@@ -4,7 +4,8 @@
 // 묶음의 꼴(풀고 나면): [4바이트: 머리의 길이][머리 JSON][조각들]. 머리의 index가 조각의 자리 { 이름: [어디부터, 몇 바이트] }다.
 //   머리: { layers, sources, index, geo?, search?, exh?, viewNames?, viewLevel?, pack?: { v, got(받은 날), credit }, rises?: [[탈것, 경도, 위도, 층, 층, 짐작?]] }
 // 배포에 묶음이 같이 실려 있으면(map-pack.json이 그 파일을 가리킨다) 파일을 고르지 않고 같은 주소에서 받아 넣는다.
-//   공개판에는 싣지 않는다. 저작권 자료를 둘 수 있는 곳(로그인해야 열리는 확인용 주소)에 배포하는 쪽이 지은 뒤에 두 파일을 놓는다.
+//   공개판에는 싣지 않는다. 저작권 자료를 둘 수 있는 곳(로그인해야 열리는 확인용 주소)에 배포하는 쪽이 두 파일을 dist에 놓고 나서 판 이름을 찍는다(scripts/stamp.mjs).
+//   찍을 때 묶음이 있었는지가 HERE에 적힌다. 없던 배포(공개판)에서는 묻지도 않고 폰에 적지도 않는다.
 //   map-pack.json: { "v": 1, "file": "map-pack.gz", "bytes": 묶음의 크기 }. file은 같은 폴더의 파일 이름만 된다.
 // 여기는 넣기 · 읽기 · 빼기만 있고, 그리는 것은 views/floormap.js가 한다.
 
@@ -13,6 +14,7 @@ import { load, save } from './store.js';
 export const KIND = 'mapKind.v1'; // 'pack' = 지도는 층 지도 · 'cant' = 이 폰은 층 지도를 그리지 못한다(앱 지도) · 그 밖 = 지도 묶음이 없다(앱 지도)
 const ASKED = 'mapShipAsked.v1'; // 실린 묶음이 있는지 물어본 날
 const SHIP = './map-pack.json';
+const HERE = '__MAP_PACK__'; // 지을 때 scripts/stamp.mjs가 'yes'(이 배포에 묶음이 실려 있다) · 'no'로 채운다
 
 export const KEEP = 'ces2027keep-map-v1';
 export const MAX_PACK_BYTES = 150 * 1024 * 1024;
@@ -113,6 +115,7 @@ export function readShip(o) {
 }
 // 이 배포에 묶음이 실려 있는가. { file, bytes } 또는 null(없다 · 인터넷이 없다).
 export async function shipped() {
+  if (HERE !== 'yes') return null;
   try {
     const res = await fetch(SHIP, { cache: 'no-store' });
     return res.ok ? readShip(await res.json()) : null;
@@ -139,8 +142,9 @@ export async function takeShipped(ship, said = () => {}) {
   return putPack(blob, { ship: ship.bytes });
 }
 // 앱을 열 때 한 번: 이 배포에 묶음이 실려 있으면 지도 탭의 지도를 층 지도로 둔다(true). 그 배포에서는 지도가 층 지도 하나다.
-// 하루에 한 번만 묻는다(공개판에는 없어서 날마다 한 번 헛물음이 된다). 인터넷이 없어 못 물은 날은 적지 않는다.
+// 묶음을 실은 배포에서만, 하루에 한 번 묻는다. 인터넷이 없어 못 물은 날은 적지 않는다.
 export async function noteShipped() {
+  if (HERE !== 'yes') return false;
   if (['pack', 'cant'].includes(load(KIND, ''))) return false;
   const day = new Date().toISOString().slice(0, 10);
   if (load(ASKED, '') === day) return false;
