@@ -149,6 +149,9 @@ export const setStops = (days) => save('stops.v1', Array.isArray(days) && !days.
 export const keepStops = savedStops;
 export const getStopsSeen = () => { const v = load('stopsSeen.v1', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
 export const setStopsSeen = (map) => save('stopsSeen.v1', map);
+// 건너뛴 정류장(R94): { 정류장 id: true }. 현장에서 계획이 바뀌어 안 가기로 한 곳이다. 다녀온 것과 섞지 않는다(다녀온 표시는 기록이다).
+export const getStopsSkip = () => { const v = load('stopsSkip.v1', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
+export const setStopsSkip = (map) => save('stopsSkip.v1', map);
 // 동선을 같이 쓰는 사람들(R92, [{ id, 이름 }])과 지도에서 고른 한 사람(id, 없으면 ''). 동선과 같이 들어오고 같이 지워진다.
 export const getStopsPeople = () => { const v = load('stopsPeople.v1', []); return Array.isArray(v) ? v.filter((p) => p && typeof p.id === 'string' && typeof p.이름 === 'string') : []; };
 export const setStopsPeople = (people) => save('stopsPeople.v1', people);
