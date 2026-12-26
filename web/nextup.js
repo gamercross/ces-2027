@@ -22,15 +22,16 @@ export function fairNow(now = new Date()) {
 export const mayBeFair = (date) => date >= ROUTE_FROM && date <= ROUTE_TO;
 
 // { day, ko, kind: 'stop' | 'pick' | 'done', id, name, code, hall, when, no, total, href } 또는 null(전시 날이 아니다 · 그 날 볼 것이 없다: 화면은 다른 날과 같다).
+//   seen · skip: 다녀온 곳과 건너뛴 곳(R94). 둘 다 다음 곳에서 빠진다.
 //   no · total: 그 날 차례의 번호와 수(지도의 번호와 같다) · rows: 전시사 줄(id → 줄). 고른 회사의 이름과 부스를 안다. 아직 없으면 고른 회사는 보이지 않는다.
-export function nextToday({ date, info, places, stops, seen = {}, who = '', interests = [], rows = null }) {
+export function nextToday({ date, info, places, stops, seen = {}, skip = {}, who = '', interests = [], rows = null }) {
   const day = dayKeyOf(info, date);
   if (!day || day === PRE_KEY) return null;
   const ko = dayByKey(info, day).ko;
   const L = layout(places);
   const placeOf = (k) => L.list.find((p) => p.k === k) || L.city.find((p) => p.k === k);
   const where = (booth, none) => { const { code, place } = splitBooth(booth); const p = placeOf(place); return { code, hall: p ? shortName(p.ko) : code ? '' : none }; };
-  const list = stopPins(stops, { info, places, spotOf: () => null, placeOf, seen }).filter((p) => p.day === day);
+  const list = stopPins(stops, { info, places, spotOf: () => null, placeOf, seen, skip }).filter((p) => p.day === day);
   const goal = goalOf(list, who);
   if (goal) return { day, ko, kind: 'stop', id: goal.stop.id, name: goal.name, ...where(goal.booth, placed(goal) ? '' : '자리는 지도에 없다'), when: goal.stop.때 || '', no: goal.no, total: list.length, href: `#/map/day/${day}/${encodeURIComponent(goal.stop.id)}` };
   const pick = nextStop(interests.filter((it) => rows?.has(it.id)), day);
