@@ -12,18 +12,19 @@ const VIEWS = {
   prep: () => import('./views/prep.js'),
   map: () => import('./views/map.js'),
   card: () => import('./views/card.js'),
+  in: () => import('./views/in.js'),
   got: () => import('./views/got.js'),
   record: () => import('./views/record.js'),
   interpret: () => import('./views/interpret.js'),
   trip: () => import('./views/trip.js'),
 };
 // 어느 탭 아래의 화면인가: 지도 탭(고른 회사 · 가기 전 준비 · 홀 지도) · 일정·준비 탭 · 내 기록 탭(통역) · 명함 탭(내 명함 · 받은 명함).
-const TAB_OF = { find: 'map', prep: 'map', map: 'map', record: 'record', interpret: 'record', trip: 'trip', card: 'card', got: 'card' };
+const TAB_OF = { find: 'map', prep: 'map', map: 'map', record: 'record', interpret: 'record', trip: 'trip', card: 'card', got: 'card', in: 'card' };
 
 // 아래 탭은 넷(지도 · 일정·준비 · 내 기록 · 명함). 앱을 열면 지도 탭의 첫 화면(고른 회사).
 // 전체 지도(#/map)도 뒤로 없이 지도를 화면 가득 쓴다(고른 회사로는 지도 위 "목록" 칩 · 아래 탭으로 돌아간다).
 // 그 아래 화면(회사 부스 자리 · 명함 크게 보기)은 위에 "뒤로"가 생기고, 돌아갈 곳은 TAB_OF의 탭이다.
-const ROOTS = new Set(['find', 'map', 'trip', 'record', 'card']);
+const ROOTS = new Set(['find', 'map', 'trip', 'record', 'card', 'in']);
 for (const k of Object.keys(VIEWS)) frame.views.add(k);
 
 // 한 번에 넣기(?pick=<id>,<id>): 받은 것을 이 탭에 맡겨 두고 주소에서 지운다(새로 고침해도 다시 넣지 않게). 넣는 일은 고른 회사 화면(views/find.js)이 한다.
