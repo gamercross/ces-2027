@@ -2635,11 +2635,18 @@ if (await exists('data/meta.json')) {
   const packHere = await readFile(join(dist, 'map-pack.json')).then(() => true, () => false);
   check(bare.here === 'no' && full.here === 'yes' && !/map-pack|floor-1/.test(full.list) && full.list === bare.list && hereNow === (packHere ? 'yes' : 'no'),
     `지도 묶음이 실렸는지는 판 이름을 찍을 때 적는다(이 배포: ${hereNow}). 안 실린 배포는 묻지 않고, 실린 묶음은 미리 담지 않는다`);
-  const { packsIn } = await import('./no-map-pack.mjs');
+  const { packLike, packsIn } = await import('./no-map-pack.mjs');
   const ignored = (await readFile(new URL('../.gitignore', import.meta.url), 'utf8')).split('\n');
   const flow = await readFile(new URL('../.github/workflows/pages.yml', import.meta.url), 'utf8');
   check(packsIn(['web/map-pack.json', 'map-pack.gz', 'a/b/MAP-PACK.GZ', 'web/mappack.js', 'scripts/no-map-pack.mjs', 'docs/map-pack.json.md']).length === 3 && ['map-pack.json', 'map-pack.gz'].every((f) => ignored.includes(f)) && flow.indexOf('run: node scripts/no-map-pack.mjs') > 0 && flow.indexOf('run: node scripts/no-map-pack.mjs') < flow.indexOf('cp -R web/. dist/'),
     '지도 묶음(저작권 자료)은 git에 넣지 않는다: .gitignore에 있고, 들어 있으면 CI가 짓기 앞에서 멈춘다');
+  // 이름을 바꿔도 내용으로 잡는다. 표시만 적힌 코드 · 문서와 다른 작은 압축 파일은 막지 않는다.
+  const fp = (await import('./fake-mappack.mjs')).fakePack(), { gzipSync } = await import('node:zlib');
+  const big = Buffer.alloc(1200000); big[0] = 0x1f; big[1] = 0x8b;
+  const caught = [['web/ces-map.gz', fp.gz], ['web/map-pack.gz.bin', fp.gz], ['docs/그림.png', fp.gz], ['web/floor.html', fp.html], ['web/floor.txt', fp.html], ['web/a.js', Buffer.from(`const s = '<script id="payload">${fp.gz.toString('base64')}';`)], ['web/raw.bin', fp.raw], ['docs/두번.gz', gzipSync(fp.html)], ['web/큰것.gz', big]];
+  const fine = [['web/mappack.js', await readFile(new URL('../web/mappack.js', import.meta.url))], ['scripts/fake-mappack.mjs', await readFile(new URL('./fake-mappack.mjs', import.meta.url))], ['web/words.gz', gzipSync(Buffer.from('낱말 '.repeat(500)))], ['docs/글.md', Buffer.from('묶음은 `<script id="payload">`에 든다')], ['web/index.html', await readFile(new URL('../web/index.html', import.meta.url))], ['web/빈.gz', Buffer.alloc(0)]];
+  const missed = caught.filter(([n, b]) => !packLike(n, b)).map(([n]) => n), blocked = fine.filter(([n, b]) => packLike(n, b)).map(([n]) => n);
+  check(!missed.length && !blocked.length, `이름을 바꾼 지도 묶음도 내용으로 잡고, 멀쩡한 파일은 막지 않는다 (놓친 것 ${missed.join(' ') || '없음'} · 잘못 막은 것 ${blocked.join(' ') || '없음'})`);
   // 지문(R103): 이름표의 지문을 읽고, 받아 둔 지도와 지문으로 견준다. 지문이 없던 때 받은 폰은 크기가 같으면 다시 받지 않는다.
   const idA = 'a'.repeat(64), idB = 'b'.repeat(64);
   check(ship({ v: 1, file: 'a.gz', bytes: 9, id: idA })?.id === idA && ship({ v: 1, file: 'a.gz', bytes: 9, id: 'abcdef12' })?.id === 'abcdef12' && ['ABCDEF12', 'abc', 'z'.repeat(64), 'a'.repeat(65), 5, ''].every((id) => { const r = ship({ v: 1, file: 'a.gz', bytes: 9, id }); return r && !('id' in r); })
