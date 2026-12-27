@@ -2658,6 +2658,25 @@ if (await exists('data/meta.json')) {
       && FM.stayOf(FM.styleOf(fm).sources.ko.data.features) === null && !FM.styleOf({ ...fm, layers: fm.layers.filter((l) => l.id !== 'ko-lbl') }).layers.some((l) => l.id.startsWith('fm-')),
       '층 지도의 숙소와 오가는 길: 갈래를 가르고(숙소 · 셔틀 · 모노레일과 루프 · 걷는 길 · 택시), 공항과 다른 호텔의 셔틀은 그리지 않고, 숙소에서 700m 안의 셔틀 타는 곳을 고른다. 숙소가 없는 묶음에서는 아무것도 생기지 않는다');
   }
+  // 지도의 범위(R113): 전시장의 칸(과 숙소)에 400m쯤 여유를 둔 네모. 그 밖의 바탕 지도는 바탕색으로 덮고(전시장의 층보다 아래), 그 밖에만 있는 장소는 건너뛴다.
+  {
+    const { fakePack } = await import('./fake-mappack.mjs');
+    const plain = fakePack().meta, st = fakePack({ stay: true }).meta, mx = 89900, my = 110574, C = [-115.15, 36.13];
+    const b = FM.boundsOf(plain), bs = FM.boundsOf(st), near = (v, w, d = 3) => Math.abs(v - w) < d;
+    const cells = plain.layers.filter((l) => /^x-b/.test(l.id)).flatMap((l) => plain.geo[plain.sources[l.source].data.slice(1)].features.flatMap((f) => f.geometry.coordinates[0]));
+    const edge = [Math.min(...cells.map((c) => c[0])), Math.min(...cells.map((c) => c[1])), Math.max(...cells.map((c) => c[0])), Math.max(...cells.map((c) => c[1]))];
+    check(!!b && near((edge[0] - b[0]) * mx, 400, 8) && near((b[2] - edge[2]) * mx, 400, 8) && near((edge[1] - b[1]) * my, 400) && near((b[3] - edge[3]) * my, 400)
+      && near((C[1] - bs[1]) * my, 1600) && bs[3] === b[3] && near((bs[0] - b[0]) * mx, 0, 1) && near((bs[2] - b[2]) * mx, 8, 2) && FM.boundsOf({ ...plain, layers: plain.layers.filter((l) => !/^x-b/.test(l.id)) }) === null,
+      `지도의 범위: 모든 층의 칸을 담는 네모에 400m쯤 여유를 둔다. 숙소가 든 묶음은 숙소까지 담는다(남쪽으로 ${Math.round((C[1] - bs[1]) * my)}m). 칸이 없는 묶음에는 범위가 없다`);
+    const far = { type: 'Feature', properties: { layer: '6 외부 행사', name: '먼 곳' }, geometry: { type: 'Point', coordinates: [C[0], C[1] + 5000 / my] } };
+    const city = { ...st, geo: { ...st.geo, ko: { ...st.geo.ko, features: [...st.geo.ko.features, far] } }, sources: { ...st.sources, city: { type: 'vector', tiles: ['off://t/0/{z}/{x}/{y}'], minzoom: 10, maxzoom: 14 }, hall: { type: 'vector', tiles: ['off://t/1/{z}/{x}/{y}'], minzoom: 15, maxzoom: 15, bounds: [C[0] - 0.001, C[1] - 0.001, C[0] + 0.001, C[1] + 0.001] } },
+      layers: [st.layers[0], { id: 'city-roads', type: 'line', source: 'city', 'source-layer': 'roads' }, { id: 'city-names', type: 'symbol', source: 'city', 'source-layer': 'names' }, { id: 'hall-floor', type: 'fill', source: 'hall', 'source-layer': 'floor' }, ...st.layers.slice(1)] };
+    const cs = FM.styleOf(city), ids = cs.layers.map((l) => l.id), hole = cs.sources['fm-out']?.data.geometry.coordinates[1], names = cs.sources.ko.data.features.map((f) => f.properties.name);
+    check(ids.indexOf('fm-out') === ids.indexOf('city-names') + 1 && ids.indexOf('fm-out') === ids.indexOf('hall-floor') - 1 && cs.layers.find((l) => l.id === 'fm-out').paint['fill-color'] === '#f7f7f7'
+      && hole.length === 5 && Math.min(...hole.map((c) => c[1])) === bs[1] && Math.max(...hole.map((c) => c[0])) === bs[2] && !names.includes('먼 곳') && names.includes('숙소: 지어낸 호텔') && names.includes('셔틀 1번 다른 호텔 → 연습 홀') && city.geo.ko.features.includes(far)
+      && !FM.styleOf(st).layers.some((l) => l.id === 'fm-out') && /maxBounds: \[\[box\[0\], box\[1\]\], \[box\[2\], box\[3\]\]\]/.test(fmSrc),
+      '지도의 범위 밖: 도시 전체가 든 바탕 지도 층 바로 위(전시장의 층보다 아래)를 바탕색으로 덮고, 범위 밖에만 있는 장소는 그리지 않는다(자료는 그대로). 범위에 걸친 길은 남는다. 바탕 지도가 없는 묶음에는 덮개가 없다. 지도는 범위 밖으로 옮겨지지 않는다');
+  }
   const noneColor = (await import('../web/tokens.js')).T.none;
   const faint = FM.styleOf(fm).layers.filter((l) => /^x-b\d+$/.test(l.id)).map((l) => l.paint['fill-extrusion-color']);
   check(faint.length === 3 && faint.every((c) => c[0] === 'case' && JSON.stringify(c[1]) === JSON.stringify(['==', ['coalesce', ['get', 'exhname'], ''], '']) && c[2] === noneColor && c[3] === '#8899aa') && fm.layers.find((l) => l.id === 'x-b1').paint['fill-extrusion-color'] === '#8899aa',
