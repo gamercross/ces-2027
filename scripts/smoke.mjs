@@ -783,9 +783,9 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
       check(inV.includes("qrSvg(url, '내 링크드인 QR')") && inV.includes('linkedinUrl(input.value)') && /show\(url, setLinkedin\(url\)\)/.test(inV) && inV.includes('whyNotSaved()') && inV.split('toCard(),').length === 3 && inV.includes("href: '#/card'") && !/fetch\(/.test(inV) && html.includes('<span>링크드인</span>'),
         '링크드인 탭: 명함 탭 자리에 링크드인 QR 화면(#/in)이 온다. 주소를 한 번 적으면 폰에서 QR을 만들어 보이고(인터넷을 쓰지 않는다) 주소는 폰에만 남는다. 못 적으면 알리고, 두 화면 모두에 명함으로 가는 단추가 있다');
     }
-    check(Object.entries(want).every(([k, v]) => tabOf[k] === v) && views.length === Object.keys(want).length && /replaceTo\('#\/find'\)/.test(app) && /new Set\(\['find', 'map', 'floormap', 'trip', 'record', 'card', 'in'\]\)/.test(app) && html.includes('<a class="brand" href="#/find">') && /<a href="#\/find" data-tab="map">[\s\S]*?<a href="#\/record" data-tab="record">[\s\S]*?<a href="#\/in" data-tab="card">/.test(html)
+    check(Object.entries(want).every(([k, v]) => tabOf[k] === v) && views.length === Object.keys(want).length && /replaceTo\(home\(\)\)/.test(app) && app.includes("const home = () => (packMap() ? '#/floormap' : '#/find');") && /new Set\(\['find', 'map', 'floormap', 'trip', 'record', 'card', 'in'\]\)/.test(app) && html.includes('<a class="brand" href="#/find">') && /<a href="#\/find" data-tab="map">[\s\S]*?<a href="#\/record" data-tab="record">[\s\S]*?<a href="#\/in" data-tab="card">/.test(html)
       && !/views\/(home|plan|diary|settings|listen|talk|people|collect|rec|days|sessions|list|transit)\.js/.test(app) && stillThere.length === 0,
-      `탭 틀(앱 줄이기): 아래 탭은 지도 · 일정·준비 · 내 기록 · 명함 넷(일정·준비는 12/20, R87). 앱을 열면 지도 탭의 "내가 고른 회사"이고 머리의 앱 이름도 그리로 간다. 화면은 ${views.length}개(고른 회사 · 가기 전 준비 · 홀 지도 · 일정과 챙길 것 · 내 기록 · 통역 · 명함 · 받은 명함)뿐이고 홈 · 갈 곳 · 옛 일기 화면 · 설정으로 가는 길이 없다. 옛 회사 · 주제 판 · 알아둘 것 · 따로 신청 · 현장 안내 · 물어보기의 코드와 자료는 지은 것에 없다 (남은 것 ${stillThere.join(' ') || '없음'})`);
+      `탭 틀(앱 줄이기): 아래 탭은 지도 · 일정·준비 · 내 기록 · 명함 넷(일정·준비는 12/20, R87). 앱을 열면 지도 탭의 "내가 고른 회사"이고(지도 묶음이 있는 폰은 바로 층 지도, R105) 머리의 앱 이름도 그리로 간다. 화면은 ${views.length}개(고른 회사 · 가기 전 준비 · 홀 지도 · 일정과 챙길 것 · 내 기록 · 통역 · 명함 · 받은 명함)뿐이고 홈 · 갈 곳 · 옛 일기 화면 · 설정으로 가는 길이 없다. 옛 회사 · 주제 판 · 알아둘 것 · 따로 신청 · 현장 안내 · 물어보기의 코드와 자료는 지은 것에 없다 (남은 것 ${stillThere.join(' ') || '없음'})`);
     const planV = await readFile(join(dist, 'views/plan.js'), 'utf8');
     const diaryV = await readFile(join(dist, 'views/diary.js'), 'utf8');
     const transitV = await readFile(join(dist, 'views/transit.js'), 'utf8');
@@ -1445,13 +1445,13 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   const recSrc = await readFile(join(dist, 'views/record.js'), 'utf8'), prepSrc = await readFile(join(dist, 'views/prep.js'), 'utf8');
   const users = [];
   for (const f of swFiles.filter((x) => x.endsWith('.js') && !x.startsWith('vendor/maplibre/'))) { const src = await readFile(join(dist, f), 'utf8').catch(() => ''); if (/watchDayTurn\(/.test(src) && f !== 'dayturn.js') users.push(f); }
-  check(users.sort().join() === 'views/find.js,views/map.js,views/prep.js,views/record.js,views/trip.js' && swFiles.includes('dayturn.js')
+  check(users.sort().join() === 'views/find.js,views/floormap.js,views/map.js,views/prep.js,views/record.js,views/trip.js' && swFiles.includes('dayturn.js')
     && /let day = today\(\);/.test(recSrc) && /for \(const kind of \['focus', 'pointerdown', 'blur'\]\) mine\.addEventListener\(kind, turn\);/.test(recSrc) && !/addEventListener\('(keydown|beforeinput)'/.test(recSrc.slice(0, recSrc.indexOf('function form(')))
     && /if \(unsaved && !keepLine\(\)\) \{ paintMine\(now\); return; \}/.test(recSrc) && /if \(now !== day && Date\.now\(\) - typedAt >= WRITING && !getFuture\(\)\[now\]\) \{/.test(recSrc) && (recSrc.match(/\bday = /g) || []).length === 3 && /day = now;\s+typedAt = 0;\s+mine\.value = getFuture\(\)\[day\] \|\| '';/.test(recSrc) && (recSrc.match(/setFuture\(/g) || []).length === 1 && (recSrc.match(/delete future\[/g) || []).length === 1 && /else delete future\[day\];/.test(recSrc)
     && /watchDayTurn\('record', \(\) => \{\s+if \(!page\.isConnected\) return false;/.test(recSrc)
     && /let today = todayKey\(\);/.test(prepSrc) && /function paintBody\(\) \{\s+today = todayKey\(\);/.test(prepSrc) && /watchDayTurn\('prep', dayLook\);/.test(prepSrc)
     && !/scrollTo\(0, 0\)|select\(|showChip|tabsBox/.test(prepSrc.slice(prepSrc.indexOf('const dayLook = () => {'), prepSrc.indexOf("watchDayTurn('prep', dayLook);"))),
-    `날이 바뀐 것을 알아채는 길은 앱에 하나이고 다섯 화면이 쓴다(${users.join(' ')}): 하루 한 줄은 칸이 맡은 날에만 적고(지난 날의 줄을 지우거나 옮기지 않는다, 글이 들어오는 도중에는 칸을 바꾸지 않는다, 맡은 날을 옮기는 곳은 둘뿐이다: 그 날의 줄을 칸에 읽어 오며 옮기거나, 글이 먼저 들어온 때 빈 날로만 옮긴다), 가기 전 준비는 갈래의 속만 다시 그린다(칩 줄 · 쪽 자리 그대로)`);
+    `날이 바뀐 것을 알아채는 길은 앱에 하나이고 여섯 화면이 쓴다(${users.join(' ')}): 하루 한 줄은 칸이 맡은 날에만 적고(지난 날의 줄을 지우거나 옮기지 않는다, 글이 들어오는 도중에는 칸을 바꾸지 않는다, 맡은 날을 옮기는 곳은 둘뿐이다: 그 날의 줄을 칸에 읽어 오며 옮기거나, 글이 먼저 들어온 때 빈 날로만 옮긴다), 가기 전 준비는 갈래의 속만 다시 그린다(칩 줄 · 쪽 자리 그대로)`);
   const sends = /fetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|import\(/;
   const trailUse = mapSrc83.split('\n').filter((l) => /trail/i.test(l) && sends.test(l));
   const others = [];
@@ -2376,9 +2376,12 @@ if (await exists('data/meta.json')) {
     const { OUR_ROUTE } = await import('../web/ourroute.js');
     const info = await json('data/info.json'), places = await json('data/places.json');
     const [a, b] = OUR_ROUTE[0].줄, at = (o) => NX.nextToday({ date: OUR_ROUTE[0].날, info, places, stops: OUR_ROUTE, ...o });
-    const f = await readFile(join(dist, 'views/find.js'), 'utf8');
+    const f = await readFile(join(dist, 'todaynext.js'), 'utf8');
     check(at({ skip: { [a.id]: true } }).id === b.id && at({ skip: { [a.id]: true } }).no === 2 && at({}).id === a.id && at({ seen: { [a.id]: true }, skip: { [b.id]: true } }).id === OUR_ROUTE[0].줄[2].id && /skip: getStopsSkip\(\)/.test(f),
       '전시 날의 다음 갈 곳(R104): 건너뛴 곳(R94)은 넘어가고 번호는 그대로다');
+    const both = await Promise.all(['views/find.js', 'views/floormap.js'].map((x) => readFile(join(dist, x), 'utf8')));
+    check(both.every((src) => /import \{[^}]*\btodayNext\b[^}]*\} from '\.\.\/todaynext\.js';/.test(src) && !/nextToday|goalOf|getStops\b/.test(src)),
+      '고른 회사 화면의 칸(R104)과 층 지도의 한 줄(R107)은 같은 셈(todaynext.js)을 부르고, 따로 세지 않는다');
   }
   // 「오늘」은 한 가지다(R104): 일정을 고르는 화면은 전시 기간에 라스베이거스의 날을 쓰고, 걸은 길 · 기록의 날짜는 폰의 날 그대로다.
   {
