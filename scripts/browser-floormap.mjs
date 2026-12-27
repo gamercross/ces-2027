@@ -48,6 +48,10 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   await page.locator('.fmap').waitFor();
   const empty = await page.evaluate(() => ({ state: document.querySelector('.fmap').dataset.state, pick: document.querySelector('.fmap .btn')?.textContent, canvas: !!document.querySelector('.fmap canvas'), lib: !!window.maplibregl }));
   check(empty.state === 'empty' && empty.pick === '지도 파일 고르기' && !empty.canvas && !empty.lib, '안 넣은 폰: 「지도 파일 고르기」만 보이고 지도 엔진은 불러오지 않는다');
+  await cold(page, '');
+  await page.locator('.fc-all-map').waitFor();
+  const light = await page.evaluate(() => ({ hash: location.hash, tab: document.querySelector('.tabs a[data-tab="map"]').getAttribute('href'), lib: !!window.maplibregl }));
+  check(light.hash === '#/find' && light.tab === '#/find' && !light.lib, `안 넣은 폰: 앱을 열면 전처럼 고른 회사(목록)이고 지도 엔진은 불러오지 않는다 (${light.hash})`);
   await cold(page, '#/map');
   await page.locator('.map-frame .map, .map-frame canvas').first().waitFor();
   const appMap = await page.evaluate(() => ({ hash: location.hash, link: document.querySelector('.floormap-link')?.getAttribute('href') }));
@@ -233,6 +237,25 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     await t.shot(c.page, `floormap-app-${width}x${height}-글자${text}-${colorScheme}`);
     await c.context.close();
   }
+  // 앱을 열면 바로 지도(R105): 주소 없이 열어도 층 지도이고, 「지도」 탭은 어디서든 층 지도로, 층 지도에서는 목록으로 간다
+  const tabTo = () => page.evaluate(() => document.querySelector('.tabs a[data-tab="map"]').getAttribute('href'));
+  await cold(page, '');
+  await page.locator('.fmap').waitFor();
+  const homeHash = await page.evaluate(() => location.hash);
+  const homeReady = await ready(page);
+  const onMap = await tabTo();
+  await page.evaluate(() => { location.hash = '#/trip'; });
+  await page.locator('.tabs a[data-tab="trip"][aria-current="page"]').waitFor();
+  const onTrip = await tabTo();
+  await page.locator('.tabs a[data-tab="map"]').click();
+  await page.locator('.fmap').waitFor();
+  const backHash = await page.evaluate(() => location.hash);
+  await page.locator('.tabs a[data-tab="map"]').click();
+  await page.locator('.find-view, .fc-all-map').first().waitFor();
+  const listHash = await page.evaluate(() => location.hash);
+  const onList = await tabTo();
+  check(homeHash === '#/floormap' && homeReady && onMap === '#/find' && onTrip === '#/floormap' && backHash === '#/floormap' && listHash === '#/find' && onList === '#/floormap',
+    `지도를 넣은 폰은 앱을 열면 바로 층 지도다. 「지도」 탭은 다른 탭 · 목록에서는 층 지도로, 층 지도에서는 목록으로 간다 (${homeHash} · ${onMap} · ${onTrip} · ${backHash} · ${listHash} · ${onList})`);
   // 회사를 골라 온 길: 층 지도에서 그 부스가 열린다
   await cold(page, `#/map/at/x40/${encodeURIComponent('VENETIAN|4001')}`);
   await page.locator('.fmap').waitFor();
@@ -411,6 +434,12 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     const drawn = opened && await map(b.page, (m) => [1, 2, 4].map((lv) => new Set(m.queryRenderedFeatures({ layers: [`x-b${lv}`] }).map((f) => f.properties.id)).size).join());
     check(turnedOn && opened && (await b.page.evaluate(() => location.hash)) === '#/floormap' && drawn === rules.drawn && (await kept(b.page)) === 2 && t.outside.length === before,
       `묶음이 실린 배포: 파일을 고르지 않아도 지도가 층 지도로 열리고 폰에 남는다. 밖으로 나가는 요청은 없다 (${drawn})`);
+    // 처음 여는 폰(R105): 주소 없이 열면 목록에 닿았다가, 이 배포에 지도가 실린 것을 알면 층 지도로 옮겨 받는다. 목록을 골라 온 폰(b)은 옮기지 않는다.
+    const fresh = await t.phone({ width: 390, height: 844, hasTouch: true });
+    await cold(fresh.page, '');
+    const moved = await until(fresh.page, async () => (await fresh.page.evaluate(() => location.hash)) === '#/floormap', 8000);
+    check(moved && (await ready(fresh.page)) && (await kept(fresh.page)) === 2, '묶음이 실린 배포를 처음 여는 폰: 주소 없이 열면 층 지도로 옮겨 가 지도를 받는다');
+    await fresh.context.close();
     // 아직 지도를 받지 않은 폰이 회사를 골라 지도로 오면: 받은 뒤 그 부스가 열린다.
     const d = await t.phone({ width: 390, height: 844, hasTouch: true });
     await cold(d.page, '#/find');
