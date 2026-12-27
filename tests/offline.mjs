@@ -400,40 +400,43 @@ await step('내 기록', '끊은 채 아래 탭 한 번으로 "내 기록"에 �
   const r = await page.evaluate(() => ({ hash: location.hash, h1: document.querySelector('#view h1')?.textContent, cur: document.querySelector('.tabs a[aria-current=page]')?.dataset.tab, back: !document.getElementById('back').hidden }));
   return { status: r.hash === '#/record' && r.h1 === '내 기록' && r.cur === 'record' && !r.back ? '됨' : '안 됨', note: `${r.hash} · ${r.h1}` };
 });
-await step('내 기록', '끊은 채 "기록 쓰기": 사진 · 본 것 · 배운 것 · 영어 말을 적어 남기면 오늘 날짜로 목록에 서고 폰에 남는다(사진은 줄여 IndexedDB에)', async () => {
-  await page.getByRole('button', { name: '기록 쓰기' }).click();
-  await page.locator('form.diary-form').waitFor({ timeout: 8000 });
-  await page.locator('input[type="file"]').setInputFiles(join(dist, 'icon/icon-512.png'));
-  await page.locator('.photo-pick.filled').waitFor({ timeout: 8000 });
-  await page.getByLabel('본 것').fill('시험 로봇 팔');
-  await page.getByLabel('배운 것').fill('시험으로 배운 한 줄');
-  await page.getByLabel('영어 말').fill('How does it work? (어떻게 움직이나요)');
+// 맨 위의 쓰는 칸(R114): 탭을 열면 바로 적고, 남기면 화면을 옮기지 않고 아래 목록에 선다. 배운 것 · 영어 말은 「더 적기」 안에 있다.
+const quick = page.locator('.record-page .quick-form');
+await step('내 기록', '끊은 채 맨 위 칸에 사진 · 본 것 · 배운 것 · 영어 말을 적어 남기면 화면을 옮기지 않고 오늘 날짜로 목록에 서고 폰에 남는다(사진은 줄여 IndexedDB에)', async () => {
+  await quick.locator('input[type="file"]').setInputFiles(join(dist, 'icon/icon-512.png'));
+  await quick.locator('.photo-pick.filled').waitFor({ timeout: 8000 });
+  await quick.getByLabel('본 것').fill('시험 로봇 팔');
+  await quick.locator('.record-add summary').click();
+  await quick.getByLabel('배운 것').fill('시험으로 배운 한 줄');
+  await quick.getByLabel('영어 말').fill('How does it work? (어떻게 움직이나요)');
   // 사진을 다시 고르고 줄이기가 끝나기를 기다리지 않고 바로 남긴다: 그래도 새 사진이 든다
-  await page.getByRole('button', { name: '사진 빼기' }).click();
+  await quick.getByRole('button', { name: '사진 빼기' }).click();
   await page.evaluate(() => { const real = window.createImageBitmap.bind(window); window.createImageBitmap = (...a) => new Promise((done) => setTimeout(done, 700)).then(() => real(...a)); });
-  await page.locator('input[type="file"]').setInputFiles(join(dist, 'icon/icon-512.png'));
-  await page.getByRole('button', { name: '폰에 남기기' }).click();
+  await quick.locator('input[type="file"]').setInputFiles(join(dist, 'icon/icon-512.png'));
+  await quick.getByRole('button', { name: '폰에 남기기' }).click();
   let told = true;
   if (!canPhoto) {
-    await page.waitForFunction(() => /사진을 이 폰에 담지 못했어요/.test(document.querySelector('.diary-form .error')?.textContent || ''), null, { timeout: 8000 });
+    await page.waitForFunction(() => /사진을 이 폰에 담지 못했어요/.test(document.querySelector('.quick-form .error')?.textContent || ''), null, { timeout: 8000 });
     told = !((await store('diary.v1')) || []).length;
-    await page.getByRole('button', { name: '사진 빼기' }).click();
-    await page.getByRole('button', { name: '폰에 남기기' }).click();
+    await quick.getByRole('button', { name: '사진 빼기' }).click();
+    await quick.getByRole('button', { name: '폰에 남기기' }).click();
   }
-  await recList();
+  await page.locator('.record-page .stop-open', { hasText: '시험 로봇 팔' }).waitFor({ timeout: 8000 });
+  await page.waitForFunction(() => document.querySelector('.quick-form textarea[name="saw"]')?.value === '', null, { timeout: 8000 });
+  const stayed = await page.evaluate(() => location.hash === '#/record' && !document.querySelector('.quick-form .photo-pick.filled'));
   const list = (await store('diary.v1')) || [];
   const e = list.find((x) => x.saw === '시험 로봇 팔');
   const photos = await idbPhotos();
   const shown = /시험 로봇 팔/.test(await view()) && /시험으로 배운 한 줄/.test(await view());
-  const ok = list.length === 1 && e?.date === recToday && e.learned === '시험으로 배운 한 줄' && e.phrase.startsWith('How does it work?') && (canPhoto ? e.photo?.bytes > 0 && photos === 1 : !e.photo && told) && shown;
+  const ok = stayed && list.length === 1 && e?.date === recToday && e.learned === '시험으로 배운 한 줄' && e.phrase.startsWith('How does it work?') && (canPhoto ? e.photo?.bytes > 0 && photos === 1 : !e.photo && told) && shown;
   return { status: ok ? '됨' : '안 됨', note: `기록 ${list.length} · 날짜 ${e?.date} · 사진 ${photos}장` };
 });
 await step('내 기록', '아무것도 안 적고 "폰에 남기기"를 누르면 까닭을 말하고 남기지 않는다. 적던 글은 새로 열어도 돌아온다', async () => {
-  await page.getByRole('button', { name: '기록 쓰기' }).click();
-  await page.locator('form.diary-form').waitFor({ timeout: 8000 });
-  await page.getByRole('button', { name: '폰에 남기기' }).click();
-  const said = await page.locator('.diary-form .error').textContent();
-  await page.getByLabel('배운 것').fill('적다 만 글');
+  await quick.getByRole('button', { name: '폰에 남기기' }).click();
+  const said = await quick.locator('.error').textContent();
+  await quick.locator('.record-add summary').click();
+  await quick.getByLabel('배운 것').fill('적다 만 글');
+  // 같은 글이 「기록 쓰기」 화면(지도의 카드가 여는 화면)에서도 이어진다
   await go('#/record/new', '적다 만 글');
   await page.locator('form.diary-form').waitFor({ timeout: 8000 });
   const back = await page.getByLabel('배운 것').inputValue();
@@ -445,11 +448,15 @@ await step('내 기록', '아무것도 안 적고 "폰에 남기기"를 누르�
   return { status: said === '사진을 넣거나 한 칸은 적어 주세요.' && back === '적다 만 글' && n === 1 ? '됨' : '안 됨', note: `"${said}" · "${back}" · 기록 ${n}` };
 });
 await step('내 기록', '"내 미래에 뭐가 달라지나" 하루 한 줄은 적는 대로 폰에 남고, 끊은 채 새로 열어도 있다', async () => {
-  await page.locator('.record-page textarea').fill('시험: 만드는 순서가 바뀐다');
+  // 하루 한 줄은 맨 아래 「더 보기」 안에 있다(R114)
+  const mine = page.locator('.record-page textarea[aria-labelledby="record-future-h"]');
+  await page.locator('#record-more > summary').click();
+  await mine.fill('시험: 만드는 순서가 바뀐다');
   await page.locator('.record-page h1').click();
   await go('#/record', '하루 한 줄');
   await recList();
-  const v = await page.locator('.record-page textarea').inputValue();
+  await page.locator('#record-more > summary').click();
+  const v = await mine.inputValue();
   const saved = (await store('future.v1'))?.[recToday];
   return { status: v === '시험: 만드는 순서가 바뀐다' && saved === v ? '됨' : '안 됨', note: v };
 });
