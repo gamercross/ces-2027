@@ -2583,7 +2583,7 @@ if (await exists('data/meta.json')) {
     && cL.title === 'Old List Co' && cL.lines.join('|') === '1층 · 부스 1091 · 짐작 (11/30 목록)'
     && cN.title === 'Practice Beta' && cN.lines.join('|') === '1층 · 부스 1002' && !cN.desc,
     `층 지도의 카드: 전시사는 건물 · 부스 번호에 분야 셋까지와 소개, 이름 없는 칸은 「배정 전」, 옛 목록에만 이름이 있는 칸은 그 이름과 「짐작」 (${cE.lines[0]} / ${cL.lines[0]})`);
-  // 지도는 하나(R98): 회사를 골라 온 길은 층 지도의 그 부스로, 층 지도에 없는 회사는 앱 지도로. 「앱 지도」 단추(R108)는 한 번 열 뿐, 지도를 앱 지도로 적어 두지 않는다.
+  // 지도는 하나(R98): 회사를 골라 온 길은 층 지도의 그 부스로, 층 지도에 없는 회사는 앱 지도로. 「앱 지도」 단추는 없다(R112): 지도를 앱 지도로 적어 두지 않는다.
   const appSrc = await readFile(join(dist, 'app.js'), 'utf8');
   const fmSrc = await readFile(join(dist, 'views', 'floormap.js'), 'utf8');
   const cG = FM.cardOf(fm, { booth: '1001', exhname: 'Practice Alpha', exhid: 'x10', guest: { name: 'Small Guest Co', day: '11/30' } }, '1층');
@@ -2591,8 +2591,8 @@ if (await exists('data/meta.json')) {
     && FM.rowOf(fm, { id: 'none', code: '1001' })?.[5] === 'x10' && FM.rowOf(fm, { id: '', code: '4001' })?.[5] === 'x40' && FM.rowOf(fm, { id: '', code: '' }) === null
     && cG.title === 'Small Guest Co' && cG.lines.join('|') === '1층 · 부스 1001|Practice Alpha · 11/30 목록' && !cG.desc
     && appSrc.includes("if (rest[0] === 'at' && rest[1] && rest[3] !== 'app') { replaceTo(`#/floormap/at/${rest[1]}${rest[2] ? `/${rest[2]}` : ''}`); return; }")
-    && fmSrc.includes("class: 'btn fmap-app', href: '#/map/app', text: '앱 지도'") && !fmSrc.includes("save(KIND, 'app')") && fmSrc.includes("fromFile ? el('div', { class: 'actions' }, drop) : null"),
-    '지도는 하나: 묶음이 있는 폰에서 회사를 골라 지도로 오면 층 지도의 그 부스가 열리고(다른 이름의 칸 안에 있는 회사는 부스 번호로 찾아 그 회사 이름을 제목에 둔다), 층 지도에 없는 회사만 앱 지도로 넘긴다. 「앱 지도」 단추는 한 번 열 뿐이고 빼기는 파일로 넣은 지도에만 있다');
+    && !/fmap-app|fmap-stay|fmap-side|text: '앱 지도'/.test(fmSrc) && fmSrc.includes("el('p', { class: 'note fmap-got', text: `공식 배치도 · 받은 날 ${dayOf(info.got)}` })") && !fmSrc.includes("save(KIND, 'app')") && fmSrc.includes("fromFile ? el('div', { class: 'actions' }, drop) : null"),
+    '지도는 하나: 묶음이 있는 폰에서 회사를 골라 지도로 오면 층 지도의 그 부스가 열리고(다른 이름의 칸 안에 있는 회사는 부스 번호로 찾아 그 회사 이름을 제목에 둔다), 층 지도에 없는 회사만 앱 지도로 넘긴다. 층 지도의 얼굴에는 「앱 지도」 · 「숙소」 단추가 없고(R112) 받은 날은 정보 단추 안에 있으며, 빼기는 파일로 넣은 지도에만 있다');
   // 한국어(R99): 묶음에 옮긴 이름 · 소개 · 건물 이름이 있으면 한국어를 앞에 두고 원래 이름을 같이 보인다. 없는 회사는 원래대로.
   const fk = fakePack({ ko: true }).meta;
   const koCats = { Robotics: '로봇', Audio: '오디오' };
@@ -2656,6 +2656,25 @@ if (await exists('data/meta.json')) {
       && st?.home.properties.name === '숙소: 지어낸 호텔' && st.stops.map((f) => f.properties.name).join() === '셔틀 99번 탑승' && st.box[1] < st.home.geometry.coordinates[1] + 1e-9 && st.box[3] > st.home.geometry.coordinates[1] + 0.002
       && FM.stayOf(FM.styleOf(fm).sources.ko.data.features) === null && !FM.styleOf({ ...fm, layers: fm.layers.filter((l) => l.id !== 'ko-lbl') }).layers.some((l) => l.id.startsWith('fm-')),
       '층 지도의 숙소와 오가는 길: 갈래를 가르고(숙소 · 셔틀 · 모노레일과 루프 · 걷는 길 · 택시), 공항과 다른 호텔의 셔틀은 그리지 않고, 숙소에서 700m 안의 셔틀 타는 곳을 고른다. 숙소가 없는 묶음에서는 아무것도 생기지 않는다');
+  }
+  // 지도의 범위(R113): 전시장의 칸(과 숙소)에 400m쯤 여유를 둔 네모. 그 밖의 바탕 지도는 바탕색으로 덮고(전시장의 층보다 아래), 그 밖에만 있는 장소는 건너뛴다.
+  {
+    const { fakePack } = await import('./fake-mappack.mjs');
+    const plain = fakePack().meta, st = fakePack({ stay: true }).meta, mx = 89900, my = 110574, C = [-115.15, 36.13];
+    const b = FM.boundsOf(plain), bs = FM.boundsOf(st), near = (v, w, d = 3) => Math.abs(v - w) < d;
+    const cells = plain.layers.filter((l) => /^x-b/.test(l.id)).flatMap((l) => plain.geo[plain.sources[l.source].data.slice(1)].features.flatMap((f) => f.geometry.coordinates[0]));
+    const edge = [Math.min(...cells.map((c) => c[0])), Math.min(...cells.map((c) => c[1])), Math.max(...cells.map((c) => c[0])), Math.max(...cells.map((c) => c[1]))];
+    check(!!b && near((edge[0] - b[0]) * mx, 400, 8) && near((b[2] - edge[2]) * mx, 400, 8) && near((edge[1] - b[1]) * my, 400) && near((b[3] - edge[3]) * my, 400)
+      && near((C[1] - bs[1]) * my, 1600) && bs[3] === b[3] && near((bs[0] - b[0]) * mx, 0, 1) && near((bs[2] - b[2]) * mx, 8, 2) && FM.boundsOf({ ...plain, layers: plain.layers.filter((l) => !/^x-b/.test(l.id)) }) === null,
+      `지도의 범위: 모든 층의 칸을 담는 네모에 400m쯤 여유를 둔다. 숙소가 든 묶음은 숙소까지 담는다(남쪽으로 ${Math.round((C[1] - bs[1]) * my)}m). 칸이 없는 묶음에는 범위가 없다`);
+    const far = { type: 'Feature', properties: { layer: '6 외부 행사', name: '먼 곳' }, geometry: { type: 'Point', coordinates: [C[0], C[1] + 5000 / my] } };
+    const city = { ...st, geo: { ...st.geo, ko: { ...st.geo.ko, features: [...st.geo.ko.features, far] } }, sources: { ...st.sources, city: { type: 'vector', tiles: ['off://t/0/{z}/{x}/{y}'], minzoom: 10, maxzoom: 14 }, hall: { type: 'vector', tiles: ['off://t/1/{z}/{x}/{y}'], minzoom: 15, maxzoom: 15, bounds: [C[0] - 0.001, C[1] - 0.001, C[0] + 0.001, C[1] + 0.001] } },
+      layers: [st.layers[0], { id: 'city-roads', type: 'line', source: 'city', 'source-layer': 'roads' }, { id: 'city-names', type: 'symbol', source: 'city', 'source-layer': 'names' }, { id: 'hall-floor', type: 'fill', source: 'hall', 'source-layer': 'floor' }, ...st.layers.slice(1)] };
+    const cs = FM.styleOf(city), ids = cs.layers.map((l) => l.id), hole = cs.sources['fm-out']?.data.geometry.coordinates[1], names = cs.sources.ko.data.features.map((f) => f.properties.name);
+    check(ids.indexOf('fm-out') === ids.indexOf('city-names') + 1 && ids.indexOf('fm-out') === ids.indexOf('hall-floor') - 1 && cs.layers.find((l) => l.id === 'fm-out').paint['fill-color'] === '#f7f7f7'
+      && hole.length === 5 && Math.min(...hole.map((c) => c[1])) === bs[1] && Math.max(...hole.map((c) => c[0])) === bs[2] && !names.includes('먼 곳') && names.includes('숙소: 지어낸 호텔') && names.includes('셔틀 1번 다른 호텔 → 연습 홀') && city.geo.ko.features.includes(far)
+      && !FM.styleOf(st).layers.some((l) => l.id === 'fm-out') && /maxBounds: \[\[box\[0\], box\[1\]\], \[box\[2\], box\[3\]\]\]/.test(fmSrc),
+      '지도의 범위 밖: 도시 전체가 든 바탕 지도 층 바로 위(전시장의 층보다 아래)를 바탕색으로 덮고, 범위 밖에만 있는 장소는 그리지 않는다(자료는 그대로). 범위에 걸친 길은 남는다. 바탕 지도가 없는 묶음에는 덮개가 없다. 지도는 범위 밖으로 옮겨지지 않는다');
   }
   const noneColor = (await import('../web/tokens.js')).T.none;
   const faint = FM.styleOf(fm).layers.filter((l) => /^x-b\d+$/.test(l.id)).map((l) => l.paint['fill-extrusion-color']);
