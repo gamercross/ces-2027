@@ -59,7 +59,9 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
   });
   // 지운 뒤 남는 것은 걸은 길 칸의 지운 때 하나뿐이다(길 · 위치 · 이름은 없다).
   const onlyMark = async (page, k) => { const v = await page.evaluate(() => localStorage.getItem('ces2027.trail.v1')); return k.local.join() === 'ces2027.trail.v1' && k.session.length + k.db.length === 0 && /^\{"days":\{\},"cleared":\d+\}$/.test(v); };
-  const record = async (page) => { await goto(page, '#/record'); await page.locator('.record-page').waitFor(); await page.waitForTimeout(300); };
+  // 하루 한 줄 · 만난 사람 · 지우기 칸은 「더 보기」 안에 있다(R114): 펴 놓고 본다.
+  const more = async (page) => { await page.locator('#record-more').waitFor(); if (!(await page.evaluate(() => document.querySelector('#record-more').open))) await page.locator('#record-more > summary').click(); };
+  const record = async (page) => { await goto(page, '#/record'); await page.locator('.record-page').waitFor(); await page.waitForTimeout(300); await more(page); };
   const wide = (page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
   const ex = (await t.json('data/exhibitors.json')).ex;
@@ -140,7 +142,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
   await a.context.close();
 
   // 지우기 칸은 접혀 있다: 줄을 눌러 편다.
-  const unfold = async (page) => { if (!(await page.evaluate(() => document.querySelector('#mine-box details').open))) await page.locator('#mine-box summary').click(); };
+  const unfold = async (page) => { await more(page); if (!(await page.evaluate(() => document.querySelector('#mine-box details').open))) await page.locator('#mine-box summary').click(); };
   // ---- 4. 이 폰의 내 자료 지우기. 지도가 못 적고 들고 있던 길이 있는 채로 지운다.
   const b = await t.phone({ map: 'auto', init: GEO });
   await part('내 자료 지우기', async () => {
@@ -316,7 +318,8 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     }
     await w.setViewportSize({ width: 390, height: 844 });
     check(!cut.length, `「배치도(있으면) · 녹음(있으면)」이 폭 390 · 360 · 320, 보통 글자와 가장 큰 글자에서 갈리지 않는다 (${cut.join(' · ') || '갈린 곳 없음'})`);
-    await w.getByText('기록 쓰기', { exact: true }).first().click();
+    await w.evaluate(() => { location.hash = '#/record/new'; });
+    await w.locator('.diary-form').waitFor();
     await w.locator('.diary-form input[type="file"]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') });
     await w.locator('.photo-pick.filled').waitFor();
     await w.locator('.diary-form textarea').first().fill('붙들린 동안 쓴 글');
@@ -341,7 +344,8 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
   } });
   await part('멈춘 화면', async () => {
     await record(z.page);
-    await z.page.getByText('기록 쓰기', { exact: true }).first().click();
+    await z.page.evaluate(() => { location.hash = '#/record/new'; });
+    await z.page.locator('.diary-form').waitFor();
     await z.page.locator('.diary-form input[type="file"]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') });
     await z.page.locator('.photo-pick.filled').waitFor();
     await z.page.locator('.diary-form textarea').first().fill('멈춘 동안 남긴 글');
@@ -395,7 +399,8 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
   } });
   await part('사진을 못 담는 창', async () => {
     await record(v.page);
-    await v.page.getByText('기록 쓰기', { exact: true }).first().click();
+    await v.page.evaluate(() => { location.hash = '#/record/new'; });
+    await v.page.locator('.diary-form').waitFor();
     await v.page.locator('.diary-form input[type="file"]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') });
     await v.page.locator('.photo-pick.filled').waitFor();
     await v.page.locator('.diary-form textarea').first().fill('사진 없이 남는 글');
