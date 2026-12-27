@@ -5,6 +5,7 @@
 //   4. "이 폰의 내 자료 지우기": 무엇이 지워지는지 먼저 보이고, 한 번 · 손가락이 튄 두 번으로는 안 지워지며, 지운 뒤 남는 것은 지운 때 하나다. 파일에 안 드는 것도 있는 것만 말한다. 지도가 들고 있던 걸은 길도 되살아나지 않는다.
 //   5. 「걸은 길 지우기」는 마지막 위치도 지워요(위치만 있어도 보인다). 창이 둘이어도 지운 길이 되살아나지 않는다.   6. 링크로 들어온 명함 · ★는 「되돌리기」 한 번으로 앞의 것이 된다.
 //   7. 2 ~ 4와 6은 인터넷을 끊고도 된다.   8. 360 · 390px, 글자 가장 크게에서 옆으로 밀리지 않는다.
+//   9. 「받은 파일 넣기」(R110): 지운 폰에 받아 둔 파일을 넣으면 돌아온다. 폰에 있는 것은 그대로다. 끊은 채로 된다.
 // 사람 · 주소 · 동선은 모두 지어낸 것이다.
 // 쓰는 법: node scripts/browser-mydata.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<그림 폴더>]  (틀: scripts/lib-browser.mjs)
 
@@ -476,11 +477,13 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     const text = await d.page.locator('.fc-page .head').innerText();
     check(put === 4 && JSON.stringify(await get(d.page, 'interests.v1')) === JSON.stringify(INTERESTS) && /내가 고른 회사 2곳/.test(text) && /링크로 들어온 2곳을 뺐어요/.test(text), '끊은 채 링크로 들어온 ★만 「되돌리기」로 빠지고, 전부터 있던 ★와 다녀온 표시는 그대로다');
   });
+  let kept = null; // 지우기 전에 받아 둔 파일: { path, data }
   await part('끊은 채 보기 · 받기 · 지우기', async () => {
     await record(d.page);
     await d.page.waitForFunction(() => [...document.querySelectorAll('.record-page button')].some((b) => b.textContent === '파일로 받기' && !b.disabled));
     const [dl] = await Promise.all([d.page.waitForEvent('download'), d.page.getByRole('button', { name: '파일로 받기' }).click()]);
     const data = JSON.parse(await readFile(await dl.path(), 'utf8'));
+    kept = { path: await dl.path(), data };
     await unfold(d.page);
     await d.page.locator('#mine-wipe').click();
     await d.page.waitForTimeout(700);
@@ -489,6 +492,58 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     const marked = await onlyMark(d.page, await keys(d.page));
     await d.page.locator('.fc-page').waitFor();
     check(data.people?.length === 4 && marked && /갈 회사 고르기/.test(await d.page.locator('h1').first().innerText()), '끊은 채 파일로 받고 지운 뒤에도 앱은 인터넷 없이 처음부터 다시 열린다');
+  });
+  // ---- 9. 받은 파일 넣기(R110): 지운 폰에 받아 둔 파일을 넣으면 기록 · 사진 · 하루 한 줄 · 만난 사람 · 고른 회사가 돌아온다. 폰에 있는 것은 그대로 두고 없는 것만 더한다.
+  await part('끊은 채 받은 파일 넣기', async () => {
+    const pickFile = (file) => d.page.locator('input[aria-label="받아 둔 파일 고르기"]').setInputFiles(file);
+    const said = () => d.page.locator('.record-page section:has(#record-back) [role="status"]').innerText();
+    const photoSize = () => d.page.evaluate(async () => {
+      const db = await new Promise((ok, no) => { const q = indexedDB.open('ces2027'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+      const blob = await new Promise((ok, no) => { const r = db.transaction('photo', 'readonly').objectStore('photo').get('old-1'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+      db.close();
+      return blob ? `${blob.type} ${blob.size}` : '';
+    });
+    await record(d.page);
+    const empty = await d.page.locator('.record-page').innerText();
+    check(/아직 기록이 없어요/.test(empty) && await d.page.locator('#record-back').isEnabled() && await d.page.getByRole('button', { name: '파일로 받기' }).isDisabled(), '지운 폰에서도 「받은 파일 넣기」는 누를 수 있다(받을 것은 없다)');
+    // 이 앱의 파일이 아닌 것 · 더 새 판의 파일은 넣지 않는다
+    await pickFile({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('{"entries":[{"id":"z","date":"2027-01-06","saw":"남의 파일"}]}') });
+    await d.page.waitForFunction(() => /이 앱에서 받은 파일이 아니에요/.test(document.querySelector('.record-page').innerText));
+    await pickFile({ name: 'y.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ ...kept.data, v: 2 })) });
+    await d.page.waitForFunction(() => /더 새 앱에서 받은 파일이에요/.test(document.querySelector('.record-page').innerText));
+    check((await get(d.page, 'diary.v1')) === null, '이 앱의 파일이 아니거나 더 새 판의 파일이면 까닭을 말하고 아무것도 넣지 않는다');
+    // 받아 둔 파일
+    await pickFile(kept.path);
+    await d.page.waitForFunction(() => /넣었어요:/.test(document.querySelector('.record-page').innerText));
+    await d.page.locator('.av-photo').waitFor();
+    const line = await said(), text = await d.page.locator('.record-page').innerText();
+    const diary = await get(d.page, 'diary.v1');
+    const same = (e, w) => ['id', 'date', 'company', 'booth', 'saw', 'felt'].every((k) => e[k] === w[k]) && e.exId === w.exId && (e.learned || '') === (w.learned || '') && (e.phrase || '') === (w.phrase || '');
+    check(diary.length === 2 && same(diary.find((e) => e.id === 'old-1'), DIARY[0]) && same(diary.find((e) => e.id === 'new-1'), DIARY[1]) && /앞 판의 일기/.test(text) && /Hello|본 것/.test(text), `받아 둔 파일을 넣으면 기록이 글자 그대로 돌아오고 목록에 보인다 (${diary.length})`);
+    const photo = diary.find((e) => e.id === 'old-1').photo;
+    check(photo?.bytes === 70 && photo.w === 1 && photo.h === 1 && await photoSize() === 'image/png 70' && !diary.find((e) => e.id === 'new-1').photo, `사진도 폰에 다시 담긴다 (${JSON.stringify(photo)} · ${await photoSize()})`);
+    check(JSON.stringify(await get(d.page, 'future.v1')) === JSON.stringify(kept.data.future) && JSON.stringify(await get(d.page, 'interests.v1')) === JSON.stringify(kept.data.interests) && (await get(d.page, 'people.v1')).map((p) => p.id).join() === kept.data.people.map((p) => p.id).join() && /만난 사람 4명/.test(text) && /앞 판의 하루 한 줄/.test(text),
+      '하루 한 줄 · 고른 회사(다녀온 표시째) · 만난 사람도 돌아오고 화면에 바로 보인다');
+    check(/^넣었어요: 기록 2개 · 사진 1장 · 하루 한 줄 1개 · 만난 사람 4명 · 고른 회사 \d+곳\.$/.test(line.trim()), `무엇을 넣었는지 단추 곁에 한 줄로 말한다 (${line.trim()})`);
+    const shown = await d.page.evaluate(() => { const n = document.querySelector('#record-back').closest('section').querySelector('[role="status"]'); const r = n.getBoundingClientRect(); return document.elementFromPoint(r.left + 8, r.top + r.height / 2) === n && document.activeElement?.id === 'record-back'; });
+    check(shown, '넣은 뒤 그 한 줄이 화면에 보인다(아래 붙은 단추에 가리지 않는다)');
+    await t.shot(d.page, 'put-back');
+    // 같은 파일을 또 넣어도 둘이 되지 않는다
+    const before = await d.page.evaluate(() => JSON.stringify(['people', 'diary', 'future', 'interests'].map((k) => localStorage.getItem(`ces2027.${k}.v1`))));
+    await pickFile(kept.path);
+    await d.page.waitForFunction(() => /이 폰에 이미 다 있어요/.test(document.querySelector('.record-page').innerText));
+    check(before === await d.page.evaluate(() => JSON.stringify(['people', 'diary', 'future', 'interests'].map((k) => localStorage.getItem(`ces2027.${k}.v1`)))), '같은 파일을 또 넣으면 이미 다 있다고 말하고 한 글자도 바뀌지 않는다');
+    // 폰에 있는 것은 폰의 것이 남는다: 고친 기록 · 고친 하루 한 줄은 그대로, 없는 기록만 돌아온다
+    await d.page.evaluate(() => {
+      const list = JSON.parse(localStorage.getItem('ces2027.diary.v1')).filter((e) => e.id !== 'new-1').map((e) => ({ ...e, saw: '폰에서 고친 글' }));
+      localStorage.setItem('ces2027.diary.v1', JSON.stringify(list));
+      localStorage.setItem('ces2027.future.v1', JSON.stringify({ '2027-01-06': '폰에서 고친 한 줄' }));
+    });
+    await record(d.page);
+    await pickFile(kept.path);
+    await d.page.waitForFunction(() => /넣었어요: 기록 1개\./.test(document.querySelector('.record-page').innerText));
+    const mixed = await get(d.page, 'diary.v1');
+    check(mixed.length === 2 && mixed.find((e) => e.id === 'old-1').saw === '폰에서 고친 글' && mixed.find((e) => e.id === 'new-1').phrase === 'Hello' && (await get(d.page, 'future.v1'))['2027-01-06'] === '폰에서 고친 한 줄', '폰에 있는 기록과 하루 한 줄은 폰의 것이 남고, 폰에 없는 기록만 더해진다');
   });
   if (t.engine === 'chromium') await d.context.setOffline(false);
   t.net.up = true;
