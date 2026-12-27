@@ -234,7 +234,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   await page.locator('.fmap-close').click();
   await settled(page);
   const hold = await tap('1090');
-  const holdFav = await page.evaluate(() => !!document.querySelector('.fmap-fav, .fmap-memo')); // 회사가 없는 칸에는 별표도 메모도 없다
+  const holdFav = await page.evaluate(() => !!document.querySelector('.fmap-fav, .fmap-memo') || /null|undefined/.test(document.querySelector('.fmap-card').textContent)); // 회사가 없는 칸에는 별표도 메모도 없다(빈 자리에 군글자도 없다)
   const old = await tap('1091');
   const paint = await map(page, (m) => JSON.stringify(m.getPaintProperty('x-b1', 'fill-extrusion-color')));
   // 6-다. 위층 바닥판에 가린 아래층 부스는 눌리지 않는다. 1층만 보면 눌린다.

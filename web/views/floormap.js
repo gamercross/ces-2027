@@ -560,13 +560,13 @@ async function draw(root, opts, wait) {
   const showCard = (title, lines, desc = '', orig = '', who = null) => {
     const fav = who?.id ? favBtn(who.id, title) : null;
     card.classList.toggle('has-fav', !!fav);
-    card.replaceChildren(el('button', { class: 'icon-btn fmap-close', type: 'button', 'aria-label': '닫기', onclick: () => { card.hidden = true; st.find = null; buildTags(); if (!st.lv) fly({ elev: 0 }); } }, cross()), fav,
+    card.replaceChildren(el('button', { class: 'icon-btn fmap-close', type: 'button', 'aria-label': '닫기', onclick: () => { card.hidden = true; st.find = null; buildTags(); if (!st.lv) fly({ elev: 0 }); } }, cross()), ...(fav ? [fav] : []),
       // 줄은 글이거나, 건물을 고르는 단추({ text, on, go }: 여러 건물에 칸이 있는 회사).
       el('h2', { text: title }), ...lines.filter(Boolean).map((t) => (typeof t === 'string' ? el('p', { class: 'note', text: t }) : el('button', { class: 'fmap-at', type: 'button', text: t.text, 'aria-pressed': String(!!t.on), onclick: t.go }))),
       // 소개는 석 줄로 접어 두고 누르면 편다. 한국어로 옮긴 소개는 폈을 때 원래 글을 아래에 같이 보인다.
       ...(desc ? [el('button', { class: 'fmap-desc', type: 'button', 'aria-expanded': 'false', onclick: (e) => { const b = e.currentTarget; b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true')); } },
         el('span', { class: 'fmap-text', text: desc }), orig ? el('span', { class: 'fmap-orig', lang: 'en', text: orig }) : null)] : []),
-      who?.id ? memoLink(who) : null);
+      ...(who?.id ? [memoLink(who)] : []));
     card.hidden = false;
   };
   const showPlace = (p) => showCard(String(p.name || ''), [String(p.description || '')]);
