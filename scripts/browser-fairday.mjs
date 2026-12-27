@@ -455,6 +455,61 @@ await run({ title: 'fairday', timeout: 15000 }, async (t) => {
       check(cached && [same1, same2].every((s) => s.find === 'c2' && s.map === 'c2' && /Practice Beta/.test(s.sched) && !/Practice Alpha/.test(s.sched)), `첫 화면 · 목록 · 일정이 같은 곳을 가리킨다. 새로 열어도, 인터넷을 끊어도 같다 (${JSON.stringify(same2)})`);
       await p.context.close();
     }
+    // 하루에 부스 둘로 든 회사(R111): 카드가 어느 줄인지 모르면 짐작해 적지 않고 줄을 세워 고르게 한다. 어디서 열어도 고른 줄만 적힌다.
+    for (const [width, height, text] of [[390, 844, 1], [320, 568, 4]]) {
+      const P = (id, 글, 부스) => ({ id, 글, 부스 });
+      const p = await phone('2027-01-06T09:30:00-08:00', { width, height, store: { 'text.v1': text, 'interests.v1': [{ id: 'x13', day: 3 }], 'stops.v1': [{ 날: '2027-01-06', 줄: [P('e1', 'Practice Delta (1003)', '1003@LVCC_N'), P('e2', 'Practice Delta', '1004@LVCC_N'), P('e3', 'Practice Delta', '1001@LVCC_N'), P('e4', '연습 대학교', '1002@LVCC_N')] }] } }), pg = p.page;
+      const size = `${width}x${height}`;
+      const shown = () => pg.evaluate(() => { const c = document.querySelector('.fmap-card'); return c && !c.hidden ? [...c.querySelectorAll('.fmap-acts > *, .fmap-same > *')].map((n) => n.textContent).join('|') : '닫힘'; });
+      const kept = () => pg.evaluate(() => ['stopsSeen.v1', 'stopsSkip.v1'].map((k) => localStorage.getItem(`ces2027.${k}`) || '{}').join(' '));
+      const wipe = () => pg.evaluate(() => { for (const k of ['stopsSeen.v1', 'stopsSkip.v1']) localStorage.removeItem(`ces2027.${k}`); });
+      const shut = async () => { if (await shown() !== '닫힘') await pg.locator('.fmap-close').tap(); };
+      const find = async (word) => { await shut(); await pg.locator('.fmap-q').fill(word); await pg.locator('.fmap-hit').first().tap(); await pg.locator('.fmap-card:not([hidden])').waitFor(); await pg.waitForTimeout(700); };
+      // 1004 칸의 ★: 별표 단추 가운데 그 칸에 가장 가까운 것
+      const star = async () => { await find('practice delta'); await shut(); await pg.waitForTimeout(700); const at = await pg.evaluate(() => { const m = document.querySelector('.fmap').fmap.map, x = -115.15 + 41 / 89900, y = 36.13 - 9 / 110574, q = m.project([x, y]), b = m.getCanvas().getBoundingClientRect(); const [n] = [...document.querySelectorAll('.fmap-fav-pin')].filter((e) => e.checkVisibility()).map((e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }).sort((a, c) => Math.hypot(a[0] - b.left - q.x, a[1] - b.top - q.y) - Math.hypot(c[0] - b.left - q.x, c[1] - b.top - q.y)); return n; }); await pg.touchscreen.tap(at[0], at[1]); await pg.locator('.fmap-card:not([hidden])').waitFor(); };
+      const press = (word) => pg.locator('.fmap-card').getByText(word, { exact: true }).tap({ timeout: 3000 }).then(() => true, () => false);
+      await pg.goto(`${t.url}#/floormap`);
+      await pg.locator('.fmap input[type="file"]').setInputFiles({ name: '지도.gz', mimeType: 'application/gzip', buffer: fakePack({ many: true, stay: true }).gz });
+      await mapReady(pg);
+      await until(async () => (await line(pg))?.id === 'e1');
+      const both = '메모 쓰기|오늘 차례 · Practice Delta (1003)|오늘 차례 · Practice Delta (1004)', ways = [];
+      for (const [way, open1] of [['찾기', () => find('practice delta')], ['1004의 ★', star]]) for (const [word, want] of [['다녀왔어요', '{"e2":true} {}'], ['건너뛰어요', '{} {"e2":true}']]) {
+        await open1();
+        const card = await shown(), blind = await press(word), chose = !blind && await press('오늘 차례 · Practice Delta (1004)'), after = await shown();
+        if (!blind) await press(word);
+        await until(async () => (await shown()) === '닫힘');
+        const got = await kept();
+        ways.push({ way, word, ok: card === both && !blind && chose && after.startsWith('다녀왔어요|건너뛰어요') && got === want && (await line(pg))?.id === 'e1', card, got });
+        await wipe(); await shut();
+      }
+      check(ways.every((w) => w.ok), `${size}: 하루에 부스 둘로 든 회사를 찾기나 둘째 칸의 ★로 열면 줄을 골라야 적히고, 고른 줄만 적힌다 (${JSON.stringify(ways.filter((w) => !w.ok).slice(0, 2))})`);
+      // 고르는 줄이 다 눌리는 크기로 보이고, 끝난 줄은 끝났다고 말한다
+      await pg.evaluate(() => localStorage.setItem('ces2027.stopsSeen.v1', '{"e1":true}'));
+      await find('practice delta');
+      const done = await shown();
+      const miss = await pg.evaluate(async () => { const c = document.querySelector('.fmap-card'), out = []; for (const n of c.querySelectorAll('.fmap-same .fmap-at')) { n.scrollIntoView({ block: 'nearest' }); await new Promise((ok) => requestAnimationFrame(ok)); const b = n.getBoundingClientRect(); if (b.height < 44 || ![0.1, 0.5, 0.9].every((y) => document.elementFromPoint(b.left + b.width / 3, b.top + b.height * y) === n)) out.push(n.textContent); } const wide = c.scrollWidth > c.clientWidth; return { out, wide }; });
+      await t.shot(pg, `fairday-two-booths-${size}`);
+      check(done === '메모 쓰기|오늘 차례 · Practice Delta (1003) · 다녀옴|오늘 차례 · Practice Delta (1004)' && !miss.out.length && !miss.wide, `${size}: 고르는 줄이 다 눌리고, 이미 끝난 줄은 「다녀옴」이라고 말한다 (${done} · ${JSON.stringify(miss)})`);
+      // 칸이 하나로 정해지면 고를 것이 없다: 그 칸을 바로 누른 때처럼 단추가 바로 있다
+      await wipe(); await shut();
+      await pg.evaluate(() => { const m = document.querySelector('.fmap').fmap.map; m.jumpTo({ center: [-115.15 + 41 / 89900, 36.13 - 14 / 110574], zoom: 19, pitch: 0 }); });
+      await pg.waitForTimeout(500);
+      const spot = await pg.evaluate(() => { const m = document.querySelector('.fmap').fmap.map, q = m.project([-115.15 + 41 / 89900, 36.13 - 17 / 110574]), b = m.getCanvas().getBoundingClientRect(); return [b.left + q.x, b.top + q.y]; });
+      await pg.touchscreen.tap(...spot);
+      await pg.locator('.fmap-card:not([hidden])').waitFor({ timeout: 4000 }).catch(() => {});
+      const one = await shown();
+      await press('다녀왔어요');
+      await until(async () => (await shown()) === '닫힘');
+      check(one === '다녀왔어요|건너뛰어요|메모 쓰기' && await kept() === '{"e2":true} {}', `${size}: 지도에서 둘째 칸을 바로 누르면 전처럼 단추가 바로 있고 그 줄만 적힌다 (${one} · ${await kept()})`);
+      await wipe();
+      // 부스가 바뀐 회사: 차례에 적힌 부스(1001)에 지금은 다른 회사가 있다. 그 회사의 카드에 「다녀왔어요」를 두지 않는다. 목록에 없는 한글 이름은 전처럼 그 부스의 회사다.
+      await find('practice alpha');
+      const moved = await shown();
+      await find('practice beta');
+      const hangul = await shown();
+      check(moved === '메모 쓰기|오늘 차례 · Practice Delta' && hangul === '다녀왔어요|건너뛰어요|메모 쓰기', `${size}: 부스가 바뀐 회사의 차례를 지금 그 부스에 있는 회사의 것으로 보지 않는다. 한글로 적은 이름은 그대로 된다 (${moved} · ${hangul})`);
+      await p.context.close();
+    }
     // 고른 회사가 다음 갈 곳일 때 지도에서 별표를 풀면 줄도 바로 다음 회사다.
     {
       const two = (await t.json('data/exhibitors.json')).ex.filter((r) => /^\d+@LVCC_N$/.test(r[7][0] || '')).slice(0, 2), code = two[0][7][0].split('@')[0];

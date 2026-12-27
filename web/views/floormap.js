@@ -101,14 +101,18 @@ export function favRows(meta, ids, ex = null, day = '') {
   return out;
 }
 // 「다음 갈 곳」(R107)의 칸이 어느 회사의 것인가: 회사 id 또는 ''. 차례의 이름은 사람이 적은 것이라(퀄컴 · UNIUNI) 목록의 이름과 다를 수 있다.
-// 그 부스를 쓰는 회사(앱 목록 ex의 줄과 묶음의 칸 이름) 가운데 적은 낱말이 다 든 회사가 하나면 그 회사, 없으면 부스를 혼자 쓰는 회사. 여럿이 함께 쓰는 관에서 모르면 비운다(관의 주인에게 붙이지 않는다).
+// 그 부스를 쓰는 회사(앱 목록 ex의 줄과 묶음의 칸 이름) 가운데 적은 낱말이 다 든 회사가 하나면 그 회사, 없으면 부스를 혼자 쓰는 회사. 다만 적은 이름이 다른 부스의 회사와 맞으면 부스가 바뀐 것이라 비운다. 여럿이 함께 쓰는 관에서 모르면 비운다(관의 주인에게 붙이지 않는다).
 export function firmAt(meta, row, name, ex) {
   const at = new Map((ex || []).filter((e) => (e[7] || []).some((b) => String(b).slice(0, String(b).lastIndexOf('@')) === String(row[1]))).map((e) => [e[0], String(e[1])]));
   if (row[5]) at.set(row[5], [at.get(row[5]), row[0], koNameOf(meta, row[5])].filter(Boolean).join(' '));
   const words = (s) => String(s).normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
-  const want = words(name), hits = [...at].filter(([, n]) => { const has = new Set(words(n)); return want.length > 0 && want.every((x) => has.has(x)); });
+  // 차례에는 이름 뒤에 부스 번호를 적기도 한다(「이름 (1003)」). 번호는 이름이 아니니 빼고 견준다.
+  const want = words(name).filter((w) => w !== String(row[1]).toLowerCase()), fits = (n) => { const has = new Set(words(n)); return want.length > 0 && want.every((x) => has.has(x)); };
+  const hits = [...at].filter(([, n]) => fits(n));
   if (hits.length === 1) return hits[0][0];
-  return ex && at.size === 1 ? [...at.keys()][0] : '';
+  if (!ex || at.size !== 1) return '';
+  const moved = ex.some((e) => !at.has(e[0]) && fits(e[1])) || (meta.search || []).some((r) => r[5] && !at.has(r[5]) && (fits(r[0]) || fits(koNameOf(meta, r[5]))));
+  return moved ? '' : [...at.keys()][0];
 }
 // ★를 세울 칸: 건물마다 칸이 셋까지는 칸마다, 더 많으면 첫 칸 하나.
 export const favSpots = (rows) => placesOf(rows).flatMap((pl) => (pl.rows.length <= 3 ? pl.rows : [pl.rows[0]]));
@@ -614,8 +618,10 @@ async function draw(root, opts, wait) {
     put(rows.map((s) => (s.its ? s : { ...s, firm: firmAt(meta, s.row, s.name, ex) })));
   };
   const stateOf = (s) => (getStopsSeen()[s.id] ? 'seen' : getStopsSkip()[s.id] ? 'skip' : '');
-  // 이 카드가 오늘 차례의 어느 줄인가: 부스와 회사가 다 맞아야 한다. 한 곳을 두 번 가는 날이면 아직 안 간 줄이 먼저다.
-  const stopOf = ({ who, codes }) => { const fit = who ? todays.filter((s) => s.firm && s.firm === who.id && codes.includes(s.code)) : []; return fit.find((s) => !stateOf(s)) || fit[0] || null; };
+  // 이 카드에 맞는 오늘 차례의 줄: 부스와 회사가 다 맞아야 한다. 부스마다 하나다(한 부스를 두 번 가는 날이면 아직 안 간 줄이 먼저다).
+  const stopsOf = ({ who, codes }) => { const fit = who ? todays.filter((s) => s.firm && s.firm === who.id && codes.includes(s.code)) : []; return [...new Set(fit.map((s) => s.code))].map((c) => { const at = fit.filter((s) => s.code === c); return at.find((s) => !stateOf(s)) || at[0]; }); };
+  // 칸이 여럿인 회사가 오늘 차례에 부스 둘로 들었으면 어느 줄인지 모른다: 짐작해 적지 않고 비운다(회사를 아직 찾는 중인 줄이 있을 때도). 카드 아래에 줄을 세워 고르게 한다(paintSame).
+  const stopOf = (at) => { const fit = stopsOf(at); return fit.length === 1 && !todays.some((s) => s.firm === null && at.codes.includes(s.code)) ? fit[0] : null; };
   const goStop = (s) => goRow(s.row, s.its ? null : { id: s.firm, name: s.name, day: '' }, s);
   // 누르면 앱 지도의 차례 카드처럼 카드가 닫힌다. 지도는 그대로이고 「다음 갈 곳」 줄이 바뀐다. 잘못 눌렀으면 그 카드를 다시 열어 되돌린다.
   // spot: { id, navId, code, pick }. 차례의 줄이거나(pick 아님) 고른 회사다.
@@ -651,14 +657,16 @@ async function draw(root, opts, wait) {
       ...(who?.id ? [memoLink(who)] : []));
     acts.hidden = !acts.childElementCount;
   };
-  // 같은 부스에 있는 다른 곳: 오늘 차례에 든 곳과 고른 회사(★). 함께 쓰는 관의 칸을 누르면 관의 주인만 열려서, 나머지로 가는 길을 여기에 둔다.
+  // 카드 아래의 줄: 오늘 차례에 부스 둘로 든 회사의 줄들과, 같은 부스에 있는 다른 곳(오늘 차례에 든 곳 · 고른 회사 ★). 함께 쓰는 관의 칸을 누르면 관의 주인만 열려서, 나머지로 가는 길을 여기에 둔다.
   const paintSame = () => {
     if (!here) return;
     const { who, codes, stop } = here;
     const go = (text, open) => el('button', { class: 'fmap-at', type: 'button', text, onclick: () => { open(); card.querySelector('.fmap-close').focus({ preventScroll: true }); } });
-    const plan = todays.filter((s) => s !== stop && codes.includes(s.code) && !(s.firm && s.firm === who?.id));
+    const mine = stop ? [] : stopsOf(here);
+    const plan = [...mine, ...todays.filter((s) => s !== stop && codes.includes(s.code) && !(s.firm && s.firm === who?.id))];
+    const label = (s) => (mine.includes(s) && !s.name.includes(s.code) ? `${s.name} (${s.code})` : s.name); // 같은 회사의 줄끼리는 부스 번호로 가른다
     const favs = favList.filter((f) => f.id !== who?.id && !plan.some((s) => s.firm === f.id)).flatMap((f) => { const r = f.rows.find((x) => codes.includes(String(x[1]))); return r ? [{ f, r }] : []; });
-    sames.replaceChildren(...plan.map((s) => go(['오늘 차례', s.name, { seen: '다녀옴', skip: '건너뜀' }[stateOf(s)]].filter(Boolean).join(' · '), () => goStop(s))),
+    sames.replaceChildren(...plan.map((s) => go(['오늘 차례', label(s), { seen: '다녀옴', skip: '건너뜀' }[stateOf(s)]].filter(Boolean).join(' · '), () => goStop(s))),
       ...favs.map(({ f, r }) => go(`★ ${favName(f, r)}`, () => goFav(f, r))));
     sames.hidden = !sames.childElementCount;
   };

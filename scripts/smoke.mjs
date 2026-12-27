@@ -2609,6 +2609,10 @@ if (await exists('data/meta.json')) {
   const hallOfFirms = [['own', 'Big Pavilion'], ['g1', 'Small Corp.'], ['g2', 'Other Lab']];
   check(firm('SMALL', hallOfFirms) === 'g1' && firm('모르는 곳', hallOfFirms) === '' && firm('퀄컴', [['own', 'Big Pavilion']]) === 'own' && firm('퀄컴', null) === '' && firm('Pavilion', null) === 'own' && firm('Corp', [...hallOfFirms, ['g3', 'Third Corp.']]) === '',
     '층 지도의 다음 갈 곳: 함께 쓰는 관에서는 이름이 맞는 회사에 별표와 메모가 붙고, 모르면 관의 주인에게 붙이지 않는다. 혼자 쓰는 부스는 이름이 달라도(퀄컴) 그 회사다');
+  // 부스가 바뀐 회사(R111): 적은 이름이 다른 부스의 회사와 맞으면 지금 그 부스에 있는 회사의 것이 아니다. 이름 뒤에 적은 부스 번호는 견주지 않는다.
+  const away = (name) => FM.firmAt({}, ['Big Pavilion', '10', 0, 0, 0, 'own'], name, [['own', 'Big Pavilion', '', '', '', '', '', ['10@LVCC_N']], ['far', 'Moved Robotics Inc', '', '', '', '', '', ['20@LVCC_N']]]);
+  check(away('Moved Robotics') === '' && away('Moved Robotics (10)') === '' && away('Pavilion (10)') === 'own' && away('고려대학교') === 'own' && away('퀄컴 (10)') === 'own',
+    '층 지도의 오늘 차례: 적은 이름이 다른 부스의 회사와 맞으면(부스가 바뀐 회사) 이 부스의 회사로 보지 않는다. 목록에 안 맞는 한글 이름은 그 부스의 회사다');
   // 누르기: 위층 바닥판에 가린 아래층 부스는 고르지 않는다.
   const hit = (...ids) => ids.map((id) => ({ layer: { id } }));
   check(FM.topHit(hit('x-b1', 'slab2'), [4, 2, 1]) === null && FM.topHit(hit('slab2', 'x-b2', 'x-b1'), [4, 2, 1])?.layer.id === 'x-b2' && FM.topHit(hit('x-b1'), [4, 2, 1])?.layer.id === 'x-b1'
