@@ -1,5 +1,6 @@
 // 내 기록: 한 줄 기록(날짜 · 본 것과 사진 · 배운 것 · 영어 말)과 하루 한 번 "내 미래에 뭐가 달라지나". 모두 이 폰에만 남고 인터넷 없이 써진다.
-// 맨 아래에 만난 사람(보기 · 지우기)과 "이 폰의 내 자료 지우기"가 있다(web/record-mine.js).
+// 빨리 적는 것이 먼저다(R114): 탭을 열면 맨 위가 쓰는 칸이고(본 것 · 사진 · 「폰에 남기기」, 배운 것 · 영어 말은 「더 적기」 안), 남기면 화면을 옮기지 않고 아래 날 묶음에 선다.
+// 그 아래는 날 묶음과 「기록 옮기기」, 맨 아래 「더 보기」 안에 하루 한 줄 · 만난 사람(보기 · 지우기) · "이 폰의 내 자료 지우기"가 있다(web/record-mine.js).
 // 폰 밖으로 나가는 길은 "파일로 받기" 하나다: 기록 전부(사진 · 하루 한 줄 · 대화 글 · 만난 사람 · 고른 회사 · 동선 · 다녀온 표시, 녹음은 빼고)를 파일 하나로 만들어 공유 창이나 내려받기로 건넨다.
 // 앱은 어디로도 보내지 않고, 번역도 하지 않는다(번역은 폰의 번역 앱에서 하고 결과를 "영어 말"에 붙인다).
 // 옛 일기와 같은 자리(diary.v1)를 쓴다: 옛 기록이 여기 그대로 보이고, 옛 칸(회사 · 느낀 점 · 푸는 문제 …)은 고쳐도 남는다. 옛 "이게 뭐였나"가 "본 것"(saw) 칸이다.
@@ -267,7 +268,7 @@ function list(go, putSaid = '') {
   const daySections = () => {
     const future = getFuture();
     const days = [...new Set([...all.map((e) => e.date), ...Object.keys(future).filter((d) => d !== day)])].sort().reverse();
-    if (!days.length) return [el('section', { class: 'panel' }, el('p', { text: '아직 기록이 없어요. "기록 쓰기"로 본 것 하나부터 남겨 보세요.' }))];
+    if (!days.length) return [el('section', { class: 'panel' }, el('p', { class: 'note', text: '아직 기록이 없어요.' }))];
     return days.map((d) => {
       const rows = all.filter((e) => e.date === d);
       return el('section', { class: 'panel' },
@@ -277,6 +278,10 @@ function list(go, putSaid = '') {
     });
   };
   let dayNodes = daySections();
+  // 맨 위의 쓰는 칸(R114): 「기록 쓰기」 화면과 같은 틀(form)이고 쓰던 글(DRAFT)도 같이 쓴다. 남기면 칸을 새로 놓고 날 묶음만 다시 그린다(아래 refresh가 tellList를 듣는다).
+  const quickBox = el('div', { class: 'record-quick' });
+  const putQuick = () => quickBox.replaceChildren(form(null, (told) => { putQuick(); tellList(told || ''); }, null, true));
+  putQuick();
   const moving = el('section', { class: 'panel' },
     el('h2', { text: '기록 옮기기' }),
     about,
@@ -295,19 +300,22 @@ function list(go, putSaid = '') {
 
   const page = el('div', { class: 'page listpage record-page' },
     el('section', { class: 'head' },
-      // 통역 판(#/interpret, R84). 아래 탭 "내 기록"에서 한 번이라 어디서든 두 번 안에 닿는다.
-      el('a', { class: 'fc-prep', href: '#/interpret' }, el('span', { text: '통역 · 말로 이야기하기' }), chevron()),
-      el('h1', { text: '내 기록' }),
-      el('p', { class: 'note', text: '이 폰에만 남아요.' }),
+      el('div', { class: 'panel-head' },
+        el('h1', { text: '내 기록' }),
+        // 통역 판(#/interpret, R84). 아래 탭 "내 기록"에서 한 번이라 어디서든 두 번 안에 닿는다.
+        el('a', { class: 'record-talk', href: '#/interpret', 'aria-label': '통역 · 말로 이야기하기' }, el('span', { text: '통역' }), chevron())),
       message),
-    el('section', { class: 'panel' },
-      mineHead,
-      el('div', { class: 'field' }, mine),
-      mineNote),
+    quickBox,
     ...dayNodes,
     moving,
-    ...mineSections({ onChange: paintTake }),
-    el('div', { class: 'dock solo' }, el('button', { class: 'btn', type: 'button', text: '기록 쓰기', onclick: () => go('#/record/new') })));
+    // 날마다 쓰지 않는 것은 접어 둔다. 하루 한 줄 칸은 접혀 있어도 날이 바뀌는 것을 그대로 따라간다.
+    el('details', { class: 'more record-more', id: 'record-more' }, el('summary', { text: '더 보기' }),
+      el('div', { class: 'record-more-body' },
+        el('section', { class: 'panel' },
+          mineHead,
+          el('div', { class: 'field' }, mine),
+          mineNote),
+        ...mineSections({ onChange: paintTake }))));
   watchDayTurn('record', () => {
     if (!page.isConnected) return false;
     turn();
@@ -327,7 +335,8 @@ function list(go, putSaid = '') {
 
 // about: 지도의 카드에서 「메모 쓰기」로 왔을 때의 회사 { exId, company, booth }(R109). 새 기록에만 쓰고, 남길 때 기록에 같이 적는다.
 const whereOf = (company, booth) => [company, booth ? `부스 ${booth}` : ''].filter(Boolean).join(' · ');
-function form(entry, done, about = null) {
+// quick: 내 기록 맨 위의 쓰는 칸. 머리 · 「그만두기」가 없고 배운 것 · 영어 말은 「더 적기」 안에 있다(적어 둔 글이 있으면 펴져 있다).
+function form(entry, done, about = null, quick = false) {
   const hasText = (d) => FIELDS.some(({ k }) => d?.[k]);
   const stored = () => { const { left: rest, ...main } = spare() || load(DRAFT, null) || {}; return { main: hasText(main) ? main : null, left: Array.isArray(rest) ? rest.filter(hasText) : [] }; };
   // 쓰던 글 가운데 지금 회사로 쓰던 글만 칸에 넣는다(회사 없이 연 화면에는 회사 없이 쓰던 글만). 나머지는 left다.
@@ -378,6 +387,7 @@ function form(entry, done, about = null) {
     drop.hidden = !blob;
     pick.classList.toggle('filled', !!blob);
     pick.setAttribute('aria-label', blob ? '사진 바꾸기' : '사진 넣기');
+    pick.toggleAttribute('data-unsaved', quick && !!blob); // 맨 위의 쓰는 칸: 사진을 골라 둔 동안 새 판 띠를 숨긴다(app.js)
   };
   showPhoto(null);
   if (entry?.photo) {
@@ -445,6 +455,7 @@ function form(entry, done, about = null) {
           if (saving) return;
           for (const { k } of FIELDS) if (old[k] && old[k] !== inputs[k].value.trim()) inputs[k].value = [inputs[k].value.trim(), old[k]].filter(Boolean).join('\n');
           if (!entry && !about && old.about) { about = old.about; paintAbout(); } // 회사 없이 연 새 기록이면 글을 쓰던 회사도 같이 따라온다
+          showExtra();
           settle();
         } }),
         away));
@@ -489,20 +500,33 @@ function form(entry, done, about = null) {
     dropDraft();
     done();
   } });
-  const node = el('form', { class: 'panel form diary-form', novalidate: true },
-    el('h1', { text: entry ? '기록 고치기' : '기록 쓰기' }),
-    when,
-    aboutBox,
-    el('div', { class: 'field photo-field', role: 'group', 'aria-label': '사진' }, pick, file, el('div', { class: 'row-actions' }, drop), photoNote, revivedNote),
-    leftBox,
-    ...FIELDS.map(({ k, label, hint }) => el('label', { class: 'field' }, el('span', { class: 'label', text: label }), inputs[k], hint ? el('span', { class: 'hint', text: hint }) : null)),
-    old.length ? el('div', {}, old.map(([label, v]) => el('p', { class: 'note' }, el('span', { class: 'label', text: label }), ` ${v}`))) : null,
-    error,
-    // 한 줄에 하나씩 세운다: 「그만두기」의 글이 「쓰던 것 버리기」로 길어져도 줄이 접히지 않아, 누른 자리에 「폰에 남기기」가 오지 않는다.
-    el('div', { class: 'dock stack' },
-      submit,
-      quit),
-    del);
+  const fieldOf = ({ k, label, hint }) => el('label', { class: 'field' }, el('span', { class: 'label', text: label }), inputs[k], hint ? el('span', { class: 'hint', text: hint }) : null);
+  const photoField = el('div', { class: 'field photo-field', role: 'group', 'aria-label': '사진' }, pick, file, el('div', { class: 'row-actions' }, drop), photoNote, revivedNote);
+  const extra = quick ? el('details', { class: 'more record-add' }, el('summary', { text: '더 적기' }), ...FIELDS.slice(1).map(fieldOf)) : null;
+  const showExtra = () => { if (extra && FIELDS.slice(1).some(({ k }) => inputs[k].value)) extra.open = true; }; // 글이 든 칸이 접힌 채 남지 않게
+  showExtra();
+  const node = quick
+    ? el('form', { class: 'panel form quick-form', novalidate: true, 'aria-label': '기록 쓰기' },
+      leftBox,
+      fieldOf(FIELDS[0]),
+      photoField,
+      extra,
+      error,
+      el('div', { class: 'actions' }, submit))
+    : el('form', { class: 'panel form diary-form', novalidate: true },
+      el('h1', { text: entry ? '기록 고치기' : '기록 쓰기' }),
+      when,
+      aboutBox,
+      photoField,
+      leftBox,
+      ...FIELDS.map(fieldOf),
+      old.length ? el('div', {}, old.map(([label, v]) => el('p', { class: 'note' }, el('span', { class: 'label', text: label }), ` ${v}`))) : null,
+      error,
+      // 한 줄에 하나씩 세운다: 「그만두기」의 글이 「쓰던 것 버리기」로 길어져도 줄이 접히지 않아, 누른 자리에 「폰에 남기기」가 오지 않는다.
+      el('div', { class: 'dock stack' },
+        submit,
+        quit),
+      del);
 
   node.addEventListener('submit', async (ev) => {
     ev.preventDefault();

@@ -109,7 +109,8 @@ await run({ title: 'sameday', timeout: 15000 }, async (t) => {
     const { page, context } = await phone(tz, { geolocation: { latitude: 36.1312, longitude: -115.1518, accuracy: 8 }, permissions: ['geolocation'] });
     const iso = '2027-01-06T10:00:00-08:00';
     await open(page, iso, '#/record');
-    const mine = page.locator('.record-page textarea').first();
+    await page.locator('#record-more > summary').click(); // 하루 한 줄은 「더 보기」 안에 있다(R114)
+    const mine = page.locator('.record-page textarea[aria-labelledby="record-future-h"]');
     await mine.fill('지어낸 한 줄');
     await mine.blur();
     await until(() => page.evaluate(() => !!localStorage.getItem('ces2027.future.v1')), 4000);

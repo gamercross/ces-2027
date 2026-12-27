@@ -168,7 +168,8 @@ await run({ title: 'draft', timeout: 15000 }, async (t) => {
   await page.evaluate(() => { sessionStorage.clear(); });
   // 하루 한 줄은 적는 대로 남는다: 남았으면 띠를 가리지 않고, 폰이 꽉 차 못 남겼을 때만 가린다
   await go('#/record', '.record-page');
-  const mine = page.locator('.record-page textarea').first();
+  await page.locator('#record-more > summary').click(); // 하루 한 줄은 「더 보기」 안에 있다(R114)
+  const mine = page.locator('.record-page textarea[aria-labelledby="record-future-h"]');
   await mine.fill('남은 글');
   const kept = await band(page, true);
   await page.evaluate(() => { const put = Storage.prototype.setItem; window.__put = put; Storage.prototype.setItem = function full(k, v) { if (k === 'ces2027.future.v1') throw new DOMException('full', 'QuotaExceededError'); return put.call(this, k, v); }; });
