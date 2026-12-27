@@ -6,38 +6,38 @@ import { keepData } from './offline.js';
 import { getPeople, setPeople } from './people-store.js';
 import { addPhoto, dropPhoto, isBusy, isFull, loadPhoto, photoIds, savePhoto } from './photo-store.js';
 import { anyNew, hasRoute, newText, photoBlob, pickNew, readBackup } from './restore.js';
-import { getDiary, getFuture, getInterests, getLinkedin, getMyStops, getStopsPeople, getStopsSeen, getStopsSkip, getTalks, saveAll, setDiary, setFuture, setInterests, setLinkedin, setTalks, whyNotSaved } from './store.js';
+import { getDiary, getFuture, getInterests, getLinkedin, getMyStops, getStopsPeople, getStopsSeen, getStopsSkip, getTalks, saveAll, setDiary, setFuture, setInterests, setLinkedin, setTalks, watchWipe, whyNotSaved } from './store.js';
 
 const BACKUP_MAX = 80e6; // 이보다 큰 파일은 읽지 않는다(사진이 든 파일도 보통 수 MB다)
 
 // 받아 둔 파일에서 폰에 없는 것만 더한다. 돌려주는 것: { ok, text }(ok는 폰에 더한 것이 있나, text는 화면에 보일 한 줄).
 export async function putBack(file) {
   if (file.size > BACKUP_MAX) return { ok: false, text: '파일이 너무 커서 읽지 않았어요.' };
-  const got = readBackup(await file.text().catch(() => ''));
-  if (!got.ok) return { ok: false, text: got.why };
-  return alone(() => putDoc(got.doc));
+  const watch = watchWipe();
+  try {
+    const got = readBackup(await file.text().catch(() => ''));
+    if (!got.ok) return { ok: false, text: got.why };
+    return await alone(() => putDoc(got.doc, watch.wiped));
+  } finally { watch.done(); }
 }
 
 // 넣기는 한 번에 하나만 한다. 다른 창이나 앞서 누른 넣기가 끝난 뒤에 폰을 보고 고르므로, 같은 기록이 둘이 되거나 서로의 사진을 빼지 않는다.
 // 창 사이의 차례(navigator.locks)가 없는 옛 브라우저에서는 이 창 안에서만 줄을 선다.
-// 「이 폰의 내 자료 지우기」도 이 차례에 선다(web/record-mine.js): 넣는 도중에 지우면 지운 폰에 파일의 것이 뒤늦게 적힌다.
-// most: 이만큼만 기다리고 차례가 안 와도 한다(밀리초). 뒤에 멈춰 선 창이 차례를 쥐고 있어도 지우기는 되어야 한다.
+// 「이 폰의 내 자료 지우기」는 기다리지 않고 바로 지운다(web/record-mine.js). 넣기가 사진을 담기 앞과 글을 적기 앞에서 「그 사이 지웠나」를 보고 그만둔다: 지운 폰에 파일의 것이 되돌아오지 않는다.
 let last = Promise.resolve();
-export function alone(work, most = 0) {
-  if (navigator.locks && most) {
-    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), most);
-    let on = false;
-    return navigator.locks.request('ces2027-restore', { signal: stop.signal }, () => { on = true; clearTimeout(timer); return work(); }).catch((e) => { if (on) throw e; return work(); });
-  }
+function alone(work) {
   if (navigator.locks) return navigator.locks.request('ces2027-restore', work);
   const now = last.then(work);
   last = now.catch(() => {});
   return now;
 }
+const WIPED = { ok: false, text: '그 사이 이 폰의 내 자료를 지워서 파일 넣기를 그만뒀어요.' };
 
 const look = () => ({ diary: getDiary(), future: getFuture(), talks: getTalks(), people: getPeople(), interests: getInterests(), linkedin: getLinkedin() });
 
-async function putDoc(doc) {
+// wiped: 그 사이 폰의 자료를 지웠나.
+async function putDoc(doc, wiped) {
+  if (wiped()) return WIPED;
   // 동선은 넣지 않는다. 폰에 똑같이 있으면 말하지 않는다.
   const route = hasRoute(doc, { stops: getMyStops(), stopsPeople: getStopsPeople(), stopsSeen: getStopsSeen(), stopsSkip: getStopsSkip() }) ? ' 동선은 넣지 않아요.' : '';
   if (!anyNew(pickNew(doc, {}))) return { ok: false, text: hasRoute(doc) ? '이 파일에는 동선만 있어요. 동선은 넣지 않아요.' : '파일에 넣을 것이 없어요.' };
@@ -59,11 +59,14 @@ async function putDoc(doc) {
     if (!blob) { broken += 1; continue; }
     metas[id] = await sizeOf(blob);
     if (stop) { lost += 1; continue; }
+    if (wiped()) break;
     // 폰에 있던 기록에는 그 사이 사진이 생겼으면 담지 않는다(폰의 사진을 덮지 않는다).
     try { if (fresh.has(id)) await savePhoto(id, blob); else if (await addPhoto(id, blob) !== undefined) continue; stored.push(id); } catch (e) { lost += 1; if (isFull(e) || isBusy(e)) stop = e; /* 공간이 없거나 사진 칸이 대답하지 않으면 남은 사진은 두고 글을 넣는다 */ }
   }
 
-  // 글을 한 번에 적는다. 여기서부터 적을 때까지는 기다리는 곳이 없어 다른 일이 끼어들지 않는다.
+  if (wiped()) { for (const id of stored) await dropPhoto(id).catch(() => {}); return WIPED; }
+
+  // 글을 한 번에 적는다. 위에서 지웠나를 본 때부터 적을 때까지는 기다리는 곳이 없어 다른 일이 끼어들지 않는다.
   const now = look();
   const x = pickNew(doc, { diary: [...was.diary, ...now.diary], future: { ...was.future, ...now.future }, talks: [...was.talks, ...now.talks], people: [...was.people, ...now.people], interests: [...was.interests, ...now.interests], linkedin: was.linkedin || now.linkedin });
   const marked = (e) => (metas[e.id] && !e.photo ? { ...e, photo: metas[e.id] } : e); // 폰에 적힌 사진 표시는 바꾸지 않는다
@@ -75,6 +78,7 @@ async function putDoc(doc) {
   // 주인이 없는 사진은 도로 뺀다(글을 못 적었거나, 그 사이 폰에서 지운 기록이다). 넣다 만 것이 남지 않는다.
   const owned = new Set(getDiary().filter((e) => e.photo).map((e) => e.id));
   for (const id of stored) if (!owned.has(id)) await dropPhoto(id).catch(() => {});
+  if (wiped()) return WIPED; // 적자마자 지웠다
   const photos = [...stored, ...linked].filter((id) => owned.has(id)).length;
   if (photos || ok) keepData();
   const tail = [lost && (isBusy(stop) ? ` 사진 ${lost}장은 담지 못했어요. 앱의 다른 창을 닫고 같은 파일을 다시 넣어 주세요.` : ` 사진 ${lost}장은 담지 못했어요. 폰의 자리를 비우고 같은 파일을 다시 넣어 주세요.`),

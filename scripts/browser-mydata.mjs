@@ -7,6 +7,7 @@
 //   7. 2 ~ 4와 6은 인터넷을 끊고도 된다.   8. 360 · 390px, 글자 가장 크게에서 옆으로 밀리지 않는다.
 //   9. 「받은 파일 넣기」(R110): 지운 폰에 받아 둔 파일을 넣으면 돌아온다. 폰에 있는 것은 그대로다. 끊은 채로 된다.
 //   10. 넣는 동안 쓴 글 · 겹쳐 넣기 · 못 담은 사진 · 긴 글에서 잃는 것이 없다. 동선은 빠진다고 말한다.
+//   12. 지우기는 누른 그때 있던 것만 지운다: 지우는 중에는 화면이 덮이고, 다른 창에서 그 뒤에 쓴 글은 남고, 넣던 파일은 되돌아오지 않는다.
 //   11. 넣는 동안 열려 있던 화면(기록 고치기 · 한 줄 · 링크드인 · 별표 · 지우기 · 다른 창)도 넣은 것을 덮지 않는다.
 // 사람 · 주소 · 동선은 모두 지어낸 것이다.
 // 쓰는 법: node scripts/browser-mydata.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<그림 폴더>]  (틀: scripts/lib-browser.mjs)
@@ -269,7 +270,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     await two.locator('#mine-wipe').click();
     await two.waitForTimeout(3600);
     const half = await two.locator('.page').innerText();
-    check(/글은 이미 지웠어요/.test(half) && /다른 창을 닫으면/.test(half) && !/지어낸 사람|앞 판의/.test(half) && (await get(two, 'people.v1')) === null, '다른 창이 사진 칸을 붙들고 있으면 글은 이미 지웠고 그 창을 닫으면 된다고 말하고, 지운 줄은 화면에서도 사라진다');
+    check(/글은 이미 지웠어요/.test(half) && /다른 창을 닫으면/.test(half) && !/지어낸 사람|앞 판의/.test(half) && (await get(two, 'people.v1')) === null && !(await two.locator('.wiping').count()), '다른 창이 사진 칸을 붙들고 있으면 글은 이미 지웠고 그 창을 닫으면 된다고 말하고, 지운 줄은 화면에서도 사라진다');
     await e.page.evaluate(() => { window.__stuck = false; });
     await e.page.getByRole('button', { name: '따라가기 끄기' }).first().click();
     await e.page.waitForTimeout(300);
@@ -900,17 +901,107 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
         check(was === 'false' && list.some((x) => x.id === ex[0] && x.day === 1) && await star.getAttribute('aria-pressed') === 'true', `${name}: 빈 별을 눌렀는데 막 들어온 회사가 빠지지 않는다 (${JSON.stringify(list)})`);
       }
     });
-    await part('넣는 동안 지우기', async () => {
-      await clean();
+    // 지우기. 붙들어 두면(grip) 사진 칸을 비우는 일이 풀어 줄 때(loose)까지 끝나지 않아 「지우는 중」이 이어진다.
+    const open2 = async (page) => { if (!(await page.locator('#mine-wipe').isVisible())) await page.locator('#mine-box summary').click(); };
+    const wipe2 = async (page, between) => { await open2(page); await page.locator('#mine-wipe').click(); await page.waitForTimeout(700); await between?.(); await page.locator('#mine-wipe').click(); };
+    const grip = (page) => page.evaluate(async () => { window.__grip = await new Promise((ok, no) => { const q = indexedDB.open('ces2027'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); });
+    const loose = (page) => page.evaluate(() => window.__grip?.close());
+    const fresh = async (page) => { await page.waitForFunction(() => !document.querySelector('.wiping'), null, { timeout: 8000 }).catch(() => {}); await page.waitForURL(/#\/(find)?$/, { timeout: 25000 }).catch(() => {}); await page.locator('.fc-page').waitFor({ timeout: 8000 }).catch(() => {}); await page.waitForTimeout(800); };
+    const own = (id) => ({ id, date: '2027-01-06', exId: '', company: '', booth: '', saw: '폰의 글', felt: '', for: [], sent: null });
+    const add = (page, id) => page.evaluate((e) => { const k = 'ces2027.diary.v1'; localStorage.setItem(k, JSON.stringify([...JSON.parse(localStorage.getItem(k) || '[]'), e])); }, own(id));
+    await part('넣는 동안 지우고 바로 새 글', async () => {
+      await clean({ 'diary.v1': [own('m1')] });
+      await move(r.page, '#/find', '.fc-page'); // 뒤로 갈 화면이 앱 안에 있게
+      await move(r.page, '#/record', '#record-back');
       await hold(r.page, file([one('e1')], TODAY));
-      await r.page.locator('#mine-box summary').click();
-      const wipe = r.page.locator('#mine-wipe');
-      await wipe.click(); await r.page.waitForTimeout(700); await wipe.click();
-      await r.page.waitForTimeout(600);
+      await grip(r.page);
+      await wipe2(r.page);
+      await r.page.waitForTimeout(150);
+      // 바로 새 글을 쓰려 한다. 쓸 수 있었으면 그 글은 남아야 한다.
+      const wrote = await r.page.getByRole('button', { name: '기록 쓰기' }).click({ timeout: 1000 }).then(async () => { await learned(r.page).fill('기다리는 동안 쓴 글'); await keep(r.page); return true; }).catch(() => false);
+      const cover = await r.page.evaluate(() => {
+        const box = document.querySelector('.wiping'); if (!box) return '덮개 없음';
+        const open = [[5, 5], [innerWidth / 2, innerHeight / 2], [innerWidth - 5, innerHeight - 5], [innerWidth / 4, innerHeight - 30]].filter(([x, y]) => !box.contains(document.elementFromPoint(x, y))).length;
+        return `${box.textContent} · 뚫린 곳 ${open} · 눌리는 뒤 화면 ${[...document.body.children].filter((n) => n !== box && n.tagName !== 'SCRIPT' && !n.inert).length}`;
+      });
+      if (!wrote) await r.page.goBack().catch(() => {});
+      await r.page.waitForTimeout(200);
+      const still = await r.page.locator('.wiping').count();
+      await loose(r.page);
       await r.page.evaluate(() => { window.__hold = false; });
-      await r.page.waitForURL(/#\/(find)?$/, { timeout: 8000 }).catch(() => {});
-      await r.page.waitForTimeout(1500);
-      check(await idsOf(r.page) === '' && !(await get(r.page, 'future.v1')) && await photos(r.page) === '', `넣는 도중에 「내 자료 지우기」를 누르면 끝난 뒤에 지워, 파일의 것이 남지 않는다 (${await idsOf(r.page) || '기록 없음'})`);
+      const said = await r.page.locator('#mine-gone').innerText({ timeout: 4000 }).catch(() => '말 없음');
+      await fresh(r.page);
+      const left = (await get(r.page, 'diary.v1')) || [];
+      check(wrote ? left.some((e) => e.learned === '기다리는 동안 쓴 글') : /^지우는 중이에요.* · 뚫린 곳 0 · 눌리는 뒤 화면 0$/.test(cover) && still === 1, `지우기를 누르고 바로 새 글을 쓰려 해도 말없이 잃지 않는다: 끝날 때까지 화면 전체가 덮이고 뒤로 가기로도 안 걷힌다 (${wrote ? '글을 썼다' : '못 썼다'} · ${cover} · 남은 기록 ${left.length})`);
+      check(!left.some((e) => e.id === 'e1' || e.id === 'm1') && !(await get(r.page, 'future.v1')) && await photos(r.page) === '' && /넣던 파일도 그만뒀어요/.test(said) && !(await r.page.locator('.wiping').count()), `넣던 파일의 것도 남지 않고, 그만뒀다고 말하고 덮개가 걷힌다 (${said} · 기록 ${left.map((e) => e.id).join() || '없음'} · 사진 ${await photos(r.page) || '없음'} · 덮개 ${await r.page.locator('.wiping').count()})`);
+    });
+    await part('다른 창의 새 글', async () => {
+      await clean({ 'diary.v1': [own('m1')] });
+      const two = await r.context.newPage();
+      await record(two);
+      await wipe2(r.page, () => add(two, 'n1'));
+      await r.page.waitForTimeout(500);
+      const said = await r.page.locator('#mine-box [role="status"]').last().innerText({ timeout: 2000 }).catch(() => '말 없음');
+      check(await idsOf(r.page) === 'm1,n1' && /그 사이 새 글이 생겨서 지우지 않았어요/.test(said) && !(await r.page.locator('.wiping').count()), `두 번 누르는 사이 다른 창에 새 글이 생기면 지우지 않고 그렇게 말한다 (${await idsOf(r.page) || '기록 없음'} · ${said})`);
+      // 두 번째로 누른 뒤에 다른 창이 쓴 글은 남는다(사진 칸은 아직 비우는 중이다)
+      await clean({ 'diary.v1': [own('m1')] });
+      await hold(two, file([one('e1')]));
+      await grip(two);
+      await wipe2(r.page);
+      await r.page.waitForTimeout(300);
+      await add(two, 'n2');
+      await loose(two);
+      await two.evaluate(() => { window.__hold = false; });
+      await fresh(r.page);
+      check(await idsOf(r.page) === 'n2', `지우기를 누른 뒤에 다른 창에서 쓴 글은 지워지지 않는다 (${await idsOf(r.page) || '기록 없음'})`);
+      await two.close();
+    });
+    await part('15초 넘게 멈춘 넣기', async () => {
+      await clean({ 'diary.v1': [own('m1')] });
+      const two = await r.context.newPage();
+      await record(two);
+      await hold(two, file([one('e1'), one('e2')], TODAY));
+      const t0 = Date.now();
+      await wipe2(r.page);
+      await fresh(r.page);
+      const took = Date.now() - t0;
+      await two.waitForTimeout(Math.max(0, 15500 - took));
+      await two.evaluate(() => { window.__hold = false; });
+      const said = await ended(two);
+      await two.waitForTimeout(300);
+      check(await idsOf(two) === '' && !(await get(two, 'future.v1')) && await photos(two) === '' && /지워서 파일 넣기를 그만뒀어요/.test(said) && took < 12000, `멈췄던 넣기가 지운 뒤에 살아나도 파일의 것이 되돌아오지 않고, 그만뒀다고 말한다. 지우기는 기다리지 않는다 (${took}ms · ${await idsOf(two) || '기록 없음'} · ${said})`);
+      // 지운 뒤 다시 넣으면 다 들어온다
+      await put(two, file([one('e1'), one('e2')], TODAY));
+      await two.waitForFunction(() => /^넣었어요/.test(document.querySelector('#record-back').closest('section').querySelector('[role="status"]').textContent)).catch(() => {});
+      check(await idsOf(two) === 'e1,e2' && await photos(two) === 'e1,e2' && (await two.evaluate(() => Object.keys(localStorage).filter((k) => /putting/.test(k)).length)) === 0, `지운 뒤 같은 파일을 다시 넣으면 다 들어오고, 넣는 중이라는 표가 남지 않는다 (${await idsOf(two)})`);
+      await two.close();
+    });
+    await part('못 지운 때', async () => {
+      await clean({ 'diary.v1': [own('m1')] });
+      await r.page.evaluate(() => { const was = Storage.prototype.removeItem; Storage.prototype.removeItem = function (k) { if (k === 'ces2027.diary.v1') throw new Error('막힘'); return was.call(this, k); }; });
+      await wipe2(r.page);
+      await r.page.waitForTimeout(400);
+      const said = await r.page.locator('#mine-box [role="status"]').last().innerText({ timeout: 2000 }).catch(() => '말 없음');
+      check(/지우지 못했어요/.test(said) && !(await r.page.locator('.wiping').count()) && await r.page.locator('#mine-wipe').isEnabled(), `저장 칸이 막혀 못 지웠으면 덮개 없이 그렇게 말하고, 다시 누를 수 있다 (${said})`);
+      await r.page.reload();
+    });
+    await part('지우는 중 덮개', async () => {
+      const seen = [];
+      for (const [w, h, size, theme] of [[390, 844, 1, 'light'], [390, 844, 1, 'dark'], [320, 568, 4, 'light']]) {
+        await r.page.setViewportSize({ width: w, height: h });
+        await clean({ 'diary.v1': [own('m1')], 'text.v1': size, 'theme.v1': theme });
+        await r.page.reload(); await record(r.page);
+        const was = await r.page.evaluate(() => ({ size: parseFloat(getComputedStyle(document.querySelector('.record-page')).fontSize), bg: getComputedStyle(document.body).backgroundColor }));
+        await grip(r.page);
+        await wipe2(r.page);
+        await r.page.waitForTimeout(200);
+        seen.push(await r.page.evaluate(({ size, bg }) => { const b = document.querySelector('.wiping'), p = b?.querySelector('p').getBoundingClientRect(), q = b?.getBoundingClientRect(); return !!b && q.width === innerWidth && q.height === innerHeight && p.left >= 0 && p.right <= innerWidth && p.top >= 0 && p.bottom <= innerHeight && b.scrollWidth <= b.clientWidth && parseFloat(getComputedStyle(b).fontSize) === size && getComputedStyle(b).backgroundColor === bg; }, was));
+        await t.shot(r.page, `wiping-${w}-${size}-${theme}`);
+        await loose(r.page);
+        await fresh(r.page);
+      }
+      await r.page.setViewportSize({ width: 390, height: 844 });
+      check(seen.join() === 'true,true,true', `덮개가 390x844(밝게 · 어둡게)와 320x568 가장 큰 글자에서 화면을 다 덮고, 쓰던 글자 크기와 화면 색 그대로 글이 다 보인다 (${seen.join()})`);
     });
     await part('작은 폰 · 큰 글자', async () => {
       await r.page.setViewportSize({ width: 320, height: 568 });
