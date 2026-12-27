@@ -1,19 +1,20 @@
 // 지도 탭의 첫 화면: 내가 고른 회사(★). 현장에서 "다음 회사가 몇 홀 몇 번이지?"를 한눈에 읽게 한다.
 // 홀마다 묶고, 묶음 머리에 그 홀까지 가는 구글맵 길 찾기(바깥 길은 구글맵, 홀 안은 우리 지도).
 // 줄을 누르면 그 홀 지도에서 부스 자리가 열린다(#/map/at/<id>/<부스>). 고른 것은 폰에만 남는다(store.js의 관심 목록).
-// 전시 날에는 맨 위에 「다음 갈 곳」 한 칸이 선다(R104, 셈은 nextup.js). 그 아래는 다른 날과 같다.
+// 전시 날에는 맨 위에 「다음 갈 곳」 한 칸이 선다(R104, 셈은 nextup.js, 읽기는 todaynext.js). 그 아래는 다른 날과 같다.
 // 고른 것이 없으면 찾기 칸 + 전체 목록이 먼저 보인다. ?pick=<id>,<id>로 열면 그 회사들이 ★로 들어간다(app.js가 받아 두고 여기서 넣는다).
 
 import { chevron, el, out } from '../dom.js';
-import { getExhibitors, getFinder, getInfo, getMeta, getPlaces } from '../data.js';
-import { getInterests, getMyStops, getPrepDone, getPrepExtra, getPrepList, getProfile, getStops, getStopsPeople, getStopsSeen, getStopsSkip, getStopsWho, setInterests, toggleInterest, whyNotSaved } from '../store.js';
+import { getExhibitors, getFinder, getMeta, getPlaces } from '../data.js';
+import { getInterests, getMyStops, getPrepDone, getPrepExtra, getPrepList, getProfile, setInterests, toggleInterest, whyNotSaved } from '../store.js';
 import { watchDayTurn } from '../dayturn.js';
 import { failed, loading } from '../frame.js';
-import { mayBeFair, nextToday, todayIn } from '../nextup.js';
+import { todayIn } from '../nextup.js';
 import { boothFor, compareKeys, placeTable, splitBooth, walkKey } from '../route.js';
 import { GATES, gateOf, mergePicks, parsePick, routeUrl } from '../picks.js';
 import { activePrep, prepCounts } from '../prep.js';
 import { offline, reopen, savedState } from '../offline.js';
+import { NEXT_KO, nextName, todayNext } from '../todaynext.js';
 import { tipBox } from '../tips.js';
 
 const STEP = 40;
@@ -28,30 +29,16 @@ const tie = (s) => s.split(/(\S*-\S*)/).filter(Boolean).map((w) => (w.includes('
 let away = false;
 document.addEventListener('visibilitychange', () => { if (document.hidden) away = true; });
 
-async function todayNext(date) {
-  if (!mayBeFair(date)) return null;
-  const [info, places] = await Promise.all([getInfo(), getPlaces()]);
-  const who = getStopsPeople().find((p) => p.id === getStopsWho()) || null;
-  const given = { date, info, places, stops: getStops(), seen: getStopsSeen(), skip: getStopsSkip(), who: who?.id || '', interests: getInterests() };
-  let next = nextToday(given);
-  // 차례가 없거나 다 돈 날에만 고른 회사를 본다: 그때만 전시사 자료를 기다린다.
-  if (next?.kind !== 'stop' && given.interests.some((it) => it.day && !it.seen)) {
-    const data = await getExhibitors().catch(() => null);
-    if (data) next = nextToday({ ...given, rows: new Map(data.ex.map((r) => [r[0], r])) });
-  }
-  return next && { ...next, who: who?.이름 || '' };
-}
-
 function nextBox(n) {
   const done = n.kind === 'done';
   const order = n.kind === 'pick' ? '이 날로 고른 회사' : `${getMyStops().length ? '넣은 차례' : '앱에 든 차례'} ${n.total}곳${done ? '을 다 돌았어요' : ` 가운데 ${n.no}번`}`;
   // 누른 때만 움직인다. 목록이 아직 안 왔으면 그 자리의 「불러오는 중」으로 간다.
   const toList = () => { const h = box.parentElement.querySelector('h1') || box.nextElementSibling; h.tabIndex = -1; h.scrollIntoView({ block: 'start' }); h.focus({ preventScroll: true }); };
   const box = el('section', { class: 'panel nextup', 'data-next': n.id || n.kind, 'aria-labelledby': 'nextup-h' },
-    el('h2', { id: 'nextup-h', text: done ? '오늘 갈 곳을 다 돌았어요' : '다음 갈 곳' }),
+    el('h2', { id: 'nextup-h', text: done ? '오늘 갈 곳을 다 돌았어요' : NEXT_KO }),
     el('p', { class: 'note' }, tie(`라스베이거스 ${n.ko.replace(' ', '\u00a0')} · 전시 날에만 맨 위에 보여요`)),
     done ? null : el('div', {},
-      el('p', { class: 'big' }, tie([n.when, n.name].filter(Boolean).join(' · '))),
+      el('p', { class: 'big' }, tie(nextName(n))),
       el('p', { class: 'fc-where' },
         n.code ? el('b', { class: /^\d{3,6}[A-Za-z]?$/.test(n.code) ? 'fc-booth' : 'fc-booth long', text: n.code }) : null,
         el('span', { class: 'fc-hall' }, tie(n.hall)))),

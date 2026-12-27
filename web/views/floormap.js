@@ -3,10 +3,14 @@
 // 그리는 엔진은 MapLibre GL JS(vendor/maplibre, BSD 3-Clause)다. 이 화면을 열 때만 불러오고, 인터넷으로 아무것도 받지 않는다(묶음의 조각을 off:// 로 준다).
 // 층 사이는 보기 쉽게 벌린 것이고 실제 높이가 아니다. 오르내리는 자리(에스컬레이터 · 승강기)는 세로 기둥으로 잇고, 짐작한 자리는 옅게 그린다.
 // 동선 · 사람 이름은 그리지 않는다(묶음에 들어 있어도 읽지 않는다).
+// 전시 날에는 층 단추 아래에 「다음 갈 곳」 한 줄이 선다(R107). 고른 회사 화면의 칸(R104)과 같은 것을 부른다(todaynext.js).
 
 import { getCategories, getExhibitors } from '../data.js';
+import { watchDayTurn } from '../dayturn.js';
 import { cross, el } from '../dom.js';
 import { load, save } from '../store.js';
+import { todayIn } from '../nextup.js';
+import { NEXT_KO, nextName, todayNext } from '../todaynext.js';
 import { T } from '../tokens.js';
 import { KIND, backToApp, dropPack, noteShipId, openPack, packState, putPack, sameShip, shipped, takeShipped } from '../mappack.js';
 
@@ -329,6 +333,7 @@ async function draw(root, opts, wait) {
   const segs = el('div', { class: 'segs fmap-floors', role: 'group', 'aria-label': '층 고르기' });
   const gapBtn = el('button', { class: 'seg fmap-gap', type: 'button', text: '벌리기', 'aria-pressed': 'true', 'aria-label': '층 벌려 보기' });
   const card = el('div', { class: 'fmap-card panel', hidden: true });
+  const nextLine = el('a', { class: 'fmap-next', hidden: true });
   // 숙소가 든 묶음이면 「숙소」 단추가 생긴다: 숙소와 전시장을 오가는 길이 한 화면에 들어오게 간다.
   const stay = stayOf(dataOf(meta, meta.sources.ko)?.features);
   const stayBtn = stay ? el('button', { class: 'btn fmap-stay', type: 'button', text: '숙소', 'aria-label': '숙소와 오가는 길 보기' }) : null;
@@ -338,7 +343,7 @@ async function draw(root, opts, wait) {
     el('p', { class: 'note', text: `${info.credit || 'CES 공식 플로어플랜'} · © OpenStreetMap 기여자. 층 사이는 보기 쉽게 벌린 것이고 실제 높이가 아니에요. 세로 기둥은 오르내리는 곳이고, 옅은 기둥은 짐작한 자리예요.${stay ? ' 색이 있는 선은 CES 셔틀, 회색 선은 모노레일과 루프, 점선은 걷는 길이에요. 셔틀 길과 걷는 길은 도로를 따라 그린 짐작이에요.' : ''}${meta.pack?.ko ? ` 한국어 이름과 소개는 기계가 옮긴 것이라(${dayOf(String(meta.pack.ko))}) 원래 글과 다를 수 있어요.` : ''}` }),
     // 지도는 이것 하나다(앱 지도와 고르지 않는다). 사람이 파일로 넣은 지도만 뺄 수 있다: 빼면 지도를 넣기 전으로 돌아간다.
     fromFile ? el('div', { class: 'actions' }, drop) : null);
-  root.replaceChildren(mapBox, tags, el('div', { class: 'fmap-top' }, q, hits, el('div', { class: 'fmap-bar' }, segs, gapBtn)), card, more, ...(stayBtn ? [stayBtn] : []), ...root.querySelectorAll('.fmap-stuck'));
+  root.replaceChildren(mapBox, tags, el('div', { class: 'fmap-top' }, q, hits, el('div', { class: 'fmap-bar' }, segs, gapBtn), nextLine), card, more, ...(stayBtn ? [stayBtn] : []), ...root.querySelectorAll('.fmap-stuck'));
   drop.addEventListener('click', async () => { await dropPack().catch(() => {}); save(KIND, ''); root.fmap?.close(); intake(root, { said: '지도 파일을 뺐어요.' }); });
 
   // 지도 칸이 화면에 붙은 뒤에 만든다(크기를 알아야 한다).
@@ -533,6 +538,36 @@ async function draw(root, opts, wait) {
     const where = places.length > 1 ? places.map((pl, i) => ({ text: placeLine(meta, pl), on: pl === here, go: () => goGroup(rows, i) })) : [placeLine(meta, here)];
     showCard(c.title, c.lines.flatMap((l) => (l === at ? where : [l])), c.desc, c.orig);
   };
+  // 전시 날의 「다음 갈 곳」(R107). 이 지도에 그 칸이 있으면 여기서 열고, 없으면(호텔 방 등) 고른 회사 화면에서 누를 때와 같은 주소로 간다.
+  // 갈 곳이 없거나 다 돌았거나 전시 날이 아니면 줄이 없다. 카드 · 찾은 줄 · 펼친 설명이 열려 있는 동안에는 비킨다(app.css).
+  let nextDay = '', next = null, nextRow = null;
+  const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+  const paintNext = async () => {
+    const day = nextDay = todayIn();
+    const n = await todayNext(day).catch(() => null);
+    if (day !== nextDay) return; // 그 사이 날이 또 바뀌었다
+    next = n && n.kind !== 'done' ? n : null;
+    nextRow = next && rowOf(meta, { id: next.kind === 'pick' ? next.id : '', code: next.code });
+    nextLine.hidden = !next;
+    if (!next) return;
+    nextLine.href = next.href;
+    nextLine.dataset.next = next.id;
+    nextLine.replaceChildren(el('b', { text: `${NEXT_KO} · ${nextName(next)}` }), el('span', { class: 'note', text: [next.code && `부스 ${next.code}`, next.hall].filter(Boolean).join(' · ') }));
+  };
+  nextLine.addEventListener('click', (e) => {
+    if (!nextRow) return;
+    e.preventDefault();
+    // 칸의 이름이 가려던 곳과 다르면(여럿이 함께 쓰는 관) 가려던 곳을 제목에 둔다.
+    const its = (next.kind === 'pick' && nextRow[5] === next.id) || same(nextRow[0], next.name) || same(koNameOf(meta, nextRow[5]), next.name);
+    goRow(nextRow, its ? null : { name: next.name, day: '' });
+    card.querySelector('.fmap-close')?.focus({ preventScroll: true }); // 누른 줄이 비키니 초점을 카드로 옮긴다
+  });
+  paintNext();
+  watchDayTurn('floormap', () => {
+    if (!root.isConnected || root.fmap?.map !== map) return false;
+    if (todayIn() !== nextDay) paintNext();
+    return true;
+  });
   map.on('click', (e) => {
     const tops = [...floors].reverse().map((f) => f.lv);
     const ids = tops.flatMap((lv) => [`x-b${lv}`, `slab${lv}`]).concat('ko-pts').filter((id) => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none');
