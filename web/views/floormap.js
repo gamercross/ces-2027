@@ -8,7 +8,7 @@
 import { getCategories, getExhibitors } from '../data.js';
 import { watchDayTurn } from '../dayturn.js';
 import { cross, el } from '../dom.js';
-import { load, save } from '../store.js';
+import { getInterests, load, save, toggleInterest, whyNotSaved } from '../store.js';
 import { todayIn } from '../nextup.js';
 import { NEXT_KO, nextName, todayNext } from '../todaynext.js';
 import { T } from '../tokens.js';
@@ -83,6 +83,23 @@ export function rowOf(meta, { id, code = '' }) {
   const rows = id ? all.filter((r) => r[5] === id) : [];
   return rows.find((r) => String(r[1]) === code) || rows[0] || (code && all.find((r) => String(r[1]) === code)) || null;
 }
+
+// 고른 회사(★, 폰의 관심 목록)가 이 지도의 어느 칸인가. 묶음에 그 회사 이름의 칸이 있으면 그 칸들이고,
+// 없으면 앱의 회사 목록(ex: id → 줄)에 적힌 부스 번호와 같은 칸 하나(여럿이 함께 쓰는 관)를 손님(guest)으로 준다. 이 지도에 없는 회사는 빠진다.
+export function favRows(meta, ids, ex = null, day = '') {
+  const by = new Map();
+  for (const r of meta.search || []) { if (!r[5]) continue; if (!by.has(r[5])) by.set(r[5], []); by.get(r[5]).push(r); }
+  const out = [];
+  for (const id of ids) {
+    if (by.has(id)) { out.push({ id, rows: by.get(id), guest: null }); continue; }
+    const e = ex?.get(id);
+    const row = e ? (e[7] || []).map((b) => rowOf(meta, { id: '', code: String(b).slice(0, String(b).lastIndexOf('@')) })).find(Boolean) : null;
+    if (row) out.push({ id, rows: [row], guest: { id, name: String(e[1]), day } });
+  }
+  return out;
+}
+// ★를 세울 칸: 건물마다 칸이 셋까지는 칸마다, 더 많으면 첫 칸 하나.
+export const favSpots = (rows) => placesOf(rows).flatMap((pl) => (pl.rows.length <= 3 ? pl.rows : [pl.rows[0]]));
 
 // 찾기: 두 글자부터. 회사 이름(원래 이름 · 한국어로 옮긴 이름)에 그 글자가 들었거나 부스 번호가 같은 줄. s는 소문자로 다듬은 것.
 export function findRows(meta, s) {
@@ -315,7 +332,7 @@ async function draw(root, opts, wait) {
     const ex = doc?.ex?.find((r) => r[0] === at.id);
     if (ex) {
       atRow ||= (ex[7] || []).map((b) => rowOf(meta, { id: '', code: String(b).slice(0, String(b).lastIndexOf('@')) })).find(Boolean) || null;
-      if (atRow) guest = { name: String(ex[1]), day: doc.fetchedAt ? dayOf(doc.fetchedAt) : '' };
+      if (atRow) guest = { id: at.id, name: String(ex[1]), day: doc.fetchedAt ? dayOf(doc.fetchedAt) : '' };
     }
   }
   if (at && !atRow) { miss(); return; }
@@ -417,6 +434,15 @@ async function draw(root, opts, wait) {
   const byLv = (key, add = 0) => ['match', ['get', key], ...floors.flatMap((f) => [f.lv, liftOf(f, st.g) + add]), 0];
 
   let pins = [];
+  // 고른 회사(★): 폰의 관심 목록(목록 화면의 ★와 같은 것). 묶음에 이름이 없는 회사를 골라 둔 폰에서만 앱의 회사 목록을 읽는다.
+  let favList = [], exDoc = null;
+  const loadFavs = async () => {
+    const ids = getInterests().map((it) => it.id);
+    const named = new Set((meta.search || []).map((r) => r[5]));
+    if (!exDoc && ids.some((id) => !named.has(id))) exDoc = await getExhibitors().catch(() => null);
+    favList = favRows(meta, ids, exDoc ? new Map(exDoc.ex.map((r) => [r[0], r])) : null, exDoc?.fetchedAt ? dayOf(exDoc.fetchedAt) : '');
+    if (root.dataset.state === 'ready') buildTags();
+  };
   const place = () => {
     for (const p of pins) {
       const [x, y, w] = project(p.c[0], p.c[1], p.lv ? zOf(p.lv) + (p.up || 0) : 0);
@@ -441,6 +467,16 @@ async function draw(root, opts, wait) {
     if (st.find) {
       const all = st.find.many || [st.find], dot = all.length > 3;
       for (const f of all) { if (st.find.many && st.lv && f.lv !== st.lv) continue; const b = el('div', { class: `fmap-pin${dot ? ' dot' : ''}`, text: dot ? '' : f.n }); tags.append(b); pins.push({ el: b, c: f.c, lv: f.lv, up: 5 }); }
+    }
+    // 고른 회사의 ★(R106). 찾아서 표시가 선 칸에는 겹쳐 세우지 않는다. 누르면 그 회사가 열린다.
+    const found = st.find ? st.find.many || [st.find] : [];
+    for (const f of favList) {
+      for (const r of favSpots(f.rows)) {
+        const lv = lvOfView(r[2]);
+        if ((st.lv && lv !== st.lv) || found.some((x) => x.c[0] === r[3] && x.c[1] === r[4])) continue;
+        const b = el('button', { class: 'fmap-fav-pin', type: 'button', text: '★', 'aria-label': `고른 회사 ${f.guest?.name || koNameOf(meta, f.id) || r[0]}`, onclick: () => (f.guest ? goRow(r, f.guest) : goGroup(f.rows)) });
+        tags.append(b); pins.push({ el: b, c: [r[3], r[4]], lv, up: 5 });
+      }
     }
     place();
   };
@@ -495,13 +531,32 @@ async function draw(root, opts, wait) {
 
   // 누른 곳 · 찾은 곳의 카드
   const levelKo = (lv) => (lv ? `${lv}층` : '');
-  const showCard = (title, lines, desc = '', orig = '') => {
-    card.replaceChildren(el('button', { class: 'icon-btn fmap-close', type: 'button', 'aria-label': '닫기', onclick: () => { card.hidden = true; st.find = null; buildTags(); if (!st.lv) fly({ elev: 0 }); } }, cross()),
+  // 카드의 별표: 목록 화면의 ★와 같은 관심 목록에 넣고 뺀다. 이름은 늘 "<회사> 고르기"이고 골랐는지는 aria-pressed가 알린다. 폰에 남기지 못하면 까닭을 말한다.
+  const favBtn = (id, name) => {
+    const b = el('button', { class: 'fmap-fav', type: 'button', 'aria-label': `${name} 고르기` });
+    const show = () => { const on = getInterests().some((it) => it.id === id); b.textContent = on ? '★' : '☆'; b.setAttribute('aria-pressed', String(on)); };
+    show();
+    b.addEventListener('click', () => {
+      const ok = toggleInterest(id) !== null;
+      card.querySelector('.fmap-fail')?.remove();
+      if (ok) { show(); loadFavs(); } else card.append(el('p', { class: 'note warn fmap-fail', role: 'alert', text: whyNotSaved() }));
+    });
+    return b;
+  };
+  // who: 카드가 회사의 것일 때 { id, name, booth }. 별표와 「메모 쓰기」는 회사의 카드에만 있다.
+  // 「메모 쓰기」(R109)는 그 회사와 부스가 적힌 채로 기록 쓰기를 연다. 남기고 뒤로 오면 이 부스가 다시 열리게, 떠나기 전에 주소를 이 부스로 바꿔 둔다.
+  const memoLink = (who) => el('a', { class: 'btn ghost fmap-memo', href: `#/record/new/at/${encodeURIComponent(who.id)}/${encodeURIComponent(who.booth || '-')}/${encodeURIComponent(who.name)}`, text: '메모 쓰기',
+    onclick: () => { try { history.replaceState(history.state, '', `#/floormap/at/${encodeURIComponent(who.id)}/${encodeURIComponent(who.booth || '')}`); } catch { /* 주소를 못 바꾸면 뒤로 왔을 때 지도의 처음 모습이다 */ } } });
+  const showCard = (title, lines, desc = '', orig = '', who = null) => {
+    const fav = who?.id ? favBtn(who.id, title) : null;
+    card.classList.toggle('has-fav', !!fav);
+    card.replaceChildren(el('button', { class: 'icon-btn fmap-close', type: 'button', 'aria-label': '닫기', onclick: () => { card.hidden = true; st.find = null; buildTags(); if (!st.lv) fly({ elev: 0 }); } }, cross()), fav,
       // 줄은 글이거나, 건물을 고르는 단추({ text, on, go }: 여러 건물에 칸이 있는 회사).
       el('h2', { text: title }), ...lines.filter(Boolean).map((t) => (typeof t === 'string' ? el('p', { class: 'note', text: t }) : el('button', { class: 'fmap-at', type: 'button', text: t.text, 'aria-pressed': String(!!t.on), onclick: t.go }))),
       // 소개는 석 줄로 접어 두고 누르면 편다. 한국어로 옮긴 소개는 폈을 때 원래 글을 아래에 같이 보인다.
       ...(desc ? [el('button', { class: 'fmap-desc', type: 'button', 'aria-expanded': 'false', onclick: (e) => { const b = e.currentTarget; b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true')); } },
-        el('span', { class: 'fmap-text', text: desc }), orig ? el('span', { class: 'fmap-orig', lang: 'en', text: orig }) : null)] : []));
+        el('span', { class: 'fmap-text', text: desc }), orig ? el('span', { class: 'fmap-orig', lang: 'en', text: orig }) : null)] : []),
+      who?.id ? memoLink(who) : null);
     card.hidden = false;
   };
   const showPlace = (p) => showCard(String(p.name || ''), [String(p.description || '')]);
@@ -518,7 +573,9 @@ async function draw(root, opts, wait) {
   });
   let ko = {};
   getCategories().then((d) => { ko = d?.ko || {}; }).catch(() => { /* 분야의 한글 이름이 없으면 받은 이름 그대로 */ });
-  const showBooth = (p, where) => { const c = cardOf(meta, p, where, ko); showCard(c.title, c.lines, c.desc, c.orig); };
+  // 별표와 메모는 회사가 있는 칸에만 있다(배정 전 · 짐작인 칸에는 없다). 함께 쓰는 관에서 골라 온 회사는 그 회사의 것이다.
+  const whoOf = (p) => { const id = String(p.guest?.id || (p.exhname && p.exhid) || ''); return id ? { id, name: String(p.guest?.name || p.exhname), booth: String(p.booth || p.id || '') } : null; };
+  const showBooth = (p, where) => { const c = cardOf(meta, p, where, ko); showCard(c.title, c.lines, c.desc, c.orig, whoOf(p)); };
   const goRow = (row, guest = null) => {
     const lv = Number(meta.viewLevel?.[row[2]]) || floors[0].lv;
     st.find = { n: String(row[1]), c: [row[3], row[4]], lv: floors.some((f) => f.lv === lv) ? lv : floors[0].lv };
@@ -539,7 +596,7 @@ async function draw(root, opts, wait) {
     const at = `${hallOf(meta, here.view)} · 부스 ${here.rows[0][1]}`;
     const c = cardOf(meta, { booth: here.rows[0][1], exhname: rows[0][0], exhid: rows[0][5] }, hallOf(meta, here.view), ko);
     const where = places.length > 1 ? places.map((pl, i) => ({ text: placeLine(meta, pl), on: pl === here, go: () => goGroup(rows, i) })) : [placeLine(meta, here)];
-    showCard(c.title, c.lines.flatMap((l) => (l === at ? where : [l])), c.desc, c.orig);
+    showCard(c.title, c.lines.flatMap((l) => (l === at ? where : [l])), c.desc, c.orig, rows[0][5] ? { id: String(rows[0][5]), name: String(rows[0][0]), booth: here.rows.length === 1 ? String(here.rows[0][1]) : '' } : null);
   };
   // 전시 날의 「다음 갈 곳」(R107). 이 지도에 그 칸이 있으면 여기서 열고, 없으면(호텔 방 등) 고른 회사 화면에서 누를 때와 같은 주소로 간다.
   // 갈 곳이 없거나 다 돌았거나 전시 날이 아니면 줄이 없다. 카드 · 찾은 줄 · 펼친 설명이 열려 있는 동안에는 비킨다(app.css).
@@ -614,6 +671,7 @@ async function draw(root, opts, wait) {
     map.on('render', place);
     paint(); buildTags();
     root.dataset.state = 'ready';
+    loadFavs();
     wait.opened();
     if (atRow) goRow(atRow, guest);
   };
