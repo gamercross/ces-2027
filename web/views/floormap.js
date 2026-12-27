@@ -354,13 +354,16 @@ async function draw(root, opts, wait) {
   // 숙소가 든 묶음이면 「숙소」 단추가 생긴다: 숙소와 전시장을 오가는 길이 한 화면에 들어오게 간다.
   const stay = stayOf(dataOf(meta, meta.sources.ko)?.features);
   const stayBtn = stay ? el('button', { class: 'btn fmap-stay', type: 'button', text: '숙소', 'aria-label': '숙소와 오가는 길 보기' }) : null;
+  // 오늘 동선 · 길 안내 · 관심은 앱 지도에만 있다: 늘 보이는 단추로 건너간다(R108). 끝의 app은 다시 이리로 돌리지 말라는 표시.
+  const appLink = el('a', { class: 'btn fmap-app', href: '#/map/app', text: '앱 지도', 'aria-label': '앱 지도 보기: 오늘 동선 · 길 안내 · 관심' });
+  const side = el('div', { class: 'fmap-side' }, appLink, stayBtn);
   const drop = el('button', { class: 'btn ghost', type: 'button', text: '지도 파일 빼기' });
   const more = el('details', { class: 'more fmap-more' },
     el('summary', {}, `공식 배치도 · 받은 날 ${dayOf(info.got)}`, el('span', { class: 'fmap-new' })),
     el('p', { class: 'note', text: `${info.credit || 'CES 공식 플로어플랜'} · © OpenStreetMap 기여자. 층 사이는 보기 쉽게 벌린 것이고 실제 높이가 아니에요. 세로 기둥은 오르내리는 곳이고, 옅은 기둥은 짐작한 자리예요.${stay ? ' 색이 있는 선은 CES 셔틀, 회색 선은 모노레일과 루프, 점선은 걷는 길이에요. 셔틀 길과 걷는 길은 도로를 따라 그린 짐작이에요.' : ''}${meta.pack?.ko ? ` 한국어 이름과 소개는 기계가 옮긴 것이라(${dayOf(String(meta.pack.ko))}) 원래 글과 다를 수 있어요.` : ''}` }),
-    // 지도는 이것 하나다(앱 지도와 고르지 않는다). 사람이 파일로 넣은 지도만 뺄 수 있다: 빼면 지도를 넣기 전으로 돌아간다.
+    // 여는 지도는 늘 이것이다(앱 지도를 골라 두지는 않는다). 사람이 파일로 넣은 지도만 뺄 수 있다: 빼면 지도를 넣기 전으로 돌아간다.
     fromFile ? el('div', { class: 'actions' }, drop) : null);
-  root.replaceChildren(mapBox, tags, el('div', { class: 'fmap-top' }, q, hits, el('div', { class: 'fmap-bar' }, segs, gapBtn), nextLine), card, more, ...(stayBtn ? [stayBtn] : []), ...root.querySelectorAll('.fmap-stuck'));
+  root.replaceChildren(mapBox, tags, el('div', { class: 'fmap-top' }, q, hits, el('div', { class: 'fmap-bar' }, segs, gapBtn), nextLine), card, more, side, ...root.querySelectorAll('.fmap-stuck'));
   drop.addEventListener('click', async () => { await dropPack().catch(() => {}); save(KIND, ''); root.fmap?.close(); intake(root, { said: '지도 파일을 뺐어요.' }); });
 
   // 지도 칸이 화면에 붙은 뒤에 만든다(크기를 알아야 한다).
