@@ -33,18 +33,22 @@ export function spread(pts, c, zoom, { w, h, bearing, pitch }) {
 }
 
 // 다 들어오는 가장 큰 줌(most보다 크지 않게)과, 그보다 물러난 줌에서 room의 한가운데에 오게 하는 가운데(at). room: [왼, 위, 오른, 아래](화면 자리).
-export function farthest(pts, view, room, most = 20) {
+// 자리가 TIGHT보다 낮으면 숙소까지 넣다가 전시장이 점이 된다: 그때는 전시장(side가 아닌 점)만, 적어도 LEAST 높이에 넣는다.
+const TIGHT = 72, LEAST = 32;
+export function farthest(all, view, wide, most = 20) {
+  const low = wide[3] - wide[1] < TIGHT, pts = low ? all.filter((q) => !q.side) : all, room = low ? [wide[0], Math.min(wide[1], wide[3] - LEAST), wide[2], wide[3]] : wide;
+  const near = 1 + ((((room[1] + room[3]) / 2 - view.h / 2) * Math.tan(view.pitch * RAD)) / (1.5 * view.h)), k = Math.max(0.3, near); // room의 한가운데에서 땅이 얼마나 크게 보이나. 이것으로 나누지 않으면 화면 아래쪽에서는 늘 지나쳐서 답을 못 찾고 끝없이 물러난다.
   const cb = Math.cos(view.bearing * RAD), sb = Math.sin(view.bearing * RAD), flat = Math.cos(view.pitch * RAD);
   const xs = pts.map((q) => q.m[0]), ys = pts.map((q) => q.m[1]);
   const mid = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
   const aim = (zoom) => {
     const size = WORLD * 2 ** zoom;
     let c = mid;
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 24; i++) {
       const s = spread(pts, c, zoom, view);
       if (!s) return null;
-      const x = (s[0] + s[2] - room[0] - room[2]) / 2, y = (s[1] + s[3] - room[1] - room[3]) / 2;
-      if (Math.abs(x) < 0.3 && Math.abs(y) < 0.3) return { c, fits: s[2] - s[0] <= room[2] - room[0] && s[3] - s[1] <= room[3] - room[1] };
+      const ox = (s[0] + s[2] - room[0] - room[2]) / 2, oy = (s[1] + s[3] - room[1] - room[3]) / 2, x = ox / k, y = oy / k ** 2;
+      if (Math.abs(ox) < 0.3 && Math.abs(oy) < 0.3) return { c, fits: s[2] - s[0] <= room[2] - room[0] && s[3] - s[1] <= room[3] - room[1] };
       c = [c[0] + (x * cb - (y / flat) * sb) / size, c[1] + (x * sb + (y / flat) * cb) / size];
     }
     return null;
@@ -55,8 +59,8 @@ export function farthest(pts, view, room, most = 20) {
   return { zoom: lo, at: (z) => aim(z)?.c || mid };
 }
 
-// 지도를 묶는 법(MapLibre의 transformConstrain). 가운데는 늘 범위(box: [서, 남, 동, 북]) 안이고, 줌의 끝은 farthest가 정한다.
-// 끝에서 한 줌 안으로 들어오면 가운데가 다 보이는 자리로 조금씩 모인다: 어디에서 물러나도 끝에서는 다 들어온다. 처음 화면은 끝보다 한 줌 넘게 가까워 달라지지 않는다.
+// 지도를 묶는 법(MapLibre의 transformConstrain). 가운데는 범위(box: [서, 남, 동, 북]) 안이고, 줌의 끝은 farthest가 정한다.
+// 끝에서 한 줌 안으로 들어오면 가운데가 다 보이는 자리로 조금씩 모인다: 어디에서 물러나도 끝에서는 다 들어온다. 그 자리는 하나뿐이라 사람이 돌아다닐 수 없고, 위의 줄들이 높으면(눕힌 폰) 범위를 조금 넘을 수 있다: 범위에서 자르면 칸이 줄 뒤로 숨는다. 처음 화면은 끝보다 한 줌 넘게 가까워 달라지지 않는다.
 // 끝까지 물러난 채로 돌리거나 기울이거나 폰을 눕히면 그 방향의 끝까지 따라 물러난다(다 보이던 것이 화면 밖으로 나가지 않게). 스스로 다가가는 일은 없다.
 // scene(): { pts, view, room, most }(지금의 화면), zoomNow(): 지금의 줌, again(f): 묶는 법을 다시 건다.
 export function leash({ box, scene, zoomNow, again }) {
@@ -72,7 +76,7 @@ export function leash({ box, scene, zoomNow, again }) {
     if (was.out && was.key !== key && Math.abs(z - was.zoom) < 1e-4) z = Math.min(z, f.zoom);
     const free = clamp(z - f.zoom, 0, 1), [x, y] = unmerc(f.at(Math.min(z, f.zoom)));
     const side = (v, lo, hi, mid) => clamp(v, mid + (lo - mid) * free, mid + (hi - mid) * free);
-    return { lng: side(c.lng, box[0], box[2], clamp(x, box[0], box[2])), lat: side(c.lat, box[1], box[3], clamp(y, box[1], box[3])), zoom: z };
+    return { lng: side(c.lng, box[0], box[2], x), lat: side(c.lat, box[1], box[3], y), zoom: z };
   };
   // 지도가 움직일 때마다 부른다: 방향만 바뀌면 엔진이 묶는 법을 다시 묻지 않는다.
   const moved = () => {

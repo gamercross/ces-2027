@@ -417,11 +417,10 @@ async function draw(root, opts, wait) {
   const box = boundsOf(meta);
   const edges = floors.map((f) => { const out = []; const take = (c) => { if (typeof c?.[0] === 'number') out.push(merc(c)); else if (Array.isArray(c)) c.forEach(take); }; for (const b of dataOf(meta, meta.sources[meta.layers.find((l) => l.id === `x-b${f.lv}`)?.source])?.features || []) take(b.geometry?.coordinates); return { f, pts: hull(out) }; });
   // 가리지 않는 자리: 찾기 · 층 단추 · 「다음 갈 곳」 줄의 아래. 정보 단추(ⓘ)는 세운 화면에서는 그 위까지, 눕힌 화면에서는 그 오른쪽부터 쓴다(높이가 모자라다).
-  // 「다음 갈 곳」 줄은 카드가 열리면 비키지만 닫으면 돌아오므로, 섰던 높이를 비워 둔다.
+  // 「다음 갈 곳」 줄은 카드가 열리면 비키지만 닫으면 돌아오므로, 섰던 높이(nextH, paintNext가 잰다)를 비워 둔다.
   let nextH = 0;
   const roomOf = (w, h) => {
     const gap = 8, tops = [q, gapBtn].map((n) => n.offsetHeight);
-    nextH = nextLine.hidden ? 0 : Math.max(nextH, nextLine.offsetHeight);
     if (nextH) tops.push(nextH);
     const top = q.getBoundingClientRect().top - mapBox.getBoundingClientRect().top + tops.reduce((a, b) => a + b + gap, 0), i = 44 + 2 * gap;
     return w > h ? [i, top, w - gap, h - gap] : [gap, top, w - gap, h - i];
@@ -429,7 +428,7 @@ async function draw(root, opts, wait) {
   const scene = () => {
     const w = mapBox.clientWidth, h = mapBox.clientHeight, at = map?.getCenterElevation() || 0;
     const pts = edges.filter((x) => !st.lv || x.f.lv === st.lv).flatMap((x) => x.pts.map((m) => ({ m, up: liftOf(x.f, st.g) + 4 - at })));
-    if (stay) { const t = tags.querySelector('.fmap-home'), tw = t?.offsetWidth || 48, th = t?.offsetHeight || 28; pts.push({ m: merc(stay.home.geometry.coordinates), up: -at, pad: [18, 14, tw - 18, th - 14] }, ...stay.stops.map((f) => ({ m: merc(f.geometry.coordinates), up: -at }))); }
+    if (stay) { const t = tags.querySelector('.fmap-home'), tw = t?.offsetWidth || 48, th = t?.offsetHeight || 28; pts.push({ m: merc(stay.home.geometry.coordinates), up: -at, side: true, pad: [18, 14, tw - 18, th - 14] }, ...stay.stops.map((f) => ({ m: merc(f.geometry.coordinates), up: -at, side: true }))); }
     return { pts, view: { w, h, bearing: map?.getBearing() ?? start.bearing ?? BEAR, pitch: map?.getPitch() ?? start.pitch ?? PITCH }, room: roomOf(w, h), most: (meta.pack?.start?.zoom ?? 15.6) - 1 };
   };
   const held = box ? leash({ box, scene, zoomNow: () => map?.getZoom() ?? start.zoom, again: () => map.setTransformConstrain(tie()) }) : null;
@@ -586,7 +585,8 @@ async function draw(root, opts, wait) {
     const to = center || [c0.lng, c0.lat], z1 = zoom ?? z0;
     const step = (now) => {
       const k = ms ? Math.min(1, (now - t0) / ms) : 1, e = 1 - (1 - k) ** 3;
-      map.jumpTo({ center: [c0.lng + (to[0] - c0.lng) * e, c0.lat + (to[1] - c0.lat) * e], zoom: z0 + (z1 - z0) * e, elevation: e0 + (elev - e0) * e });
+      // 높이만 옮길 때는 가운데와 줌을 적지 않는다: 그 사이 지도가 따라 물러났으면(R115) 앞의 줌으로 되돌려 튄다.
+      map.jumpTo({ ...(center || zoom != null ? { center: [c0.lng + (to[0] - c0.lng) * e, c0.lat + (to[1] - c0.lat) * e], zoom: z0 + (z1 - z0) * e } : {}), elevation: e0 + (elev - e0) * e });
       if (k < 1) camAnim = requestAnimationFrame(step);
     };
     camAnim = requestAnimationFrame(step);
@@ -758,6 +758,8 @@ async function draw(root, opts, wait) {
     nextLine.href = next.href;
     nextLine.dataset.next = next.id;
     nextLine.replaceChildren(el('b', { text: `${NEXT_KO} · ${nextName(next)}` }), el('span', { class: 'note', text: [next.code && `부스 ${next.code}`, next.hall].filter(Boolean).join(' · ') }));
+    // 카드가 열려 있거나 지도가 아직 안 떠서 줄이 비켜 있어도 높이를 안다: 잠깐 세워 잰다(그리기 전이라 비치지 않는다).
+    nextLine.style.display = 'grid'; nextH = Math.max(nextH, nextLine.offsetHeight); nextLine.style.display = '';
     held?.moved(); // 끝까지 물러나 있었으면 이 줄 아래로 다 들어오게
   };
   nextLine.addEventListener('click', async (e) => {

@@ -4,6 +4,7 @@
 //   2. 처음 화면은 묶음이 적은 그대로다(줌 · 가운데 · 방향). 스스로 다가가지 않는다.
 //   3. 가운데는 어느 줌에서도 전시장과 숙소 둘레(400m) 안이다.
 //   4. 펼친 정보(ⓘ)는 작은 화면 · 가장 큰 글자에서도 화면을 넘지 않고, 굴린 뒤에도 닫힌다.
+//   5. 전시 날의 「다음 갈 곳」 줄이 서 있을 때도 1과 같고, 카드를 닫을 때 줌이 튀지 않는다.
 // 지도 묶음은 지어낸 것이다(scripts/fake-mappack.mjs). 쓰는 법: node scripts/browser-mapfit.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<폴더>]
 
 import { run } from './lib-browser.mjs';
@@ -45,7 +46,7 @@ await run({ title: 'mapfit', timeout: 20000 }, async (t) => {
   const from = [[-115.15, 36.13], [-115.1445, 36.1345], [-115.1548, 36.1157], [-115.05, 36.25]]; // 가운데 · 북동 · 남서 · 아주 먼 곳
 
   const packs = { '숙소 없음': fakePack(), '숙소 있음': fakePack({ stay: true }), '넓은 전시장과 숙소': fakePack({ stay: true, edit: wide }) };
-  const sizes = [[390, 844], [844, 390], [320, 568]];
+  const sizes = [[390, 844], [844, 390], [320, 568], [667, 375]];
   await Promise.all(sizes.map(async ([width, height]) => {
     for (const [name, pack] of Object.entries(packs)) {
       const c = await open({ width, height }, pack), { page } = c;
@@ -92,6 +93,32 @@ await run({ title: 'mapfit', timeout: 20000 }, async (t) => {
       }
       await c.context.close();
     }
+  }));
+
+  // 전시 날: 「다음 갈 곳」 줄이 서 있어도(눕힌 폰 · 가장 큰 글자까지) 끝에서 다 보인다. 지도를 열자마자 그 줄로 카드를 열고 끝까지 멀어진 뒤 닫아도(다녀왔어요 · ✕) 줌과 숙소의 자리가 그대로다.
+  await Promise.all([[844, 390, 1], [667, 375, 1], [667, 375, 4], [320, 568, 4], [390, 844, 1]].map(async ([width, height, text]) => {
+    const pack = packs['숙소 있음'], stops = [1, 2, 3].map((n) => ({ id: `f${n}`, 때: '09:40', 글: pack.meta.search[n - 1][0], 부스: `100${n}@LVCC_N` }));
+    const c = await open({ width, height, timezoneId: 'America/Los_Angeles', initArg: { at: Date.parse('2027-01-06T09:30:00-08:00'), stops: [{ 날: '2027-01-06', 줄: stops }] }, init: ({ at, stops: s }) => { const D = Date, off = at - D.now(); window.Date = class extends D { constructor(...a) { super(...(a.length ? a : [D.now() + off])); } static now() { return D.now() + off; } }; try { localStorage.setItem('ces2027.stops.v1', JSON.stringify(s)); } catch { /* 빈 쪽 */ } } }, pack, text), { page } = c;
+    const lineIs = (id) => until(page, () => page.evaluate((v) => { const n = document.querySelector('.fmap-next'); return n.checkVisibility() && n.dataset.next === v; }, id));
+    const came = await lineIs('f1'), closes = [];
+    for (const [i, how] of ['다녀왔어요', '✕', '다녀왔어요'].entries()) {
+      await page.locator('.fmap-next').click(); await page.waitForTimeout(800);
+      await jump(page, { zoom: 9 });
+      await page.evaluate(() => { const root = document.querySelector('.fmap'), m = root.fmap.map; window.__w = []; const step = () => { const r = root.querySelector('.fmap-home').getBoundingClientRect(); window.__w.push([r.left, r.top, m.getZoom()]); window.__raf = requestAnimationFrame(step); }; step(); });
+      if (how === '✕') await page.locator('.fmap-close').click(); else await page.locator('.fmap-acts').getByText(how, { exact: true }).click();
+      const next = await lineIs(['f2', 'f2', 'f3'][i]);
+      await page.waitForTimeout(900);
+      const w = await page.evaluate(() => { cancelAnimationFrame(window.__raf); return window.__w; }), wide = [0, 1, 2].map((k) => Math.max(...w.map((f) => f[k])) - Math.min(...w.map((f) => f[k])));
+      const s = await seen(page, pack.meta);
+      closes.push({ how, ok: next && good(s) && wide[0] < 3 && wide[1] < 3 && wide[2] < 0.01 /* 3px: 큰 글자에서 숙소 이름표의 폭을 다시 재며 2px 옮겨진다 */, say: `${say(s)} · 흔들림 ${wide.map((v) => v.toFixed(2)).join(' ')}` });
+    }
+    check(came && closes.every((x) => x.ok), `${width}x${height} · 글자 ${text}단계: 끝까지 멀어진 채 카드를 닫아도 줌이 튀지 않고 줄 뒤에 남는 칸이 없다 (${closes.map((x) => `${x.how} ${x.say}`).join(' / ')})`);
+    const bad = [];
+    for (const [bearing, pitch] of [[-15, 58], [-15, 0], [75, 58], [170, 72], [-100, 30]]) for (const center of from) { await jump(page, { center, zoom: 17, bearing, pitch }); await jump(page, { zoom: 9 }); const s = await seen(page, pack.meta), z = (await cam(page)).zoom; if (!good(s) || z < 11) bad.push(`방향 ${bearing} 기울기 ${pitch} ${say(s)} 줌 ${z.toFixed(1)}`); }
+    await jump(page, { center: from[0], zoom: 17, bearing: -15, pitch: 58 }); await jump(page, { zoom: 9 });
+    await t.shot(page, `mapfit-next-${width}x${height}-${text}`);
+    check(!bad.length, `${width}x${height} · 글자 ${text}단계: 「다음 갈 곳」 줄이 서 있어도 어느 방향의 끝에서나 칸 전부와 숙소 이름표가 다 보인다 (안 된 것 ${bad.length} ${bad.slice(0, 3).join(' / ')})`);
+    await c.context.close();
   }));
 
   // 손가락으로(크롬): 오므려 끝까지 물러나고, 끝에서 돌리면서 벌리면 다시 가까워진다

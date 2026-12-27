@@ -2673,9 +2673,14 @@ if (await exists('data/meta.json')) {
     set(rope.hold({ lng: -115.131, lat: 36.139 }, 9)); rope.moved();
     for (let b = 0; b <= 360; b += 5) { const was = now.zoom; view.bearing = b; rope.moved(); const s = MF.spread(pts, MF.merc([now.lng, now.lat]), now.zoom, view); if (now.zoom > was + 1e-9) near += 1; if (s[0] < 6 || s[1] < 118 || s[2] > 384 || s[3] > 725) out += 1; }
     const back = rope.hold(now, now.zoom + 0.01).zoom - now.zoom;
+    // 눕힌 폰: 위의 단추와 「다음 갈 곳」 줄 아래의 낮은 자리에서도 답을 찾는다(못 찾고 끝없이 물러나면 전시장이 점이 된다). 숙소까지 넣을 수 없게 낮으면 전시장만 넣는다.
+    const lying = [[844, 322, 184], [667, 307, 208], [568, 252, 208]].flatMap(([w, h, top]) => [0, 90, 165, 270].flatMap((bearing) => [0, 58, 72].map((pitch) => {
+      const low = h - 8 - top < 72, v = { w, h, bearing, pitch }, spots = pts.map((q, i) => ({ ...q, side: i > 7 })), want = low ? spots.filter((q) => !q.side) : spots, g = MF.farthest(spots, v, [60, top, w - 8, h - 8], 14.6), s = MF.spread(want, g.at(g.zoom), g.zoom, v);
+      return (g.zoom === 14.6 || s[3] - s[1] > (h - 8 - Math.min(top, h - 40)) * 0.9 || s[2] - s[0] > (w - 68) * 0.9) && s[0] > 59 && s[1] > Math.min(top, h - 40) - 1 && s[2] < w - 7 && s[3] < h - 7;
+    }))).filter((ok) => !ok).length;
     const round = MF.unmerc(MF.merc([-115.15, 36.13]));
-    check(!bad && first && kept && !near && !out && Math.abs(back - 0.01) < 1e-9 && MF.hull([[0, 0], [1, 0], [1, 1], [0, 1], [0.5, 0.5], [0.2, 0.7]]).length === 4 && Math.abs(round[1] - 36.13) < 1e-9 && swFiles.includes('mapfit.js'),
-      `끝까지 멀어지기: 어느 방향에서도 점이 다 들어오는 가장 큰 줌이고(${bad}), 처음 자리는 그대로고, 가운데는 범위 안이고, 끝에서 돌려도 다 보이며 스스로 다가가지 않는다(밖 ${out} · 다가감 ${near})`);
+    check(!bad && !lying && first && kept && !near && !out && Math.abs(back - 0.01) < 1e-9 && MF.hull([[0, 0], [1, 0], [1, 1], [0, 1], [0.5, 0.5], [0.2, 0.7]]).length === 4 && Math.abs(round[1] - 36.13) < 1e-9 && swFiles.includes('mapfit.js'),
+      `끝까지 멀어지기: 어느 방향에서도 점이 다 들어오는 가장 큰 줌이고(${bad}), 처음 자리는 그대로고, 가운데는 범위 안이고, 끝에서 돌려도 다 보이며 스스로 다가가지 않는다(밖 ${out} · 다가감 ${near}). 눕힌 폰의 낮은 자리에서도 다 들어온다(안 됨 ${lying})`);
   }
   const noneColor = (await import('../web/tokens.js')).T.none;
   const faint = FM.styleOf(fm).layers.filter((l) => /^x-b\d+$/.test(l.id)).map((l) => l.paint['fill-extrusion-color']);
