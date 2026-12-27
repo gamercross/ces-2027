@@ -7,6 +7,7 @@ import { isBusy, run } from './idb.js';
 import { getPeople } from './people-store.js';
 import { personCard, personRow } from './people-ui.js';
 import { createCardShell } from './plancard.js';
+import { alone } from './restore-put.js';
 import { clearMine, getDiary, getEvents, getFuture, getInterests, getLinkedin, getMyStops, getPrepDone, getPrepExtra, getPrepList, getProfile, getStopsPeople, getStopsSeen, getStopsSkip, getTopics, getWhere, hasTrail, load } from './store.js';
 
 const FEW = 3; // 만난 사람은 최근 몇 명만 먼저 보인다
@@ -99,8 +100,15 @@ export function mineSections({ onChange }) {
       setTimeout(() => { history.replaceState(null, '', `${location.pathname}${location.search}#/`); location.reload(); }, 900);
     };
     let cleared = false;
-    const photosGone = await dropAllAudio(() => { if (cleared) restart(); });
-    cleared = clearMine() !== null;
+    // 받은 파일을 넣는 중이면 끝난 뒤에 지운다: 지운 폰에 파일의 것이 뒤늦게 적히지 않게.
+    const wait = setTimeout(() => { status.textContent = '파일을 넣는 중이면 끝난 뒤에 지워요. 잠시만 기다려 주세요.'; }, 400);
+    const photosGone = await alone(async () => {
+      clearTimeout(wait);
+      status.textContent = '';
+      const gone = await dropAllAudio(() => { if (cleared) restart(); });
+      cleared = clearMine() !== null;
+      return gone;
+    }, 15000);
     if (!cleared) {
       paint();
       status.textContent = photosGone ? '이 폰의 저장 공간이 막혀 있어 글을 지우지 못했어요.' : '이 폰의 저장 공간이 막혀 있어 지우지 못했어요.';
@@ -117,6 +125,9 @@ export function mineSections({ onChange }) {
   });
 
   paint();
+  // 받은 파일을 넣었거나 떠나온 화면의 일이 끝났다(views/record.js): 사람 줄과 지울 것의 수를 다시 적는다. 열어 둔 카드는 그대로다.
+  const again = () => { if (wipeBox.isConnected) paint(); else window.removeEventListener('ces-record', again); };
+  window.addEventListener('ces-record', again);
   return [
     el('section', { class: 'panel', id: 'mine-people' }, head, listBox, el('div', { class: 'actions' }, more), said, shell.node),
     wipeBox,

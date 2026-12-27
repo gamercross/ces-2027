@@ -167,7 +167,7 @@ async function renderList() {
     // 폰에 남기지 못했으면 ★가 안 켜진 까닭을 그 줄 아래에 말한다.
     const fail = el('p', { class: 'fc-mores note warn', role: 'alert', hidden: true });
     star.addEventListener('click', () => {
-      const ok = toggleInterest(id) !== null;
+      const ok = toggleInterest(id, star.getAttribute('aria-pressed') === 'true') !== null;
       fail.hidden = ok;
       fail.textContent = ok ? '' : whyNotSaved();
       if (ok) { paint(); onToggle?.(); }

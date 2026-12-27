@@ -71,6 +71,9 @@ function undoPhoto(next, was, tag, open) {
   if (put !== now) setDiary(list.flatMap((x) => (x.id !== next.id ? [x] : put ? [put] : [])));
   return same && open ? 'back' : put ? 'text' : 'none';
 }
+// 받은 파일을 넣는 중인가. 화면을 떠났다 돌아와도 알게 화면 밖에 둔다.
+let putting = false;
+const PUTTING = '받은 파일을 넣고 있어요. 끝날 때까지 앱을 닫지 마세요.';
 const FUTURE_ASK = '내 미래에 뭐가 달라지나';
 const WRITING = 10 * 60 * 1000; // 하루 한 줄을 치다가 이만큼 쉬면 그 글은 다 쓴 것으로 본다
 const FIELDS = [
@@ -105,12 +108,12 @@ function thumb(e, lost) {
   return av;
 }
 
-// putSaid: 받은 파일을 넣고 다시 그릴 때 「기록 옮기기」 칸에 보일 한 줄.
-function list(go, putSaid = '') {
+function list(go) {
   const read = () => getDiary().sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
   let all = read();
   const message = el('p', { class: 'note', role: 'status' });
-  const paintMessage = () => { message.textContent = sessionStorage.getItem(NOTE) || ''; message.hidden = !message.textContent; sessionStorage.removeItem(NOTE); };
+  let mineToPut = false; // 넣기를 이 화면에서 눌렀다(말은 단추 아래 줄에 한다). 다른 화면에 다녀왔으면 맨 위 줄에 말한다
+  const paintMessage = () => { message.textContent = [sessionStorage.getItem(NOTE), putting && !mineToPut && PUTTING].filter(Boolean).join(' '); message.hidden = !message.textContent; sessionStorage.removeItem(NOTE); };
   paintMessage();
 
   // 하루 한 줄. 적는 대로 폰에 남는다. 맨 위 칸은 한 날(day)을 맡는다: 화면을 그린 날이고, 날이 바뀌면 아래 규칙으로 옮긴다.
@@ -129,46 +132,35 @@ function list(go, putSaid = '') {
   let said = ''; // 날이 바뀐 것을 알리는 글(다음에 알릴 것이 생길 때까지 칸 아래에 둔다)
   const mineHead = el('h2', { id: 'record-future-h', text: `오늘, ${FUTURE_ASK}` });
   const mine = el('textarea', { rows: 2, maxlength: 600, 'aria-labelledby': 'record-future-h' });
-  mine.value = getFuture()[day] || '';
+  let known = getFuture()[day] || ''; // 폰에 있는 것으로 아는 이 날의 줄. 폰의 것이 이와 다르면 다른 곳(받은 파일 넣기 · 다른 창)에서 적은 것이다
+  mine.value = known;
   // 비어 있을 때도 한 줄 자리를 지킨다(app.css의 .record-said): 칸에서 손을 떼는 순간 줄이 생기면 아래 "기록 쓰기"가 밀려 첫 누름이 빗나간다.
   const mineNote = el('p', { class: 'note record-said', role: 'status' });
 
   // 파일로 받기. 사진은 화면을 열 때 미리 꺼내 둔다: 누른 뒤에 오래 걸리면 아이폰이 공유 창을 막는다.
   let photos = null;
-  const got = el('p', { class: 'note', role: 'status', text: putSaid });
+  const got = el('p', { class: 'note', role: 'status', });
   const take = el('button', { class: 'btn ghost', type: 'button', text: '파일로 받기', disabled: true });
-  // 받은 파일 넣기(R110). 넣었으면 화면을 통째로 다시 그린다: 날 묶음 · 하루 한 줄 칸 · 만난 사람이 모두 바뀔 수 있다.
+  // 받은 파일 넣기(R110). 넣기는 몇 초 걸리고 그 사이 다른 화면에 다녀올 수 있다. 그래서 끝나면 지금 떠 있는 화면에 알린다(ces-record): 「내 기록」은 날 묶음 · 한 줄 칸 · 만난 사람을,
+  // 기록 고치기는 사진을, 링크드인은 주소를 다시 읽는다. 떠 있는 「내 기록」이 없으면 다음에 열 때 한 줄로 말한다.
   const backFile = el('input', { type: 'file', accept: '.json,application/json', class: 'file-hidden', tabindex: '-1', 'aria-label': '받아 둔 파일 고르기' });
-  const back = el('button', { class: 'btn ghost', type: 'button', id: 'record-back', text: '받은 파일 넣기', onclick: () => backFile.click() });
+  const back = el('button', { class: 'btn ghost', type: 'button', id: 'record-back', text: '받은 파일 넣기', disabled: putting, onclick: () => backFile.click() });
   backFile.addEventListener('change', async () => {
     const f = backFile.files?.[0];
     backFile.value = '';
-    if (!f || back.disabled) return;
-    back.disabled = true;
+    if (!f || putting) return;
+    putting = mineToPut = back.disabled = true;
+    got.textContent = PUTTING;
     const r = await putBack(f).catch(() => ({ ok: false, text: '파일을 읽지 못했어요.' }));
-    back.disabled = false;
-    if (!page.isConnected) return;
-    // 하루 한 줄을 쓰는 중이거나 못 적은 글이 칸에 있으면 칸을 그대로 둔다(치던 글이 끊기지 않게). 빈 칸이면 넣은 줄을 보인다.
-    const writing = document.activeElement === mine;
-    if (!r.ok || unsaved || writing) {
-      got.textContent = r.text;
-      if (r.ok) {
-        if (!unsaved && !mine.value) mine.value = getFuture()[day] || '';
-        refresh();
-        const fresh = mineSections({ onChange: paintTake });
-        mineNodes[0].before(...fresh);
-        for (const n of mineNodes) n.remove();
-        mineNodes = fresh;
-      }
-      if (!writing) got.scrollIntoView({ block: 'center' });
-      return;
-    }
-    const next = list(go, r.text);
-    page.replaceWith(next);
-    // 넣은 것을 말하는 줄이 보이게: 위의 날 묶음이 늘어 칸이 아래로 밀렸다(아래 붙은 「기록 쓰기」에 가리지 않게 그 줄을 가운데로).
-    const button = next.querySelector('#record-back');
-    button.focus({ preventScroll: true });
-    button.closest('section').querySelector('[role="status"]').scrollIntoView({ block: 'center' });
+    putting = false;
+    if (!page.isConnected) { tellList(r.text); return; }
+    got.textContent = r.text;
+    tellList('');
+    mineToPut = false;
+    // 넣은 것을 말하는 줄이 보이게: 위의 날 묶음이 늘어 칸이 아래로 밀렸다(아래 붙은 「기록 쓰기」에 가리지 않게 그 줄을 가운데로). 한 줄을 쓰는 중이거나 사람 카드를 열어 두었으면 그대로 둔다.
+    if (![document.body, back].includes(document.activeElement)) return;
+    back.focus({ preventScroll: true });
+    got.scrollIntoView({ block: 'center' });
   });
   const contacts = el('p', { class: 'note', id: 'record-contacts' });
   const nothing = el('p', { class: 'note', text: '남긴 것이 생기면 받을 수 있어요.' });
@@ -202,10 +194,25 @@ function list(go, putSaid = '') {
   // 칸의 글을 칸이 맡은 날의 줄로 폰에 적는다.
   const keepLine = () => {
     const future = getFuture();
+    const there = future[day] || '';
+    // 칸이 모르는 줄이 폰에 있다: 덮지 않고 그 줄 아래에 칸의 글을 잇는다.
+    if (there && there !== known && there !== mine.value) {
+      mine.value = mine.value.trim() ? `${there}\n${mine.value}` : there;
+      known = there;
+      said = '그 사이 이 폰에 들어온 한 줄이 있어 그 아래에 이어 두었어요.';
+    }
     if (mine.value.trim()) future[day] = mine.value; else delete future[day];
     unsaved = !setFuture(future);
+    if (!unsaved) known = future[day] || '';
     mine.toggleAttribute('data-unsaved', unsaved); // 못 남긴 글이 있는 동안 새 판 띠를 숨긴다(app.js)
     return !unsaved;
+  };
+  // 폰의 줄이 다른 곳에서 바뀌었으면 칸을 다시 채운다. 칸의 글은 치는 대로 적히므로 잃는 글이 없다. 못 적은 글이 있으면 두고, 적을 때 잇는다(keepLine).
+  const syncMine = () => {
+    const now = getFuture()[day] || '';
+    if (unsaved || now === known) return;
+    known = now;
+    mine.value = now;
   };
   // 머리와 알림: 칸이 맡은 날이 오늘이 아니면 머리에 그 날짜를 적는다.
   const paintMine = (now = today()) => {
@@ -218,7 +225,8 @@ function list(go, putSaid = '') {
     const was = day;
     day = now;
     typedAt = 0;
-    mine.value = getFuture()[day] || '';
+    known = getFuture()[day] || '';
+    mine.value = known;
     said = getFuture()[was] ? `날이 바뀌었어요. ${dayName(was)}의 한 줄은 아래 그 날 묶음에 그대로 있어요. 이 칸은 오늘(${dayName(day)}) 것이에요.` : '';
     paintMine(now);
     paintDays();
@@ -248,6 +256,7 @@ function list(go, putSaid = '') {
       // 옮기면 칸의 글이 그 줄을 덮는다. 그때는 아래 갈래처럼 칸의 글을 쓰기 시작한 날의 줄로 적고, 칸에서 손을 떼면 오늘 줄이 칸에 나온다.
       const was = day;
       day = now;
+      known = '';
       said = `날이 바뀌었어요. ${dayName(was)}의 한 줄은 아래 그 날 묶음에 그대로 두었어요. 이 칸의 글은 오늘(${dayName(day)}) 것으로 남아요.`;
       paintDays();
     } else if (now !== day) said = crossed(now); // 쓰는 중에 날이 바뀌었거나 오늘에 이미 줄이 있다: 쓰기 시작한 날의 줄로 적는다
@@ -308,7 +317,7 @@ function list(go, putSaid = '') {
     dayNodes = fresh;
   }
 
-  let mineNodes = mineSections({ onChange: paintTake });
+  const mineNodes = mineSections({ onChange: paintTake });
   const page = el('div', { class: 'page listpage record-page' },
     el('section', { class: 'head' },
       // 통역 판(#/interpret, R84). 아래 탭 "내 기록"에서 한 번이라 어디서든 두 번 안에 닿는다.
@@ -329,15 +338,21 @@ function list(go, putSaid = '') {
     turn();
     return true;
   });
-  // 떠나온 "기록 쓰기"의 사진이 이제 담겼거나 못 담겼다(위의 tellList): 날 묶음과 알림 한 줄만 다시 놓는다(하루 한 줄 칸은 그대로).
+  // 떠나온 "기록 쓰기"의 사진이 이제 담겼거나 못 담겼다(위의 tellList) · 받은 파일을 넣었다 · 다른 창에서 적었다: 날 묶음과 알림을 다시 놓고, 하루 한 줄 칸은 폰의 줄이 바뀌었을 때만 다시 채운다.
   const refresh = () => {
-    if (!page.isConnected) { window.removeEventListener('ces-record', refresh); return; }
+    if (!page.isConnected) { window.removeEventListener('ces-record', refresh); window.removeEventListener('storage', other); return; }
     all = read();
+    back.disabled = putting;
+    syncMine();
     paintMessage();
     paintDays();
+    photos = null; // 앞서 꺼낸 사진으로 파일을 만들지 않게 다 꺼낼 때까지 「파일로 받기」를 쉰다
+    paintTake();
     readPhotos();
   };
+  const other = (ev) => { if (ev.key === null || /^ces2027\.(diary|future)\.v1$/.test(ev.key)) refresh(); };
   window.addEventListener('ces-record', refresh);
+  window.addEventListener('storage', other);
   return page;
 }
 
@@ -396,15 +411,26 @@ function form(entry, done, about = null) {
     pick.setAttribute('aria-label', blob ? '사진 바꾸기' : '사진 넣기');
   };
   showPhoto(null);
-  if (entry?.photo) {
+  // 남긴 기록의 사진을 꺼내 보인다. 화면을 연 뒤에 사진이 들어왔을 수 있어(받은 파일 넣기) 알림이 오면 다시 부른다.
+  const readPhoto = () => {
+    const now = getDiary().find((x) => x.id === entry.id);
+    if (!now?.photo) return;
     hasPhoto = true; // 꺼내는 동안에도 사진이 있는 기록이다
     loadPhoto(entry.id).then((blob) => {
       if (photoNew || photoGone) return;
       if (blob) {
+        photoLost = false;
+        photoOld = null;
+        photoNote.textContent = '';
         showPhoto(blob);
-        if (older(entry, blob) && !storing.has(entry.id)) { photoOld = blob; photoNote.textContent = '새 사진이 빠졌어요. 앞의 사진이에요.'; }
+        if (older(now, blob) && !storing.has(entry.id)) { photoOld = blob; photoNote.textContent = '새 사진이 빠졌어요. 앞의 사진이에요.'; }
       } else { hasPhoto = false; photoLost = !storing.has(entry.id); photoNote.textContent = photoLost ? '사진이 이 폰에 없어요.' : '사진을 담는 중이에요.'; }
     }).catch(() => { photoNote.textContent = '사진을 꺼내지 못했어요.'; });
+  };
+  if (entry) {
+    readPhoto();
+    const arrived = () => { if (!node.isConnected) window.removeEventListener('ces-record', arrived); else if (!saving && !hasPhoto && !photoNew && !photoGone) readPhoto(); };
+    window.addEventListener('ces-record', arrived);
   }
   let shrinking = null; // 줄이는 중에 "폰에 남기기"를 누르면 끝날 때까지 기다린다(사진 없이 남지 않게)
   const take = async (chosen) => {
@@ -480,12 +506,13 @@ function form(entry, done, about = null) {
   const del = entry ? el('button', { class: 'btn ghost warn-btn', type: 'button', text: '이 기록 지우기' }) : null;
   del?.addEventListener('click', async () => {
     if (!sure(del, '정말 지우기')) return;
+    const photo = entry.photo || getDiary().find((x) => x.id === entry.id)?.photo; // 화면을 연 뒤에 들어온 사진도 같이 지운다
     if (!setDiary(getDiary().filter((x) => x.id !== entry.id))) return fail(whyNotSaved());
     setEdit(entry.id, null);
     lock(true); // 사진 칸이 대답하지 않으면 몇 초 걸린다. 그 사이 또 눌리지 않게
     quit.disabled = true; // 끝나는 순간과 겹치면 두 번 뒤로 간다
     const stuck = (await Promise.all([
-      entry.photo && dropPhoto(entry.id).then(() => '', () => '사진'),
+      photo && dropPhoto(entry.id).then(() => '', () => '사진'),
       entry.audio && import('../audio-store.js').then(({ dropAudio }) => dropAudio(entry.id)).then(() => '', () => '녹음'),
     ])).filter(Boolean);
     const said = stuck.length ? `기록은 지웠어요. ${stuck.join(' · ')}은 지우지 못해 이 폰에 남아 있어요.` : '기록을 지웠어요.';
@@ -525,6 +552,8 @@ function form(entry, done, about = null) {
     if (saving) return;
     lock(true);
     await shrinking;
+    // 열 때 없던 사진이 그 사이 들어왔을 수 있다: 다시 보고 정말 없을 때만 표시를 뺀다. 사진 칸이 대답하지 않으면 모르는 것이니 표시를 둔다.
+    if (photoLost && !photoNew && !photoGone) await loadPhoto(entry.id).then((blob) => { if (blob) { photoLost = false; hasPhoto = true; } }, () => { photoLost = false; });
     const now = texts();
     if (!Object.values(now).some(Boolean) && !hasPhoto && !entry?.felt) { inputs.saw.setAttribute('aria-invalid', 'true'); fail('사진을 넣거나 한 칸은 적어 주세요.'); inputs.saw.focus(); return; }
     const id = entry?.id || newId();

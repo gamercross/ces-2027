@@ -1470,7 +1470,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   for (const f of swFiles.filter((x) => x.endsWith('.js') && !x.startsWith('vendor/maplibre/'))) { const src = await readFile(join(dist, f), 'utf8').catch(() => ''); if (/watchDayTurn\(/.test(src) && f !== 'dayturn.js') users.push(f); }
   check(users.sort().join() === 'views/find.js,views/floormap.js,views/map.js,views/prep.js,views/record.js,views/trip.js' && swFiles.includes('dayturn.js')
     && /let day = today\(\);/.test(recSrc) && /for \(const kind of \['focus', 'pointerdown', 'blur'\]\) mine\.addEventListener\(kind, turn\);/.test(recSrc) && !/addEventListener\('(keydown|beforeinput)'/.test(recSrc.slice(0, recSrc.indexOf('function form(')))
-    && /if \(unsaved && !keepLine\(\)\) \{ paintMine\(now\); return; \}/.test(recSrc) && /if \(now !== day && Date\.now\(\) - typedAt >= WRITING && !getFuture\(\)\[now\]\) \{/.test(recSrc) && (recSrc.match(/\bday = /g) || []).length === 3 && /day = now;\s+typedAt = 0;\s+mine\.value = getFuture\(\)\[day\] \|\| '';/.test(recSrc) && (recSrc.match(/setFuture\(/g) || []).length === 1 && (recSrc.match(/delete future\[/g) || []).length === 1 && /else delete future\[day\];/.test(recSrc)
+    && /if \(unsaved && !keepLine\(\)\) \{ paintMine\(now\); return; \}/.test(recSrc) && /if \(now !== day && Date\.now\(\) - typedAt >= WRITING && !getFuture\(\)\[now\]\) \{/.test(recSrc) && (recSrc.match(/\bday = /g) || []).length === 3 && /day = now;\s+typedAt = 0;\s+known = getFuture\(\)\[day\] \|\| '';\s+mine\.value = known;/.test(recSrc) && (recSrc.match(/setFuture\(/g) || []).length === 1 && (recSrc.match(/delete future\[/g) || []).length === 1 && /else delete future\[day\];/.test(recSrc)
     && /watchDayTurn\('record', \(\) => \{\s+if \(!page\.isConnected\) return false;/.test(recSrc)
     && /let today = todayKey\(\);/.test(prepSrc) && /function paintBody\(\) \{\s+today = todayKey\(\);/.test(prepSrc) && /watchDayTurn\('prep', dayLook\);/.test(prepSrc)
     && !/scrollTo\(0, 0\)|select\(|showChip|tabsBox/.test(prepSrc.slice(prepSrc.indexOf('const dayLook = () => {'), prepSrc.indexOf("watchDayTurn('prep', dayLook);"))),
@@ -2624,7 +2624,7 @@ if (await exists('data/meta.json')) {
   check(fav.map((f) => `${f.id}:${f.rows.map((r) => r[1]).join('+')}:${f.guest ? `${f.guest.id}/${f.guest.name}/${f.guest.day}` : ''}`).join() === 'x13:1003+1004+2002:,guest1:1002:guest1/Guest Co/11/30'
     && FM.favRows(fmany, ['guest1']).length === 0 && FM.favRows(fmany, []).length === 0
     && FM.favSpots(rooms).map((r) => r[1]).join() === '777,Room A' && FM.favSpots(fav[0].rows).length === 3
-    && fmSrc.includes("class: 'fmap-fav'") && fmSrc.includes("class: 'fmap-fav-pin'") && fmSrc.includes('toggleInterest(id) !== null') && fmSrc.includes('whyNotSaved()')
+    && fmSrc.includes("class: 'fmap-fav'") && fmSrc.includes("class: 'fmap-fav-pin'") && fmSrc.includes("toggleInterest(id, b.getAttribute('aria-pressed') === 'true') !== null") && fmSrc.includes('whyNotSaved()')
     && /\.fmap-fav\[aria-pressed="true"\] \{ color: var\(--accent\); \}/.test(await readFile(join(dist, 'app.css'), 'utf8')),
     '층 지도의 고른 회사(R106): 카드의 별표가 목록 화면과 같은 관심 목록에 넣고 빼며, 고른 회사의 칸에 ★가 선다. 함께 쓰는 관의 회사는 부스 번호가 같은 칸에, 이 지도에 없는 회사는 서지 않는다. 칸이 많은 건물은 첫 칸 하나에만');
   // 「다음 갈 곳」을 눌러 연 칸의 별표와 메모가 붙을 회사(R106 · R107 · R109)

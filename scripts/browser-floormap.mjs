@@ -161,6 +161,14 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   check(star0 === `☆|false|${NAMES[1][0]} 고르기` && star1 === `★|true|${NAMES[1][0]} 고르기` && kept1 === 'x10' && under === '' && pinned === `고른 회사 ${NAMES[1][0]}` && reopened,
     `카드의 별표로 회사를 고르면 폰의 관심 목록에 들고, 그 칸에 ★가 선다. ★를 누르면 그 회사가 열린다 (${star0} → ${star1} · ${kept1} · ${pinned})`);
   await t.shot(page, 'floormap-fav');
+  // 카드를 연 채 다른 곳(받은 파일 넣기 · 다른 창)에서 관심 목록이 바뀌었다: 보이던 별을 누르면 거꾸로 뒤집지 않고 지금 상태를 보인다.
+  await page.evaluate(() => localStorage.setItem('ces2027.interests.v1', '[]'));
+  await page.locator('.fmap-fav').click();
+  const staleOff = `${await starNow()}/${await favIds()}`;
+  await page.evaluate(() => localStorage.setItem('ces2027.interests.v1', JSON.stringify([{ id: 'x10', day: 1 }])));
+  await page.locator('.fmap-fav').click();
+  const staleOn = `${await starNow()}/${await favIds()}`;
+  check(/^☆.*\/$/.test(staleOff) && /^★.*\/x10$/.test(staleOn), `카드를 연 채 관심 목록이 다른 곳에서 바뀌었으면 그것을 뒤집지 않는다 (${staleOff} · ${staleOn})`);
   // 다시 열어도 ★가 그대로이고, 별표를 풀면 ★도 관심 목록에서도 빠진다.
   await cold(page, '#/floormap');
   await ready(page);

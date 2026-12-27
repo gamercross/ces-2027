@@ -7,6 +7,7 @@
 //   7. 2 ~ 4와 6은 인터넷을 끊고도 된다.   8. 360 · 390px, 글자 가장 크게에서 옆으로 밀리지 않는다.
 //   9. 「받은 파일 넣기」(R110): 지운 폰에 받아 둔 파일을 넣으면 돌아온다. 폰에 있는 것은 그대로다. 끊은 채로 된다.
 //   10. 넣는 동안 쓴 글 · 겹쳐 넣기 · 못 담은 사진 · 긴 글에서 잃는 것이 없다. 동선은 빠진다고 말한다.
+//   11. 넣는 동안 열려 있던 화면(기록 고치기 · 한 줄 · 링크드인 · 별표 · 지우기 · 다른 창)도 넣은 것을 덮지 않는다.
 // 사람 · 주소 · 동선은 모두 지어낸 것이다.
 // 쓰는 법: node scripts/browser-mydata.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<그림 폴더>]  (틀: scripts/lib-browser.mjs)
 
@@ -556,7 +557,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     const size = window.createImageBitmap.bind(window), put = IDBObjectStore.prototype.put, set = Storage.prototype.setItem;
     window.createImageBitmap = async (...a) => { window.__asked = true; while (window.__hold) await new Promise((ok) => setTimeout(ok, 20)); return size(...a); };
     IDBObjectStore.prototype.put = function (...a) { if (this.name === 'photo' && window.__room !== undefined && window.__room-- <= 0) throw new DOMException('full', 'QuotaExceededError'); return put.apply(this, a); };
-    Storage.prototype.setItem = function (k, v) { if (window.__noText && k === 'ces2027.diary.v1') throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); };
+    Storage.prototype.setItem = function (k, v) { if ((window.__noText && k === 'ces2027.diary.v1') || (window.__noLine && k === 'ces2027.future.v1')) throw new DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); };
   } });
   {
     const pic = `data:image/png;base64,${PNG}`;
@@ -565,6 +566,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     const put = (page, f) => page.locator('input[aria-label="받아 둔 파일 고르기"]').setInputFiles(f);
     const line = (page) => page.evaluate(() => document.querySelector('#record-back')?.closest('section').querySelector('[role="status"]').textContent || '');
     const ended = async (page) => { await page.waitForFunction(() => { const b = document.querySelector('#record-back'); return b && !b.disabled && b.closest('section').querySelector('[role="status"]').textContent; }); return line(page); };
+    const top = (page) => page.evaluate(() => document.querySelector('.record-page .head [role="status"]')?.textContent || '');
     const photos = (page) => page.evaluate(async () => {
       const db = await new Promise((ok, no) => { const q = indexedDB.open('ces2027'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
       const got = db.objectStoreNames.contains('photo') ? await new Promise((ok, no) => { const q = db.transaction('photo').objectStore('photo').getAllKeys(); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }) : [];
@@ -631,7 +633,8 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
       await put(r.page, f);
       await r.page.waitForTimeout(200);
       await r.page.evaluate(() => { window.__hold = false; });
-      const said = await ended(r.page);
+      await r.page.waitForFunction(() => /^넣었어요/.test(document.querySelector('.record-page .head [role="status"]')?.textContent));
+      const said = await top(r.page);
       await r.page.waitForTimeout(400);
       check(await idsOf(r.page) === 'e1,e2,e3' && await photos(r.page) === 'e1,e2,e3', `넣는 도중에 다른 탭에 갔다 와 또 넣어도 기록이 둘이 되지 않는다 (${await idsOf(r.page)} · ${said})`);
     });
@@ -726,6 +729,167 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
       await put(r.page, file([one('e1')], { v: 0 }));
       const old = await ended(r.page);
       check(!/새 앱/.test(old) && /넣지 않았어요/.test(old) && (await get(r.page, 'diary.v1')) === null, `더 옛 판의 파일에는 「더 새 앱」이라고 하지 않는다 (${old})`);
+    });
+    // ---- 11. 넣는 동안 열려 있던 화면(R110): 옛 상태를 들고 있다가 넣은 것을 덮지 않는다. 넣은 것과 새로 쓴 것이 둘 다 남는다.
+    const phoneRow = (id, more = {}) => ({ id, date: '2027-01-06', exId: '', company: '', booth: '', saw: `폰의 ${id}`, felt: '', for: [], sent: null, ...more });
+    const LOST = { bytes: Buffer.from(PNG, 'base64').length, w: 1, h: 1 };
+    const hold = async (page, f) => { await page.evaluate(() => { window.__hold = true; window.__asked = false; }); await put(page, f); await page.waitForFunction(() => window.__asked); };
+    const move = async (page, hash, wait) => { await page.evaluate((h) => { location.hash = h; }, hash); await page.locator(wait).first().waitFor(); };
+    const free = async (page) => { await page.evaluate(() => { window.__hold = false; }); await page.waitForFunction(() => navigator.locks.query().then((q) => !q.held.length && !q.pending.length)); await page.waitForTimeout(300); };
+    const learned = (page) => page.locator('textarea[name="learned"]');
+    const keep = async (page) => { await page.getByRole('button', { name: '폰에 남기기' }).click(); await page.locator('#record-back').waitFor(); await page.waitForTimeout(300); };
+    const TODAY = { future: { [today]: '파일의 오늘 줄' } };
+
+    await part('넣는 중이라는 말', async () => {
+      await clean();
+      await hold(r.page, file([one('e1')]));
+      const here = await line(r.page);
+      await move(r.page, '#/find', '.fc-page');
+      await move(r.page, '#/record', '#record-back');
+      check(/넣고 있어요/.test(here) && /넣고 있어요/.test(await top(r.page)) && await r.page.locator('#record-back').isDisabled(), `넣는 동안 그렇다고 말하고, 다른 탭에 다녀와도 말한다 (${here})`);
+      await move(r.page, '#/find', '.fc-page');
+      await free(r.page);
+      await move(r.page, '#/record', '#record-back');
+      check(/^넣었어요: 기록 1개 · 사진 1장/.test(await top(r.page)) && await r.page.locator('#record-back').isEnabled(), `다른 화면에 있는 동안 끝나면 다음에 열 때 결과를 말한다 (${await top(r.page)})`);
+    });
+    await part('사진이 빠진 기록을 열어 둔 채 넣기', async () => {
+      const f = file([one('e1'), one('e2'), one('e3')]);
+      const seeded = { 'diary.v1': ['e1', 'e2', 'e3'].map((id) => phoneRow(id, { photo: LOST })) };
+      await clean(seeded);
+      await hold(r.page, f);
+      await move(r.page, '#/record/edit/e1', 'textarea[name="learned"]');
+      await r.page.getByText('사진이 이 폰에 없어요.').waitFor();
+      await learned(r.page).fill('새로 배운 것');
+      await free(r.page);
+      const shown = await r.page.locator('.photo-field img').isVisible();
+      await keep(r.page);
+      let e = (await get(r.page, 'diary.v1')).find((x) => x.id === 'e1');
+      check(shown && e.photo?.w === 1 && e.learned === '새로 배운 것' && await r.page.locator('.av-photo').count() === 3, `열어 둔 기록에 채운 사진이 보이고, 남겨도 사진과 새 글이 둘 다 남는다 (사진 표시 ${!!e.photo})`);
+      // 넣기가 끝나기 전에 남긴다
+      await clean(seeded);
+      await hold(r.page, f);
+      await move(r.page, '#/record/edit/e1', 'textarea[name="learned"]');
+      await r.page.getByText('사진이 이 폰에 없어요.').waitFor();
+      await learned(r.page).fill('먼저 남긴 것');
+      await keep(r.page);
+      await free(r.page);
+      e = (await get(r.page, 'diary.v1')).find((x) => x.id === 'e1');
+      check(e.photo?.w === 1 && e.learned === '먼저 남긴 것' && await photos(r.page) === 'e1,e2,e3', '넣는 도중에 남겨도 사진과 새 글이 둘 다 남는다');
+      // 다른 창이 넣었다: 이 창에는 알림이 오지 않는다
+      await clean(seeded);
+      const two = await r.context.newPage();
+      await record(two);
+      await move(r.page, '#/record/edit/e1', 'textarea[name="learned"]');
+      await r.page.getByText('사진이 이 폰에 없어요.').waitFor();
+      await put(two, f);
+      await ended(two);
+      await learned(r.page).fill('다른 창');
+      await keep(r.page);
+      e = (await get(r.page, 'diary.v1')).find((x) => x.id === 'e1');
+      check(e.photo?.w === 1 && e.learned === '다른 창', `다른 창이 채운 사진도 남길 때 다시 보고 지킨다 (사진 표시 ${!!e.photo})`);
+      await two.close();
+    });
+    await part('사진은 있는데 표시가 없는 기록', async () => {
+      await clean();
+      const f = file([one('e1'), one('e2')]);
+      await put(r.page, f);
+      await ended(r.page);
+      // 채우다 앱이 꺼진 꼴: 사진은 칸에 있고 기록에는 표시가 없다
+      await r.page.evaluate(() => localStorage.setItem('ces2027.diary.v1', JSON.stringify(JSON.parse(localStorage.getItem('ces2027.diary.v1')).map(({ photo, ...e }) => (e.id === 'e1' ? e : { ...e, photo })))));
+      await record(r.page);
+      await put(r.page, f);
+      const said = await ended(r.page);
+      const e = (await get(r.page, 'diary.v1')).find((x) => x.id === 'e1');
+      check(/^넣었어요: 사진 1장/.test(said) && e.photo?.bytes === LOST.bytes && e.photo.w === 1, `칸에 있는 사진에 표시를 다시 달고, 「이미 다 있어요」라고 하지 않는다 (${said} · ${JSON.stringify(e.photo)})`);
+    });
+    await part('열어 둔 기록을 지우기', async () => {
+      await clean({ 'diary.v1': [phoneRow('e1'), phoneRow('e2')] });
+      await hold(r.page, file([one('e1')]));
+      await move(r.page, '#/record/edit/e1', 'textarea[name="learned"]');
+      await free(r.page);
+      const del = r.page.locator('.diary-form .warn-btn', { hasText: '지우기' }).last();
+      await del.click(); await r.page.waitForTimeout(700); await del.click();
+      await r.page.locator('#record-back').waitFor();
+      check(await idsOf(r.page) === 'e2' && await photos(r.page) === '', `그 사이 들어온 사진도 기록과 같이 지워진다 (사진 ${await photos(r.page) || '없음'})`);
+    });
+    await part('넣는 동안 다른 탭에 다녀온 한 줄', async () => {
+      await clean();
+      await hold(r.page, file([one('e1')], { ...TODAY, people: [person(1)] }));
+      await move(r.page, '#/find', '.fc-page');
+      await move(r.page, '#/record', '#record-back');
+      await free(r.page);
+      const seen = [await mine.inputValue(), await r.page.locator('.record-page .stop-open').count(), await r.page.locator('#mine-people h2').innerText(), /^넣었어요/.test(await top(r.page))].join(' · ');
+      await mine.click(); await r.page.keyboard.press('ControlOrMeta+End'); await r.page.keyboard.type(' 그리고 새 줄');
+      const now = (await get(r.page, 'future.v1'))[today];
+      check(/^파일의 오늘 줄 · [12] · 만난 사람 1명 · true$/.test(seen) && now.includes('파일의 오늘 줄') && now.includes('새 줄'), `돌아온 화면에도 넣은 줄 · 기록 · 사람 · 결과가 보이고, 이어 쓴 글과 둘 다 남는다 (${seen} → ${now})`);
+      // 다른 창이 넣었다
+      await clean();
+      const two = await r.context.newPage();
+      await record(two);
+      await put(two, file([one('e1')], TODAY));
+      await ended(two);
+      await r.page.waitForTimeout(300);
+      await mine.click(); await r.page.keyboard.press('ControlOrMeta+End'); await r.page.keyboard.type(' 앞 창의 줄');
+      const both = (await get(r.page, 'future.v1'))[today];
+      check(both.includes('파일의 오늘 줄') && both.includes('앞 창의 줄'), `다른 창이 넣은 한 줄도 덮지 않는다 (${both})`);
+      await two.close();
+      // 폰에 못 적은 글이 칸에 있는 채 넣었다
+      await clean();
+      await r.page.evaluate(() => { window.__noLine = true; });
+      await mine.click(); await r.page.keyboard.type('못 적은 글');
+      await r.page.evaluate(() => { window.__noLine = false; });
+      await put(r.page, file([one('e1')], TODAY));
+      await ended(r.page);
+      await mine.click(); await r.page.keyboard.press('ControlOrMeta+End'); await r.page.keyboard.type('!');
+      const kept = (await get(r.page, 'future.v1'))[today];
+      check(kept === '파일의 오늘 줄\n못 적은 글!' && await mine.inputValue() === kept, `못 적은 글이 칸에 있었으면 넣은 줄 아래에 잇는다 (${JSON.stringify(kept)})`);
+    });
+    await part('넣는 동안 연 링크드인', async () => {
+      const address = 'https://www.linkedin.com/in/made-up-file';
+      await clean();
+      await hold(r.page, file([one('e1')], { linkedin: address }));
+      await move(r.page, '#/in', '.in-form');
+      await free(r.page);
+      check(await r.page.locator('.in-qr').count() === 1 && /made-up-file/.test(await r.page.locator('.in-url').innerText().catch(() => '')), '빈 주소 칸을 열어 두었으면 넣은 주소의 QR이 보인다');
+      await clean();
+      await hold(r.page, file([one('e1')], { linkedin: address }));
+      await move(r.page, '#/in', '.in-form');
+      await r.page.locator('.in-form input').fill('linkedin.com/in/made-up-typed');
+      await free(r.page);
+      const make = r.page.getByRole('button', { name: 'QR 만들기' });
+      await make.click();
+      const first = await get(r.page, 'linkedin.v1'), asked = await r.page.locator('#in-error').innerText().catch(() => '');
+      if (await make.count()) await make.click();
+      check(first === address && /made-up-file/.test(asked) && /made-up-typed/.test(await get(r.page, 'linkedin.v1')), `적던 주소로 말없이 덮지 않고 한 번 더 묻는다 (${asked})`);
+    });
+    await part('넣는 동안 열어 둔 회사의 별표', async () => {
+      const ex = (await r.page.evaluate(() => fetch('data/exhibitors.json').then((x) => x.json()))).ex.find((x) => x[7]?.some((b) => b.endsWith('@LVCC_N')));
+      const f = file([one('e1')], { interests: [{ id: ex[0], day: 1 }] });
+      for (const [name, hash, button] of [['고른 회사 화면', '#/find', `.fc-star[aria-label="${ex[1]} 고르기"]`], ['지도의 카드', `#/map/at/${ex[0]}/${encodeURIComponent(ex[7][0].split('@').reverse().join('|'))}`, '.card button[aria-pressed]']]) {
+        await clean();
+        await hold(r.page, f);
+        await move(r.page, hash, hash === '#/find' ? '.fc-page' : button);
+        if (hash === '#/find') { await r.page.locator('.fc-page input[type="search"]').fill(ex[1]); await r.page.locator(button).first().waitFor(); }
+        const star = r.page.locator(button).first();
+        const was = await star.getAttribute('aria-pressed');
+        await free(r.page);
+        await star.click();
+        await r.page.waitForTimeout(200);
+        const list = await get(r.page, 'interests.v1') || [];
+        check(was === 'false' && list.some((x) => x.id === ex[0] && x.day === 1) && await star.getAttribute('aria-pressed') === 'true', `${name}: 빈 별을 눌렀는데 막 들어온 회사가 빠지지 않는다 (${JSON.stringify(list)})`);
+      }
+    });
+    await part('넣는 동안 지우기', async () => {
+      await clean();
+      await hold(r.page, file([one('e1')], TODAY));
+      await r.page.locator('#mine-box summary').click();
+      const wipe = r.page.locator('#mine-wipe');
+      await wipe.click(); await r.page.waitForTimeout(700); await wipe.click();
+      await r.page.waitForTimeout(600);
+      await r.page.evaluate(() => { window.__hold = false; });
+      await r.page.waitForURL(/#\/(find)?$/, { timeout: 8000 }).catch(() => {});
+      await r.page.waitForTimeout(1500);
+      check(await idsOf(r.page) === '' && !(await get(r.page, 'future.v1')) && await photos(r.page) === '', `넣는 도중에 「내 자료 지우기」를 누르면 끝난 뒤에 지워, 파일의 것이 남지 않는다 (${await idsOf(r.page) || '기록 없음'})`);
     });
     await part('작은 폰 · 큰 글자', async () => {
       await r.page.setViewportSize({ width: 320, height: 568 });

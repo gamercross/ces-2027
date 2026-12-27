@@ -83,9 +83,11 @@ export const getInterests = () => { const list = load('interests.v1', []); retur
 export const setInterests = (list) => save('interests.v1', list);
 export const hasInterest = (id) => getInterests().some((it) => it.id === id);
 // 넣거나 뺀다. 넣었으면 true, 뺐으면 false, 폰에 남기지 못했으면 null(고른 것은 그대로다).
-export function toggleInterest(id) {
+// shown: 누른 단추가 보이던 상태. 그 사이 다른 곳(받은 파일 넣기 · 다른 창)에서 이미 바뀌었으면 거꾸로 뒤집지 않고 지금 상태를 준다: ☆를 눌렀는데 막 들어온 ★가 빠지지 않는다.
+export function toggleInterest(id, shown = null) {
   const list = getInterests();
   const at = list.findIndex((it) => it.id === id);
+  if (shown !== null && shown !== at >= 0) return at >= 0;
   if (at >= 0) list.splice(at, 1); else list.push({ id, day: 0 });
   return setInterests(list) ? at < 0 : null;
 }

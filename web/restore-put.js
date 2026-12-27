@@ -4,7 +4,7 @@
 
 import { keepData } from './offline.js';
 import { getPeople, setPeople } from './people-store.js';
-import { addPhoto, dropPhoto, isBusy, isFull, photoIds, savePhoto } from './photo-store.js';
+import { addPhoto, dropPhoto, isBusy, isFull, loadPhoto, photoIds, savePhoto } from './photo-store.js';
 import { anyNew, hasRoute, newText, photoBlob, pickNew, readBackup } from './restore.js';
 import { getDiary, getFuture, getInterests, getLinkedin, getMyStops, getStopsPeople, getStopsSeen, getStopsSkip, getTalks, saveAll, setDiary, setFuture, setInterests, setLinkedin, setTalks, whyNotSaved } from './store.js';
 
@@ -20,8 +20,15 @@ export async function putBack(file) {
 
 // 넣기는 한 번에 하나만 한다. 다른 창이나 앞서 누른 넣기가 끝난 뒤에 폰을 보고 고르므로, 같은 기록이 둘이 되거나 서로의 사진을 빼지 않는다.
 // 창 사이의 차례(navigator.locks)가 없는 옛 브라우저에서는 이 창 안에서만 줄을 선다.
+// 「이 폰의 내 자료 지우기」도 이 차례에 선다(web/record-mine.js): 넣는 도중에 지우면 지운 폰에 파일의 것이 뒤늦게 적힌다.
+// most: 이만큼만 기다리고 차례가 안 와도 한다(밀리초). 뒤에 멈춰 선 창이 차례를 쥐고 있어도 지우기는 되어야 한다.
 let last = Promise.resolve();
-function alone(work) {
+export function alone(work, most = 0) {
+  if (navigator.locks && most) {
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), most);
+    let on = false;
+    return navigator.locks.request('ces2027-restore', { signal: stop.signal }, () => { on = true; clearTimeout(timer); return work(); }).catch((e) => { if (on) throw e; return work(); });
+  }
   if (navigator.locks) return navigator.locks.request('ces2027-restore', work);
   const now = last.then(work);
   last = now.catch(() => {});
@@ -35,17 +42,22 @@ async function putDoc(doc) {
   const route = hasRoute(doc, { stops: getMyStops(), stopsPeople: getStopsPeople(), stopsSeen: getStopsSeen(), stopsSkip: getStopsSkip() }) ? ' 동선은 넣지 않아요.' : '';
   if (!anyNew(pickNew(doc, {}))) return { ok: false, text: hasRoute(doc) ? '이 파일에는 동선만 있어요. 동선은 넣지 않아요.' : '파일에 넣을 것이 없어요.' };
   const was = look();
-  const first = pickNew(doc, { ...was, photos: await photoIds().catch(() => []) });
+  // 사진은 사진 칸에 있고 기록에 표시도 있을 때만 있는 것으로 친다. 칸에만 있고 표시가 없으면(넣다가 앱이 꺼졌다) 화면에도 받은 파일에도 안 나온다.
+  const held = new Set(await photoIds().catch(() => []));
+  const first = pickNew(doc, { ...was, photos: was.diary.filter((e) => e.photo && held.has(e.id)).map((e) => e.id) });
   if (!anyNew(first)) return { ok: false, text: `이 폰에 이미 다 있어요.${route}` };
 
   // 사진을 먼저 담는다. 못 담은 사진도 크기는 적어 둔다: 목록에 「사진이 빠졌어요」로 보이고, 같은 파일을 다시 넣으면 채워진다.
-  const metas = {}, stored = [], fresh = new Set(first.diary.map((e) => e.id));
+  const sizeOf = async (blob) => ({ bytes: blob.size, ...await createImageBitmap(blob).then((b) => { const wh = { w: b.width, h: b.height }; b.close?.(); return wh; }).catch(() => ({ w: 0, h: 0 })) });
+  const metas = {}, stored = [], linked = [], fresh = new Set(first.diary.map((e) => e.id));
   let stop = null, lost = 0, broken = 0;
   for (const [id, url] of Object.entries(first.photos)) {
+    // 폰에 있던 기록의 사진이 칸에 있다: 그 사진을 그대로 두고 표시만 단다.
+    const own = !fresh.has(id) && held.has(id) ? await loadPhoto(id).catch(() => null) : null;
+    if (own) { metas[id] = await sizeOf(own); linked.push(id); continue; }
     const blob = photoBlob(url);
     if (!blob) { broken += 1; continue; }
-    const size = await createImageBitmap(blob).then((b) => { const wh = { w: b.width, h: b.height }; b.close?.(); return wh; }).catch(() => ({ w: 0, h: 0 }));
-    metas[id] = { bytes: blob.size, ...size };
+    metas[id] = await sizeOf(blob);
     if (stop) { lost += 1; continue; }
     // 폰에 있던 기록에는 그 사이 사진이 생겼으면 담지 않는다(폰의 사진을 덮지 않는다).
     try { if (fresh.has(id)) await savePhoto(id, blob); else if (await addPhoto(id, blob) !== undefined) continue; stored.push(id); } catch (e) { lost += 1; if (isFull(e) || isBusy(e)) stop = e; /* 공간이 없거나 사진 칸이 대답하지 않으면 남은 사진은 두고 글을 넣는다 */ }
@@ -63,7 +75,7 @@ async function putDoc(doc) {
   // 주인이 없는 사진은 도로 뺀다(글을 못 적었거나, 그 사이 폰에서 지운 기록이다). 넣다 만 것이 남지 않는다.
   const owned = new Set(getDiary().filter((e) => e.photo).map((e) => e.id));
   for (const id of stored) if (!owned.has(id)) await dropPhoto(id).catch(() => {});
-  const photos = stored.filter((id) => owned.has(id)).length;
+  const photos = [...stored, ...linked].filter((id) => owned.has(id)).length;
   if (photos || ok) keepData();
   const tail = [lost && (isBusy(stop) ? ` 사진 ${lost}장은 담지 못했어요. 앱의 다른 창을 닫고 같은 파일을 다시 넣어 주세요.` : ` 사진 ${lost}장은 담지 못했어요. 폰의 자리를 비우고 같은 파일을 다시 넣어 주세요.`),
     broken && ` 사진 ${broken}장은 파일에서 읽지 못했어요.`, x.cut && ` 너무 긴 글 ${x.cut}개는 앞부분만 넣었어요.`, route].filter(Boolean).join('');
