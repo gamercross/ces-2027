@@ -186,7 +186,7 @@ function list(go) {
     got.textContent = r.text;
     tellList('');
     mineToPut = false;
-    // 넣은 것을 말하는 줄이 보이게: 위의 날 묶음이 늘어 칸이 아래로 밀렸다(아래 붙은 「기록 쓰기」에 가리지 않게 그 줄을 가운데로). 한 줄을 쓰는 중이거나 사람 카드를 열어 두었으면 그대로 둔다.
+    // 넣은 것을 말하는 줄이 보이게: 위의 날 묶음이 늘어 칸이 아래로 밀렸다(그 줄을 가운데로). 한 줄을 쓰는 중이거나 사람 카드를 열어 두었으면 그대로 둔다.
     if (![document.body, back].includes(document.activeElement)) return;
     back.focus({ preventScroll: true });
     got.scrollIntoView({ block: 'center' });
