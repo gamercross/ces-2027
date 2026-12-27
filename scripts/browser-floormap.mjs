@@ -138,6 +138,39 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   check(await page.evaluate(() => document.querySelector('.fmap-card').hidden && !document.querySelector('.fmap-pin')), '카드를 닫으면 찾은 곳 표시도 사라진다');
   await t.shot(page, 'floormap-found');
 
+  // 6-가2. 고른 회사(★, R106): 카드의 별표로 고르면 폰의 관심 목록에 들고, 카드를 닫으면 그 칸에 ★가 선다. ★를 누르면 그 회사가 다시 열린다.
+  const favIds = () => page.evaluate(() => JSON.parse(localStorage.getItem('ces2027.interests.v1') || '[]').map((it) => it.id).join());
+  const starPins = () => page.evaluate(() => [...document.querySelectorAll('.fmap-fav-pin')].map((b) => b.getAttribute('aria-label')).join());
+  const starNow = () => page.evaluate(() => { const b = document.querySelector('.fmap-fav'); return b ? `${b.textContent}|${b.getAttribute('aria-pressed')}|${b.getAttribute('aria-label')}` : ''; });
+  await page.locator('.fmap-q').fill('practice alpha');
+  await page.locator('.fmap-hit').first().click();
+  await settled(page);
+  const star0 = await starNow();
+  await page.locator('.fmap-fav').click();
+  const star1 = await starNow();
+  const kept1 = await favIds();
+  const under = await starPins(); // 찾은 표시가 선 칸에는 겹쳐 세우지 않는다
+  await page.locator('.fmap-close').click();
+  await until(page, async () => (await starPins()) !== '', 3000);
+  const pinned = await starPins();
+  await page.locator('.fmap-fav-pin').click();
+  const reopened = await until(page, () => page.evaluate((n) => { const c = document.querySelector('.fmap-card'); return !c.hidden && c.querySelector('h2').textContent === n && c.querySelector('.fmap-fav')?.getAttribute('aria-pressed') === 'true'; }, NAMES[1][0]), 3000);
+  check(star0 === `☆|false|${NAMES[1][0]} 고르기` && star1 === `★|true|${NAMES[1][0]} 고르기` && kept1 === 'x10' && under === '' && pinned === `고른 회사 ${NAMES[1][0]}` && reopened,
+    `카드의 별표로 회사를 고르면 폰의 관심 목록에 들고, 그 칸에 ★가 선다. ★를 누르면 그 회사가 열린다 (${star0} → ${star1} · ${kept1} · ${pinned})`);
+  await t.shot(page, 'floormap-fav');
+  // 다시 열어도 ★가 그대로이고, 별표를 풀면 ★도 관심 목록에서도 빠진다.
+  await cold(page, '#/floormap');
+  await ready(page);
+  const starKept = await until(page, async () => (await starPins()) === `고른 회사 ${NAMES[1][0]}`, 5000);
+  await settled(page);
+  await page.locator('.fmap-fav-pin').click();
+  await page.locator('.fmap-fav').click();
+  const star2 = await starNow();
+  const kept2 = await favIds();
+  await page.locator('.fmap-close').click();
+  await settled(page);
+  check(starKept && star2 === `☆|false|${NAMES[1][0]} 고르기` && kept2 === '' && (await starPins()) === '', `앱을 다시 열어도 ★가 그대로이고, 별표를 풀면 ★가 사라진다 (${star2})`);
+
   // 6-나. 카드의 정보: 전시사의 분야 · 소개, 빈 칸은 「배정 전」, 옛 목록에만 있는 이름은 「짐작」. 빈 칸은 옅은 색.
   await page.locator('.fmap-q').fill('practice alpha');
   await page.locator('.fmap-hit').first().click();
@@ -158,6 +191,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   await page.locator('.fmap-close').click();
   await settled(page);
   const hold = await tap('1090');
+  const holdFav = await page.evaluate(() => !!document.querySelector('.fmap-fav')); // 회사가 없는 칸에는 별표가 없다
   const old = await tap('1091');
   const paint = await map(page, (m) => JSON.stringify(m.getPaintProperty('x-b1', 'fill-extrusion-color')));
   // 6-다. 위층 바닥판에 가린 아래층 부스는 눌리지 않는다. 1층만 보면 눌린다.
@@ -181,8 +215,8 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   await settled(page);
   const dots = await map(page, (m) => ({ drawn: [...new Set(m.queryRenderedFeatures({ layers: ['ko-pts'] }).map((f) => f.properties.name))].join(), kept: m.getSource('ko').serialize().data.features.map((f) => f.properties.name).join() }));
   check(dots.drawn === '지어낸 역' && dots.kept === '지어낸 역,지어낸 식당', `식사 자리의 점은 그리지 않고 자리 자료는 그대로 있다 (그린 것 ${dots.drawn} · 자료 ${dots.kept})`);
-  check(hold.title === '부스 1090' && hold.notes.join('|') === '1층 · 부스 1090 · 배정 전' && !hold.desc && old.title === 'Old List Co' && old.notes.join('|') === '1층 · 부스 1091 · 짐작 (11/30 목록)' && /^\["case",\["==",\["coalesce",\["get","exhname"\],""\],""\],/.test(paint),
-    `이름 없는 칸을 누르면 「배정 전」, 옛 목록에만 이름이 있는 칸은 그 이름과 「짐작」이 뜨고, 빈 칸은 옅은 색으로 그린다 (${hold.notes[0]} / ${old.notes[0]})`);
+  check(hold.title === '부스 1090' && hold.notes.join('|') === '1층 · 부스 1090 · 배정 전' && !hold.desc && !holdFav && old.title === 'Old List Co' && old.notes.join('|') === '1층 · 부스 1091 · 짐작 (11/30 목록)' && /^\["case",\["==",\["coalesce",\["get","exhname"\],""\],""\],/.test(paint),
+    `이름 없는 칸을 누르면 「배정 전」(별표 없음), 옛 목록에만 이름이 있는 칸은 그 이름과 「짐작」이 뜨고, 빈 칸은 옅은 색으로 그린다 (${hold.notes[0]} / ${old.notes[0]})`);
   await page.locator('.fmap-close').click();
 
   // 9-가. 인터넷 없이 · 밖으로 나가는 요청
