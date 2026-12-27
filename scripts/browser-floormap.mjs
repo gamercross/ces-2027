@@ -9,7 +9,7 @@
 //   7. 지도 HTML 파일로 넣어도 같다. 파일 안의 코드는 돌리지 않는다.
 //      묶음에 한국어로 옮긴 이름 · 소개가 있으면(R99) 한국어를 앞에 두고 원래 이름을 같이 보인다. 한국어 이름으로도 찾는다.
 //      찾기는 회사마다 한 줄이다(R100): 칸이 여럿인 회사를 고르면 칸마다 표시가 서고, 여러 건물에 있으면 카드에서 건물을 고른다.
-//   8. 넣은 뒤 지도는 층 지도 하나다(R98): 지도(#/map)도, 회사를 골라 온 주소(#/map/at/…)도 층 지도에서 열린다. 「앱 지도」로 고르는 단추는 없다.
+//   8. 넣은 뒤 지도는 층 지도 하나다(R98): 지도(#/map)도, 회사를 골라 온 주소(#/map/at/…)도 층 지도에서 열린다. 「앱 지도」 단추(R108)는 앱 지도를 한 번 열 뿐이고, 다음에 지도를 열면 다시 층 지도다.
 //      층 지도에 없는 회사와 날의 동선(#/map/day/…)만 앱 지도가 받는다.
 //   9. 인터넷을 끊고 다시 열어도 열린다. 밖으로 나가는 요청이 없다. 파일로 넣은 지도는 뺄 수 있고, 빼면 넣기 전으로 돌아간다. 360px에서 위 줄이 넘치지 않는다.
 //  10. 배포에 묶음이 실려 있으면(map-pack.json) 파일을 고르지 않아도 지도(#/map)가 바로 층 지도로 열리고, 끊고 다시 열어도 열린다. 안 실린 배포는 앱 지도 그대로이고, 묻지도 폰에 적지도 않는다. 손님 화면(#/got)에서도 묻지 않는다.
@@ -202,8 +202,41 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   const turned = await page.evaluate(() => location.hash);
   await ready(page);
   await page.locator('.fmap-more summary').click();
-  const choice = await page.evaluate(() => ({ app: !!document.querySelector('.fmap a[href="#/map"]'), drop: document.querySelector('.fmap-more button')?.textContent || '' }));
-  check(turned === '#/floormap' && !choice.app && choice.drop === '지도 파일 빼기', `넣은 폰의 지도는 층 지도이고, 「앱 지도」로 고르는 단추가 없다 (${turned})`);
+  const choice = await page.evaluate(() => ({ drop: document.querySelector('.fmap-more button')?.textContent || '' }));
+  check(turned === '#/floormap' && choice.drop === '지도 파일 빼기', `넣은 폰의 지도는 층 지도다 (${turned})`);
+  // 8-가. 「앱 지도」 단추(R108): 늘 보이고, 누르면 오늘 동선 · 관심이 있는 앱 지도가 열린다. 골라 두는 것이 아니라서 다음에 지도를 열면 층 지도다.
+  const underMore = await page.evaluate(() => document.querySelector('.fmap-app')?.checkVisibility() === false);
+  await page.locator('.fmap-more summary').click();
+  const appBtn = await page.evaluate(() => { const b = document.querySelector('.fmap-app'), v = b?.getBoundingClientRect(); return b && b.checkVisibility() ? { text: b.textContent, name: b.getAttribute('aria-label'), big: v.width >= 44 && v.height >= 44 } : null; });
+  check(appBtn?.text === '앱 지도' && appBtn.name.startsWith('앱 지도') && appBtn.big && underMore, `층 지도에 「앱 지도」 단추가 늘 보이고, 펼친 설명은 가리지 않는다 (${JSON.stringify(appBtn)})`);
+  if (appBtn) {
+    await page.locator('.fmap-app').click();
+    const opened = await until(page, () => page.evaluate(() => !document.querySelector('.fmap') && !!document.querySelector('.map-frame .map, .map-frame canvas')));
+    const there = await page.evaluate(() => ({ hash: location.hash, kind: localStorage.getItem('ces2027.mapKind.v1'), back: document.querySelector('a.floormap-link')?.getAttribute('href') }));
+    await page.goBack();
+    const backTo = await ready(page);
+    await cold(page, '#/map');
+    check(opened && there.hash === '#/map/app' && there.kind === '"pack"' && there.back === '#/floormap' && backTo && (await ready(page)), `「앱 지도」를 누르면 앱 지도가 열린다. 「뒤로」 오거나 다음에 지도를 열면 층 지도다 (${there.hash})`);
+  }
+  // 폭 · 글자 · 숙소가 있고 없고: 단추끼리, 접힌 「공식 배치도」 · 찾기 · 층 단추와 겹치지 않는다.
+  for (const [width, height, text, colorScheme, stay] of [[390, 844, 1, 'light', true], [844, 390, 1, 'dark', true], [320, 568, 1, 'light', false], [320, 568, 4, 'light', false], [320, 568, 4, 'dark', true]]) {
+    const c = await t.phone({ width, height, hasTouch: true, colorScheme });
+    await cold(c.page, '#/floormap');
+    await c.page.evaluate((v) => localStorage.setItem('ces2027.text.v1', JSON.stringify(v)), text);
+    await cold(c.page, '#/floormap');
+    await put(c.page, fakePack({ stay }).gz, '지도.gz');
+    await ready(c.page);
+    const hit = await c.page.evaluate(() => {
+      const all = ['.fmap-app', '.fmap-stay', '.fmap-more', '.fmap-q', '.fmap-bar', '.tabs'].map((q) => [q, document.querySelector(q)]).filter(([, n]) => n?.checkVisibility()).map(([q, n]) => [q, n.getBoundingClientRect()]), bad = [];
+      all.forEach(([p, a], i) => all.slice(i + 1).forEach(([q, b]) => { if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) bad.push(`${p} ${q}`); }));
+      const a = all.find(([q]) => q === '.fmap-app')?.[1];
+      return { bad, ok: !!a && a.left >= 0 && a.right <= innerWidth && a.height >= 44 };
+    });
+    check(hit.ok && !hit.bad.length, `${width}x${height} · 글자 ${text}단계 · ${colorScheme} · 숙소 ${stay ? '있음' : '없음'}: 「앱 지도」가 다 보이고 다른 것과 겹치지 않는다 (${hit.bad.join(', ') || '겹침 없음'})`);
+    await c.page.waitForTimeout(700);
+    await t.shot(c.page, `floormap-app-${width}x${height}-글자${text}-${colorScheme}`);
+    await c.context.close();
+  }
   // 앱을 열면 바로 지도(R105): 주소 없이 열어도 층 지도이고, 「지도」 탭은 어디서든 층 지도로, 층 지도에서는 목록으로 간다
   const tabTo = () => page.evaluate(() => document.querySelector('.tabs a[data-tab="map"]').getAttribute('href'));
   await cold(page, '');
@@ -333,7 +366,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   const stayBtn = await p2.evaluate(() => { const b = document.querySelector('.fmap-stay'), r = b?.getBoundingClientRect(); return b ? { text: b.textContent, ok: r.width >= 44 && r.height >= 44 && r.right <= innerWidth && r.left >= 0, tag: document.querySelector('.fmap-home')?.textContent } : null; });
   await p2.locator('.fmap-stay').click();
   await settled(p2);
-  const stayed = await p2.evaluate(() => ({ title: document.querySelector('.fmap-card h2')?.textContent, notes: [...document.querySelectorAll('.fmap-card .note')].map((n) => n.textContent).join('|'), gone: getComputedStyle(document.querySelector('.fmap-stay')).display === 'none' }));
+  const stayed = await p2.evaluate(() => ({ title: document.querySelector('.fmap-card h2')?.textContent, notes: [...document.querySelectorAll('.fmap-card .note')].map((n) => n.textContent).join('|'), gone: !document.querySelector('.fmap-stay').checkVisibility() }));
   const seen = await map(p2, (m) => { const fs = m.getSource('ko').serialize().data.features, at = (n) => m.project(fs.find((f) => f.properties.name === n).geometry.coordinates), box = m.getContainer().getBoundingClientRect(); const inside = (p) => p.x > 0 && p.x < box.width && p.y > 0 && p.y < box.height;
     return { home: inside(at('숙소: 지어낸 호텔')), hall: inside(at('연습 홀 셔틀 승하차장')), pts: [...new Set(m.queryRenderedFeatures({ layers: ['ko-pts'] }).map((f) => f.properties.name))].sort().join(), lines: [...new Set(m.queryRenderedFeatures({ layers: ['ko-lines', 'fm-walk'] }).map((f) => `${f.layer.id}:${f.properties.name}`))].sort().join(), kept: fs.length }; });
   check(noStay && stayBtn?.text === '숙소' && stayBtn.ok && stayBtn.tag === '숙소', '숙소가 든 묶음에서만 「숙소」 단추와 숙소 이름표가 생긴다 (360px에서 44px보다 작지 않다)');
@@ -474,17 +507,17 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     const retaken = await until(b.page, async () => pulls === was2 + 1 && (await state(b.page)).state === 'ready' && (await noted(b.page)) === idNext);
     await reopen();
     check(retaken && pulls === was2 + 1 && (await kept(b.page)) === 2, `크기가 같아도 지문이 다르면 새로 받고, 그다음에는 다시 받지 않는다 (받은 횟수 ${pulls - was2})`);
-    // 배포에서 받은 지도: 고르거나 빼는 단추가 없다. 예전에 「앱 지도」를 골라 둔 폰도 층 지도로 열린다.
+    // 배포에서 받은 지도: 빼는 단추가 없다. 「앱 지도」 단추는 있다(R108). 예전에 「앱 지도」를 골라 둔 폰도 층 지도로 열린다.
     await cold(b.page, '#/floormap');
     await ready(b.page);
     await b.page.locator('.fmap-more summary').click();
-    const only = await b.page.evaluate(() => !document.querySelector('.fmap a[href^="#/map"]') && !document.querySelector('.fmap-more button'));
+    const only = await b.page.evaluate(() => !!document.querySelector('.fmap a.fmap-app[href="#/map/app"]') && !document.querySelector('.fmap-more button'));
     await b.page.evaluate(() => { localStorage.setItem('ces2027.mapKind.v1', '"app"'); localStorage.removeItem('ces2027.mapShipAsked.v1'); });
     await cold(b.page, '#/find');
     const again = await until(b.page, async () => (await kind(b.page))[0] === '"pack"', 6000);
     await cold(b.page, '#/map');
     await b.page.locator('.fmap').waitFor();
-    check(only && again && (await ready(b.page)), '배포에서 받은 지도에는 「앱 지도」 · 「지도 파일 빼기」가 없고, 예전에 앱 지도를 골라 둔 폰도 층 지도로 열린다');
+    check(only && again && (await ready(b.page)), '배포에서 받은 지도에는 「지도 파일 빼기」가 없고 「앱 지도」는 있다. 예전에 앱 지도를 골라 둔 폰도 층 지도로 열린다');
     await t.shot(b.page, 'floormap-shipped');
     await b.context.close();
 
