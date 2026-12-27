@@ -60,7 +60,9 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
   // 지운 뒤 남는 것은 걸은 길 칸의 지운 때 하나뿐이다(길 · 위치 · 이름은 없다).
   const onlyMark = async (page, k) => { const v = await page.evaluate(() => localStorage.getItem('ces2027.trail.v1')); return k.local.join() === 'ces2027.trail.v1' && k.session.length + k.db.length === 0 && /^\{"days":\{\},"cleared":\d+\}$/.test(v); };
   // 하루 한 줄 · 만난 사람 · 지우기 칸은 「더 보기」 안에 있다(R114): 펴 놓고 본다.
-  const more = async (page) => { await page.locator('#record-more').waitFor(); if (!(await page.evaluate(() => document.querySelector('#record-more').open))) await page.locator('#record-more > summary').click(); };
+  // 누를 것을 화면 가운데로 옮긴다: 쪽 맨 아래의 것은 아래 탭 밑에 걸려 눌리지 않고, 뒤에 있는 창은 스스로 다시 굴리지 못한다.
+  const mid = (page, sel) => page.locator(sel).evaluate((n) => n.scrollIntoView({ block: 'center' }));
+  const more = async (page) => { await page.locator('#record-more').waitFor(); if (!(await page.evaluate(() => document.querySelector('#record-more').open))) { await mid(page, '#record-more > summary'); await page.locator('#record-more > summary').click(); await page.evaluate(() => document.activeElement?.blur()); } }; // 편 뒤 그 줄에 손을 두지 않는다(받은 파일 넣기는 다른 데 손이 가 있으면 화면을 옮기지 않는다)
   const record = async (page) => { await goto(page, '#/record'); await page.locator('.record-page').waitFor(); await page.waitForTimeout(300); await more(page); };
   const wide = (page) => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
 
@@ -534,7 +536,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
       '하루 한 줄 · 고른 회사(다녀온 표시째) · 만난 사람도 돌아오고 화면에 바로 보인다');
     check(/^넣었어요: 기록 2개 · 사진 1장 · 하루 한 줄 1개 · 만난 사람 4명 · 고른 회사 \d+곳\. 동선은 넣지 않아요\.$/.test(line.trim()), `무엇을 넣었는지 단추 곁에 한 줄로 말한다 (${line.trim()})`);
     const shown = await d.page.evaluate(() => { const n = document.querySelector('#record-back').closest('section').querySelector('[role="status"]'); const r = n.getBoundingClientRect(); return document.elementFromPoint(r.left + 8, r.top + r.height / 2) === n && document.activeElement?.id === 'record-back'; });
-    check(shown, '넣은 뒤 그 한 줄이 화면에 보인다(아래 붙은 단추에 가리지 않는다)');
+    check(shown, '넣은 뒤 그 한 줄이 화면에 보인다(아래 탭에 가리지 않는다)');
     await t.shot(d.page, 'put-back');
     // 같은 파일을 또 넣어도 둘이 되지 않는다
     const before = await d.page.evaluate(() => JSON.stringify(['people', 'diary', 'future', 'interests'].map((k) => localStorage.getItem(`ces2027.${k}.v1`))));
@@ -591,7 +593,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     };
     const idsOf = async (page) => ((await get(page, 'diary.v1')) || []).map((e) => e.id).sort().join();
     const today = await r.page.evaluate(() => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; });
-    const mine = r.page.locator('.record-page textarea').first();
+    const mine = r.page.locator('.record-page textarea[aria-labelledby="record-future-h"]'); // 「더 보기」 안의 하루 한 줄(clean이 펴 둔다)
 
     await part('넣는 동안 쓴 글', async () => {
       await clean();
@@ -740,7 +742,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     const phoneRow = (id, more = {}) => ({ id, date: '2027-01-06', exId: '', company: '', booth: '', saw: `폰의 ${id}`, felt: '', for: [], sent: null, ...more });
     const LOST = { bytes: Buffer.from(PNG, 'base64').length, w: 1, h: 1 };
     const hold = async (page, f) => { await page.evaluate(() => { window.__hold = true; window.__asked = false; }); await put(page, f); await page.waitForFunction(() => window.__asked); };
-    const move = async (page, hash, wait) => { await page.evaluate((h) => { location.hash = h; }, hash); await page.locator(wait).first().waitFor(); };
+    const move = async (page, hash, wait) => { await page.evaluate((h) => { location.hash = h; }, hash); await page.locator(wait).first().waitFor(); if (hash === '#/record') await more(page); };
     const free = async (page) => { await page.evaluate(() => { window.__hold = false; }); await page.waitForFunction(() => navigator.locks.query().then((q) => !q.held.length && !q.pending.length)); await page.waitForTimeout(300); };
     const learned = (page) => page.locator('textarea[name="learned"]');
     const keep = async (page) => { await page.getByRole('button', { name: '폰에 남기기' }).click(); await page.locator('#record-back').waitFor(); await page.waitForTimeout(300); };
@@ -907,7 +909,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
       }
     });
     // 지우기. 붙들어 두면(grip) 사진 칸을 비우는 일이 풀어 줄 때(loose)까지 끝나지 않아 「지우는 중」이 이어진다.
-    const open2 = async (page) => { if (!(await page.locator('#mine-wipe').isVisible())) await page.locator('#mine-box summary').click(); };
+    const open2 = async (page) => { await more(page); if (!(await page.locator('#mine-wipe').isVisible())) { await mid(page, '#mine-box summary'); await page.locator('#mine-box summary').click(); } await mid(page, '#mine-wipe'); };
     const wipe2 = async (page, between) => { await open2(page); await page.locator('#mine-wipe').click(); await page.waitForTimeout(700); await between?.(); await page.locator('#mine-wipe').click(); };
     const grip = (page) => page.evaluate(async () => { window.__grip = await new Promise((ok, no) => { const q = indexedDB.open('ces2027'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); });
     const loose = (page) => page.evaluate(() => window.__grip?.close());
@@ -923,7 +925,8 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
       await wipe2(r.page);
       await r.page.waitForTimeout(150);
       // 바로 새 글을 쓰려 한다. 쓸 수 있었으면 그 글은 남아야 한다.
-      const wrote = await r.page.getByRole('button', { name: '기록 쓰기' }).click({ timeout: 1000 }).then(async () => { await learned(r.page).fill('기다리는 동안 쓴 글'); await keep(r.page); return true; }).catch(() => false);
+      const quickSaw = r.page.locator('.quick-form textarea[name="saw"]'); // 맨 위의 쓰는 칸(R114)
+      const wrote = await quickSaw.click({ timeout: 1000 }).then(async () => { await quickSaw.fill('기다리는 동안 쓴 글'); await keep(r.page); return true; }).catch(() => false);
       const cover = await r.page.evaluate(() => {
         const box = document.querySelector('.wiping'); if (!box) return '덮개 없음';
         const open = [[5, 5], [innerWidth / 2, innerHeight / 2], [innerWidth - 5, innerHeight - 5], [innerWidth / 4, innerHeight - 30]].filter(([x, y]) => !box.contains(document.elementFromPoint(x, y))).length;
@@ -937,7 +940,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
       const said = await r.page.locator('#mine-gone').innerText({ timeout: 4000 }).catch(() => '말 없음');
       await fresh(r.page);
       const left = (await get(r.page, 'diary.v1')) || [];
-      check(wrote ? left.some((e) => e.learned === '기다리는 동안 쓴 글') : /^지우는 중이에요.* · 뚫린 곳 0 · 눌리는 뒤 화면 0$/.test(cover) && still === 1, `지우기를 누르고 바로 새 글을 쓰려 해도 말없이 잃지 않는다: 끝날 때까지 화면 전체가 덮이고 뒤로 가기로도 안 걷힌다 (${wrote ? '글을 썼다' : '못 썼다'} · ${cover} · 남은 기록 ${left.length})`);
+      check(wrote ? left.some((e) => e.saw === '기다리는 동안 쓴 글') : /^지우는 중이에요.* · 뚫린 곳 0 · 눌리는 뒤 화면 0$/.test(cover) && still === 1, `지우기를 누르고 바로 새 글을 쓰려 해도 말없이 잃지 않는다: 끝날 때까지 화면 전체가 덮이고 뒤로 가기로도 안 걷힌다 (${wrote ? '글을 썼다' : '못 썼다'} · ${cover} · 남은 기록 ${left.length})`);
       check(!left.some((e) => e.id === 'e1' || e.id === 'm1') && !(await get(r.page, 'future.v1')) && await photos(r.page) === '' && /넣던 파일도 그만뒀어요/.test(said) && !(await r.page.locator('.wiping').count()), `넣던 파일의 것도 남지 않고, 그만뒀다고 말하고 덮개가 걷힌다 (${said} · 기록 ${left.map((e) => e.id).join() || '없음'} · 사진 ${await photos(r.page) || '없음'} · 덮개 ${await r.page.locator('.wiping').count()})`);
     });
     await part('다른 창의 새 글', async () => {
@@ -1010,11 +1013,11 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     });
     await part('작은 폰 · 큰 글자', async () => {
       await r.page.setViewportSize({ width: 320, height: 568 });
-      // 결과 한 줄의 처음 · 가운데 · 끝이 모두 보이나(아래 붙은 「기록 쓰기」 단추와 탭에 가리지 않나)
+      // 결과 한 줄의 처음 · 가운데 · 끝이 모두 보이나(아래 탭에 가리지 않나)
       const seen = () => r.page.evaluate(() => {
         const n = document.querySelector('#record-back').closest('section').querySelector('[role="status"]');
         const range = document.createRange(); range.selectNodeContents(n);
-        const q = [...range.getClientRects()], dock = document.querySelector('.dock.solo').getBoundingClientRect();
+        const q = [...range.getClientRects()], dock = document.querySelector('.tabs').getBoundingClientRect();
         return q.length > 0 && q.every((b) => b.top >= 0 && (b.bottom <= dock.top || b.top >= dock.bottom) && document.elementFromPoint(b.left + 2, b.top + b.height / 2) === n);
       });
       const lines = [];

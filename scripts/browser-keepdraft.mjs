@@ -34,7 +34,7 @@ await run({ title: 'keepdraft', timeout: 6000, lasting: true }, async (t) => {
   const raw = (page, k) => page.evaluate((x) => localStorage.getItem(`ces2027.${x}`), k);
   const get = async (page, k) => JSON.parse(await raw(page, k));
   // 만난 사람 · 지우기 칸은 내 기록의 「더 보기」 안에 있다(R114): 목록을 열 때마다 펴 놓는다.
-  const more = async (page) => { await page.locator('#record-more > summary').waitFor(); if (!(await page.evaluate(() => document.querySelector('#record-more').open))) await page.locator('#record-more > summary').click(); };
+  const more = async (page) => { await page.locator('#record-more > summary').waitFor(); if (!(await page.evaluate(() => document.querySelector('#record-more').open))) { await page.locator('#record-more > summary').evaluate((n) => n.scrollIntoView({ block: 'center' })); await page.locator('#record-more > summary').click(); } };
   const open = async (page, hash, sel) => { await page.goto('about:blank'); await page.goto(`${url}${hash}`); await page.locator(sel).first().waitFor(); if (hash === '#/record') await more(page); };
   const edit = (page, id) => open(page, `#/record/edit/${id}`, '.diary-form');
   const box = (page, name) => page.locator(`textarea[name="${name}"]`);

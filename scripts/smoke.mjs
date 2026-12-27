@@ -405,7 +405,7 @@ check(diary.fileName(who, new Date(2027, 0, 7)) === 'ces2027-일기-물개-20270
   const moreAt = pageSrc.indexOf("id: 'record-more'");
   check(/form\(null, \(told\) => \{ putQuick\(\); tellList\(told \|\| ''\); \}, null, true\)/.test(listSrc) && view.includes("class: 'panel form quick-form'") && !listSrc.includes("go('#/record/new')") && !listSrc.includes('dock solo')
     && pageSrc.indexOf('quickBox,') > 0 && pageSrc.indexOf('quickBox,') < pageSrc.indexOf('...dayNodes,') && pageSrc.indexOf('...dayNodes,') < pageSrc.indexOf('moving,') && pageSrc.indexOf('moving,') < moreAt
-    && pageSrc.indexOf('mineHead,') > moreAt && pageSrc.indexOf('...mineSections(') > moreAt && pageSrc.indexOf("href: '#/interpret'") < pageSrc.indexOf('quickBox,'),
+    && pageSrc.indexOf('mineHead,') > moreAt && pageSrc.indexOf('...mineNodes') > moreAt && pageSrc.indexOf("href: '#/interpret'") < pageSrc.indexOf('quickBox,'),
   '내 기록: 맨 위가 쓰는 칸이고 그 아래 날 묶음 · 기록 옮기기, 하루 한 줄 · 만난 사람 · 자료 지우기는 「더 보기」 안이다. 통역은 머리에 있다');
   const appSrc = await readFile(join(dist, 'app.js'), 'utf8');
   check(/const BOXES = '[^']*\.quick-form textarea'/.test(appSrc) && /const FORMS = '\.diary-form, /.test(appSrc) && view.includes("pick.toggleAttribute('data-unsaved', quick && !!blob)") && appSrc.includes("window.addEventListener('ces-record', () => setTimeout(paintUpdate))"),
