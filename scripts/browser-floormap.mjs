@@ -12,6 +12,7 @@
 //   8. 넣은 뒤 지도는 층 지도 하나다(R98): 지도(#/map)도, 회사를 골라 온 주소(#/map/at/…)도 층 지도에서 열린다. 이 지도가 앱의 지도라서 「앱 지도」 단추는 없다(R112).
 //      층 지도에 없는 회사와 날의 동선(#/map/day/…)만 앱 지도가 받는다.
 //   9. 인터넷을 끊고 다시 열어도 열린다. 밖으로 나가는 요청이 없다. 파일로 넣은 지도는 뺄 수 있고, 빼면 넣기 전으로 돌아간다. 360px에서 위 줄이 넘치지 않는다.
+//   7-다2. 지도의 범위(R113): 전시장 둘레 밖으로는 옮겨지지 않는다.
 //  10. 배포에 묶음이 실려 있으면(map-pack.json) 파일을 고르지 않아도 지도(#/map)가 바로 층 지도로 열리고, 끊고 다시 열어도 열린다. 안 실린 배포는 앱 지도 그대로이고, 묻지도 폰에 적지도 않는다. 손님 화면(#/got)에서도 묻지 않는다.
 //      배포의 지도가 바뀌면 거기서 받은 폰은 다음에 열 때 새것으로 바뀐다. 파일로 넣은 폰은 그대로다. 배포에서 받은 지도에는 빼는 단추도 없다.
 //  11. 막힌 때에 나갈 길: 지도가 없고 받을 수도 없으면 앱 지도가 열린다. 받는 동안 · 받지 못한 때 · 속이 깨진 묶음 · 늦게 열리는 폰에서는 「앱 지도 보기」가 있다. 새 지도를 받는 동안에는 옛 지도를 그대로 본다.
@@ -431,6 +432,12 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   check(codeHit.join() === '부스 1003 · 1층' && single.pins === '1003' && single.at === 0 && single.notes === '연습 홀 1층 · 부스 1003', `부스 번호로 찾으면 그 칸 하나만 고른다 (${single.notes})`);
   await p2.locator('.fmap-close').click();
 
+  // 7-다2. 지도의 범위(R113): 전시장과 숙소 둘레(400m쯤) 밖으로는 옮겨지지 않는다.
+  const edge = await map(p2, (m) => { const was = { center: m.getCenter(), zoom: m.getZoom(), bearing: m.getBearing(), pitch: m.getPitch() }, b = m.getMaxBounds()?.toArray().flat(); m.jumpTo({ center: [-115.05, 36.25], zoom: 17, pitch: 0, bearing: 0 }); const c = m.getCenter(); m.jumpTo(was);
+    return { b, c: [c.lng, c.lat], home: m.getSource('ko').serialize().data.features.find((f) => f.properties.name === '숙소: 지어낸 호텔').geometry.coordinates }; });
+  const span = edge.b ? [(edge.b[2] - edge.b[0]) * 89900, (edge.b[3] - edge.b[1]) * 110574].map(Math.round) : [];
+  check(!!edge.b && span[0] > 800 && span[0] < 1100 && span[1] > 1900 && span[1] < 2200 && edge.c[0] <= edge.b[2] + 1e-9 && edge.c[1] <= edge.b[3] + 1e-9 && edge.c[0] > edge.b[0] && edge.c[1] > edge.b[1] && edge.home[1] > edge.b[1],
+    `지도는 전시장과 숙소 둘레 밖으로 옮겨지지 않는다 (범위 ${span.join(' x ')}m, 멀리 보내도 그 안)`);
   // 7-라. 숙소와 오가는 길(R102 · R112): 지도 위의 「숙소」 이름표를 누르면 카드에 숙소와 거기서 타는 셔틀이 뜬다. 「숙소」 단추는 없다. 공항 · 다른 호텔의 셔틀은 그리지 않는다.
   const noStay = await page.evaluate(() => !document.querySelector('.fmap-stay') && !document.querySelector('.fmap-home'));
   const stayTag = await p2.evaluate(() => ({ btn: !!document.querySelector('.fmap-stay'), tag: document.querySelector('.fmap-home')?.textContent }));
