@@ -403,7 +403,7 @@ check(diary.fileName(who, new Date(2027, 0, 7)) === 'ces2027-일기-물개-20270
   const listSrc = view.slice(view.indexOf('function list('), view.indexOf('function form('));
   const pageSrc = listSrc.slice(listSrc.indexOf("const page = el('div'"));
   const moreAt = pageSrc.indexOf("id: 'record-more'");
-  check(/form\(null, \(told\) => \{ putQuick\(\); tellList\(told \|\| ''\); \}, null, true\)/.test(listSrc) && view.includes("class: 'panel form quick-form'") && !listSrc.includes("go('#/record/new')") && !listSrc.includes('dock solo')
+  check(listSrc.includes('putQuick(quickBox)') && view.split(', null, true);').length === 2 && view.includes("class: 'panel form quick-form'") && !listSrc.includes("go('#/record/new')") && !listSrc.includes('dock solo')
     && pageSrc.indexOf('quickBox,') > 0 && pageSrc.indexOf('quickBox,') < pageSrc.indexOf('...dayNodes,') && pageSrc.indexOf('...dayNodes,') < pageSrc.indexOf('moving,') && pageSrc.indexOf('moving,') < moreAt
     && pageSrc.indexOf('mineHead,') > moreAt && pageSrc.indexOf('...mineNodes') > moreAt && pageSrc.indexOf("href: '#/interpret'") < pageSrc.indexOf('quickBox,'),
   '내 기록: 맨 위가 쓰는 칸이고 그 아래 날 묶음 · 기록 옮기기, 하루 한 줄 · 만난 사람 · 자료 지우기는 「더 보기」 안이다. 통역은 머리에 있다');
