@@ -363,19 +363,17 @@ async function draw(root, opts, wait) {
   const gapBtn = el('button', { class: 'seg fmap-gap', type: 'button', text: '벌리기', 'aria-pressed': 'true', 'aria-label': '층 벌려 보기' });
   const card = el('div', { class: 'fmap-card panel', hidden: true });
   const nextLine = el('a', { class: 'fmap-next', hidden: true });
-  // 숙소가 든 묶음이면 「숙소」 단추가 생긴다: 숙소와 전시장을 오가는 길이 한 화면에 들어오게 간다.
+  // 숙소가 든 묶음이면 지도 위에 「숙소」 이름표가 선다(아래 buildTags). 누르면 숙소와 거기서 타는 셔틀이 카드에 뜬다.
   const stay = stayOf(dataOf(meta, meta.sources.ko)?.features);
-  const stayBtn = stay ? el('button', { class: 'btn fmap-stay', type: 'button', text: '숙소', 'aria-label': '숙소와 오가는 길 보기' }) : null;
-  // 오늘 동선 · 길 안내 · 관심은 앱 지도에만 있다: 늘 보이는 단추로 건너간다(R108). 끝의 app은 다시 이리로 돌리지 말라는 표시.
-  const appLink = el('a', { class: 'btn fmap-app', href: '#/map/app', text: '앱 지도', 'aria-label': '앱 지도 보기: 오늘 동선 · 길 안내 · 관심' });
-  const side = el('div', { class: 'fmap-side' }, appLink, stayBtn);
+  // 지도의 얼굴에는 지도와 찾기 · 층만 둔다(R112): 이 지도가 앱의 지도라서 다른 지도로 건너가는 단추가 없고, 출처와 받은 날은 작은 정보 단추 안에 있다.
   const drop = el('button', { class: 'btn ghost', type: 'button', text: '지도 파일 빼기' });
   const more = el('details', { class: 'more fmap-more' },
-    el('summary', {}, `공식 배치도 · 받은 날 ${dayOf(info.got)}`, el('span', { class: 'fmap-new' })),
+    el('summary', { 'aria-label': '지도 정보' }, el('span', { class: 'fmap-i', 'aria-hidden': 'true', text: 'i' }), el('span', { class: 'fmap-new' })),
+    el('p', { class: 'note fmap-got', text: `공식 배치도 · 받은 날 ${dayOf(info.got)}` }),
     el('p', { class: 'note', text: `${info.credit || 'CES 공식 플로어플랜'} · © OpenStreetMap 기여자. 층 사이는 보기 쉽게 벌린 것이고 실제 높이가 아니에요. 세로 기둥은 오르내리는 곳이고, 옅은 기둥은 짐작한 자리예요.${stay ? ' 색이 있는 선은 CES 셔틀, 회색 선은 모노레일과 루프, 점선은 걷는 길이에요. 셔틀 길과 걷는 길은 도로를 따라 그린 짐작이에요.' : ''}${meta.pack?.ko ? ` 한국어 이름과 소개는 기계가 옮긴 것이라(${dayOf(String(meta.pack.ko))}) 원래 글과 다를 수 있어요.` : ''}` }),
     // 여는 지도는 늘 이것이다(앱 지도를 골라 두지는 않는다). 사람이 파일로 넣은 지도만 뺄 수 있다: 빼면 지도를 넣기 전으로 돌아간다.
     fromFile ? el('div', { class: 'actions' }, drop) : null);
-  root.replaceChildren(mapBox, tags, el('div', { class: 'fmap-top' }, q, hits, el('div', { class: 'fmap-bar' }, segs, gapBtn), nextLine), card, more, side, ...root.querySelectorAll('.fmap-stuck'));
+  root.replaceChildren(mapBox, tags, el('div', { class: 'fmap-top' }, q, hits, el('div', { class: 'fmap-bar' }, segs, gapBtn), nextLine), card, more, ...root.querySelectorAll('.fmap-stuck'));
   drop.addEventListener('click', async () => { await dropPack().catch(() => {}); save(KIND, ''); root.fmap?.close(); intake(root, { said: '지도 파일을 뺐어요.' }); });
 
   // 지도 칸이 화면에 붙은 뒤에 만든다(크기를 알아야 한다).
@@ -656,16 +654,6 @@ async function draw(root, opts, wait) {
   };
   const showPlace = (p) => showCard(String(p.name || ''), [String(p.description || '')]);
   function showStay() { showCard(String(stay.home.properties.name || '숙소'), [String(stay.home.properties.description || ''), ...stay.stops.map((f) => [f.properties.name, f.properties.description].filter(Boolean).join(' · '))]); }
-  stayBtn?.addEventListener('click', () => {
-    // 네모의 네 귀를 지금 보는 방향으로 돌려, 화면의 가로와 세로에 다 들어오는 크기를 고른다. 기울여 보면 세로는 그만큼 눌려 보인다.
-    const [w, s, e, n] = stay.box, mid = [(w + e) / 2, (s + n) / 2], b = (map.getBearing() * Math.PI) / 180, tilt = Math.max(0.4, Math.cos((map.getPitch() * Math.PI) / 180));
-    const uv = [[w, s], [w, n], [e, s], [e, n]].map((c) => { const x = (c[0] - mid[0]) * 89900, y = (c[1] - mid[1]) * 110574; return [Math.abs(x * Math.cos(b) - y * Math.sin(b)), Math.abs(x * Math.sin(b) + y * Math.cos(b))]; });
-    const wide = 2 * Math.max(...uv.map((p) => p[0]), 1), tall = 2 * Math.max(...uv.map((p) => p[1]), 1) * tilt;
-    st.find = null;
-    if (st.lv) setLv(0); else buildTags();
-    fly({ center: mid, elev: 0, zoom: Math.max(11.5, Math.min(16, Math.log2(63200 * Math.min((mapBox.clientWidth * 0.8) / wide, (mapBox.clientHeight * 0.5) / tall)))) });
-    showStay();
-  });
   let ko = {};
   getCategories().then((d) => { ko = d?.ko || {}; }).catch(() => { /* 분야의 한글 이름이 없으면 받은 이름 그대로 */ });
   // 별표와 메모는 회사가 있는 칸에만 있다(배정 전 · 짐작인 칸에는 없다). 함께 쓰는 관에서 골라 온 회사는 그 회사의 것이고, 누구인지 모르면(id가 없다) 관의 주인에게 붙이지 않고 비운다.
@@ -802,8 +790,8 @@ export async function render({ rest = [], replace = (h) => location.replace(h) }
       if (!root.isConnected || root.dataset.state === 'busy') return;
       const mb = (n) => Math.max(1, Math.round(n / 1e6));
       const say = (text) => { const line = root.querySelector('.fmap-new'); if (line) line.textContent = text; };
-      say(' · 새 지도 받는 중');
-      const res = await takeOnce(ship, (got) => say(` · 새 지도 받는 중 ${mb(got)} / ${mb(ship.bytes)}MB`));
+      say('새 지도 받는 중');
+      const res = await takeOnce(ship, (got) => say(`새 지도 받는 중 ${mb(got)} / ${mb(ship.bytes)}MB`));
       say('');
       if (!res.ok || !root.isConnected || root.dataset.state === 'busy') return;
       root.fmap?.close(); // 두 지도를 한꺼번에 띄우지 않는다

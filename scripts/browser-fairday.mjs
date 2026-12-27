@@ -251,7 +251,7 @@ await run({ title: 'fairday', timeout: 15000 }, async (t) => {
     // 줄이 다른 것과 겹치는가, 누르는 곳이 44px부터인가, 화면 안인가.
     const clash = (page) => page.evaluate(() => {
       const box = (n) => n.getBoundingClientRect(), a = box(document.querySelector('.fmap-next')), tabs = box(document.querySelector('.tabs'));
-      const bad = ['.fmap-q', '.fmap-bar', '.fmap-card', '.fmap-stay', '.fmap-more', '.fmap-hits'].filter((q) => { const n = document.querySelector(q); if (!n?.checkVisibility()) return false; const b = box(n); return a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5; });
+      const bad = ['.fmap-q', '.fmap-bar', '.fmap-card', '.fmap-more', '.fmap-hits'].filter((q) => { const n = document.querySelector(q); if (!n?.checkVisibility()) return false; const b = box(n); return a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5; });
       return { bad, tall: a.height >= 44, inside: a.top >= 0 && a.left >= 0 && a.right <= innerWidth && a.bottom <= Math.min(innerHeight, tabs.top > a.top ? tabs.top : innerHeight), wide: document.documentElement.scrollWidth > innerWidth, h: Math.round(a.height), y: Math.round(a.top) };
     });
 
@@ -349,16 +349,16 @@ await run({ title: 'fairday', timeout: 15000 }, async (t) => {
       const memo = await p.page.locator('.fmap-memo').getAttribute('href').catch(() => ''), star = p.page.locator('.fmap-fav');
       if (await star.count()) await star.tap();
       const ids = await p.page.evaluate(() => JSON.parse(localStorage.getItem('ces2027.interests.v1') || '[]').map((x) => x.id).join());
-      const away = await p.page.evaluate(() => ['.fmap-next', '.fmap-app', '.fmap-stay'].every((q) => !document.querySelector(q).checkVisibility()));
+      const away = await p.page.evaluate(() => ['.fmap-next', '.fmap-more'].every((q) => !document.querySelector(q).checkVisibility()));
       check(ids === mine[0] && memo === `#/record/new/at/${encodeURIComponent(mine[0])}/${code}/${encodeURIComponent(word)}` && away, `함께 쓰는 관의 다음 갈 곳: 별표와 메모가 가려던 회사에 붙는다 (${word} · ${ids === mine[0] ? '맞음' : `다른 곳 ${ids}`} · ${memo})`);
-      // 메모를 남기고 돌아온 카드: 그 회사이고, 다음 갈 곳 · 앱 지도 · 숙소는 비켜 있다. 닫으면 돌아온다.
+      // 메모를 남기고 돌아온 카드: 그 회사이고, 다음 갈 곳 · 정보 단추는 비켜 있다. 닫으면 돌아온다.
       await p.page.locator('.fmap-memo').tap();
       await p.page.locator('textarea[name="saw"]').fill('지어낸 메모');
       await p.page.locator('.diary-form button[type="submit"]').tap();
       await p.page.locator('.fmap-card:not([hidden])').waitFor();
-      const back = await p.page.evaluate(() => ({ title: document.querySelector('.fmap-card h2').textContent, star: document.querySelector('.fmap-fav')?.getAttribute('aria-pressed'), away: ['.fmap-next', '.fmap-app', '.fmap-stay'].every((q) => !document.querySelector(q).checkVisibility()), row: JSON.parse(localStorage.getItem('ces2027.diary.v1')).map((x) => [x.exId, x.booth].join('|')).join() }));
+      const back = await p.page.evaluate(() => ({ title: document.querySelector('.fmap-card h2').textContent, star: document.querySelector('.fmap-fav')?.getAttribute('aria-pressed'), away: ['.fmap-next', '.fmap-more'].every((q) => !document.querySelector(q).checkVisibility()), row: JSON.parse(localStorage.getItem('ces2027.diary.v1')).map((x) => [x.exId, x.booth].join('|')).join() }));
       await p.page.locator('.fmap-close').tap();
-      const again = await until(() => p.page.evaluate(() => ['.fmap-next', '.fmap-app', '.fmap-stay'].every((q) => document.querySelector(q).checkVisibility())));
+      const again = await until(() => p.page.evaluate(() => ['.fmap-next', '.fmap-more'].every((q) => document.querySelector(q).checkVisibility())));
       check(back.title === mine[1] && back.star === 'true' && back.away && back.row === `${mine[0]}|${code}` && again, `메모를 남기고 돌아오면 그 회사의 카드이고, 줄과 단추는 비켜 있다가 닫으면 돌아온다 (${JSON.stringify(back)} · 돌아옴 ${again})`);
       await seen(p.page, ['s1']);
       await enter(p.page);
