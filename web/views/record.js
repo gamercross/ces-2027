@@ -143,6 +143,7 @@ function list(go) {
   const take = el('button', { class: 'btn ghost', type: 'button', text: '파일로 받기', disabled: true });
   // 받은 파일 넣기(R110). 넣기는 몇 초 걸리고 그 사이 다른 화면에 다녀올 수 있다. 그래서 끝나면 지금 떠 있는 화면에 알린다(ces-record): 「내 기록」은 날 묶음 · 한 줄 칸 · 만난 사람을,
   // 기록 고치기는 사진을, 링크드인은 주소를 다시 읽는다. 떠 있는 「내 기록」이 없으면 다음에 열 때 한 줄로 말한다.
+  // 화면을 통째로 새로 그리지 않는다: 목록과 함께 떠 있는 칸에 쓰던 글과 고른 사진이 남아야 한다.
   const backFile = el('input', { type: 'file', accept: '.json,application/json', class: 'file-hidden', tabindex: '-1', 'aria-label': '받아 둔 파일 고르기' });
   const back = el('button', { class: 'btn ghost', type: 'button', id: 'record-back', text: '받은 파일 넣기', disabled: putting, onclick: () => backFile.click() });
   backFile.addEventListener('change', async () => {

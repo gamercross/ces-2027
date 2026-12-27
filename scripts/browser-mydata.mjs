@@ -844,6 +844,27 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
       const kept = (await get(r.page, 'future.v1'))[today];
       check(kept === '파일의 오늘 줄\n못 적은 글!' && await mine.inputValue() === kept, `못 적은 글이 칸에 있었으면 넣은 줄 아래에 잇는다 (${JSON.stringify(kept)})`);
     });
+    await part('목록과 함께 떠 있는 쓰는 칸', async () => {
+      // 목록 안에 다른 칸이 떠 있어도 넣기가 그 칸을 새로 만들거나 손을 떼게 하지 않는다. 날 묶음 바로 위에 글 칸과 사진 칸을 하나씩 세워 본다.
+      for (const [name, writing] of [['쓰는 중', true], ['손을 뗀 뒤', false]]) {
+        await clean();
+        await r.page.evaluate(() => {
+          const box = document.createElement('form'); box.id = 'beside';
+          box.innerHTML = '<textarea></textarea><input type="file">';
+          document.querySelector('.record-page > .head').after(box);
+          window.__beside = [...box.children];
+        });
+        await r.page.locator('#beside input').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') });
+        await hold(r.page, file([one('e1')], { ...TODAY, people: [person(1)] }));
+        await r.page.locator('#beside textarea').click();
+        await r.page.keyboard.type('쓰던 글');
+        if (!writing) await r.page.evaluate(() => document.activeElement.blur());
+        await free(r.page);
+        if (writing) await r.page.keyboard.type(' 이어서');
+        const [text, picked, held] = await r.page.evaluate(() => [window.__beside[0].value, window.__beside[1].files.length, window.__beside.every((n) => n.isConnected)]);
+        check(held && picked === 1 && text === (writing ? '쓰던 글 이어서' : '쓰던 글') && await r.page.locator('.record-page .stop-open').count() === 1, `목록과 함께 떠 있는 칸의 글과 고른 사진이 넣은 뒤에도 남는다(${name}: ${text} · 사진 ${picked})`);
+      }
+    });
     await part('넣는 동안 연 링크드인', async () => {
       const address = 'https://www.linkedin.com/in/made-up-file';
       await clean();
