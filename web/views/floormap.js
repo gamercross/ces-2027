@@ -5,7 +5,7 @@
 // 동선 · 사람 이름은 그리지 않는다(묶음에 들어 있어도 읽지 않는다).
 // 전시 날에는 층 단추 아래에 「다음 갈 곳」 한 줄이 선다(R107). 고른 회사 화면의 칸(R104)과 같은 것을 부른다(todaynext.js).
 // 오늘 차례에 든 곳의 카드에는 「다녀왔어요」 · 「건너뛰어요」가 있다(R111). 적는 곳은 앱 지도의 차례 카드와 같다(store.js의 markStopSeen · markStopSkip).
-// 차례를 다 돈 날에는 그 날로 고른 회사의 카드에도 「다녀왔어요」가 있다. 갈 곳 목록의 것과 같은 표시다(markInterestSeen). 목록에 없는 「건너뛰어요」는 여기에도 없다.
+// 차례를 다 돈 날에는 그 날로 고른 회사의 카드에도 「다녀왔어요」가 있다. 앱 지도의 길 안내에서 누르는 것과 같은 표시다(markInterestSeen). 고른 회사에는 「건너뛰어요」가 없다.
 
 import { getCategories, getExhibitors } from '../data.js';
 import { watchDayTurn } from '../dayturn.js';
@@ -612,14 +612,13 @@ async function draw(root, opts, wait) {
   const paintActs = () => {
     const { who, codes, stop } = here, was = stop && stateOf(stop);
     const btn = (text, cls, mark, on, s = stop) => el('button', { class: cls, type: 'button', text, onclick: () => markStop(s, mark, on) });
-    // 차례를 다 돈 날의 고른 회사: 말과 되돌리는 법은 갈 곳 목록과 같다. 차례에도 들었던 회사면 차례를 되돌리는 단추도 둔다.
+    // 차례를 다 돈 날의 고른 회사: 차례에도 들었던 회사면 차례를 되돌리는 단추도 둔다.
     const pick = who && picks.includes(who.id) ? { id: who.id, navId: who.id, code: codes[0], pick: true } : null;
     const been = !!pick && !!getInterests().find((it) => it.id === pick.id)?.seen;
-    const pickBtn = pick && btn(been ? '다녀옴 · 되돌리기' : '다녀왔어요', been ? 'btn ghost' : 'btn', markInterestSeen, !been, pick);
-    pickBtn?.setAttribute('aria-pressed', String(been));
     acts.classList.toggle('on', !!stop || !!pick);
     acts.replaceChildren(
-      ...(pick ? [pickBtn, ...(stop && !been ? [btn(was === 'skip' ? '다시 넣어요' : '안 간 곳으로', 'btn ghost', was === 'skip' ? markStopSkip : markStopSeen, false)] : [])]
+      ...(been ? [el('span', { class: 'tag', text: '다녀옴' }), btn('안 간 곳으로', 'btn ghost', markInterestSeen, false, pick)]
+        : pick ? [btn('다녀왔어요', 'btn', markInterestSeen, true, pick), ...(stop ? [btn(was === 'skip' ? '다시 넣어요' : '안 간 곳으로', 'btn ghost', was === 'skip' ? markStopSkip : markStopSeen, false)] : [])]
         : !stop ? [] : was === 'seen' ? [el('span', { class: 'tag', text: '다녀옴' }), btn('안 간 곳으로', 'btn ghost', markStopSeen, false)]
         : was === 'skip' ? [el('span', { class: 'tag', text: '건너뜀' }), btn('다시 넣어요', 'btn ghost', markStopSkip, false)]
           : [btn('다녀왔어요', 'btn', markStopSeen, true), btn('건너뛰어요', 'btn ghost', markStopSkip, true)]),

@@ -81,9 +81,8 @@ export const setLinkedin = (url) => save('linkedin.v1', url);
 // 1/5(전시 전날, 번호 5)에는 회사를 넣지 않는다(2026-11-23, 내 일정만). 예전에 1/5로 넣었거나 받은 목록의 1/5는 읽을 때 "날짜 없음"으로 본다.
 export const getInterests = () => { const list = load('interests.v1', []); return Array.isArray(list) ? list.map((it) => (it?.day === 5 ? { ...it, day: 0 } : it)) : []; };
 export const setInterests = (list) => save('interests.v1', list);
-// 고른 회사 하나에 다녀온 표시를 하거나 지운다. 갈 곳 목록(views/plan.js) · 앱 지도(views/map.js) · 층 지도의 카드(views/floormap.js)가 같이 쓴다.
-export const withSeen = (list, id, seen) => list.map((x) => (x.id === id ? { ...x, seen } : x));
-export const markInterestSeen = (id, on = true) => setInterests(withSeen(getInterests(), id, on));
+// 고른 회사 하나에 다녀온 표시를 하거나 지운다. 앱 지도의 길 안내(views/map.js)와 층 지도의 카드(views/floormap.js)가 같이 쓴다.
+export const markInterestSeen = (id, on = true) => setInterests(getInterests().map((x) => (x.id === id ? { ...x, seen: on } : x)));
 export const hasInterest = (id) => getInterests().some((it) => it.id === id);
 // 넣거나 뺀다. 넣었으면 true, 뺐으면 false, 폰에 남기지 못했으면 null(고른 것은 그대로다).
 export function toggleInterest(id) {

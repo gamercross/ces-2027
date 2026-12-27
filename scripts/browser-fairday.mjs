@@ -499,14 +499,14 @@ await run({ title: 'fairday', timeout: 15000 }, async (t) => {
       const moved = await to(y.id), nav = await pg.evaluate(() => localStorage.getItem('ces2027.nav.v1'));
       check(early === '메모 쓰기' && turned && first === '다녀왔어요|메모 쓰기' && moved && await marks() === '1다녀옴,1,2' && !nav && (await hash(pg)).startsWith('#/floormap'), `차례를 다 돈 뒤 고른 회사의 카드: 「다녀왔어요」 한 번에 줄이 둘째 회사로 바뀐다. 차례가 남은 동안에는 없다 (${early} → ${first} · ${await marks()})`);
       const done = await card(x.code);
-      await press('다녀옴 · 되돌리기');
+      await press('안 간 곳으로');
       const undone = await to(x.id) && await marks() === '1,1,2';
       const other = await card(z.code), none = await card('upstairs one');
-      check(done === '다녀옴 · 되돌리기|메모 쓰기' && undone && other === '메모 쓰기' && none === '메모 쓰기', `되돌리는 말은 갈 곳 목록과 같고, 다른 날로 고른 회사와 안 고른 회사의 카드는 그대로다 (${done} · ${other} · ${none})`);
+      check(done === '다녀옴|안 간 곳으로|메모 쓰기' && undone && other === '메모 쓰기' && none === '메모 쓰기', `되돌리는 말은 차례의 카드와 같고, 다른 날로 고른 회사와 안 고른 회사의 카드는 그대로다 (${done} · ${other} · ${none})`);
       await card(x.code);
       await press('다녀왔어요');
       await to(y.id);
-      const all = async () => { await open(pg, '#/find'); await until(async () => (await box(pg))?.id === y.id); const a = (await box(pg))?.id; await open(pg, '#/plan'); await pg.locator('.nextup .big').waitFor(); const b = await pg.locator('.nextup .big').first().textContent(); await enter(pg); await to(y.id); return [a === y.id, b === y.name, (await line(pg))?.id === y.id].join(); };
+      const all = async () => { await open(pg, '#/find'); await until(async () => (await box(pg))?.id === y.id); const a = (await box(pg))?.id, b = await pg.locator('.nextup .big').first().textContent(); await enter(pg); await to(y.id); return [a === y.id, b === y.name, (await line(pg))?.id === y.id].join(); };
       const on = await all();
       const cached = await until(() => pg.evaluate(async () => { const v = (await (await fetch('version.json')).json()).v; return !!navigator.serviceWorker.controller && await caches.has(`ces2027-${v}`); }), 45000);
       t.net.up = false;
@@ -514,7 +514,7 @@ await run({ title: 'fairday', timeout: 15000 }, async (t) => {
       const off = await all();
       await p.context.setOffline(false);
       t.net.up = true;
-      check(cached && on === 'true,true,true' && off === on, `첫 화면 · 갈 곳 목록 · 층 지도가 같은 둘째 회사를 가리킨다. 새로 열어도, 인터넷을 끊어도 같다 (${on} · 끊고 ${off})`);
+      check(cached && on === 'true,true,true' && off === on, `목록 화면(#/find)의 칸과 층 지도가 같은 둘째 회사를 가리킨다. 새로 열어도, 인터넷을 끊어도 같다 (${on} · 끊고 ${off})`);
       // 차례에도 들고 고르기도 한 회사: 고른 것을 끝낼 수도, 차례를 되돌릴 수도 있다.
       await pg.evaluate((v) => localStorage.setItem('ces2027.interests.v1', JSON.stringify(v)), [{ id: 'x10', day: 1 }]);
       await enter(pg);
