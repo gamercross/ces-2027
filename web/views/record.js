@@ -173,7 +173,7 @@ function list(go) {
   // 기록 고치기는 사진을, 링크드인은 주소를 다시 읽는다. 떠 있는 「내 기록」이 없으면 다음에 열 때 한 줄로 말한다.
   // 화면을 통째로 새로 그리지 않는다: 목록과 함께 떠 있는 칸에 쓰던 글과 고른 사진이 남아야 한다.
   const backFile = el('input', { type: 'file', accept: '.json,application/json', class: 'file-hidden', tabindex: '-1', 'aria-label': '받아 둔 파일 고르기' });
-  const back = el('button', { class: 'btn ghost', type: 'button', id: 'record-back', text: '받은 파일 넣기', disabled: putting, onclick: () => backFile.click() });
+  const back = el('button', { class: 'btn ghost', type: 'button', id: 'record-back', text: '받은 파일 넣기', disabled: putting, onclick: () => { back.focus({ preventScroll: true }); backFile.click(); } }); // 아이폰은 단추를 눌러도 초점이 옮겨 가지 않는다: 옮겨 두어야 아래에서 「쓰는 중」으로 잘못 알지 않고 결과 줄을 보인다
   backFile.addEventListener('change', async () => {
     const f = backFile.files?.[0];
     backFile.value = '';
