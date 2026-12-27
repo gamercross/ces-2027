@@ -1,6 +1,6 @@
 // 브라우저 시험: 층 지도(#/floormap, R97). 폰에 넣은 지도 묶음을 3D로 그리고 층을 벌려 본다. 크롬 · WebKit 둘 다.
 //   1. 안 넣은 폰: 「지도 파일 고르기」만 보이고, 지도 탭의 지도는 앱 지도 그대로다. 앱 지도의 「지도 보기」에 「층 지도」가 있다.
-//   2. 넣기: 틀린 파일은 한 줄로 거절하고 아무것도 남기지 않는다. 묶음 파일(gzip)을 넣으면 지도가 열린다. 받은 날은 정보 단추 안에 있다(R111).
+//   2. 넣기: 틀린 파일은 한 줄로 거절하고 아무것도 남기지 않는다. 묶음 파일(gzip)을 넣으면 지도가 열린다. 받은 날은 정보 단추 안에 있다(R112).
 //   3. 그림 규칙: 동선 층은 걷어 내고 모든 부스를 그린다. 장소 이름표는 숨긴다.
 //   4. 층 벌리기: 켜면 층 사이가 벌어지고(0 · 120 · 240), 끄면 실제 높이(0 · 16 · 34)다. 오르내리는 기둥은 지도에 있는 층끼리만 잇는다.
 //   5. 층 고르기: 고른 층의 부스만 보이고, 보는 가운데가 그 층의 높이로 간다.
@@ -9,7 +9,7 @@
 //   7. 지도 HTML 파일로 넣어도 같다. 파일 안의 코드는 돌리지 않는다.
 //      묶음에 한국어로 옮긴 이름 · 소개가 있으면(R99) 한국어를 앞에 두고 원래 이름을 같이 보인다. 한국어 이름으로도 찾는다.
 //      찾기는 회사마다 한 줄이다(R100): 칸이 여럿인 회사를 고르면 칸마다 표시가 서고, 여러 건물에 있으면 카드에서 건물을 고른다.
-//   8. 넣은 뒤 지도는 층 지도 하나다(R98): 지도(#/map)도, 회사를 골라 온 주소(#/map/at/…)도 층 지도에서 열린다. 이 지도가 앱의 지도라서 「앱 지도」 단추는 없다(R111).
+//   8. 넣은 뒤 지도는 층 지도 하나다(R98): 지도(#/map)도, 회사를 골라 온 주소(#/map/at/…)도 층 지도에서 열린다. 이 지도가 앱의 지도라서 「앱 지도」 단추는 없다(R112).
 //      층 지도에 없는 회사와 날의 동선(#/map/day/…)만 앱 지도가 받는다.
 //   9. 인터넷을 끊고 다시 열어도 열린다. 밖으로 나가는 요청이 없다. 파일로 넣은 지도는 뺄 수 있고, 빼면 넣기 전으로 돌아간다. 360px에서 위 줄이 넘치지 않는다.
 //  10. 배포에 묶음이 실려 있으면(map-pack.json) 파일을 고르지 않아도 지도(#/map)가 바로 층 지도로 열리고, 끊고 다시 열어도 열린다. 안 실린 배포는 앱 지도 그대로이고, 묻지도 폰에 적지도 않는다. 손님 화면(#/got)에서도 묻지 않는다.
@@ -284,7 +284,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   await page.locator('.fmap-more summary').click();
   const choice = await page.evaluate(() => ({ drop: document.querySelector('.fmap-more button')?.textContent || '' }));
   check(turned === '#/floormap' && choice.drop === '지도 파일 빼기', `넣은 폰의 지도는 층 지도다 (${turned})`);
-  // 8-가. 이 지도가 앱의 지도다(R111): 다른 지도로 건너가는 「앱 지도」 단추도, 「숙소」 단추도 없다. 숙소는 지도 위의 이름표로 연다(9-나).
+  // 8-가. 이 지도가 앱의 지도다(R112): 다른 지도로 건너가는 「앱 지도」 단추도, 「숙소」 단추도 없다. 숙소는 지도 위의 이름표로 연다(9-나).
   await page.locator('.fmap-more summary').click();
   const face = await page.evaluate(() => ({ app: !!document.querySelector('.fmap-app, .fmap a[href="#/map/app"]'), stay: !!document.querySelector('.fmap-stay, .fmap-side'), words: [...document.querySelectorAll('.fmap :is(a, button, summary)')].filter((n) => n.checkVisibility()).map((n) => n.textContent.trim()).filter((x) => /앱 지도|숙소와/.test(x)) }));
   check(!face.app && !face.stay && !face.words.length, `층 지도에 「앱 지도」 단추와 「숙소」 단추가 없다 (${JSON.stringify(face)})`);
@@ -431,7 +431,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   check(codeHit.join() === '부스 1003 · 1층' && single.pins === '1003' && single.at === 0 && single.notes === '연습 홀 1층 · 부스 1003', `부스 번호로 찾으면 그 칸 하나만 고른다 (${single.notes})`);
   await p2.locator('.fmap-close').click();
 
-  // 7-라. 숙소와 오가는 길(R102 · R111): 지도 위의 「숙소」 이름표를 누르면 카드에 숙소와 거기서 타는 셔틀이 뜬다. 「숙소」 단추는 없다. 공항 · 다른 호텔의 셔틀은 그리지 않는다.
+  // 7-라. 숙소와 오가는 길(R102 · R112): 지도 위의 「숙소」 이름표를 누르면 카드에 숙소와 거기서 타는 셔틀이 뜬다. 「숙소」 단추는 없다. 공항 · 다른 호텔의 셔틀은 그리지 않는다.
   const noStay = await page.evaluate(() => !document.querySelector('.fmap-stay') && !document.querySelector('.fmap-home'));
   const stayTag = await p2.evaluate(() => ({ btn: !!document.querySelector('.fmap-stay'), tag: document.querySelector('.fmap-home')?.textContent }));
   // 층을 「모두」로 돌리고, 숙소와 셔틀이 닿는 곳이 한 화면에 들어오게 지도를 옮겨 놓고 이름표를 누른다.
@@ -582,7 +582,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     const retaken = await until(b.page, async () => pulls === was2 + 1 && (await state(b.page)).state === 'ready' && (await noted(b.page)) === idNext);
     await reopen();
     check(retaken && pulls === was2 + 1 && (await kept(b.page)) === 2, `크기가 같아도 지문이 다르면 새로 받고, 그다음에는 다시 받지 않는다 (받은 횟수 ${pulls - was2})`);
-    // 배포에서 받은 지도: 빼는 단추가 없다. 「앱 지도」 단추도 없다(R111). 예전에 「앱 지도」를 골라 둔 폰도 층 지도로 열린다.
+    // 배포에서 받은 지도: 빼는 단추가 없다. 「앱 지도」 단추도 없다(R112). 예전에 「앱 지도」를 골라 둔 폰도 층 지도로 열린다.
     await cold(b.page, '#/floormap');
     await ready(b.page);
     await b.page.locator('.fmap-more summary').click();
