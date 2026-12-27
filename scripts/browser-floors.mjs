@@ -27,6 +27,7 @@ async function prepare(dist) {
   doc.n = doc.ex.length;
   await writeFile(file, JSON.stringify(doc));
   await cp(fileURLToPath(new URL('../web/sw.js', import.meta.url)), join(dir, 'sw.js')); // 이미 찍힌 것은 다시 못 찍는다
+  await cp(fileURLToPath(new URL('../web/mappack.js', import.meta.url)), join(dir, 'mappack.js'));
   for (const s of ['split-halls', 'stamp']) execFileSync(process.execPath, [fileURLToPath(new URL(`./${s}.mjs`, import.meta.url)), dir]);
   return { dist: dir, cleanup: () => rm(dir, { recursive: true, force: true }) };
 }
