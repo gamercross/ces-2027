@@ -2681,8 +2681,32 @@ if (await exists('data/meta.json')) {
     const cs = FM.styleOf(city), ids = cs.layers.map((l) => l.id), hole = cs.sources['fm-out']?.data.geometry.coordinates[1], names = cs.sources.ko.data.features.map((f) => f.properties.name);
     check(ids.indexOf('fm-out') === ids.indexOf('city-names') + 1 && ids.indexOf('fm-out') === ids.indexOf('hall-floor') - 1 && cs.layers.find((l) => l.id === 'fm-out').paint['fill-color'] === '#f7f7f7'
       && hole.length === 5 && Math.min(...hole.map((c) => c[1])) === bs[1] && Math.max(...hole.map((c) => c[0])) === bs[2] && !names.includes('먼 곳') && names.includes('숙소: 지어낸 호텔') && names.includes('셔틀 1번 다른 호텔 → 연습 홀') && city.geo.ko.features.includes(far)
-      && !FM.styleOf(st).layers.some((l) => l.id === 'fm-out') && /maxBounds: \[\[box\[0\], box\[1\]\], \[box\[2\], box\[3\]\]\]/.test(fmSrc),
+      && !FM.styleOf(st).layers.some((l) => l.id === 'fm-out') && /transformConstrain: hold/.test(fmSrc),
       '지도의 범위 밖: 도시 전체가 든 바탕 지도 층 바로 위(전시장의 층보다 아래)를 바탕색으로 덮고, 범위 밖에만 있는 장소는 그리지 않는다(자료는 그대로). 범위에 걸친 길은 남는다. 바탕 지도가 없는 묶음에는 덮개가 없다. 지도는 범위 밖으로 옮겨지지 않는다');
+  }
+  // 끝까지 멀어지기(R115): 가운데는 범위 안에, 끝에서는 점이 다 들어온다. 끝까지 물러난 채로 돌리면 따라 물러나고, 스스로 다가가지 않는다.
+  {
+    const MF = await import('../web/mapfit.js');
+    const m = (x, y) => MF.merc([-115.15 + x / 89900, 36.13 + y / 110574]), room = [8, 120, 382, 723];
+    const pts = [[-700, 0], [700, 0], [0, 600], [0, -500], [-300, -1500]].flatMap(([x, y]) => [0, 244].map((up) => ({ m: m(x, y), up })));
+    const view = { w: 390, h: 783, bearing: -15, pitch: 58 }, box = [-115.17, 36.11, -115.13, 36.14];
+    let bad = 0, near = 0, out = 0;
+    for (let bearing = 0; bearing < 360; bearing += 30) for (const pitch of [0, 40, 72]) { const v = { ...view, bearing, pitch }, f = MF.farthest(pts, v, room), s = MF.spread(pts, f.at(f.zoom), f.zoom, v), over = MF.spread(pts, f.at(f.zoom), f.zoom + 0.1, v); if (s[0] < 7 || s[1] < 119 || s[2] > 383 || s[3] > 724) bad += 1; if (over && over[2] - over[0] < 374 && over[3] - over[1] < 603) bad += 1; }
+    const now = { zoom: 15.6, lng: -115.15, lat: 36.13 }, set = (c) => Object.assign(now, c);
+    const rope = MF.leash({ box, scene: () => ({ pts, view, room, most: 14.6 }), zoomNow: () => now.zoom, again: () => set(rope.hold(now, now.zoom)) });
+    const still = rope.hold(now, 15.6), first = still.zoom === 15.6 && still.lng === now.lng && still.lat === now.lat;
+    const away = rope.hold({ lng: -100, lat: 40 }, 16), kept = away.lng === box[2] && away.lat === box[3];
+    set(rope.hold({ lng: -115.131, lat: 36.139 }, 9)); rope.moved();
+    for (let b = 0; b <= 360; b += 5) { const was = now.zoom; view.bearing = b; rope.moved(); const s = MF.spread(pts, MF.merc([now.lng, now.lat]), now.zoom, view); if (now.zoom > was + 1e-9) near += 1; if (s[0] < 6 || s[1] < 118 || s[2] > 384 || s[3] > 725) out += 1; }
+    const back = rope.hold(now, now.zoom + 0.01).zoom - now.zoom;
+    // 눕힌 폰: 위의 단추와 「다음 갈 곳」 줄 아래의 낮은 자리에서도 답을 찾는다(못 찾고 끝없이 물러나면 전시장이 점이 된다). 숙소까지 넣을 수 없게 낮으면 전시장만 넣는다.
+    const lying = [[844, 322, 184], [667, 307, 208], [568, 252, 208]].flatMap(([w, h, top]) => [0, 90, 165, 270].flatMap((bearing) => [0, 58, 72].map((pitch) => {
+      const low = h - 8 - top < 72, v = { w, h, bearing, pitch }, spots = pts.map((q, i) => ({ ...q, side: i > 7 })), want = low ? spots.filter((q) => !q.side) : spots, g = MF.farthest(spots, v, [60, top, w - 8, h - 8], 14.6), s = MF.spread(want, g.at(g.zoom), g.zoom, v);
+      return (g.zoom === 14.6 || s[3] - s[1] > (h - 8 - Math.min(top, h - 40)) * 0.9 || s[2] - s[0] > (w - 68) * 0.9) && s[0] > 59 && s[1] > Math.min(top, h - 40) - 1 && s[2] < w - 7 && s[3] < h - 7;
+    }))).filter((ok) => !ok).length;
+    const round = MF.unmerc(MF.merc([-115.15, 36.13]));
+    check(!bad && !lying && first && kept && !near && !out && Math.abs(back - 0.01) < 1e-9 && MF.hull([[0, 0], [1, 0], [1, 1], [0, 1], [0.5, 0.5], [0.2, 0.7]]).length === 4 && Math.abs(round[1] - 36.13) < 1e-9 && swFiles.includes('mapfit.js'),
+      `끝까지 멀어지기: 어느 방향에서도 점이 다 들어오는 가장 큰 줌이고(${bad}), 처음 자리는 그대로고, 가운데는 범위 안이고, 끝에서 돌려도 다 보이며 스스로 다가가지 않는다(밖 ${out} · 다가감 ${near}). 눕힌 폰의 낮은 자리에서도 다 들어온다(안 됨 ${lying})`);
   }
   const noneColor = (await import('../web/tokens.js')).T.none;
   const faint = FM.styleOf(fm).layers.filter((l) => /^x-b\d+$/.test(l.id)).map((l) => l.paint['fill-extrusion-color']);
