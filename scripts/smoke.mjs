@@ -2624,7 +2624,7 @@ if (await exists('data/meta.json')) {
   check(fav.map((f) => `${f.id}:${f.rows.map((r) => r[1]).join('+')}:${f.guest ? `${f.guest.id}/${f.guest.name}/${f.guest.day}` : ''}`).join() === 'x13:1003+1004+2002:,guest1:1002:guest1/Guest Co/11/30'
     && FM.favRows(fmany, ['guest1']).length === 0 && FM.favRows(fmany, []).length === 0
     && FM.favSpots(rooms).map((r) => r[1]).join() === '777,Room A' && FM.favSpots(fav[0].rows).length === 3
-    && fmSrc.includes("class: 'fmap-fav'") && fmSrc.includes("class: 'fmap-fav-pin'") && fmSrc.includes("toggleInterest(id, b.getAttribute('aria-pressed') === 'true') !== null") && fmSrc.includes('whyNotSaved()')
+    && fmSrc.includes("class: 'fmap-fav'") && fmSrc.includes('class: `fmap-fav-pin${many') && fmSrc.includes("toggleInterest(id, b.getAttribute('aria-pressed') === 'true') !== null") && fmSrc.includes('whyNotSaved()')
     && /\.fmap-fav\[aria-pressed="true"\] \{ color: var\(--accent\); \}/.test(await readFile(join(dist, 'app.css'), 'utf8')),
     '층 지도의 고른 회사(R106): 카드의 별표가 목록 화면과 같은 관심 목록에 넣고 빼며, 고른 회사의 칸에 ★가 선다. 함께 쓰는 관의 회사는 부스 번호가 같은 칸에, 이 지도에 없는 회사는 서지 않는다. 칸이 많은 건물은 첫 칸 하나에만');
   // 「다음 갈 곳」을 눌러 연 칸의 별표와 메모가 붙을 회사(R106 · R107 · R109)
@@ -2632,6 +2632,10 @@ if (await exists('data/meta.json')) {
   const hallOfFirms = [['own', 'Big Pavilion'], ['g1', 'Small Corp.'], ['g2', 'Other Lab']];
   check(firm('SMALL', hallOfFirms) === 'g1' && firm('모르는 곳', hallOfFirms) === '' && firm('퀄컴', [['own', 'Big Pavilion']]) === 'own' && firm('퀄컴', null) === '' && firm('Pavilion', null) === 'own' && firm('Corp', [...hallOfFirms, ['g3', 'Third Corp.']]) === '',
     '층 지도의 다음 갈 곳: 함께 쓰는 관에서는 이름이 맞는 회사에 별표와 메모가 붙고, 모르면 관의 주인에게 붙이지 않는다. 혼자 쓰는 부스는 이름이 달라도(퀄컴) 그 회사다');
+  // 부스가 바뀐 회사(R111): 적은 이름이 다른 부스의 회사와 맞으면 지금 그 부스에 있는 회사의 것이 아니다. 이름 뒤에 적은 부스 번호는 견주지 않는다.
+  const away = (name) => FM.firmAt({}, ['Big Pavilion', '10', 0, 0, 0, 'own'], name, [['own', 'Big Pavilion', '', '', '', '', '', ['10@LVCC_N']], ['far', 'Moved Robotics Inc', '', '', '', '', '', ['20@LVCC_N']]]);
+  check(away('Moved Robotics') === '' && away('Moved Robotics (10)') === '' && away('Pavilion (10)') === 'own' && away('고려대학교') === 'own' && away('퀄컴 (10)') === 'own',
+    '층 지도의 오늘 차례: 적은 이름이 다른 부스의 회사와 맞으면(부스가 바뀐 회사) 이 부스의 회사로 보지 않는다. 목록에 안 맞는 한글 이름은 그 부스의 회사다');
   // 누르기: 위층 바닥판에 가린 아래층 부스는 고르지 않는다.
   const hit = (...ids) => ids.map((id) => ({ layer: { id } }));
   check(FM.topHit(hit('x-b1', 'slab2'), [4, 2, 1]) === null && FM.topHit(hit('slab2', 'x-b2', 'x-b1'), [4, 2, 1])?.layer.id === 'x-b2' && FM.topHit(hit('x-b1'), [4, 2, 1])?.layer.id === 'x-b1'

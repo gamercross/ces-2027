@@ -81,6 +81,8 @@ export const setLinkedin = (url) => save('linkedin.v1', url);
 // 1/5(전시 전날, 번호 5)에는 회사를 넣지 않는다(2026-11-23, 내 일정만). 예전에 1/5로 넣었거나 받은 목록의 1/5는 읽을 때 "날짜 없음"으로 본다.
 export const getInterests = () => { const list = load('interests.v1', []); return Array.isArray(list) ? list.map((it) => (it?.day === 5 ? { ...it, day: 0 } : it)) : []; };
 export const setInterests = (list) => save('interests.v1', list);
+// 고른 회사 하나에 다녀온 표시를 하거나 지운다. 앱 지도의 길 안내(views/map.js)와 층 지도의 카드(views/floormap.js)가 같이 쓴다.
+export const markInterestSeen = (id, on = true) => setInterests(getInterests().map((x) => (x.id === id ? { ...x, seen: on } : x)));
 export const hasInterest = (id) => getInterests().some((it) => it.id === id);
 // 넣거나 뺀다. 넣었으면 true, 뺐으면 false, 폰에 남기지 못했으면 null(고른 것은 그대로다).
 // shown: 누른 단추가 보이던 상태. 그 사이 다른 곳(받은 파일 넣기 · 다른 창)에서 이미 바뀌었으면 거꾸로 뒤집지 않고 지금 상태를 준다: ☆를 눌렀는데 막 들어온 ★가 빠지지 않는다.
@@ -173,6 +175,18 @@ export const setStopsSeen = (map) => save('stopsSeen.v1', map);
 // 건너뛴 정류장(R94): { 정류장 id: true }. 현장에서 계획이 바뀌어 안 가기로 한 곳이다. 다녀온 것과 섞지 않는다(다녀온 표시는 기록이다).
 export const getStopsSkip = () => { const v = load('stopsSkip.v1', {}); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; };
 export const setStopsSkip = (map) => save('stopsSkip.v1', map);
+// 정류장 하나를 다녀온 곳 · 건너뛴 곳으로 적거나(on) 지운다. 앱 지도의 차례 카드(views/map.js)와 층 지도의 카드(views/floormap.js)가 같이 쓴다. 폰에 남기지 못하면 false.
+export function markStopSkip(id, on = true) {
+  const next = { ...getStopsSkip() };
+  if (on) next[id] = true; else delete next[id];
+  return setStopsSkip(next);
+}
+export function markStopSeen(id, on = true) {
+  const next = { ...getStopsSeen() };
+  if (on) next[id] = true; else delete next[id];
+  if (on && getStopsSkip()[id]) markStopSkip(id, false); // 건너뛰기로 했다가 결국 간 곳: 다녀온 것만 남긴다
+  return setStopsSeen(next);
+}
 // 동선을 같이 쓰는 사람들(R92, [{ id, 이름 }])과 지도에서 고른 한 사람(id, 없으면 ''). 동선과 같이 들어오고 같이 지워진다.
 export const getStopsPeople = () => { const v = load('stopsPeople.v1', []); return Array.isArray(v) ? v.filter((p) => p && typeof p.id === 'string' && typeof p.이름 === 'string') : []; };
 export const setStopsPeople = (people) => save('stopsPeople.v1', people);
