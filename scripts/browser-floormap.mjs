@@ -138,6 +138,82 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   check(await page.evaluate(() => document.querySelector('.fmap-card').hidden && !document.querySelector('.fmap-pin')), '카드를 닫으면 찾은 곳 표시도 사라진다');
   await t.shot(page, 'floormap-found');
 
+  // 6-가2. 고른 회사(★, R106): 카드의 별표로 고르면 폰의 관심 목록에 들고, 카드를 닫으면 그 칸에 ★가 선다. ★를 누르면 그 회사가 다시 열린다.
+  const favIds = () => page.evaluate(() => JSON.parse(localStorage.getItem('ces2027.interests.v1') || '[]').map((it) => it.id).join());
+  const starPins = () => page.evaluate(() => [...document.querySelectorAll('.fmap-fav-pin')].map((b) => b.getAttribute('aria-label')).join());
+  const starNow = () => page.evaluate(() => { const b = document.querySelector('.fmap-fav'); return b ? `${b.textContent}|${b.getAttribute('aria-pressed')}|${b.getAttribute('aria-label')}` : ''; });
+  await page.locator('.fmap-q').fill('practice alpha');
+  await page.locator('.fmap-hit').first().click();
+  await settled(page);
+  const star0 = await starNow();
+  await page.locator('.fmap-fav').click();
+  const star1 = await starNow();
+  const kept1 = await favIds();
+  const under = await starPins(); // 찾은 표시가 선 칸에는 겹쳐 세우지 않는다
+  await page.locator('.fmap-close').click();
+  await until(page, async () => (await starPins()) !== '', 3000);
+  const pinned = await starPins();
+  await page.locator('.fmap-fav-pin').click();
+  const reopened = await until(page, () => page.evaluate((n) => { const c = document.querySelector('.fmap-card'); return !c.hidden && c.querySelector('h2').textContent === n && c.querySelector('.fmap-fav')?.getAttribute('aria-pressed') === 'true'; }, NAMES[1][0]), 3000);
+  check(star0 === `☆|false|${NAMES[1][0]} 고르기` && star1 === `★|true|${NAMES[1][0]} 고르기` && kept1 === 'x10' && under === '' && pinned === `고른 회사 ${NAMES[1][0]}` && reopened,
+    `카드의 별표로 회사를 고르면 폰의 관심 목록에 들고, 그 칸에 ★가 선다. ★를 누르면 그 회사가 열린다 (${star0} → ${star1} · ${kept1} · ${pinned})`);
+  await t.shot(page, 'floormap-fav');
+  // 다시 열어도 ★가 그대로이고, 별표를 풀면 ★도 관심 목록에서도 빠진다.
+  await cold(page, '#/floormap');
+  await ready(page);
+  const starKept = await until(page, async () => (await starPins()) === `고른 회사 ${NAMES[1][0]}`, 5000);
+  await settled(page);
+  await page.locator('.fmap-fav-pin').click();
+  await page.locator('.fmap-fav').click();
+  const star2 = await starNow();
+  const kept2 = await favIds();
+  await page.locator('.fmap-close').click();
+  await settled(page);
+  check(starKept && star2 === `☆|false|${NAMES[1][0]} 고르기` && kept2 === '' && (await starPins()) === '', `앱을 다시 열어도 ★가 그대로이고, 별표를 풀면 ★가 사라진다 (${star2})`);
+
+  // 6-가3. 카드에서 바로 기록(R109): 「메모 쓰기」는 그 회사와 부스가 적힌 채로 기록 쓰기를 열고, 남기면 그 부스의 카드로 돌아온다.
+  await page.locator('.fmap-q').fill('practice alpha');
+  await page.locator('.fmap-hit').first().click();
+  await settled(page);
+  const memoHref = await page.locator('.fmap-memo').getAttribute('href');
+  await page.locator('.fmap-memo').click();
+  await page.locator('.diary-form').waitFor();
+  const aboutLine = await page.locator('.record-about').textContent();
+  await page.locator('textarea[name="saw"]').fill('지어낸 메모');
+  await page.locator('.diary-form button[type="submit"]').click();
+  await page.locator('.fmap').waitFor();
+  await ready(page);
+  const cameBack = await until(page, () => page.evaluate((n) => { const c = document.querySelector('.fmap-card'); return !!c && !c.hidden && c.querySelector('h2').textContent === n; }, NAMES[1][0]), 5000);
+  const wrote = await page.evaluate(() => ({ hash: location.hash, rows: JSON.parse(localStorage.getItem('ces2027.diary.v1') || '[]').map((e) => [e.exId, e.company, e.booth, e.saw].join('|')).join() }));
+  await page.evaluate(() => { location.hash = '#/record'; });
+  await page.locator('.stop-open').first().waitFor();
+  const listed = await page.evaluate(() => [...document.querySelector('.stop-open .stop-main').children].filter((c) => !c.hidden).map((c) => c.textContent).join(' / '));
+  check(memoHref === `#/record/new/at/x10/1001/${encodeURIComponent(NAMES[1][0])}` && aboutLine === `회사 ${NAMES[1][0]} · 부스 1001` && cameBack && wrote.hash === '#/floormap/at/x10/1001' && wrote.rows === `x10|${NAMES[1][0]}|1001|지어낸 메모` && listed === `지어낸 메모 / ${NAMES[1][0]} · 부스 1001`,
+    `카드의 「메모 쓰기」는 회사와 부스가 적힌 채로 기록 쓰기를 열고, 남기면 그 부스의 카드로 돌아온다. 기록 목록에 회사와 부스가 보인다 (${aboutLine} · ${wrote.hash} · ${listed})`);
+  await page.evaluate(() => { localStorage.removeItem('ces2027.diary.v1'); });
+  await cold(page, '#/floormap');
+  await ready(page);
+  await settled(page);
+
+  // 6-가4. 이름이 길고 글자가 커도 카드의 닫기 · 별표가 보이고, 「메모 쓰기」까지 밀어 누를 수 있다.
+  for (const [width, height, text] of [[390, 844, 1], [844, 390, 4], [320, 568, 4]]) {
+    const c = await t.phone({ width, height, hasTouch: true });
+    await cold(c.page, '#/floormap');
+    await c.page.evaluate((v) => localStorage.setItem('ces2027.text.v1', JSON.stringify(v)), text);
+    await cold(c.page, '#/floormap');
+    await put(c.page, fakePack({ edit: (m) => { m.search[0][0] = 'Practice Alpha International Robotics and Automation Research Institute Company Limited'; } }).gz, '지도.gz');
+    await ready(c.page);
+    await c.page.locator('.fmap-q').fill('1001');
+    await c.page.locator('.fmap-hit').first().click();
+    await settled(c.page);
+    const reach = (q) => c.page.evaluate((s) => { const n = document.querySelector(s), b = n.getBoundingClientRect(), h = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!h && (h === n || n.contains(h)); }, q);
+    const top = (await reach('.fmap-close')) && (await reach('.fmap-fav'));
+    await c.page.evaluate(() => { const n = document.querySelector('.fmap-card'); n.scrollTop = n.scrollHeight; });
+    const end = await reach('.fmap-memo');
+    check(top && end, `${width}x${height} · 글자 ${text}단계 · 긴 이름: 카드의 닫기 · 별표가 보이고 「메모 쓰기」를 누를 수 있다 (닫기 · 별표 ${top} · 메모 ${end})`);
+    await c.context.close();
+  }
+
   // 6-나. 카드의 정보: 전시사의 분야 · 소개, 빈 칸은 「배정 전」, 옛 목록에만 있는 이름은 「짐작」. 빈 칸은 옅은 색.
   await page.locator('.fmap-q').fill('practice alpha');
   await page.locator('.fmap-hit').first().click();
@@ -158,6 +234,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   await page.locator('.fmap-close').click();
   await settled(page);
   const hold = await tap('1090');
+  const holdFav = await page.evaluate(() => !!document.querySelector('.fmap-fav, .fmap-memo') || /null|undefined/.test(document.querySelector('.fmap-card').textContent)); // 회사가 없는 칸에는 별표도 메모도 없다(빈 자리에 군글자도 없다)
   const old = await tap('1091');
   const paint = await map(page, (m) => JSON.stringify(m.getPaintProperty('x-b1', 'fill-extrusion-color')));
   // 6-다. 위층 바닥판에 가린 아래층 부스는 눌리지 않는다. 1층만 보면 눌린다.
@@ -181,8 +258,8 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   await settled(page);
   const dots = await map(page, (m) => ({ drawn: [...new Set(m.queryRenderedFeatures({ layers: ['ko-pts'] }).map((f) => f.properties.name))].join(), kept: m.getSource('ko').serialize().data.features.map((f) => f.properties.name).join() }));
   check(dots.drawn === '지어낸 역' && dots.kept === '지어낸 역,지어낸 식당', `식사 자리의 점은 그리지 않고 자리 자료는 그대로 있다 (그린 것 ${dots.drawn} · 자료 ${dots.kept})`);
-  check(hold.title === '부스 1090' && hold.notes.join('|') === '1층 · 부스 1090 · 배정 전' && !hold.desc && old.title === 'Old List Co' && old.notes.join('|') === '1층 · 부스 1091 · 짐작 (11/30 목록)' && /^\["case",\["==",\["coalesce",\["get","exhname"\],""\],""\],/.test(paint),
-    `이름 없는 칸을 누르면 「배정 전」, 옛 목록에만 이름이 있는 칸은 그 이름과 「짐작」이 뜨고, 빈 칸은 옅은 색으로 그린다 (${hold.notes[0]} / ${old.notes[0]})`);
+  check(hold.title === '부스 1090' && hold.notes.join('|') === '1층 · 부스 1090 · 배정 전' && !hold.desc && !holdFav && old.title === 'Old List Co' && old.notes.join('|') === '1층 · 부스 1091 · 짐작 (11/30 목록)' && /^\["case",\["==",\["coalesce",\["get","exhname"\],""\],""\],/.test(paint),
+    `이름 없는 칸을 누르면 「배정 전」(별표 · 메모 없음), 옛 목록에만 이름이 있는 칸은 그 이름과 「짐작」이 뜨고, 빈 칸은 옅은 색으로 그린다 (${hold.notes[0]} / ${old.notes[0]})`);
   await page.locator('.fmap-close').click();
 
   // 9-가. 인터넷 없이 · 밖으로 나가는 요청

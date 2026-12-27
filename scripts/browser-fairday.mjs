@@ -292,7 +292,8 @@ await run({ title: 'fairday', timeout: 15000 }, async (t) => {
       await enter(page);
       await until(async () => (await line(page))?.id === 'm3');
       await page.locator('.fmap-next').tap();
-      const guest = await page.evaluate(() => document.querySelector('.fmap-card').innerText.replace(/\s+/g, ' '));
+      await page.locator('.fmap-card:not([hidden])').waitFor();
+      const guest = await page.evaluate(() => [...document.querySelectorAll('.fmap-card h2, .fmap-card .note')].map((n) => n.textContent).join(' '));
       check(/^연습 손님/.test(guest.trim()) && /부스 1003/.test(guest) && /Practice Gamma/.test(guest), `칸의 이름이 다르면 가려던 곳을 제목에 두고 칸의 이름도 말한다 (${guest.trim()})`);
 
       // 다 돌았으면 줄이 없다. 그 날로 고른 회사가 있으면 그 회사다.
@@ -329,6 +330,43 @@ await run({ title: 'fairday', timeout: 15000 }, async (t) => {
     for (const d of ['2026-12-27', '2027-01-05', '2027-01-10']) { await page.evaluate((v) => { window.__at = v; }, 0); await turn(page, `${d}T10:30:00-08:00`, { hide: true }); await page.waitForTimeout(400); off.push(!(await line(page))); }
     check(off.every(Boolean) && (await page.evaluate(() => document.querySelector('.fmap').dataset.state)) === 'ready', '전시 날이 아니면 층 지도에 줄이 없다');
     await context.close();
+
+    // 여럿이 함께 쓰는 관: 별표와 메모는 관의 주인이 아니라 가려던 회사에 붙는다. 누구인지 모르면 둘 다 없다.
+    {
+      const all = (await t.json('data/exhibitors.json')).ex, by = new Map();
+      for (const r of all) for (const b of r[7] || []) by.set(b, [...(by.get(b) || []), r]);
+      const [booth, firms] = [...by].find(([b, l]) => l.length > 5 && /^\d+@/.test(b)), mine = firms.find((r) => /^[A-Za-z]{5,}$/.test(r[1].split(' ')[0]) && firms.filter((x) => x[1].toLowerCase().includes(r[1].split(' ')[0].toLowerCase())).length === 1);
+      const code = booth.split('@')[0], word = mine[1].split(' ')[0];
+      const shared = fakePack({ stay: true, edit: (m) => { m.search[2][1] = code; } }).gz;
+      const p = await phone('2027-01-06T09:30:00-08:00', { store: { 'stops.v1': [{ 날: '2027-01-06', 줄: [{ id: 's1', 글: word, 부스: booth }, { id: 's2', 글: '지어낸 모르는 곳', 부스: booth }] }] } });
+      await p.page.goto(`${t.url}#/floormap`);
+      await p.page.locator('.fmap input[type="file"]').setInputFiles({ name: '지도.gz', mimeType: 'application/gzip', buffer: shared });
+      await mapReady(p.page); await rooted(p.page);
+      await until(async () => (await line(p.page))?.id === 's1');
+      await p.page.locator('.fmap-next').tap();
+      await p.page.locator('.fmap-card:not([hidden])').waitFor();
+      const memo = await p.page.locator('.fmap-memo').getAttribute('href').catch(() => ''), star = p.page.locator('.fmap-fav');
+      if (await star.count()) await star.tap();
+      const ids = await p.page.evaluate(() => JSON.parse(localStorage.getItem('ces2027.interests.v1') || '[]').map((x) => x.id).join());
+      const away = await p.page.evaluate(() => ['.fmap-next', '.fmap-app', '.fmap-stay'].every((q) => !document.querySelector(q).checkVisibility()));
+      check(ids === mine[0] && memo === `#/record/new/at/${encodeURIComponent(mine[0])}/${code}/${encodeURIComponent(word)}` && away, `함께 쓰는 관의 다음 갈 곳: 별표와 메모가 가려던 회사에 붙는다 (${word} · ${ids === mine[0] ? '맞음' : `다른 곳 ${ids}`} · ${memo})`);
+      // 메모를 남기고 돌아온 카드: 그 회사이고, 다음 갈 곳 · 앱 지도 · 숙소는 비켜 있다. 닫으면 돌아온다.
+      await p.page.locator('.fmap-memo').tap();
+      await p.page.locator('textarea[name="saw"]').fill('지어낸 메모');
+      await p.page.locator('.diary-form button[type="submit"]').tap();
+      await p.page.locator('.fmap-card:not([hidden])').waitFor();
+      const back = await p.page.evaluate(() => ({ title: document.querySelector('.fmap-card h2').textContent, star: document.querySelector('.fmap-fav')?.getAttribute('aria-pressed'), away: ['.fmap-next', '.fmap-app', '.fmap-stay'].every((q) => !document.querySelector(q).checkVisibility()), row: JSON.parse(localStorage.getItem('ces2027.diary.v1')).map((x) => [x.exId, x.booth].join('|')).join() }));
+      await p.page.locator('.fmap-close').tap();
+      const again = await until(() => p.page.evaluate(() => ['.fmap-next', '.fmap-app', '.fmap-stay'].every((q) => document.querySelector(q).checkVisibility())));
+      check(back.title === mine[1] && back.star === 'true' && back.away && back.row === `${mine[0]}|${code}` && again, `메모를 남기고 돌아오면 그 회사의 카드이고, 줄과 단추는 비켜 있다가 닫으면 돌아온다 (${JSON.stringify(back)} · 돌아옴 ${again})`);
+      await seen(p.page, ['s1']);
+      await enter(p.page);
+      await until(async () => (await line(p.page))?.id === 's2');
+      await p.page.locator('.fmap-next').tap();
+      await p.page.locator('.fmap-card:not([hidden])').waitFor();
+      check((await p.page.locator('.fmap-fav, .fmap-memo').count()) === 0 && (await p.page.locator('.fmap-card h2').textContent()) === '지어낸 모르는 곳', '함께 쓰는 관에서 누구인지 모르면 별표도 메모도 없다(관의 주인에게 붙이지 않는다)');
+      await p.context.close();
+    }
 
     // 폭 · 글자 · 밝게와 어둡게: 다른 것을 가리지 않는다
     for (const [width, height, text, colorScheme] of [[390, 844, 1, 'light'], [844, 390, 1, 'light'], [390, 844, 1, 'dark'], [844, 390, 1, 'dark'], [320, 568, 4, 'light'], [844, 390, 4, 'light']]) {

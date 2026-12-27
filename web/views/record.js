@@ -22,6 +22,9 @@ const setDraft = (texts, name = DRAFT, key = SPARE) => {
   const ok = save(name, texts);
   try { if (ok) sessionStorage.removeItem(key); else sessionStorage.setItem(key, JSON.stringify(texts)); } catch { /* 여기도 막혔으면 칸에만 있다 */ }
 };
+// 새 기록의 쓰던 글: { saw · learned · phrase, about?: { exId, company, booth }, left?: [같은 꼴 …] }. about은 어느 회사의 카드에서 쓰던 글인가(없으면 회사 없이 쓰던 글).
+//   다른 회사로 열면 칸에 넣지 않고 "안 남긴 글이 있다"로 보인다(그 회사의 기록으로 남지 않게). 그 회사로 다시 열면 칸으로 돌아온다.
+const firmOf = (about) => about?.exId || about?.company || '';
 // 남긴 기록을 고치다 만 글: { 기록 id: { of, now, left } }. 남긴 기록(diary.v1)은 "폰에 남기기"를 눌러야만 바뀐다.
 //   now는 칸의 글, of는 고치기 전 글의 짧은 지문이다(글을 통째로 또 적으면 거의 찬 폰에서 자리를 먹는다).
 //   다시 열 때 지문이 다르면 그 사이 다른 곳에서 기록이 바뀐 것이다: 칸에 넣지 않고 left로 옮겨 "안 남긴 글이 있다"로 보인다. left는 사람이 칸에 붙이거나 버릴 때까지 남는다.
@@ -227,7 +230,7 @@ function list(go) {
 
   const row = (e) => {
     const title = titleOf(e);
-    const sub = [e.learned, e.phrase].map(oneLine).find((s) => s && s !== title);
+    const sub = [whereOf(e.company, e.company ? e.booth : ''), e.learned, e.phrase].map(oneLine).find((s) => s && s !== title && s !== e.company);
     const photoLine = el('span', { class: 'where', hidden: true });
     const sayPhoto = (lost) => { photoLine.textContent = storing.has(e.id) ? '사진을 담는 중이에요' : lost; photoLine.hidden = false; };
     if (storing.has(e.id)) sayPhoto('');
@@ -302,8 +305,15 @@ function list(go) {
   return page;
 }
 
-function form(entry, done) {
-  const draft = entry ? null : spare() || load(DRAFT, null);
+// about: 지도의 카드에서 「메모 쓰기」로 왔을 때의 회사 { exId, company, booth }(R109). 새 기록에만 쓰고, 남길 때 기록에 같이 적는다.
+const whereOf = (company, booth) => [company, booth ? `부스 ${booth}` : ''].filter(Boolean).join(' · ');
+function form(entry, done, about = null) {
+  const hasText = (d) => FIELDS.some(({ k }) => d?.[k]);
+  const stored = () => { const { left: rest, ...main } = spare() || load(DRAFT, null) || {}; return { main: hasText(main) ? main : null, left: Array.isArray(rest) ? rest.filter(hasText) : [] }; };
+  // 쓰던 글 가운데 지금 회사로 쓰던 글만 칸에 넣는다(회사 없이 연 화면에는 회사 없이 쓰던 글만). 나머지는 left다.
+  const found = entry ? { main: null, left: [] } : stored();
+  const waiting = [...found.left, ...(found.main ? [found.main] : [])];
+  const draft = waiting.findLast((d) => firmOf(d.about) === firmOf(about)) || null;
   const inputs = Object.fromEntries(FIELDS.map(({ k, rows, max }) => {
     const box = el('textarea', { name: k, rows, maxlength: max });
     box.value = (entry || draft)?.[k] || '';
@@ -313,7 +323,7 @@ function form(entry, done) {
   const same = (a, b) => FIELDS.every(({ k }) => (a?.[k] || '') === (b?.[k] || ''));
   const base = entry ? texts() : null; // 고치기 전 글
   const kept = entry ? getEdits()[entry.id] : null; // 지난번에 고치다 만 글
-  const left = [...(kept?.left || [])];
+  const left = entry ? [...(kept?.left || [])] : waiting.filter((d) => d !== draft);
   let revived = !entry && !!draft;
   if (kept?.now && !same(kept.now, base)) {
     if (kept.of === markOf(base)) { for (const { k } of FIELDS) inputs[k].value = kept.now[k] || ''; revived = true; } else {
@@ -382,28 +392,39 @@ function form(entry, done) {
   // 적던 글은 앱을 닫아도 돌아온다: 새 기록도, 남긴 기록을 고치던 것도.
   const keepDraft = () => {
     const now = texts();
-    if (!entry) { setDraft(Object.values(now).some(Boolean) ? now : null); return; }
+    if (!entry) { const all = { ...(hasText(now) ? { ...now, ...(about ? { about } : {}) } : {}), ...(left.length ? { left } : {}) }; setDraft(Object.keys(all).length ? all : null); return; }
     const edit = { ...(same(now, base) ? {} : { of: markOf(base), now }), ...(left.length ? { left } : {}) };
     setEdit(entry.id, Object.keys(edit).length ? edit : null);
   };
   // 남겼거나 그만뒀다: 칸의 글은 이제 초안이 아니다. 사람이 아직 정하지 않은 left는 둔다.
   const dropDraft = () => {
-    if (!entry) { setDraft(null); return; }
+    if (!entry) {
+      if (node.isConnected) { setDraft(left.length ? { left } : null); return; }
+      // 이미 떠난 화면이다: 그 사이 쓴 글은 두고, 방금 남긴 글만 뺀다.
+      const at = stored(), now = texts(), mine = (d) => same(d, now) && firmOf(d?.about) === firmOf(about);
+      if (mine(at.main)) at.main = null; else { const i = at.left.findIndex(mine); if (i >= 0) at.left.splice(i, 1); }
+      setDraft(at.main || at.left.length ? { ...at.main, ...(at.left.length ? { left: at.left } : {}) } : null);
+      return;
+    }
     const rest = getEdits()[entry.id]?.left;
     setEdit(entry.id, rest ? { left: rest } : null);
   };
-  // 그 사이 기록이 바뀌어 칸에 넣지 않은 글. 칸에 붙이면 있던 글 아래에 이어진다.
+  // 그 사이 기록이 바뀌었거나 다른 회사에서 쓰던 글이라 칸에 넣지 않은 글. 칸에 붙이면 있던 글 아래에 이어진다.
   const leftBox = el('div');
+  const aboutBox = el('div');
+  const paintAbout = () => { aboutBox.hidden = !about; aboutBox.replaceChildren(...(about ? [el('p', { class: 'note record-about' }, el('span', { class: 'label', text: '회사' }), ` ${whereOf(about.company, about.booth)}`)] : [])); };
+  paintAbout();
   const paintLeft = () => leftBox.replaceChildren(...left.map((old) => {
     const settle = () => { left.splice(left.indexOf(old), 1); keepDraft(); paintLeft(); };
     const away = el('button', { class: 'btn ghost warn-btn', type: 'button', text: '버리기', onclick: () => { if (sure(away, '정말 버리기')) settle(); } });
     return el('div', { class: 'field record-left' },
-      el('p', { text: '안 남긴 글이 있어요. 그 뒤에 이 기록이 바뀌어 칸에 넣지 않았어요.' }),
+      el('p', { text: `안 남긴 글이 있어요. ${entry ? '그 뒤에 이 기록이 바뀌어' : old.about ? `${whereOf(old.about.company, old.about.booth)}에서 쓰던 글이라` : '회사 없이 쓰던 글이라'} 칸에 넣지 않았어요.` }),
       ...FIELDS.filter(({ k }) => old[k]).map(({ k, label }) => el('p', { class: 'note' }, el('span', { class: 'label', text: label }), ` ${old[k]}`)),
       el('div', { class: 'actions' },
         el('button', { class: 'btn ghost', type: 'button', text: '칸에 붙이기', onclick: () => {
           if (saving) return;
           for (const { k } of FIELDS) if (old[k] && old[k] !== inputs[k].value.trim()) inputs[k].value = [inputs[k].value.trim(), old[k]].filter(Boolean).join('\n');
+          if (!entry && !about && old.about) { about = old.about; paintAbout(); } // 회사 없이 연 새 기록이면 글을 쓰던 회사도 같이 따라온다
           settle();
         } }),
         away));
@@ -418,7 +439,7 @@ function form(entry, done) {
   const fail = (msg) => { lock(false); error.textContent = msg; error.hidden = false; };
 
   // 옛 일기에 있던 다른 칸은 읽기만 한다(고쳐도 남는다).
-  const old = entry ? [['회사', entry.company], ['느낀 점', entry.felt], ['푸는 문제', entry.problem]].filter(([, v]) => v) : [];
+  const old = entry ? [['회사', whereOf(entry.company, entry.company ? entry.booth : '')], ['느낀 점', entry.felt], ['푸는 문제', entry.problem]].filter(([, v]) => v) : [];
 
   const del = entry ? el('button', { class: 'btn ghost warn-btn', type: 'button', text: '이 기록 지우기' }) : null;
   del?.addEventListener('click', async () => {
@@ -451,6 +472,7 @@ function form(entry, done) {
   const node = el('form', { class: 'panel form diary-form', novalidate: true },
     el('h1', { text: entry ? '기록 고치기' : '기록 쓰기' }),
     when,
+    aboutBox,
     el('div', { class: 'field photo-field', role: 'group', 'aria-label': '사진' }, pick, file, el('div', { class: 'row-actions' }, drop), photoNote, revivedNote),
     leftBox,
     ...FIELDS.map(({ k, label, hint }) => el('label', { class: 'field' }, el('span', { class: 'label', text: label }), inputs[k], hint ? el('span', { class: 'hint', text: hint }) : null)),
@@ -478,14 +500,14 @@ function form(entry, done) {
       const { draft: _draft, photo: _photo, sent: _sent, ...keep } = was;
       next = { ...keep, ...now, sent: null };
     } else {
-      next = { id, date: today(), exId: '', company: '', booth: '', ...now, felt: '', for: [], sent: null };
+      next = { id, date: today(), exId: about?.exId || '', company: about?.company || '', booth: about?.booth || '', ...now, felt: '', for: [], sent: null };
     }
     if (meta) next.photo = meta;
     // 글을 먼저 남긴다. 글을 못 남기면 사진에는 손대지 않는다(주인 없는 사진이 쌓이거나 있던 사진이 바뀌지 않게).
     if (!setDiary([...list.filter((x) => x.id !== id), next])) return fail(`${whyNotSaved()} 쓰던 글은 칸에 그대로 있어요.`);
     // 글이 목록에 있으니 초안은 여기서 비운다. 사진을 담는 중에 앱이 꺼져도 같은 글이 초안으로 다시 나와 둘이 되지 않는다(목록에는 "사진이 빠졌다"가 보인다).
     // 사진을 줄이는 사이 화면을 떠나 다른 글을 쓰기 시작했으면 그 초안은 두고 간다.
-    if (node.isConnected || (entry ? same(getEdits()[id]?.now, now) : JSON.stringify(spare() || load(DRAFT, null)) === JSON.stringify(now))) dropDraft();
+    if (node.isConnected || !entry || same(getEdits()[id]?.now, now)) dropDraft();
     if (photoNew) {
       const tag = Symbol(id);
       storing.set(id, tag);
@@ -526,7 +548,10 @@ export async function render({ rest, go, replace }) {
     if (message) noteLater(message);
     if (history.state?.d > 0) history.back(); else replace('#/record');
   };
-  if (rest[0] === 'new') holder.append(form(null, done));
+  // #/record/new/at/<회사 id>/<부스>/<회사 이름>: 층 지도의 카드에서 온 길. 이름이 없으면 그냥 새 기록이다.
+  const part = (s) => { try { return decodeURIComponent(s || '').slice(0, 160); } catch { return ''; } };
+  const about = rest[0] === 'new' && rest[1] === 'at' && part(rest[4]) ? { exId: part(rest[2]), company: part(rest[4]), booth: part(rest[3]) === '-' ? '' : part(rest[3]) } : null;
+  if (rest[0] === 'new') holder.append(form(null, done, about));
   else if (rest[0] === 'edit') {
     const entry = getDiary().find((e) => e.id === rest[1]);
     if (entry) holder.append(form(entry, done)); else replace('#/record');
