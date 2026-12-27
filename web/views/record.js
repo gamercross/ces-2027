@@ -48,6 +48,33 @@ const markOf = (texts) => {
 // 사진을 담는 동안(기록 id → 이번 담기의 표). 글은 먼저 목록에 남아 있어, 그 사이 다른 화면으로 가거나 다른 기록을 남길 수 있다.
 const storing = new Map();
 const lastPut = new Map(); // 그 기록에 사진을 담은 마지막 표. 앞의 담기가 늦게 실패해도 뒤에 담은 사진의 자리를 건드리지 않는다
+// 맨 위의 쓰는 칸에 골라 둔 사진(R114). 늘 있는 칸이라 다른 탭에 다녀오거나 앱이 꺼져도 글처럼 남아야 한다: 사진은 사진 칸의 한 자리(SHOT_ID)에, 표시는 SHOT { at, w, h, bytes }에 둔다. 남기거나 빼면 지운다.
+const SHOT = 'recordPhoto.v1';
+const SHOT_ID = '.quick';
+let shot = null; // 이 창이 들고 있는 것 { at, blob, w, h }. 폰에 못 담았어도 앱을 끄기 전까지는 남는다
+let taking = null; // 줄이는 중인 일. 그 사이 화면을 떠났다 돌아와도 새 칸이 기다렸다 보인다
+let sending = ''; // 떠나온 칸이 이 사진(at)을 남기는 중이다: 새 칸에 또 보이지 않는다
+let sent = null; // 떠나온 칸이 방금 남긴 글 { now, firm }. 돌아온 칸에 되살아나 있던 같은 글을 비운다(또 남겨 기록이 둘이 되지 않게)
+let wipes = 0; // 「이 폰의 내 자료 지우기」를 한 번 할 때마다 는다. 그 전에 누른 일은 지운 폰에 적지 않는다
+globalThis.window?.addEventListener('ces-wiped', () => { wipes += 1; shot = null; sending = ''; });
+const keepShot = ({ blob, w, h }) => {
+  const at = newId();
+  shot = { at, blob, w, h };
+  if (save(SHOT, { at, w, h, bytes: blob.size })) savePhoto(SHOT_ID, blob).catch(() => {}); // 못 담았으면 다시 열 때 크기가 맞지 않아 보이지 않는다
+  return at;
+};
+const dropShot = (at) => {
+  if (!at) return;
+  if (shot?.at === at) shot = null;
+  if (load(SHOT, null)?.at === at) { save(SHOT, null); dropPhoto(SHOT_ID).catch(() => {}); }
+};
+const readShot = async () => {
+  if (shot) return shot;
+  const kept = load(SHOT, null);
+  if (!kept?.at) return null;
+  const blob = await loadPhoto(SHOT_ID).catch(() => null);
+  return blob?.size === kept.bytes ? { ...kept, blob } : null;
+};
 // 쓰던 화면을 이미 떠났을 때 끝난 일을 목록에 알린다: 목록이 보이면 바로, 아니면 다음에 "내 기록"을 열 때 한 줄로.
 const noteLater = (message) => { try { sessionStorage.setItem(NOTE, [sessionStorage.getItem(NOTE), message].filter(Boolean).join(' ')); } catch { /* 막혔으면 목록의 줄로만 안다 */ } };
 const tellList = (message) => { if (message) noteLater(message); window.dispatchEvent(new Event('ces-record')); };
@@ -408,7 +435,7 @@ function form(entry, done, about = null, quick = false) {
   const ask = el('span', { class: 'photo-ask', text: '사진 넣기' });
   const pick = el('button', { class: 'photo-pick', type: 'button', onclick: () => file.click() }, img, ask);
   const drop = el('button', { class: 'pick', type: 'button', text: '사진 빼기', hidden: true });
-  const revivedNote = revived ? el('p', { class: 'note', id: 'record-revived', text: `${entry ? '아직 안 남긴 글을 되살렸어요. 새로 고른' : '쓰던 글을 되살렸어요. 고른'} 사진은 "폰에 남기기" 전이면 돌아오지 않아요.` }) : null;
+  const revivedNote = revived ? el('p', { class: 'note', id: 'record-revived', text: quick ? '쓰던 글을 되살렸어요.' : `${entry ? '아직 안 남긴 글을 되살렸어요. 새로 고른' : '쓰던 글을 되살렸어요. 고른'} 사진은 "폰에 남기기" 전이면 돌아오지 않아요.` }) : null;
   const showPhoto = (blob) => {
     if (photoUrl) URL.revokeObjectURL(photoUrl);
     photoUrl = blob ? URL.createObjectURL(blob) : '';
@@ -444,38 +471,65 @@ function form(entry, done, about = null, quick = false) {
     window.addEventListener('ces-record', arrived);
   }
   let shrinking = null; // 줄이는 중에 "폰에 남기기"를 누르면 끝날 때까지 기다린다(사진 없이 남지 않게)
+  let picked = 0; // 몇 번째로 고른 사진인가. 앞에 고른 큰 사진이 늦게 끝나도 뒤에 고른 것을 덮지 않는다
+  let shotAt = ''; // 이 칸의 사진이 폰에 담긴 표(SHOT)
   const take = async (chosen) => {
+    const nth = picked += 1, from = wipes;
     photoNote.textContent = '사진을 줄이는 중이에요.';
     try {
       const { shrink } = await import('../photo.js');
-      photoNew = await shrink(chosen);
+      const small = await shrink(chosen);
+      if (nth !== picked || from !== wipes) return;
+      photoNew = small;
+      if (quick) shotAt = keepShot(small);
       photoGone = false;
       showPhoto(photoNew.blob);
       error.hidden = true;
       photoNote.textContent = '';
-    } catch { photoNote.textContent = '이 사진을 읽지 못했어요. 다른 사진을 골라 주세요.'; }
+    } catch { if (nth === picked) photoNote.textContent = '이 사진을 읽지 못했어요. 다른 사진을 골라 주세요.'; }
   };
+  // 골라 둔 채 떠났던 사진을 다시 보인다.
+  const bringShot = async () => {
+    await taking;
+    const old = await readShot();
+    if (!old || old.at === sending || picked || photoNew || photoGone) return;
+    photoNew = { blob: old.blob, w: old.w, h: old.h };
+    shotAt = old.at;
+    showPhoto(old.blob);
+  };
+  if (quick) shrinking = bringShot();
+  const unsend = () => { if (sending === shotAt) sending = ''; };
   file.addEventListener('change', () => {
     const chosen = file.files?.[0];
     file.value = '';
-    if (chosen) shrinking = take(chosen);
+    if (!chosen) return;
+    shrinking = take(chosen);
+    if (quick) taking = shrinking;
   });
-  drop.addEventListener('click', () => { photoNew = null; photoGone = true; showPhoto(null); photoNote.textContent = ''; });
+  drop.addEventListener('click', () => { photoNew = null; photoGone = true; dropShot(shotAt); shotAt = ''; showPhoto(null); photoNote.textContent = ''; });
 
   // 적던 글은 앱을 닫아도 돌아온다: 새 기록도, 남긴 기록을 고치던 것도.
+  let known = found.main; // 폰의 초안 가운데 이 칸이 아는 것. 이와 다르면 앱의 다른 창에서 쓰던 글이다
+  let guest = null;
+  const others = (now) => { const at = stored().main; return at && !same(at, now) && !(known && same(at, known) && firmOf(at.about) === firmOf(known.about)) ? at : null; };
   const keepDraft = () => {
     const now = texts();
-    if (!entry) { const all = { ...(hasText(now) ? { ...now, ...(about ? { about } : {}) } : {}), ...(left.length ? { left } : {}) }; setDraft(Object.keys(all).length ? all : null); return; }
+    if (!entry) {
+      const theirs = others(now);
+      if (theirs) { if (left.includes(guest)) left.splice(left.indexOf(guest), 1); left.push(guest = theirs); } // 다른 창의 글을 덮지 않고 「안 남긴 글」로 둔다
+      known = { ...now, about };
+      const all = { ...(hasText(now) ? { ...now, ...(about ? { about } : {}) } : {}), ...(left.length ? { left } : {}) }; setDraft(Object.keys(all).length ? all : null); return; }
     const edit = { ...(same(now, base) ? {} : { of: markOf(base), now }), ...(left.length ? { left } : {}) };
     setEdit(entry.id, Object.keys(edit).length ? edit : null);
   };
   // 남겼거나 그만뒀다: 칸의 글은 이제 초안이 아니다. 사람이 아직 정하지 않은 left는 둔다.
   const dropDraft = () => {
     if (!entry) {
-      if (node.isConnected) { setDraft(left.length ? { left } : null); return; }
+      if (node.isConnected) { setDraft(others(texts()) || left.length ? { ...others(texts()), ...(left.length ? { left } : {}) } : null); return; }
       // 이미 떠난 화면이다: 그 사이 쓴 글은 두고, 방금 남긴 글만 뺀다.
       const at = stored(), now = texts(), mine = (d) => same(d, now) && firmOf(d?.about) === firmOf(about);
       if (mine(at.main)) at.main = null; else { const i = at.left.findIndex(mine); if (i >= 0) at.left.splice(i, 1); }
+      sent = { now, firm: firmOf(about) };
       setDraft(at.main || at.left.length ? { ...at.main, ...(at.left.length ? { left: at.left } : {}) } : null);
       return;
     }
@@ -576,11 +630,14 @@ function form(entry, done, about = null, quick = false) {
     ev.preventDefault();
     if (saving) return;
     lock(true);
+    const from = wipes;
     await shrinking;
+    if (from !== wipes) return; // 기다리는 사이 이 폰의 내 자료를 지웠다: 지운 폰에 적지 않는다
+    if (shotAt) sending = shotAt;
     // 열 때 없던 사진이 그 사이 들어왔을 수 있다: 다시 보고 정말 없을 때만 표시를 뺀다. 사진 칸이 대답하지 않으면 모르는 것이니 표시를 둔다.
     if (photoLost && !photoNew && !photoGone) await loadPhoto(entry.id).then((blob) => { if (blob) { photoLost = false; hasPhoto = true; } }, () => { photoLost = false; });
     const now = texts();
-    if (!Object.values(now).some(Boolean) && !hasPhoto && !entry?.felt) { inputs.saw.setAttribute('aria-invalid', 'true'); fail('사진을 넣거나 한 칸은 적어 주세요.'); inputs.saw.focus(); return; }
+    if (!Object.values(now).some(Boolean) && !hasPhoto && !entry?.felt) { inputs.saw.setAttribute('aria-invalid', 'true'); unsend(); fail('사진을 넣거나 한 칸은 적어 주세요.'); inputs.saw.focus(); return; }
     const id = entry?.id || newId();
     const list = getDiary();
     const was = entry ? list.find((x) => x.id === id) || entry : null; // 화면을 연 뒤에 바뀌었을 수 있어 새로 읽는다
@@ -594,7 +651,7 @@ function form(entry, done, about = null, quick = false) {
     }
     if (meta) next.photo = meta;
     // 글을 먼저 남긴다. 글을 못 남기면 사진에는 손대지 않는다(주인 없는 사진이 쌓이거나 있던 사진이 바뀌지 않게).
-    if (!setDiary([...list.filter((x) => x.id !== id), next])) return fail(`${whyNotSaved()} 쓰던 글은 칸에 그대로 있어요.`);
+    if (!setDiary([...list.filter((x) => x.id !== id), next])) { unsend(); return fail(`${whyNotSaved()} 쓰던 글은 칸에 그대로 있어요.`); }
     // 글이 목록에 있으니 초안은 여기서 비운다. 사진을 담는 중에 앱이 꺼져도 같은 글이 초안으로 다시 나와 둘이 되지 않는다(목록에는 "사진이 빠졌다"가 보인다).
     // 사진을 줄이는 사이 화면을 떠나 다른 글을 쓰기 시작했으면 그 초안은 두고 간다.
     if (node.isConnected || !entry || same(getEdits()[id]?.now, now)) dropDraft();
@@ -603,8 +660,9 @@ function form(entry, done, about = null, quick = false) {
       storing.set(id, tag);
       lastPut.set(id, tag);
       const ended = () => { if (storing.get(id) === tag) storing.delete(id); };
-      try { await savePhoto(id, photoNew.blob); ended(); } catch (err) {
+      try { await savePhoto(id, photoNew.blob); ended(); dropShot(shotAt); } catch (err) {
         ended();
+        unsend(); // 골라 둔 사진은 쓰는 칸에 남는다
         const why = isFull(err) ? '저장 공간이 모자라 사진을 못 담았어요.' : isBusy(err) ? '사진 칸이 대답하지 않아 사진을 못 담았어요. 앱의 다른 창이 열려 있으면 닫고 다시 해 주세요.' : '사진을 이 폰에 담지 못했어요.';
         const open = node.isConnected;
         const left = undoPhoto(next, was, tag, open);
@@ -623,6 +681,19 @@ function form(entry, done, about = null, quick = false) {
     // 그 사이 다른 화면으로 갔으면 그 화면을 뒤로 넘기지 않는다.
     if (node.isConnected) done('기록을 폰에 남겼어요.'); else tellList('');
   });
+  if (quick) {
+    sent = null; // 지금 연 칸은 폰의 초안을 새로 읽었다. 앞서 남긴 것과 같은 글을 나중에 또 써도 비우지 않는다
+    const settled = () => {
+      if (!node.isConnected) { window.removeEventListener('ces-record', settled); return; }
+      if (!sent || !revived || saving || sent.firm !== firmOf(about) || !same(texts(), sent.now)) return;
+      sent = null;
+      revived = false;
+      revivedNote.remove();
+      for (const box of Object.values(inputs)) box.value = '';
+      if (extra) extra.open = false;
+    };
+    window.addEventListener('ces-record', settled);
+  }
   if (!entry) watchDayTurn('record-form', () => {
     if (!node.isConnected) return false;
     paintWhen();

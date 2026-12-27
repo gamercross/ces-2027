@@ -5,6 +5,9 @@
 //   4. 다른 회사의 카드에서 쓰던 글은 이 칸에 넣지 않고 「안 남긴 글이 있어요」로 보인다(그 회사의 기록으로 남게).
 //   5. 전부터 폰에 있던 기록 · 사진은 한 글자도 바뀌지 않는다.
 //   6. 날마다 쓰지 않는 것(하루 한 줄 · 만난 사람 · 자료 지우기)은 「더 보기」 안에 있다. 「파일로 받기」는 펴지 않아도 보이고, 통역은 한 번에 닿는다.
+//   7. 골라 둔 사진도 글처럼 남는다: 다른 탭 · 새로 고침 · 줄이는 중에 떠나기 · 받은 파일 넣기 · 자정. 남기거나 빼면 다시 나오지 않는다.
+//   8. 두 번 누르거나 떠난 채 남겨도 기록은 하나다. 남기는 중에 「이 폰의 내 자료 지우기」를 하면 지운 폰에 되살아나지 않고, 쓰던 글이 있어도 지울 수 있다.
+//   9. 자판이 올라온 높이와 가장 큰 글자에서도 「폰에 남기기」를 누를 수 있다.
 // 사람과 글은 지어낸 것이다.
 // 쓰는 법: node scripts/browser-quick.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<그림 폴더>]  (틀: scripts/lib-browser.mjs)
 
@@ -23,7 +26,7 @@ const SEED = (diary) => {
   } catch { /* 빈 쪽에는 저장소가 없다 */ }
 };
 
-await run({ title: 'quick', timeout: 8000 }, async (t) => {
+await run({ title: 'quick', timeout: 8000, lasting: true }, async (t) => {
   const { check, url } = t;
   const part = async (name, body) => { try { await body(); } catch (e) { check(false, `${name}: 하다가 멈췄다 (${String(e.message).split('\n')[0].slice(0, 160)})`); } finally { t.net.up = true; } };
   const open = async (page, hash = '#/record') => { await page.goto('about:blank'); await page.goto(`${url}${hash}`); await page.locator(hash === '#/record' ? '.record-page .quick-form' : '#view > :not(.wait)').first().waitFor(); await page.waitForTimeout(300); };
@@ -183,4 +186,207 @@ await run({ title: 'quick', timeout: 8000 }, async (t) => {
     check(true, '통역은 내 기록 머리에서 한 번에 닿는다');
   });
   await b.context.close();
+
+  // ---- 7 · 8. 골라 둔 사진과 남기는 도중
+  //   __hold면 사진을 줄이는 일이 멈춰 「줄이는 중」이 되고, __ahead는 폰의 시계를 그만큼 앞으로 옮긴다.
+  const HOOK = () => {
+    const size = window.createImageBitmap.bind(window), Real = Date;
+    window.createImageBitmap = async (...x) => { window.__asked = true; while (window.__hold) await new Promise((ok) => setTimeout(ok, 20)); return size(...x); };
+    window.__ahead = 0;
+    window.Date = class extends Real { constructor(...x) { if (x.length) super(...x); else super(Real.now() + window.__ahead); } static now() { return Real.now() + window.__ahead; } };
+  };
+  const c = await t.phone({ width: 390, height: 844, init: HOOK });
+  {
+    const { page } = c;
+    const shot = { name: 'a.png', mimeType: 'image/png', buffer: PNG };
+    const pickShot = (f = shot) => page.locator('.quick-form input[type="file"]').setInputFiles(f);
+    const filled = () => page.locator('.quick-form .photo-pick.filled').waitFor({ timeout: 2500 }).then(() => true, () => false);
+    const tab = async (name) => { await page.locator(`.tabs a[data-tab="${name}"]`).click(); await page.waitForFunction((n) => !!document.querySelector('.record-page') === (n === 'record'), name); };
+    const hold = (on) => page.evaluate((v) => { window.__hold = v; window.__asked = false; }, on);
+    const asked = () => page.waitForFunction(() => window.__asked);
+    const photosOf = (ids) => page.evaluate(async (list) => { const { loadPhoto } = await import(`${location.origin}/photo-store.js`); return Promise.all(list.map(async (id) => (await loadPhoto(id))?.size || 0)); }, ids);
+    const clean = async () => {
+      await open(page);
+      await page.evaluate(async () => { localStorage.clear(); sessionStorage.clear(); await new Promise((ok) => { const q = indexedDB.deleteDatabase('ces2027'); q.onsuccess = q.onerror = q.onblocked = ok; }); });
+      await open(page);
+    };
+    const count = async (n) => page.waitForFunction((k) => JSON.parse(localStorage.getItem('ces2027.diary.v1') || '[]').length === k, n, { timeout: 4000 }).then(() => true, () => false);
+    const whole = async (n) => { const list = await diary(page); return list.length === n && (await photosOf(list.map((e) => e.id))).every((b, i) => b > 0 && b === list[i].photo?.bytes); };
+
+    await part('골라 둔 사진', async () => {
+      await clean();
+      await box(page, 'saw').fill('사진과 쓰던 글');
+      await pickShot();
+      await filled();
+      await tab('trip');
+      await tab('record');
+      const back = await filled();
+      await page.waitForTimeout(300);
+      await page.reload();
+      await page.locator('.quick-form').waitFor();
+      const again = await filled();
+      const said = await page.evaluate(() => document.querySelector('#record-revived')?.textContent || '');
+      check(back && again && await box(page, 'saw').inputValue() === '사진과 쓰던 글' && !/돌아오지 않아요/.test(said), `골라 둔 사진이 글과 함께 다른 탭에 다녀와도, 새로 고쳐도 칸에 있다 (다른 탭 ${back} · 새로 고침 ${again} · "${said}")`);
+      await keep(page).click();
+      const one = await count(1);
+      await page.locator('.quick-form .photo-pick:not(.filled)').waitFor().catch(() => {});
+      await page.waitForTimeout(300);
+      const right = await whole(1);
+      await page.reload();
+      await page.locator('.quick-form').waitFor();
+      await page.waitForTimeout(600);
+      const empty = await page.evaluate(() => !document.querySelector('.quick-form .photo-pick.filled') && !JSON.parse(localStorage.getItem('ces2027.recordPhoto.v1') || 'null'));
+      check(one && right && empty, `돌아온 사진을 남기면 그 기록에 담기고, 쓰는 칸에는 다시 나오지 않는다 (${JSON.stringify({ one, right, empty })})`);
+      await pickShot();
+      await filled();
+      await page.locator('.quick-form').getByRole('button', { name: '사진 빼기' }).click();
+      await page.reload();
+      await page.locator('.quick-form').waitFor();
+      await page.waitForTimeout(600);
+      check(!(await page.locator('.quick-form .photo-pick.filled').count()), '「사진 빼기」로 뺀 사진은 다시 나오지 않는다');
+    });
+    await part('줄이는 중에 떠나기', async () => {
+      await clean();
+      await hold(true);
+      await pickShot();
+      await asked();
+      await tab('trip');
+      await tab('record');
+      await hold(false);
+      check(await filled(), '사진을 줄이는 중에 다른 탭에 다녀와도 그 사진이 칸에 있다');
+    });
+    await part('두 번 누르기', async () => {
+      await clean();
+      await box(page, 'saw').fill('두 번 누른 글');
+      await keep(page).dblclick();
+      await count(1);
+      await page.waitForTimeout(300);
+      const text = (await diary(page)).length;
+      await clean();
+      await box(page, 'saw').fill('줄이는 중에 누른 글');
+      await hold(true);
+      await pickShot();
+      await asked();
+      await keep(page).dblclick({ force: true });
+      await page.waitForTimeout(100);
+      await keep(page).click({ force: true, timeout: 500 }).catch(() => {});
+      await hold(false);
+      await count(1);
+      await page.waitForTimeout(500);
+      check(text === 1 && await whole(1) && (await diary(page))[0].saw === '줄이는 중에 누른 글', `「폰에 남기기」를 빠르게 두 번 누르거나 사진을 줄이는 중에 또 눌러도 기록은 하나이고 글과 사진이 다 있다 (${text} · ${(await diary(page)).length})`);
+    });
+    await part('떠난 채 남기기', async () => {
+      await clean();
+      await box(page, 'saw').fill('떠난 채 남긴 글');
+      await hold(true);
+      await pickShot();
+      await asked();
+      await keep(page).click();
+      await tab('trip');
+      await tab('record');
+      await hold(false);
+      await count(1);
+      await page.waitForTimeout(700);
+      check(await whole(1) && !(await page.locator('.quick-form .photo-pick.filled').count()) && await box(page, 'saw').inputValue() === '', '남기고 바로 다른 탭에 다녀와도 기록은 하나이고, 남긴 글과 사진이 새 칸에 또 나오지 않는다');
+    });
+    await part('넣기와 자정', async () => {
+      await clean();
+      await box(page, 'saw').fill('밤늦게 쓰던 글');
+      await pickShot();
+      await filled();
+      const doc = { app: 'ces-2027-diary', v: 1, exportedAt: '2027-01-06T00:00:00Z', author: { nick: '', tag: '' }, entries: [{ id: 'f1', date: '2027-01-06', saw: '파일의 글', for: [] }] };
+      await page.locator('input[aria-label="받아 둔 파일 고르기"]').setInputFiles({ name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc)) });
+      await count(1);
+      await page.waitForTimeout(300);
+      const said = await page.evaluate(() => { const n = document.querySelector('#record-back').closest('section').querySelector('[role="status"]'); return { text: n.textContent, seen: n.checkVisibility() && !document.querySelector('#record-more').open }; });
+      const kept = await box(page, 'saw').inputValue() === '밤늦게 쓰던 글' && await filled();
+      const day = () => page.evaluate(() => { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; });
+      const was = await day();
+      await page.evaluate(() => { window.__ahead = 86400000; window.dispatchEvent(new Event('focus')); });
+      await page.waitForTimeout(200);
+      const over = await box(page, 'saw').inputValue() === '밤늦게 쓰던 글' && await filled();
+      await keep(page).click();
+      await count(2);
+      await page.waitForTimeout(300);
+      const mine = (await diary(page)).find((e) => e.id !== 'f1');
+      check(kept && /넣었어요: 기록 1개/.test(said.text) && said.seen, `받은 파일을 넣어도 쓰던 글과 사진이 칸에 있고, 넣었다는 말은 「더 보기」가 접혀 있어도 보인다 (${JSON.stringify(said)})`);
+      check(over && mine?.saw === '밤늦게 쓰던 글' && mine.date === await day() && mine.date !== was && mine.photo?.bytes > 0, `자정을 넘겨도 쓰던 글과 사진이 칸에 있고, 남긴 날의 기록이 된다 (${was} → ${mine?.date})`);
+    });
+    const wipe = page.locator('#mine-wipe');
+    const unfold = async () => { await page.locator('#record-more > summary').click(); await page.locator('#mine-box summary').click(); };
+    await part('지우는 사이 고른 사진', async () => {
+      await clean();
+      await box(page, 'saw').fill('지우기 전에 쓰던 글');
+      await unfold();
+      await wipe.click();
+      await page.waitForTimeout(700);
+      await pickShot();
+      await filled();
+      await wipe.click();
+      await page.waitForTimeout(200);
+      const asks = await page.evaluate(() => document.querySelector('#mine-box [role="status"]')?.textContent || '');
+      check(/새 글이 생겨서 지우지 않았어요/.test(asks) && await page.locator('.quick-form .photo-pick.filled').count() === 1, `두 번 누르는 사이 고른 사진도 새로 생긴 것으로 치고 지우지 않는다 ("${asks}")`);
+      const left = await page.locator('#mine-left').innerText({ timeout: 2000 });
+      check(/쓰던 글/.test(left) && /골라 둔 사진/.test(left), `파일에 안 드는 것에 쓰던 글과 골라 둔 사진을 말한다 ("${left}")`);
+    });
+    await part('남기는 중에 지우기', async () => {
+      await page.waitForTimeout(1500);
+      await clean();
+      await box(page, 'saw').fill('지우기 전에 쓰던 글');
+      await unfold();
+      await hold(true);
+      await pickShot({ ...shot, name: 'b.png' });
+      await asked();
+      await keep(page).click();
+      await wipe.click();
+      await page.waitForTimeout(700);
+      await wipe.click();
+      const cover = await page.locator('.wiping').waitFor({ timeout: 3000 }).then(() => true, () => false);
+      await hold(false);
+      await page.waitForFunction(() => location.hash !== '#/record', null, { timeout: 8000 }).catch(() => {});
+      await page.waitForTimeout(1200);
+      await open(page);
+      await page.waitForTimeout(500);
+      const now = await page.evaluate(() => ({ diary: localStorage.getItem('ces2027.diary.v1'), draft: localStorage.getItem('ces2027.recordDraft.v1'), photo: localStorage.getItem('ces2027.recordPhoto.v1'), saw: document.querySelector('.quick-form textarea[name="saw"]').value, filled: !!document.querySelector('.quick-form .photo-pick.filled') }));
+      check(cover && !JSON.parse(now.diary || '[]').length && !JSON.parse(now.draft || 'null') && !JSON.parse(now.photo || 'null') && !now.saw && !now.filled, `쓰던 글이 있어도 지울 수 있고, 남기는 중이던 글과 사진이 지운 폰에 되살아나지 않는다 (${JSON.stringify({ cover, ...now })})`);
+    });
+    await part('창 둘', async () => {
+      await clean();
+      const two = await c.context.newPage();
+      await open(two);
+      const shown = (w) => w.evaluate(() => [...document.querySelectorAll('.quick-form textarea')].map((n) => n.value).filter(Boolean).concat([...document.querySelectorAll('.quick-form .record-left .note')].map((n) => n.textContent)).join(' | '));
+      await box(page, 'saw').fill('첫 창에서 쓰던 글');
+      await box(two, 'saw').fill('둘째 창의 글');
+      await box(two, 'saw').press('End');
+      await two.keyboard.type(' 이어서');
+      const both = JSON.stringify(await draft(two));
+      await keep(two).click();
+      await count(1);
+      await two.waitForTimeout(300);
+      await two.close();
+      await page.reload();
+      await page.locator('.quick-form').waitFor();
+      const back = await shown(page);
+      check(/첫 창에서 쓰던 글/.test(both) && /첫 창에서 쓰던 글/.test(back) && !/둘째 창/.test(back) && (await diary(page))[0].saw === '둘째 창의 글 이어서', `앱의 다른 창에서 쓰거나 남겨도 이 창에서 쓰던 글이 폰에서 지워지지 않는다 (${back || '없음'})`);
+    });
+  }
+  await c.context.close();
+
+  // ---- 9. 자판이 올라온 높이 · 가장 큰 글자
+  for (const [width, height, text] of [[390, 420, 1], [320, 568, 4], [320, 300, 4]]) {
+    await part(`누를 수 있나 ${width}x${height}`, async () => {
+      const { page, context } = await t.phone({ width, height, init: (v) => { try { localStorage.setItem('ces2027.text.v1', JSON.stringify(v)); } catch { /* 빈 쪽 */ } }, initArg: text });
+      await open(page);
+      await t.shot(page, `low-${width}x${height}`);
+      await box(page, 'saw').fill('낮은 화면에서 쓴 글');
+      await page.locator('.quick-form input[type="file"]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: PNG });
+      await page.locator('.quick-form .photo-pick.filled').waitFor();
+      const on = await page.evaluate(async () => { const b = document.querySelector('.quick-form button[type="submit"]'); b.scrollIntoView({ block: 'center' }); await new Promise((ok) => requestAnimationFrame(ok)); const r = b.getBoundingClientRect(); return [0.15, 0.5, 0.85].every((y) => document.elementFromPoint(r.left + r.width / 2, r.top + r.height * y) === b) && document.documentElement.scrollWidth <= innerWidth; });
+      await t.shot(page, `low-${width}x${height}-full`);
+      await keep(page).click();
+      const n = await page.waitForFunction(() => JSON.parse(localStorage.getItem('ces2027.diary.v1') || '[]').length === 1, null, { timeout: 4000 }).then(() => 1, () => 0);
+      check(on && n === 1, `${width}x${height}${text > 1 ? ' 가장 큰 글자' : ''}: 글과 사진이 든 칸에서 「폰에 남기기」까지 내려가 누를 수 있다 (${JSON.stringify(on)} · ${n})`);
+      await context.close();
+    });
+  }
 });
