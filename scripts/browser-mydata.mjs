@@ -818,10 +818,10 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
       await move(r.page, '#/find', '.fc-page');
       await move(r.page, '#/record', '#record-back');
       await free(r.page);
-      const seen = [await mine.inputValue(), await r.page.locator('.record-page .stop-open').count(), await r.page.locator('#mine-people h2').innerText(), /^넣었어요/.test(await top(r.page))].join(' · ');
+      const seen = [await mine.inputValue(), await r.page.locator('.record-page .stop-open', { hasText: '글 e1' }).count(), await r.page.locator('#mine-people h2').innerText(), /^넣었어요/.test(await top(r.page))].join(' · ');
       await mine.click(); await r.page.keyboard.press('ControlOrMeta+End'); await r.page.keyboard.type(' 그리고 새 줄');
       const now = (await get(r.page, 'future.v1'))[today];
-      check(/^파일의 오늘 줄 · [12] · 만난 사람 1명 · true$/.test(seen) && now.includes('파일의 오늘 줄') && now.includes('새 줄'), `돌아온 화면에도 넣은 줄 · 기록 · 사람 · 결과가 보이고, 이어 쓴 글과 둘 다 남는다 (${seen} → ${now})`);
+      check(/^파일의 오늘 줄 · 1 · 만난 사람 1명 · true$/.test(seen) && now.includes('파일의 오늘 줄') && now.includes('새 줄'), `돌아온 화면에도 넣은 줄 · 기록 · 사람 · 결과가 보이고, 이어 쓴 글과 둘 다 남는다 (${seen} → ${now})`);
       // 다른 창이 넣었다
       await clean();
       const two = await r.context.newPage();
@@ -862,7 +862,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
         await free(r.page);
         if (writing) await r.page.keyboard.type(' 이어서');
         const [text, picked, held] = await r.page.evaluate(() => [window.__beside[0].value, window.__beside[1].files.length, window.__beside.every((n) => n.isConnected)]);
-        check(held && picked === 1 && text === (writing ? '쓰던 글 이어서' : '쓰던 글') && await r.page.locator('.record-page .stop-open').count() === 1, `목록과 함께 떠 있는 칸의 글과 고른 사진이 넣은 뒤에도 남는다(${name}: ${text} · 사진 ${picked})`);
+        check(held && picked === 1 && text === (writing ? '쓰던 글 이어서' : '쓰던 글') && await r.page.locator('.record-page .stop-open', { hasText: '글 e1' }).count() === 1, `목록과 함께 떠 있는 칸의 글과 고른 사진이 넣은 뒤에도 남는다(${name}: ${text} · 사진 ${picked})`);
       }
     });
     await part('넣는 동안 연 링크드인', async () => {
