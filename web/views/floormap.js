@@ -98,6 +98,16 @@ export function favRows(meta, ids, ex = null, day = '') {
   }
   return out;
 }
+// 「다음 갈 곳」(R107)의 칸이 어느 회사의 것인가: 회사 id 또는 ''. 차례의 이름은 사람이 적은 것이라(퀄컴 · UNIUNI) 목록의 이름과 다를 수 있다.
+// 그 부스를 쓰는 회사(앱 목록 ex의 줄과 묶음의 칸 이름) 가운데 적은 낱말이 다 든 회사가 하나면 그 회사, 없으면 부스를 혼자 쓰는 회사. 여럿이 함께 쓰는 관에서 모르면 비운다(관의 주인에게 붙이지 않는다).
+export function firmAt(meta, row, name, ex) {
+  const at = new Map((ex || []).filter((e) => (e[7] || []).some((b) => String(b).slice(0, String(b).lastIndexOf('@')) === String(row[1]))).map((e) => [e[0], String(e[1])]));
+  if (row[5]) at.set(row[5], [at.get(row[5]), row[0], koNameOf(meta, row[5])].filter(Boolean).join(' '));
+  const words = (s) => String(s).normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+  const want = words(name), hits = [...at].filter(([, n]) => { const has = new Set(words(n)); return want.length > 0 && want.every((x) => has.has(x)); });
+  if (hits.length === 1) return hits[0][0];
+  return ex && at.size === 1 ? [...at.keys()][0] : '';
+}
 // ★를 세울 칸: 건물마다 칸이 셋까지는 칸마다, 더 많으면 첫 칸 하나.
 export const favSpots = (rows) => placesOf(rows).flatMap((pl) => (pl.rows.length <= 3 ? pl.rows : [pl.rows[0]]));
 
@@ -573,8 +583,7 @@ async function draw(root, opts, wait) {
   });
   let ko = {};
   getCategories().then((d) => { ko = d?.ko || {}; }).catch(() => { /* 분야의 한글 이름이 없으면 받은 이름 그대로 */ });
-  // 별표와 메모는 회사가 있는 칸에만 있다(배정 전 · 짐작인 칸에는 없다). 함께 쓰는 관에서 골라 온 회사는 그 회사의 것이다.
-  // 다른 이름으로 연 칸(손님)인데 그 회사의 id를 모르면(「다음 갈 곳」의 정류장 등) 둘 다 없다: 제목과 다른 회사를 고르거나 적게 되지 않게.
+  // 별표와 메모는 회사가 있는 칸에만 있다(배정 전 · 짐작인 칸에는 없다). 함께 쓰는 관에서 골라 온 회사는 그 회사의 것이고, 누구인지 모르면(id가 없다) 관의 주인에게 붙이지 않고 비운다.
   const whoOf = (p) => { const id = String((p.guest ? p.guest.id : p.exhname && p.exhid) || ''); return id ? { id, name: String(p.guest?.name || p.exhname), booth: String(p.booth || p.id || '') } : null; };
   const showBooth = (p, where) => { const c = cardOf(meta, p, where, ko); showCard(c.title, c.lines, c.desc, c.orig, whoOf(p)); };
   const goRow = (row, guest = null) => {
@@ -615,12 +624,16 @@ async function draw(root, opts, wait) {
     nextLine.dataset.next = next.id;
     nextLine.replaceChildren(el('b', { text: `${NEXT_KO} · ${nextName(next)}` }), el('span', { class: 'note', text: [next.code && `부스 ${next.code}`, next.hall].filter(Boolean).join(' · ') }));
   };
-  nextLine.addEventListener('click', (e) => {
+  nextLine.addEventListener('click', async (e) => {
     if (!nextRow) return;
     e.preventDefault();
+    const to = next, row = nextRow;
     // 칸의 이름이 가려던 곳과 다르면(여럿이 함께 쓰는 관) 가려던 곳을 제목에 둔다.
-    const its = (next.kind === 'pick' && nextRow[5] === next.id) || same(nextRow[0], next.name) || same(koNameOf(meta, nextRow[5]), next.name);
-    goRow(nextRow, its ? null : { name: next.name, day: '' });
+    const its = (to.kind === 'pick' && row[5] === to.id) || same(row[0], to.name) || same(koNameOf(meta, row[5]), to.name);
+    // 별표와 메모가 붙을 회사도 찾아 넘긴다. 목록은 폰에 담겨 있어 바로 온다. 못 읽으면 이름으로만 찾는다.
+    const id = its ? '' : to.kind === 'pick' ? to.id : firmAt(meta, row, to.name, (await getExhibitors().catch(() => null))?.ex);
+    if (!root.isConnected) return;
+    goRow(row, its ? null : { id, name: to.name, day: '' });
     card.querySelector('.fmap-close')?.focus({ preventScroll: true }); // 누른 줄이 비키니 초점을 카드로 옮긴다
   });
   paintNext();

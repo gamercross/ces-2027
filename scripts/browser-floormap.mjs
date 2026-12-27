@@ -195,6 +195,25 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   await ready(page);
   await settled(page);
 
+  // 6-가4. 이름이 길고 글자가 커도 카드의 닫기 · 별표가 보이고, 「메모 쓰기」까지 밀어 누를 수 있다.
+  for (const [width, height, text] of [[390, 844, 1], [844, 390, 4], [320, 568, 4]]) {
+    const c = await t.phone({ width, height, hasTouch: true });
+    await cold(c.page, '#/floormap');
+    await c.page.evaluate((v) => localStorage.setItem('ces2027.text.v1', JSON.stringify(v)), text);
+    await cold(c.page, '#/floormap');
+    await put(c.page, fakePack({ edit: (m) => { m.search[0][0] = 'Practice Alpha International Robotics and Automation Research Institute Company Limited'; } }).gz, '지도.gz');
+    await ready(c.page);
+    await c.page.locator('.fmap-q').fill('1001');
+    await c.page.locator('.fmap-hit').first().click();
+    await settled(c.page);
+    const reach = (q) => c.page.evaluate((s) => { const n = document.querySelector(s), b = n.getBoundingClientRect(), h = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!h && (h === n || n.contains(h)); }, q);
+    const top = (await reach('.fmap-close')) && (await reach('.fmap-fav'));
+    await c.page.evaluate(() => { const n = document.querySelector('.fmap-card'); n.scrollTop = n.scrollHeight; });
+    const end = await reach('.fmap-memo');
+    check(top && end, `${width}x${height} · 글자 ${text}단계 · 긴 이름: 카드의 닫기 · 별표가 보이고 「메모 쓰기」를 누를 수 있다 (닫기 · 별표 ${top} · 메모 ${end})`);
+    await c.context.close();
+  }
+
   // 6-나. 카드의 정보: 전시사의 분야 · 소개, 빈 칸은 「배정 전」, 옛 목록에만 있는 이름은 「짐작」. 빈 칸은 옅은 색.
   await page.locator('.fmap-q').fill('practice alpha');
   await page.locator('.fmap-hit').first().click();
