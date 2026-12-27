@@ -208,6 +208,19 @@ export function styleOf(meta) {
   const used = new Set(layers.map((l) => l.source));
   const sources = {};
   for (const [k, s] of Object.entries(meta.sources)) if (used.has(k)) sources[k] = s.type === 'geojson' ? { ...s, data: dataOf(meta, s) } : { ...s };
+  // 범위 밖은 그리지 않는다(R113). 바탕 지도(자리를 적지 않은 조각 자료: 도시 전체가 들어 있다)의 층 바로 위를 바탕색으로 덮고, 전시장의 층은 그 위에 그대로 그린다.
+  // 맨 위에 덮지 않는 까닭: 벌려 올린 위층은 기울여 보면 범위 밖의 땅 위에 겹쳐 보인다. 범위 밖에만 있는 장소(다른 행사 자리 등)는 자료에서 건너뛴다.
+  const box = boundsOf(meta);
+  if (box) {
+    const base = layers.reduce((at, l, i) => (meta.sources[l.source]?.type === 'vector' && !meta.sources[l.source].bounds ? i : at), -1);
+    const [w, s, e, n] = box;
+    if (base >= 0) {
+      sources['fm-out'] = { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]], [[w, s], [w, n], [e, n], [e, s], [w, s]]] } } };
+      layers.splice(base + 1, 0, { id: 'fm-out', type: 'fill', source: 'fm-out', paint: { 'fill-color': layers.find((l) => l.type === 'background')?.paint?.['background-color'] ?? T.none, 'fill-antialias': false } });
+    }
+    const inside = (c) => (typeof c[0] === 'number' ? c[0] >= w && c[0] <= e && c[1] >= s && c[1] <= n : c.some(inside));
+    if (lbl && sources[lbl.source]?.data?.features) sources[lbl.source] = { ...sources[lbl.source], data: { ...sources[lbl.source].data, features: sources[lbl.source].data.features.filter((f) => inside(f.geometry?.coordinates || [])) } };
+  }
   // 장소 자료에 갈래(k)를 적어 준다. 묶음의 자료는 고치지 않는다.
   if (lbl && sources[lbl.source]?.data?.features) sources[lbl.source] = { ...sources[lbl.source], data: { ...sources[lbl.source].data, features: sources[lbl.source].data.features.map((f) => ({ ...f, properties: { ...f.properties, k: placeKind(f.properties) } })) } };
   const style = { version: 8, sources, layers };
@@ -215,6 +228,19 @@ export function styleOf(meta) {
   if (Object.keys(meta.index).some((k) => k.startsWith('g/'))) style.glyphs = 'off://g/{fontstack}/{range}.pbf';
   if (meta.light) style.light = meta.light;
   return style;
+}
+// 지도의 범위(R113): 전시장의 칸(모든 층)을 담는 네모에 여유(400m쯤)를 둔 것. 숙소가 든 묶음이면 숙소와 거기서 타는 셔틀 타는 곳까지 담는다.
+// [서, 남, 동, 북]. 칸이 하나도 없는 묶음은 null(범위를 두지 않는다). 지도는 이 밖으로 옮겨지지 않고, 이 밖의 바탕 지도는 그리지 않는다.
+const EDGE_M = 400;
+export function boundsOf(meta) {
+  let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
+  const take = (c) => { if (typeof c?.[0] === 'number') { if (c[0] < w) w = c[0]; if (c[0] > e) e = c[0]; if (c[1] < s) s = c[1]; if (c[1] > n) n = c[1]; } else if (Array.isArray(c)) c.forEach(take); };
+  for (const l of meta.layers) if (/^x-b\d+$/.test(l.id)) for (const f of dataOf(meta, meta.sources[l.source])?.features || []) take(f.geometry?.coordinates);
+  if (!(w < e && s < n)) return null;
+  const stay = stayOf(dataOf(meta, meta.sources.ko)?.features);
+  if (stay) for (const f of [stay.home, ...stay.stops]) take(f.geometry.coordinates);
+  const dy = EDGE_M / 110574, dx = EDGE_M / (111320 * Math.cos(((s + n) / 2) * Math.PI / 180));
+  return [w - dx, s - dy, e + dx, n + dy];
 }
 // 층: 부스 층(x-b1 · x-b2 …)이 있는 층 번호와 그 층의 실제 높이.
 export function floorsOf(meta) {
@@ -381,7 +407,9 @@ async function draw(root, opts, wait) {
   const start = cam || meta.pack?.start || { center: [-115.1518, 36.1325], zoom: 15.6 };
   let map;
   try {
+    const box = boundsOf(meta);
     map = new gl.Map({ container: mapBox, style: styleOf(meta), center: start.center, zoom: start.zoom, bearing: start.bearing ?? BEAR, pitch: start.pitch ?? PITCH, maxPitch: 72, maxZoom: 21, minZoom: 11, attributionControl: false,
+      ...(box ? { maxBounds: [[box[0], box[1]], [box[2], box[3]]] } : {}), // 전시장(과 숙소) 둘레 밖으로는 옮겨지지 않는다(R113)
       localIdeographFontFamily: "'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif" });
   } catch (e) {
     if (!/webgl/i.test(String(e?.message))) throw e; // 폰이 아니라 묶음 탓이다(시작 자리가 숫자가 아니다 …)
