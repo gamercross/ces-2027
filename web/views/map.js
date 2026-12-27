@@ -9,7 +9,7 @@
 import { el, out } from '../dom.js';
 import { getCategories, getExhibitors, getHall, getIndoorPaths, getInfo, getOfficialSpots, getOsm, getPlaces, getPlan, forgetPlan, planLate } from '../data.js';
 import { boothColorer, boothGrouper, groupColor, groupName, legend, MODES } from '../colors.js';
-import { getInterests, getMyStops, getStops, getStopsPeople, getStopsSeen, getStopsSkip, getStopsWho, getWhere, hasInterest, load, save, setInterests, setStopsSeen, setStopsSkip, setStopsWho, setWhere, storeOpen, toggleInterest } from '../store.js';
+import { getInterests, getMyStops, getStops, getStopsPeople, getStopsSeen, getStopsSkip, getStopsWho, getWhere, hasInterest, load, markStopSeen, markStopSkip, save, setInterests, setStopsWho, setWhere, storeOpen, toggleInterest } from '../store.js';
 import { bbox, inside, layout, xzOf } from '../geo.js';
 import { boothSpots, spotOf } from '../spots.js';
 import { mapsLink } from '../maps.js';
@@ -1184,17 +1184,10 @@ export async function render({ rest = [] } = {}) {
   const targetOf = (p) => { const b = splitBooth(p.booth); return { id: p.id, name: p.name, key: `${b.place}|${b.code}`, code: b.code, place: placeBy.get(b.place), spot: { x: p.x, z: p.z }, pin: p.stop ? p : null }; };
   function markSeen(target, on = true) {
     if (!target.pin) return setInterests(getInterests().map((x) => (x.id === target.id ? { ...x, seen: on } : x)));
-    const next = { ...getStopsSeen() };
-    if (on) next[target.pin.stop.id] = true; else delete next[target.pin.stop.id];
-    if (on && getStopsSkip()[target.pin.stop.id]) markSkip(target, false); // 건너뛰기로 했다가 결국 간 곳: 다녀온 것만 남긴다
-    return setStopsSeen(next);
+    return markStopSeen(target.pin.stop.id, on);
   }
   // 「건너뛴다」(R94): 현장에서 안 가기로 한 정류장. 다음 갈 곳이 그 뒤로 넘어가고, 「다시 넣는다」로 되돌린다. 번호는 그대로다.
-  function markSkip(target, on = true) {
-    const next = { ...getStopsSkip() };
-    if (on) next[target.pin.stop.id] = true; else delete next[target.pin.stop.id];
-    return setStopsSkip(next);
-  }
+  const markSkip = (target, on = true) => markStopSkip(target.pin.stop.id, on);
   function skipIt(target) {
     if (markSkip(target) === false) return false;
     if (guiding(target)) { dropPicks(); endNav(); } // 가던 곳을 건너뛰면 안내도 끝낸다. 거기에 간 것은 아니라 떠나는 곳(lastSeen)은 바꾸지 않는다

@@ -2601,7 +2601,7 @@ if (await exists('data/meta.json')) {
   check(fav.map((f) => `${f.id}:${f.rows.map((r) => r[1]).join('+')}:${f.guest ? `${f.guest.id}/${f.guest.name}/${f.guest.day}` : ''}`).join() === 'x13:1003+1004+2002:,guest1:1002:guest1/Guest Co/11/30'
     && FM.favRows(fmany, ['guest1']).length === 0 && FM.favRows(fmany, []).length === 0
     && FM.favSpots(rooms).map((r) => r[1]).join() === '777,Room A' && FM.favSpots(fav[0].rows).length === 3
-    && fmSrc.includes("class: 'fmap-fav'") && fmSrc.includes("class: 'fmap-fav-pin'") && fmSrc.includes('toggleInterest(id) !== null') && fmSrc.includes('whyNotSaved()')
+    && fmSrc.includes("class: 'fmap-fav'") && fmSrc.includes('class: `fmap-fav-pin${many') && fmSrc.includes('toggleInterest(id) !== null') && fmSrc.includes('whyNotSaved()')
     && /\.fmap-fav\[aria-pressed="true"\] \{ color: var\(--accent\); \}/.test(await readFile(join(dist, 'app.css'), 'utf8')),
     '층 지도의 고른 회사(R106): 카드의 별표가 목록 화면과 같은 관심 목록에 넣고 빼며, 고른 회사의 칸에 ★가 선다. 함께 쓰는 관의 회사는 부스 번호가 같은 칸에, 이 지도에 없는 회사는 서지 않는다. 칸이 많은 건물은 첫 칸 하나에만');
   // 「다음 갈 곳」을 눌러 연 칸의 별표와 메모가 붙을 회사(R106 · R107 · R109)

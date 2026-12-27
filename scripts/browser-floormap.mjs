@@ -214,6 +214,36 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     await c.context.close();
   }
 
+  // 6-가5. 함께 쓰는 관에서 회사를 여럿 고르면 ★ 하나에 수가 적히고, 카드에서 고른 회사를 모두 열 수 있다.
+  {
+    const by = new Map();
+    for (const r of (await t.json('data/exhibitors.json')).ex) for (const b of r[7] || []) if (/^\d+@/.test(b)) by.set(b, [...(by.get(b) || []), r]);
+    const [booth, firms] = [...by].find(([, l]) => l.length > 5), three = firms.slice(0, 3);
+    const c = await t.phone({ width: 390, height: 844, hasTouch: true });
+    await cold(c.page, '#/floormap');
+    await c.page.evaluate((ids) => localStorage.setItem('ces2027.interests.v1', JSON.stringify(ids.map((id) => ({ id, day: 0 })))), three.map((r) => r[0]));
+    await cold(c.page, '#/floormap');
+    await put(c.page, fakePack({ edit: (m) => { m.search[2][1] = booth.split('@')[0]; } }).gz, '지도.gz');
+    await ready(c.page);
+    await until(c.page, () => c.page.evaluate(() => !!document.querySelector('.fmap-fav-pin')), 5000);
+    await settled(c.page);
+    const pin = await c.page.evaluate(() => [...document.querySelectorAll('.fmap-fav-pin')].map((n) => `${n.textContent} ${n.getAttribute('aria-label')}`));
+    const spot = await c.page.locator('.fmap-fav-pin').first().boundingBox();
+    await c.page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
+    await c.page.locator('.fmap-card:not([hidden])').waitFor();
+    const opened = [await c.page.locator('.fmap-card h2').textContent()], focus = [];
+    for (const r of three.slice(1)) {
+      const b = c.page.locator('.fmap-same .fmap-at', { hasText: r[1] });
+      if (!(await b.count())) break;
+      await b.first().click();
+      opened.push(await c.page.locator('.fmap-card h2').textContent());
+      focus.push(await c.page.evaluate(() => document.activeElement.className.includes('fmap-close')));
+    }
+    check(pin.length === 1 && pin[0] === `★3 고른 회사 3곳: ${three.map((r) => r[1]).join(', ')}` && opened.join('|') === three.map((r) => r[1]).join('|') && focus.every(Boolean), `함께 쓰는 관에서 고른 회사 셋: ★ 하나에 수가 적히고, 셋 다 열린다 (${pin.join(' + ')} · 연 곳 ${opened.length})`);
+    await t.shot(c.page, 'floormap-fav-many');
+    await c.context.close();
+  }
+
   // 6-나. 카드의 정보: 전시사의 분야 · 소개, 빈 칸은 「배정 전」, 옛 목록에만 있는 이름은 「짐작」. 빈 칸은 옅은 색.
   await page.locator('.fmap-q').fill('practice alpha');
   await page.locator('.fmap-hit').first().click();

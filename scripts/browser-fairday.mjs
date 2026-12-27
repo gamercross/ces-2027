@@ -3,6 +3,7 @@
 //   2. 폰의 시계가 한국 시간이어도 라스베이거스의 날이다.
 //   3. 지도로 갔다가 뒤로 · 다녀왔다 · 건너뛴다(R94) · 새로 고침 · 다 돌았을 때 · 보던 화면의 주소.
 //   4. 넣은 차례 · 고른 사람 · 비운 차례 · 링크로 회사 넣기(?pick=).
+//   9. 층 지도의 카드(R111): 오늘 차례에 든 곳이면 「다녀왔어요」 · 「건너뛰어요」 한 번으로 줄이 다음 곳이 되고, 되돌릴 수 있다. 첫 화면 · 일정도 같은 곳이다.
 //   5. 전시 날이 아니면 이 칸이 없고 아무것도 더 받지 않는다.
 //   6. 켜 둔 채 날이 바뀐다: 다른 화면으로 옮기지 않고, 보던 글은 그 자리다.
 //   7. 첫 실행에 전시사 자료가 늦거나 안 와도 다음 갈 곳은 보인다. 인터넷을 끊고 새로 열어도 같다.
@@ -365,6 +366,129 @@ await run({ title: 'fairday', timeout: 15000 }, async (t) => {
       await p.page.locator('.fmap-next').tap();
       await p.page.locator('.fmap-card:not([hidden])').waitFor();
       check((await p.page.locator('.fmap-fav, .fmap-memo').count()) === 0 && (await p.page.locator('.fmap-card h2').textContent()) === '지어낸 모르는 곳', '함께 쓰는 관에서 누구인지 모르면 별표도 메모도 없다(관의 주인에게 붙이지 않는다)');
+      // 관의 칸을 눌러 연 주인의 카드: 단추는 없고, 아래의 「오늘 차례」로 그곳들의 카드가 열린다(다녀온 곳을 되돌리는 길이기도 하다).
+      const say = () => p.page.evaluate(() => { const c = document.querySelector('.fmap-card'); return { title: c.querySelector('h2').textContent, acts: [...c.querySelectorAll('.fmap-acts > *')].map((n) => n.textContent).join('|'), same: [...c.querySelectorAll('.fmap-same .fmap-at')].map((n) => n.textContent) }; });
+      const owner = async () => { if (await p.page.locator('.fmap-card:not([hidden])').count()) await p.page.locator('.fmap-close').tap(); await p.page.locator('.fmap-q').fill('practice gamma'); await p.page.locator('.fmap-hit').first().tap(); await p.page.locator('.fmap-card:not([hidden])').waitFor(); return say(); };
+      const goSame = async (text) => { await p.page.locator('.fmap-same .fmap-at', { hasText: text }).tap({ timeout: 3000 }).catch(() => {}); return say(); };
+      const pressIn = (text) => p.page.locator('.fmap-acts').getByText(text, { exact: true }).tap({ timeout: 3000 }).catch(() => {});
+      const o1 = await owner(), g1 = await goSame(word);
+      await t.shot(p.page, '함께쓰는관');
+      await pressIn('안 간 곳으로');
+      const backTo = await until(async () => (await line(p.page))?.id === 's1');
+      await owner();
+      const g2 = await goSame('지어낸 모르는 곳');
+      await pressIn('다녀왔어요');
+      const o2 = await owner();
+      check(o1.acts === '메모 쓰기' && o1.same.join() === `오늘 차례 · ${word} · 다녀옴,오늘 차례 · 지어낸 모르는 곳` && g1.title === word && g1.acts === '다녀옴|안 간 곳으로|메모 쓰기' && backTo && g2.acts === '다녀왔어요|건너뛰어요' && o2.same.join() === `오늘 차례 · ${word},오늘 차례 · 지어낸 모르는 곳 · 다녀옴`,
+        `함께 쓰는 관의 주인 카드에는 단추가 없고, 아래의 「오늘 차례」로 그곳의 카드가 열린다 (${o1.acts} · ${o1.same.join(' / ')} · ${g1.title} ${g1.acts} · ${g2.acts})`);
+      await p.context.close();
+    }
+
+    // ---- 9. 카드의 「다녀왔어요」 · 「건너뛰어요」(R111)
+    {
+      const P = (id, 글, 부스) => ({ id, 글, 부스 }); // 앱에 든 차례처럼 때가 없다
+      const FOUR = [{ 날: '2027-01-06', 줄: [P('c1', 'Practice Alpha', '1001@LVCC_N'), P('c2', 'Practice Beta', '1002@LVCC_N'), P('c3', '연습 손님', '1003@LVCC_N'), P('c4', 'Practice Delta', '1004@LVCC_N')] }, { 날: '2027-01-07', 줄: [P('d1', 'Upstairs One', '2001@LVCC_N')] }];
+      const p = await phone('2027-01-06T09:30:00-08:00', { store: { 'stops.v1': FOUR, 'nav.v1': { id: 'stop:c1', key: 'LVCC_N|1001', at: Date.parse('2027-01-06T09:29:00-08:00') } } }), pg = p.page;
+      const acts = () => pg.evaluate(() => { const c = document.querySelector('.fmap-card'); return c && !c.hidden ? [...c.querySelectorAll('.fmap-acts > *')].map((n) => n.textContent).join('|') : '닫힘'; });
+      const press = (text) => pg.locator('.fmap-acts').getByText(text, { exact: true }).tap({ timeout: 3000 }).catch(() => {});
+      const next = async () => { if (await acts() !== '닫힘') await pg.locator('.fmap-close').tap(); await pg.locator('.fmap-next').tap(); };
+      const find = async (q) => { await pg.locator('.fmap-q').fill(q); await pg.locator('.fmap-hit').first().tap(); await pg.locator('.fmap-card:not([hidden])').waitFor(); };
+      const kept = () => pg.evaluate(() => ['stopsSeen.v1', 'stopsSkip.v1'].map((k) => localStorage.getItem(`ces2027.${k}`) || '{}').join(' '));
+      const to = (id) => until(async () => (await line(pg))?.id === id);
+      await pg.goto(`${t.url}#/floormap`);
+      await pg.locator('.fmap input[type="file"]').setInputFiles({ name: '지도.gz', mimeType: 'application/gzip', buffer: gz });
+      await mapReady(pg); await rooted(pg);
+      await to('c1');
+      await next();
+      const first = await acts();
+      await press('다녀왔어요');
+      const moved = await to('c2');
+      const still = await hash(pg), nav = await pg.evaluate(() => localStorage.getItem('ces2027.nav.v1'));
+      check(first === '다녀왔어요|건너뛰어요|메모 쓰기' && moved && still.startsWith('#/floormap') && await acts() === '닫힘' && await kept() === '{"c1":true} {}' && !nav, `카드의 「다녀왔어요」 한 번: 층 지도에 그대로 있고 줄이 다음 곳으로 바뀐다. 그곳으로 가던 안내도 끝난다 (${first} · ${(await line(pg))?.text} · ${await kept()})`);
+      await find('practice alpha');
+      const was = await acts();
+      await press('안 간 곳으로');
+      check(was === '다녀옴|안 간 곳으로|메모 쓰기' && await to('c1') && await kept() === '{} {}', `다녀온 곳의 카드에는 「다녀옴」이 보이고, 「안 간 곳으로」로 되돌린다 (${was})`);
+      await find('practice alpha');
+      await press('건너뛰어요');
+      const over = await to('c2') && await kept() === '{} {"c1":true}';
+      await find('practice alpha');
+      const skipped = await acts();
+      await press('다시 넣어요');
+      check(over && skipped === '건너뜀|다시 넣어요|메모 쓰기' && await to('c1') && await kept() === '{} {}', `「건너뛰어요」도 같다: 줄이 넘어가고, 카드에 「건너뜀」이 보이고, 「다시 넣어요」로 되돌린다 (${skipped})`);
+      await find('upstairs one');
+      check(await acts() === '메모 쓰기', `오늘 차례에 없는 회사의 카드는 전과 같다(내일 차례인 곳도) (${await acts()})`);
+      await pg.locator('.fmap-close').tap();
+      // 혼자 쓰는 부스는 적힌 이름이 달라도 그 회사다: 찾아서 연 카드에도 단추가 있다.
+      await find('practice gamma');
+      const alone = await acts();
+      await press('다녀왔어요');
+      check(alone.startsWith('다녀왔어요|건너뛰어요') && await kept() === '{"c3":true} {}' && await to('c1'), `차례가 아닌 곳(셋째)을 먼저 들러도 그곳만 끝나고, 줄은 첫째 그대로다 (${alone} · ${await kept()})`);
+      // 폰에 남기지 못하면 카드가 열린 채 까닭을 말한다
+      await to('c1');
+      await next();
+      await pg.evaluate(() => { window.__put = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
+      await press('다녀왔어요');
+      const told = await pg.locator('.fmap-acts .fmap-fail').count(), open1 = await acts();
+      await pg.evaluate(() => { Storage.prototype.setItem = window.__put; });
+      check(told === 1 && open1.startsWith('다녀왔어요') && await kept() === '{"c3":true} {}', '폰에 남기지 못하면 카드가 그대로이고 까닭을 말한다');
+      await press('다녀왔어요');
+      await to('c2');
+      // 첫 화면 · 목록 · 일정 · 앱 지도가 같은 곳. 새로 열어도, 인터넷을 끊어도 같다.
+      const all = async () => {
+        await open(pg, '#/find');
+        const a1 = (await box(pg))?.id;
+        await open(pg, '#/trip');
+        await pg.locator('.trip-mark').first().waitFor();
+        const b1 = await pg.evaluate(() => [...document.querySelectorAll('.trip-mark')].map((n) => `${n.textContent} ${(n.closest('li') || n.parentElement).innerText.replace(/\s+/g, ' ')}`).join(' / '));
+        await enter(pg);
+        await to('c2');
+        return { find: a1, sched: b1, map: (await line(pg))?.id };
+      };
+      const same1 = await all();
+      const cached = await until(() => pg.evaluate(async () => { const v = (await (await fetch('version.json')).json()).v; return !!navigator.serviceWorker.controller && await caches.has(`ces2027-${v}`); }), 45000);
+      t.net.up = false;
+      await p.context.setOffline(true);
+      const same2 = await all();
+      await p.context.setOffline(false);
+      t.net.up = true;
+      check(cached && [same1, same2].every((s) => s.find === 'c2' && s.map === 'c2' && /Practice Beta/.test(s.sched) && !/Practice Alpha/.test(s.sched)), `첫 화면 · 목록 · 일정이 같은 곳을 가리킨다. 새로 열어도, 인터넷을 끊어도 같다 (${JSON.stringify(same2)})`);
+      await p.context.close();
+    }
+    // 고른 회사가 다음 갈 곳일 때 지도에서 별표를 풀면 줄도 바로 다음 회사다.
+    {
+      const two = (await t.json('data/exhibitors.json')).ex.filter((r) => /^\d+@LVCC_N$/.test(r[7][0] || '')).slice(0, 2), code = two[0][7][0].split('@')[0];
+      const p = await phone('2027-01-06T09:30:00-08:00', { store: { 'stops.v1': { 비움: true }, 'interests.v1': two.map((r) => ({ id: r[0], day: 1 })) } });
+      await p.page.goto(`${t.url}#/floormap`);
+      await p.page.locator('.fmap input[type="file"]').setInputFiles({ name: '지도.gz', mimeType: 'application/gzip', buffer: fakePack({ edit: (m) => { m.search[2][1] = code; } }).gz });
+      await mapReady(p.page);
+      await until(async () => !!(await line(p.page)));
+      const a1 = (await line(p.page))?.id;
+      const [x, y] = a1 === two[0][0] ? two : [two[1], two[0]];
+      if (x === two[0]) await p.page.locator('.fmap-next').tap(); else { await p.page.locator('.fmap-fav-pin').first().tap(); }
+      await p.page.locator('.fmap-fav').tap();
+      await p.page.locator('.fmap-close').tap();
+      const want = x === two[0] ? y[0] : x[0];
+      check(await until(async () => (await line(p.page))?.id === want), `고른 회사의 별표를 지도에서 풀면 「다음 갈 곳」 줄도 바로 맞는다 (${a1} → ${(await line(p.page))?.id})`);
+      await p.context.close();
+    }
+    // 카드의 크기: 이름이 63자인 회사도 닫기 · 별표 · 메모 · 단추 둘이 열자마자 다 보이고 눌리며 44px부터다.
+    for (const [width, height, text, colorScheme] of [[390, 844, 1, 'light'], [390, 844, 1, 'dark'], [844, 390, 1, 'light'], [320, 568, 4, 'light'], [844, 390, 4, 'light']]) {
+      const LONG = 'Practice Alpha International Robotics and Automation Center Inc';
+      const p = await phone('2027-01-06T09:30:00-08:00', { width, height, colorScheme, store: { 'text.v1': text, 'stops.v1': [{ 날: '2027-01-06', 줄: [{ id: 'g1', 글: LONG, 부스: '1001@LVCC_N' }] }] } });
+      await p.page.goto(`${t.url}#/floormap`);
+      await p.page.locator('.fmap input[type="file"]').setInputFiles({ name: '지도.gz', mimeType: 'application/gzip', buffer: fakePack({ stay: true, edit: (m) => { m.search[0][0] = LONG; } }).gz });
+      await mapReady(p.page);
+      await until(async () => !!(await line(p.page)));
+      await p.page.locator('.fmap-next').tap();
+      await p.page.waitForTimeout(900);
+      const bad = await p.page.evaluate(() => {
+        const c = document.querySelector('.fmap-card'), list = [c.querySelector('.fmap-close'), c.querySelector('.fmap-fav'), ...c.querySelectorAll('.fmap-acts .btn')];
+        const miss = list.filter((n) => { const b = n.getBoundingClientRect(); return b.width < 44 || b.height < 44 || ![[0.5, 0.5], [0.5, 0.1], [0.5, 0.9]].every(([x, y]) => { const h = document.elementFromPoint(b.left + b.width * x, b.top + b.height * y); return h && (h === n || n.contains(h)); }); }).map((n) => n.textContent || '닫기');
+        return { n: list.length, miss, wide: c.scrollWidth > c.clientWidth };
+      });
+      check(LONG.length === 63 && bad.n === 5 && !bad.miss.length && !bad.wide, `${width}x${height} · 글자 ${text}단계 · ${colorScheme}: 이름이 63자여도 닫기 · 별표 · 다녀왔어요 · 건너뛰어요 · 메모가 다 보이고 눌린다 (${bad.n}개 · 안 되는 것 ${bad.miss.join(' ') || '없음'}${bad.wide ? ' · 넘침' : ''})`);
+      await t.shot(p.page, `카드-${width}x${height}-글자${text}-${colorScheme}`);
       await p.context.close();
     }
 

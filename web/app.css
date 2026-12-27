@@ -1113,8 +1113,19 @@ a.prep-next-day { text-decoration: none; }
 .fmap-card > .fmap-fav { position: absolute; right: var(--tap-min); top: 0; display: grid; place-items: center; width: var(--tap-min); height: var(--tap-min); margin: 0; padding: 0; border: 0; background: transparent; color: var(--ink-2); font-size: 24px; line-height: 1; cursor: pointer; }
 .fmap-fav[aria-pressed="true"] { color: var(--accent); }
 /* 「메모 쓰기」(R109): 카드 맨 아래 왼쪽의 밑줄 글 단추. */
-.fmap-card > .fmap-memo { display: inline-flex; width: auto; min-width: 0; margin-top: var(--s1); padding-inline: 0; }
+.fmap-acts:not(.on) > .fmap-memo { display: inline-flex; width: auto; min-width: 0; padding-inline: 0; }
 .fmap-fav-pin { position: absolute; left: 0; top: 0; width: 26px; height: 26px; margin: -13px 0 0 -13px; padding: 0; border: 2px solid var(--accent); border-radius: 50%; background: var(--panel); color: var(--accent); font-size: 13px; line-height: 1; pointer-events: auto; cursor: pointer; }
+.fmap-fav-pin.many { width: auto; min-width: 26px; padding: 0 5px; border-radius: 13px; font-weight: 700; }
+/* 오늘 차례에 든 곳의 카드(R111): 「다녀왔어요」 줄은 카드가 길어 속을 밀어야 해도 늘 아래에 보인다. 차례가 아닌 카드에서는 「메모 쓰기」 하나이고 전과 같다. */
+.fmap-acts { margin-top: var(--s1); align-items: center; }
+.fmap-acts:not(.on) { display: block; }
+.fmap-acts.on { position: sticky; bottom: calc(-1 * var(--s3)); gap: 0 var(--s1); margin-bottom: calc(-1 * var(--s3)); padding: var(--s2) 0; background: var(--panel); }
+.fmap-card.has-fav .fmap-acts.on { width: calc(100% + 2 * var(--tap-min) - var(--s2)); margin-right: calc(var(--s2) - 2 * var(--tap-min)); } /* 별표 아래라 카드의 너비를 다 쓴다 */
+.fmap-acts.on .btn.ghost { padding: 0 var(--s2); }
+.fmap-acts.on .fmap-fail { flex-basis: 100%; }
+.fmap-acts[hidden], .fmap-same[hidden] { display: none; }
+.fmap-same { padding-top: var(--s1); }
+.fmap-same .fmap-at { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
 .fmap-more { position: absolute; left: var(--s2); bottom: var(--s2); max-width: calc(100% - 2 * var(--s2)); padding: 2px var(--s2); border-radius: var(--radius-tag); background: color-mix(in srgb, var(--panel) 90%, transparent); font-size: var(--fs-fine); color: var(--ink-2); }
 .fmap-more:not([open]) { max-width: calc(100% - 2 * var(--s2) - 7em); }
 .fmap-more[open] { padding: var(--s2) var(--s3) var(--s3); background: var(--panel); }
