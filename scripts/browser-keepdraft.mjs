@@ -3,6 +3,7 @@
 //      남기기 · 그만두기 · 지우기 뒤에는 초안이 없다. 그 사이 기록이 바뀌었으면 칸에 넣지 않고 「안 남긴 글이 있다」로 보인다. 폰이 꽉 찼거나 사진을 못 담았을 때도 글이 남는다.
 //   2. 새 기록의 글이 돌아올 때 사진은 돌아오지 않는다고 말한다. 그 글을 남기면 기록은 하나다.
 //   3. 「그만두기」는 쓰던 것이 있으면 두 번 눌러야 버린다. 지우기 단추들은 같은 자리를 빠르게 두 번 눌러도 지우지 않는다.
+//   5. 쓰던 글은 다른 회사의 기록이 되지 않는다: 다른 회사로 열면 칸이 비고 「안 남긴 글이 있다」에 앞 회사의 이름과 함께 보인다. 붙이거나 버리기 전에는 어느 길로도 사라지지 않는다.
 //   4. 전부터 폰에 있던 기록 · 사진 · 만난 사람은 여는 것만으로 한 글자도 바뀌지 않는다.
 // 사람과 글은 지어낸 것이다.
 // 쓰는 법: node scripts/browser-keepdraft.mjs <지은 dist 폴더> [--browser=chromium|webkit] [--shots=<그림 폴더>]  (틀: scripts/lib-browser.mjs)
@@ -239,6 +240,115 @@ await run({ title: 'keepdraft', timeout: 6000, lasting: true }, async (t) => {
     check(n === 1 && !(await box(page, 'saw').inputValue()) && !(await page.locator('#record-revived').count()), `되살린 글을 남기면 기록은 하나(${n})이고, 다음 새 기록은 빈 칸이다`);
   });
   await b.context.close();
+
+  // ---- 5. 쓰던 글과 회사
+  const f = await phone();
+  await part('쓰던 글의 회사', async () => {
+    let page = f.page;
+    const FIRM = { A: ['zz1', '1001', '지어낸 회사 가'], B: ['zz2', '2002', '지어낸 회사 나'], C: ['zz3', '3003', '지어낸 회사 다'] };
+    const at = (k) => open(page, k ? `#/record/new/at/${FIRM[k].map(encodeURIComponent).join('/')}` : '#/record/new', '.diary-form');
+    // 칸의 글 / 머리의 회사 / 안 남긴 글 칸들
+    const see = async () => ({ saw: await box(page, 'saw').inputValue(), firm: (await page.locator('.record-about').allInnerTexts()).join(), left: (await page.locator('.record-left').allInnerTexts()).map((s) => s.replace(/\s+/g, ' ')) });
+    const holds = (s, k, text) => s.left.some((x) => x.includes('안 남긴 글이 있어요') && x.includes(k ? FIRM[k][2] : '회사 없이') && x.includes(text));
+    const wipe = () => page.evaluate(() => { localStorage.removeItem('ces2027.recordDraft.v1'); sessionStorage.clear(); });
+    const saved = async (text) => (await get(page, 'diary.v1')).filter((x) => x.saw.includes(text)).map((x) => x.company || '없음').join();
+    const j = (s) => JSON.stringify(s).slice(0, 170);
+
+    await at('A');
+    await box(page, 'saw').fill('가에서 쓰던 글');
+    await at('B');
+    let s = await see();
+    check(!s.saw && s.firm.includes(FIRM.B[2]) && holds(s, 'A', '가에서 쓰던 글') && !(await page.locator('#record-revived').count()), `다른 회사로 열면 칸은 비고, 쓰던 글은 앞 회사의 이름과 함께 따로 보인다 (${j(s)})`);
+    await t.shot(page, 'other-firm');
+    await box(page, 'saw').fill('나에서 쓴 글');
+    await button(page, '폰에 남기기').click();
+    await list(page);
+    check(await saved('나에서 쓴 글') === FIRM.B[2] && !(await saved('가에서')), `새 회사의 기록에는 새로 쓴 글만 남는다 (${await saved('나에서 쓴 글')})`);
+    await at('A');
+    s = await see();
+    check(s.saw === '가에서 쓰던 글' && !s.left.length && (await page.locator('#record-revived').count()) === 1, `다른 회사의 기록을 남긴 뒤에도, 같은 회사로 다시 열면 칸에 돌아온다 (${j(s)})`);
+
+    // 그냥 나가기 · 껐다 켜기
+    await at('B');
+    await page.locator('.tabs a[data-tab="map"]').click();
+    await page.locator('.fc-page').waitFor();
+    await at('B');
+    await button(page, '그만두기').click();
+    await list(page);
+    await at('B');
+    await page.reload();
+    await page.locator('.diary-form').waitFor();
+    const again = await see();
+    await page.close(); // 앱을 끈다: 이 창에만 있던 것은 사라진다
+    page = await f.context.newPage();
+    page.setDefaultTimeout(6000);
+    await at('B');
+    s = await see();
+    check(holds(again, 'A', '가에서 쓰던 글') && holds(s, 'A', '가에서 쓰던 글') && !s.saw, `그냥 나가기 · 그만두기 · 새로 고침 · 껐다 켜기 뒤에도 그대로 보인다 (${j(s)})`);
+
+    // 세 회사에서 쓰다 만 글
+    await box(page, 'saw').fill('나에서 또 쓰던 글');
+    await at('C');
+    s = await see();
+    const three = !s.saw && holds(s, 'A', '가에서 쓰던 글') && holds(s, 'B', '나에서 또 쓰던 글');
+    await box(page, 'saw').fill('다에서 쓰던 글');
+    await at('A');
+    s = await see();
+    check(three && s.saw === '가에서 쓰던 글' && holds(s, 'B', '나에서 또 쓰던 글') && holds(s, 'C', '다에서 쓰던 글') && s.left.length === 2, `세 회사에서 쓰다 만 글이 저마다 제 회사로 돌아온다 (${j(s)})`);
+
+    // 「내 기록」에서 새로 쓰기: 붙이면 회사도 따라온다
+    await at('');
+    s = await see();
+    const apart = !s.saw && !s.firm && s.left.length === 3;
+    await page.locator('.record-left', { hasText: '다에서 쓰던 글' }).getByRole('button', { name: '칸에 붙이기' }).click();
+    s = await see();
+    check(apart && s.saw === '다에서 쓰던 글' && s.firm.includes(FIRM.C[2]) && s.left.length === 2, `「내 기록」에서 새로 쓰면 셋 다 따로 보이고, 칸에 붙이면 그 회사도 머리에 따라온다 (${j(s)})`);
+    await button(page, '폰에 남기기').click();
+    await list(page);
+    check(await saved('다에서 쓰던 글') === FIRM.C[2], `그렇게 남긴 기록에는 쓰던 회사가 적힌다 (${await saved('다에서 쓰던 글')})`);
+
+    // 다른 회사에서 사람이 붙이기 · 버리기
+    await at('C');
+    await box(page, 'saw').fill('다의 새 글');
+    await page.locator('.record-left', { hasText: '가에서 쓰던 글' }).getByRole('button', { name: '칸에 붙이기' }).click();
+    s = await see();
+    const joined = s.saw === '다의 새 글\n가에서 쓰던 글' && s.firm.includes(FIRM.C[2]) && s.left.length === 1;
+    const drop = page.locator('.record-left', { hasText: '나에서 또 쓰던 글' }).locator('.warn-btn');
+    await drop.click();
+    const asked = (await see()).left.length === 1;
+    await page.waitForTimeout(700);
+    await drop.click();
+    await at('C');
+    s = await see();
+    check(joined && asked && s.saw === '다의 새 글\n가에서 쓰던 글' && !s.left.length, `칸에 붙이면 있던 글 아래에 이어지고, 버리기는 두 번 눌러야 그 글만 버린다 (${j(s)})`);
+    await button(page, '그만두기').click();
+    await page.waitForTimeout(700);
+    await button(page, '쓰던 것 버리기').click();
+    await page.waitForTimeout(300);
+    check(!(await get(page, 'recordDraft.v1')), '다 정하고 나면 쓰던 글이 남지 않는다');
+
+    // 회사가 안 적힌 옛 초안
+    await wipe();
+    await page.evaluate(() => localStorage.setItem('ces2027.recordDraft.v1', JSON.stringify({ saw: '옛 초안', learned: '', phrase: '' })));
+    await at('B');
+    s = await see();
+    const old = !s.saw && holds(s, '', '옛 초안');
+    await box(page, 'saw').fill('나의 글');
+    await at('');
+    s = await see();
+    check(old && s.saw === '옛 초안' && holds(s, 'B', '나의 글'), `회사가 안 적힌 옛 초안은 회사의 화면에서는 따로 보이고, 「내 기록」에서 새로 쓰면 칸에 돌아온다 (${j(s)})`);
+
+    // 폰이 꽉 찼을 때도
+    await wipe();
+    await at('A');
+    await page.evaluate(() => { const keep = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (this === localStorage) throw new DOMException('full', 'QuotaExceededError'); keep.call(this, k, v); }; });
+    await box(page, 'saw').fill('꽉 찬 폰의 글');
+    await page.evaluate((h) => { location.hash = h; }, `#/record/new/at/${FIRM.B.map(encodeURIComponent).join('/')}`);
+    await page.locator('.record-about', { hasText: FIRM.B[2] }).waitFor();
+    s = await see();
+    check(!s.saw && holds(s, 'A', '꽉 찬 폰의 글'), `폰이 꽉 찼을 때 쓰던 글도 다른 회사의 것이 되지 않는다 (${j(s)})`);
+  });
+  await f.context.close();
 
   // ---- 3. 그만두기
   const c = await phone();

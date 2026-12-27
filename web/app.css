@@ -1086,11 +1086,14 @@ a.prep-next-day { text-decoration: none; }
 .fmap-next > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fmap-next[hidden], .fmap:not([data-state="ready"]) .fmap-next, .fmap-hits:not([hidden]) ~ .fmap-next, .fmap:has(.fmap-card:not([hidden]), .fmap-more[open]) .fmap-next { display: none; }
 /* 층 지도의 바탕은 어두운 화면에서도 밝다: 지도 위에 바로 놓인 칩과 이름표의 초점 테두리는 짙은 색으로. */
-[data-theme="dark"] .fmap[data-state="ready"] :is(.fmap-bar .seg, .fmap-tag):focus-visible { outline-color: var(--bg); }
+[data-theme="dark"] .fmap[data-state="ready"] :is(.fmap-bar .seg, .fmap-tag, .fmap-fav-pin):focus-visible { outline-color: var(--bg); }
 /* 판과 지도에 걸치는 넷(앱 지도 · 숙소 · 닫기 · 접힌 "공식 배치도")은 제 바탕 안쪽에 그린다: 바깥으로 나간 쪽이 밝은 지도에 묻힌다. */
 [data-theme="dark"] :is(.fmap-app, .fmap-stay, .fmap-close, .fmap-next):focus-visible { outline-offset: -3px; }
 [data-theme="dark"] .fmap-more:not([open]) summary:focus-visible { outline-offset: -1px; }
 .fmap-card { position: absolute; left: var(--s2); right: var(--s2); bottom: var(--s2); max-width: var(--column); margin-inline: auto; padding: var(--s3) var(--tap-min) var(--s3) var(--s4); }
+/* 큰 글자 · 눕힌 폰에서 이름이 길면 카드가 화면보다 커진다: 화면 안에서 밀어 보고, 처음에는 닫기와 별표가 보인다. */
+.fmap-card { max-height: calc(100% - var(--bar-h, env(safe-area-inset-top)) - 2 * var(--s2)); overflow-y: auto; overscroll-behavior: contain; }
+.fmap-card > :is(.fmap-close, .fmap-fav):focus-visible { outline-offset: -3px; }
 .fmap-card[hidden] { display: none; }
 .fmap-card > * + * { margin-top: 2px; }
 .fmap-desc { display: block; width: 100%; padding: 0; border: 0; background: transparent; color: var(--ink-2); font: inherit; font-size: var(--fs-note); text-align: left; cursor: pointer; }
@@ -1104,6 +1107,14 @@ a.prep-next-day { text-decoration: none; }
 .fmap-desc[aria-expanded="true"] .fmap-orig { display: block; margin-top: var(--s2); }
 .fmap-close { position: absolute; right: 0; top: 0; display: grid; place-items: center; width: var(--tap-min); height: var(--tap-min); padding: 0; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
 .fmap-close svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+/* 고른 회사(★, R106): 카드의 별표는 닫기 왼쪽에. 지도에는 고른 회사의 칸마다 작은 ★가 서고, 누르면 그 회사가 열린다. */
+.fmap-card.has-fav { padding-right: calc(var(--tap-min) * 2); }
+.fmap-card.has-fav .fmap-desc { width: calc(100% + var(--tap-min)); margin-right: calc(var(--tap-min) * -1); } /* 소개는 별표 아래라 전과 같은 너비로 */
+.fmap-card > .fmap-fav { position: absolute; right: var(--tap-min); top: 0; display: grid; place-items: center; width: var(--tap-min); height: var(--tap-min); margin: 0; padding: 0; border: 0; background: transparent; color: var(--ink-2); font-size: 24px; line-height: 1; cursor: pointer; }
+.fmap-fav[aria-pressed="true"] { color: var(--accent); }
+/* 「메모 쓰기」(R109): 카드 맨 아래 왼쪽의 밑줄 글 단추. */
+.fmap-card > .fmap-memo { display: inline-flex; width: auto; min-width: 0; margin-top: var(--s1); padding-inline: 0; }
+.fmap-fav-pin { position: absolute; left: 0; top: 0; width: 26px; height: 26px; margin: -13px 0 0 -13px; padding: 0; border: 2px solid var(--accent); border-radius: 50%; background: var(--panel); color: var(--accent); font-size: 13px; line-height: 1; pointer-events: auto; cursor: pointer; }
 .fmap-more { position: absolute; left: var(--s2); bottom: var(--s2); max-width: calc(100% - 2 * var(--s2)); padding: 2px var(--s2); border-radius: var(--radius-tag); background: color-mix(in srgb, var(--panel) 90%, transparent); font-size: var(--fs-fine); color: var(--ink-2); }
 .fmap-more:not([open]) { max-width: calc(100% - 2 * var(--s2) - 7em); }
 .fmap-more[open] { padding: var(--s2) var(--s3) var(--s3); background: var(--panel); }

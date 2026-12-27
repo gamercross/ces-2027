@@ -2599,6 +2599,19 @@ if (await exists('data/meta.json')) {
     && FM.zoomFor(0, 390) === 17.6 && FM.zoomFor(100, 390) > 16.5 && FM.zoomFor(100, 390) < 17.3 && FM.zoomFor(1e6, 390) === 15
     && fmSrc.includes("class: `fmap-pin${dot ? ' dot' : ''}`") && fmSrc.includes("class: 'fmap-at'"),
     '층 지도의 찾기: 칸이 여럿인 회사는 한 줄로 묶이고(부스 번호로 찾으면 그 칸 하나), 고르면 그 회사의 칸을 건물마다 나눈다. 전시장의 번호 부스가 있는 건물이 먼저다');
+  // 고른 회사(★, R106): 묶음에 이름이 있는 회사는 그 칸들, 없는 회사는 앱 목록의 부스 번호와 같은 칸(손님). 이 지도에 없는 회사는 빠진다.
+  const fav = FM.favRows(fmany, ['x13', 'guest1', 'nowhere'], new Map([['guest1', ['guest1', 'Guest Co', '', '', '', '', '', ['1002@LVCC_N']]], ['nowhere', ['nowhere', 'No Where', '', '', '', '', '', ['Suite 9@ARIA']]]]), '11/30');
+  check(fav.map((f) => `${f.id}:${f.rows.map((r) => r[1]).join('+')}:${f.guest ? `${f.guest.id}/${f.guest.name}/${f.guest.day}` : ''}`).join() === 'x13:1003+1004+2002:,guest1:1002:guest1/Guest Co/11/30'
+    && FM.favRows(fmany, ['guest1']).length === 0 && FM.favRows(fmany, []).length === 0
+    && FM.favSpots(rooms).map((r) => r[1]).join() === '777,Room A' && FM.favSpots(fav[0].rows).length === 3
+    && fmSrc.includes("class: 'fmap-fav'") && fmSrc.includes("class: 'fmap-fav-pin'") && fmSrc.includes('toggleInterest(id) !== null') && fmSrc.includes('whyNotSaved()')
+    && /\.fmap-fav\[aria-pressed="true"\] \{ color: var\(--accent\); \}/.test(await readFile(join(dist, 'app.css'), 'utf8')),
+    '층 지도의 고른 회사(R106): 카드의 별표가 목록 화면과 같은 관심 목록에 넣고 빼며, 고른 회사의 칸에 ★가 선다. 함께 쓰는 관의 회사는 부스 번호가 같은 칸에, 이 지도에 없는 회사는 서지 않는다. 칸이 많은 건물은 첫 칸 하나에만');
+  // 「다음 갈 곳」을 눌러 연 칸의 별표와 메모가 붙을 회사(R106 · R107 · R109)
+  const firm = (name, ex, row = ['Big Pavilion', '10', 0, 0, 0, 'own']) => FM.firmAt({}, row, name, ex?.map(([id, n]) => [id, n, '', '', '', '', '', ['10@LVCC_N']]));
+  const hallOfFirms = [['own', 'Big Pavilion'], ['g1', 'Small Corp.'], ['g2', 'Other Lab']];
+  check(firm('SMALL', hallOfFirms) === 'g1' && firm('모르는 곳', hallOfFirms) === '' && firm('퀄컴', [['own', 'Big Pavilion']]) === 'own' && firm('퀄컴', null) === '' && firm('Pavilion', null) === 'own' && firm('Corp', [...hallOfFirms, ['g3', 'Third Corp.']]) === '',
+    '층 지도의 다음 갈 곳: 함께 쓰는 관에서는 이름이 맞는 회사에 별표와 메모가 붙고, 모르면 관의 주인에게 붙이지 않는다. 혼자 쓰는 부스는 이름이 달라도(퀄컴) 그 회사다');
   // 누르기: 위층 바닥판에 가린 아래층 부스는 고르지 않는다.
   const hit = (...ids) => ids.map((id) => ({ layer: { id } }));
   check(FM.topHit(hit('x-b1', 'slab2'), [4, 2, 1]) === null && FM.topHit(hit('slab2', 'x-b2', 'x-b1'), [4, 2, 1])?.layer.id === 'x-b2' && FM.topHit(hit('x-b1'), [4, 2, 1])?.layer.id === 'x-b1'
