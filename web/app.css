@@ -362,7 +362,7 @@ body.pcard-open { overflow: hidden; }
 .pcard .label { margin: 0; }
 .warn-btn { color: var(--warn); }
 /* 「이 폰의 내 자료 지우기」가 끝날 때까지 화면 전체를 덮는다(record-mine.js). */
-.wiping { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: var(--s4); background: var(--bg); text-align: center; overflow: auto; outline: none; }
+.wiping { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: var(--s4); background: var(--bg); text-align: center; word-break: keep-all; text-wrap: balance; overflow: auto; outline: none; }
 
 /* ---- 지도 ---- */
 .mappage { gap: 0; }
