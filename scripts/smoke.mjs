@@ -376,16 +376,20 @@ check(diary.fileName(who, new Date(2027, 0, 7)) === 'ces2027-일기-물개-20270
     talks: [{ id: 't1', date: '2027-01-06', exhibitorId: 'ID01', company: 'Alpha Robotics', booth: '', source: 'paste', kind: 'pairs', pairs: [{ who: 'me', en: 'Hi', ko: '안녕' }] }, { id: 't2', date: '2027-01-06', kind: 'block', lines: [{ lang: 'en', text: 'Hello' }, { lang: 'ko', text: '안녕' }] }, { id: 't3', date: '2027-01-06', kind: 'pairs', pairs: [] }] };
   const read = R.readBackup(JSON.stringify(file));
   const all = R.pickNew(read.doc, { diary: [], future: {}, talks: [], people: [], interests: [], linkedin: '' });
-  const some = R.pickNew(read.doc, { diary: [wrote[0]], future: { '2027-01-06': '폰의 줄' }, talks: [], people: [{ id: 'p1' }], interests: [{ id: 'ID01', day: 0 }], linkedin: 'https://www.linkedin.com/in/mine' });
-  const odd = R.pickNew({ entries: [{ id: 'z', date: 'bad' }, { id: '', date: '2027-01-06' }, null, { id: 'k', date: '2027-01-06', photo: 'javascript:alert(1)', saw: 'x'.repeat(5000) }, { id: 'k', date: '2027-01-07', saw: '같은 id' }] }, {});
+  const some = R.pickNew(read.doc, { diary: [wrote[0]], photos: ['a1'], future: { '2027-01-06': '폰의 줄' }, talks: [], people: [{ id: 'p1' }], interests: [{ id: 'ID01', day: 0 }], linkedin: 'https://www.linkedin.com/in/mine' });
+  const odd = R.pickNew({ entries: [{ id: 'z', date: 'bad' }, { id: '', date: '2027-01-06' }, null, { id: 'k', date: '2027-01-06', photo: 'javascript:alert(1)', saw: 'x'.repeat(5000), felt: 'x'.repeat(200000) }, { id: 'k', date: '2027-01-07', saw: '같은 id' }] }, {});
   check(read.ok && all.diary.length === 3 && all.diary[0].exId === 'ID01' && all.diary[0].sent === null && !('photo' in all.diary[0]) && !!all.photos.a1 && Object.keys(all.future).length === 2 && all.interests.length === 2 && all.interests[0].seen === true
     && all.people.length === 1 && all.linkedin.includes('made-up') && R.anyNew(all) && R.newText(all, 1) === '기록 3개 · 사진 1장 · 하루 한 줄 2개 · 대화 2개 · 만난 사람 1명 · 고른 회사 2곳 · 내 링크드인 주소'
     && all.talks[0].exId === 'ID01' && all.talks[0].src === 'paste' && all.talks[0].pairs[0].ko === '안녕' && all.talks[1].text === 'Hello\n안녕' && R.pickNew(read.doc, { talks: [{ id: 't1' }] }).talks.map((t) => t.id).join() === 't2'
     && some.diary.map((e) => e.id).join() === 'a2,a3' && !some.photos.a1 && Object.keys(some.future).join() === '2027-01-07' && some.interests.map((i) => i.id).join() === 'ID02' && some.people.length === 0 && some.linkedin === ''
-    && !R.anyNew(R.pickNew(read.doc, { diary: wrote, future: file.future, talks: file.talks, people: [{ id: 'p1' }], interests: file.interests, linkedin: 'x' })),
+    && !R.anyNew(R.pickNew(read.doc, { diary: wrote, photos: ['a1'], future: file.future, talks: file.talks, people: [{ id: 'p1' }], interests: file.interests, linkedin: 'x' })),
     '받은 파일 넣기: 빈 폰에는 기록 · 사진 · 하루 한 줄 · 대화 · 만난 사람 · 고른 회사 · 링크드인 주소가 모두 돌아오고, 폰에 있는 것(같은 id · 같은 날 · 적어 둔 주소)은 폰의 것이 남아 없는 것만 더한다');
-  check(!R.readBackup('{').ok && !R.readBackup('{"entries":[]}').ok && /새 앱/.test(R.readBackup(JSON.stringify({ ...file, v: 2 })).why) && odd.diary.map((e) => `${e.id}${e.saw.length}`).join() === 'k2000' && !Object.keys(odd.photos).length,
-    '받은 파일 넣기: 이 앱의 파일이 아니거나 더 새 판이면 읽지 않고, 꼴이 틀린 기록 · 사진 아닌 주소 · 파일 안에서 겹친 id는 넣지 않으며 긴 글은 자른다');
+  check(!R.readBackup('{').ok && !R.readBackup('{"entries":[]}').ok && /새 앱/.test(R.readBackup(JSON.stringify({ ...file, v: 2 })).why) && odd.diary.map((e) => `${e.id}${e.saw.length}`).join() === 'k5000' && odd.diary[0].felt.length === 100000 && odd.cut === 1 && all.cut === 0 && !Object.keys(odd.photos).length,
+    '받은 파일 넣기: 이 앱의 파일이 아니거나 더 새 판이면 읽지 않고, 꼴이 틀린 기록 · 사진 아닌 주소 · 파일 안에서 겹친 id는 넣지 않는다. 앱에서 쓸 수 있는 긴 글은 그대로 두고, 터무니없이 긴 글만 자르고 센다');
+  const bare = R.pickNew(read.doc, { diary: wrote, photos: [], future: file.future, talks: file.talks, people: [{ id: 'p1' }], interests: file.interests, linkedin: 'x' });
+  check(R.anyNew(bare) && Object.keys(bare.photos).join() === 'a1' && !bare.diary.length && R.newText(bare) === '사진 1장' && !/새 앱/.test(R.readBackup(JSON.stringify({ ...file, v: 0 })).why)
+    && R.hasRoute({ stops: [{ 날: '2027-01-06', 줄: [] }] }) && !R.hasRoute({ stops: [{ 날: '2027-01-06', 줄: [] }] }, { stops: [{ 날: '2027-01-06', 줄: [] }] }) && !R.hasRoute({ stops: [] }),
+    '받은 파일 넣기: 기록은 폰에 있는데 사진이 없으면 그 사진은 넣을 것으로 고르고, 더 옛 판에는 「새 앱」이라고 하지 않으며, 넣지 않는 동선이 든 것을 안다');
 }
 // 내 기록: "배운 것" · "영어 말"은 적은 기록에만 파일에 들어가고, 화면에는 밖으로 부르는 코드가 없다.
 {

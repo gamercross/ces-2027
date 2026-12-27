@@ -148,12 +148,27 @@ function list(go, putSaid = '') {
     const r = await putBack(f).catch(() => ({ ok: false, text: '파일을 읽지 못했어요.' }));
     back.disabled = false;
     if (!page.isConnected) return;
-    if (!r.ok || unsaved) { got.textContent = r.text; if (r.ok) refresh(); return; } // 못 적은 하루 한 줄이 칸에 있으면 칸을 그대로 둔다
+    // 하루 한 줄을 쓰는 중이거나 못 적은 글이 칸에 있으면 칸을 그대로 둔다(치던 글이 끊기지 않게). 빈 칸이면 넣은 줄을 보인다.
+    const writing = document.activeElement === mine;
+    if (!r.ok || unsaved || writing) {
+      got.textContent = r.text;
+      if (r.ok) {
+        if (!unsaved && !mine.value) mine.value = getFuture()[day] || '';
+        refresh();
+        const fresh = mineSections({ onChange: paintTake });
+        mineNodes[0].before(...fresh);
+        for (const n of mineNodes) n.remove();
+        mineNodes = fresh;
+      }
+      if (!writing) got.scrollIntoView({ block: 'center' });
+      return;
+    }
     const next = list(go, r.text);
     page.replaceWith(next);
-    // 넣은 것을 말하는 줄이 보이게: 위의 날 묶음이 늘어 칸이 아래로 밀렸다(아래 붙은 「기록 쓰기」에 가리지 않게 가운데로).
-    next.querySelector('#record-back')?.focus({ preventScroll: true });
-    next.querySelector('#record-back')?.closest('section').scrollIntoView({ block: 'center' });
+    // 넣은 것을 말하는 줄이 보이게: 위의 날 묶음이 늘어 칸이 아래로 밀렸다(아래 붙은 「기록 쓰기」에 가리지 않게 그 줄을 가운데로).
+    const button = next.querySelector('#record-back');
+    button.focus({ preventScroll: true });
+    button.closest('section').querySelector('[role="status"]').scrollIntoView({ block: 'center' });
   });
   const contacts = el('p', { class: 'note', id: 'record-contacts' });
   const nothing = el('p', { class: 'note', text: '남긴 것이 생기면 받을 수 있어요.' });
@@ -293,6 +308,7 @@ function list(go, putSaid = '') {
     dayNodes = fresh;
   }
 
+  let mineNodes = mineSections({ onChange: paintTake });
   const page = el('div', { class: 'page listpage record-page' },
     el('section', { class: 'head' },
       // 통역 판(#/interpret, R84). 아래 탭 "내 기록"에서 한 번이라 어디서든 두 번 안에 닿는다.
@@ -306,7 +322,7 @@ function list(go, putSaid = '') {
       mineNote),
     ...dayNodes,
     moving,
-    ...mineSections({ onChange: paintTake }),
+    ...mineNodes,
     el('div', { class: 'dock solo' }, el('button', { class: 'btn', type: 'button', text: '기록 쓰기', onclick: () => go('#/record/new') })));
   watchDayTurn('record', () => {
     if (!page.isConnected) return false;

@@ -5,6 +5,9 @@ export { isBusy };
 
 export const savePhoto = (id, blob) => run('photo', 'readwrite', (s) => s.put(blob, id));
 export const loadPhoto = (id) => run('photo', 'readonly', (s) => s.get(id));
+// 그 기록의 사진이 없을 때만 담는다(있는 사진을 덮지 않는다). 담았으면 undefined, 이미 있었으면 그 열쇠를 준다. 보고 담는 일이 한 묶음이라 그 사이에 다른 창이 끼어들지 못한다.
+export const addPhoto = (id, blob) => run('photo', 'readwrite', (s) => { const had = s.getKey(id); had.onsuccess = () => { if (had.result === undefined) try { s.put(blob, id); } catch { s.transaction.abort(); } }; return had; });
+export const photoIds = () => run('photo', 'readonly', (s) => s.getAllKeys());
 export const dropPhoto = (id) => run('photo', 'readwrite', (s) => s.delete(id));
 // "이 폰의 내 자료 지우기"는 데이터베이스('ces2027')째 지우는 dropAllAudio(web/audio-store.js)를 불러, 같은 데이터베이스에 둔 사진도 함께 지워진다.
 
