@@ -492,6 +492,7 @@ await run({ title: 'fairday', timeout: 15000 }, async (t) => {
       check(done === '메모 쓰기|오늘 차례 · Practice Delta (1003) · 다녀옴|오늘 차례 · Practice Delta (1004)' && !miss.out.length && !miss.wide, `${size}: 고르는 줄이 다 눌리고, 이미 끝난 줄은 「다녀옴」이라고 말한다 (${done} · ${JSON.stringify(miss)})`);
       // 칸이 하나로 정해지면 고를 것이 없다: 그 칸을 바로 누른 때처럼 단추가 바로 있다
       await wipe(); await shut();
+      await pg.locator('.fmap-floors .seg[data-lv="1"]').tap(); await pg.waitForTimeout(700); // 위층의 바닥판이 1층 칸을 가리지 않게
       await pg.evaluate(() => { const m = document.querySelector('.fmap').fmap.map; m.jumpTo({ center: [-115.15 + 41 / 89900, 36.13 - 14 / 110574], zoom: 19, pitch: 0 }); });
       await pg.waitForTimeout(500);
       const spot = await pg.evaluate(() => { const m = document.querySelector('.fmap').fmap.map, q = m.project([-115.15 + 41 / 89900, 36.13 - 17 / 110574]), b = m.getCanvas().getBoundingClientRect(); return [b.left + q.x, b.top + q.y]; });
