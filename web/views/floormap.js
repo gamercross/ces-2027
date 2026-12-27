@@ -4,13 +4,15 @@
 // 층 사이는 보기 쉽게 벌린 것이고 실제 높이가 아니다. 오르내리는 자리(에스컬레이터 · 승강기)는 세로 기둥으로 잇고, 짐작한 자리는 옅게 그린다.
 // 동선 · 사람 이름은 그리지 않는다(묶음에 들어 있어도 읽지 않는다).
 // 전시 날에는 층 단추 아래에 「다음 갈 곳」 한 줄이 선다(R107). 고른 회사 화면의 칸(R104)과 같은 것을 부른다(todaynext.js).
+// 오늘 차례에 든 곳의 카드에는 「다녀왔어요」 · 「건너뛰어요」가 있다(R111). 적는 곳은 앱 지도의 차례 카드와 같다(store.js의 markStopSeen · markStopSkip).
+// 차례를 다 돈 날에는 그 날로 고른 회사의 카드에도 「다녀왔어요」가 있다. 앱 지도의 길 안내에서 누르는 것과 같은 표시다(markInterestSeen). 고른 회사에는 「건너뛰어요」가 없다.
 
 import { getCategories, getExhibitors } from '../data.js';
 import { watchDayTurn } from '../dayturn.js';
 import { cross, el } from '../dom.js';
-import { getInterests, load, save, toggleInterest, whyNotSaved } from '../store.js';
+import { getInterests, getNav, getStopsSeen, getStopsSkip, load, markInterestSeen, markStopSeen, markStopSkip, save, setNav, toggleInterest, whyNotSaved } from '../store.js';
 import { todayIn } from '../nextup.js';
-import { NEXT_KO, nextName, todayNext } from '../todaynext.js';
+import { NEXT_KO, nextName, todayNext, todayPicks, todayStops } from '../todaynext.js';
 import { T } from '../tokens.js';
 import { KIND, backToApp, dropPack, noteShipId, openPack, packState, putPack, sameShip, shipped, takeShipped } from '../mappack.js';
 
@@ -99,14 +101,18 @@ export function favRows(meta, ids, ex = null, day = '') {
   return out;
 }
 // 「다음 갈 곳」(R107)의 칸이 어느 회사의 것인가: 회사 id 또는 ''. 차례의 이름은 사람이 적은 것이라(퀄컴 · UNIUNI) 목록의 이름과 다를 수 있다.
-// 그 부스를 쓰는 회사(앱 목록 ex의 줄과 묶음의 칸 이름) 가운데 적은 낱말이 다 든 회사가 하나면 그 회사, 없으면 부스를 혼자 쓰는 회사. 여럿이 함께 쓰는 관에서 모르면 비운다(관의 주인에게 붙이지 않는다).
+// 그 부스를 쓰는 회사(앱 목록 ex의 줄과 묶음의 칸 이름) 가운데 적은 낱말이 다 든 회사가 하나면 그 회사, 없으면 부스를 혼자 쓰는 회사. 다만 적은 이름이 다른 부스의 회사와 맞으면 부스가 바뀐 것이라 비운다. 여럿이 함께 쓰는 관에서 모르면 비운다(관의 주인에게 붙이지 않는다).
 export function firmAt(meta, row, name, ex) {
   const at = new Map((ex || []).filter((e) => (e[7] || []).some((b) => String(b).slice(0, String(b).lastIndexOf('@')) === String(row[1]))).map((e) => [e[0], String(e[1])]));
   if (row[5]) at.set(row[5], [at.get(row[5]), row[0], koNameOf(meta, row[5])].filter(Boolean).join(' '));
   const words = (s) => String(s).normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
-  const want = words(name), hits = [...at].filter(([, n]) => { const has = new Set(words(n)); return want.length > 0 && want.every((x) => has.has(x)); });
+  // 차례에는 이름 뒤에 부스 번호를 적기도 한다(「이름 (1003)」). 번호는 이름이 아니니 빼고 견준다.
+  const want = words(name).filter((w) => w !== String(row[1]).toLowerCase()), fits = (n) => { const has = new Set(words(n)); return want.length > 0 && want.every((x) => has.has(x)); };
+  const hits = [...at].filter(([, n]) => fits(n));
   if (hits.length === 1) return hits[0][0];
-  return ex && at.size === 1 ? [...at.keys()][0] : '';
+  if (!ex || at.size !== 1) return '';
+  const moved = ex.some((e) => !at.has(e[0]) && fits(e[1])) || (meta.search || []).some((r) => r[5] && !at.has(r[5]) && (fits(r[0]) || fits(koNameOf(meta, r[5]))));
+  return moved ? '' : [...at.keys()][0];
 }
 // ★를 세울 칸: 건물마다 칸이 셋까지는 칸마다, 더 많으면 첫 칸 하나.
 export const favSpots = (rows) => placesOf(rows).flatMap((pl) => (pl.rows.length <= 3 ? pl.rows : [pl.rows[0]]));
@@ -477,7 +483,7 @@ async function draw(root, opts, wait) {
     const named = new Set((meta.search || []).map((r) => r[5]));
     if (!exDoc && ids.some((id) => !named.has(id))) exDoc = await getExhibitors().catch(() => null);
     favList = favRows(meta, ids, exDoc ? new Map(exDoc.ex.map((r) => [r[0], r])) : null, exDoc?.fetchedAt ? dayOf(exDoc.fetchedAt) : '');
-    if (root.dataset.state === 'ready') buildTags();
+    if (root.dataset.state === 'ready') { buildTags(); paintSame(); }
   };
   const place = () => {
     for (const p of pins) {
@@ -506,13 +512,15 @@ async function draw(root, opts, wait) {
     }
     // 고른 회사의 ★(R106). 찾아서 표시가 선 칸에는 겹쳐 세우지 않는다. 누르면 그 회사가 열린다.
     const found = st.find ? st.find.many || [st.find] : [];
-    for (const f of favList) {
-      for (const r of favSpots(f.rows)) {
-        const lv = lvOfView(r[2]);
-        if ((st.lv && lv !== st.lv) || found.some((x) => x.c[0] === r[3] && x.c[1] === r[4])) continue;
-        const b = el('button', { class: 'fmap-fav-pin', type: 'button', text: '★', 'aria-label': `고른 회사 ${f.guest?.name || koNameOf(meta, f.id) || r[0]}`, onclick: () => (f.guest ? goRow(r, f.guest) : goGroup(f.rows)) });
-        tags.append(b); pins.push({ el: b, c: [r[3], r[4]], lv, up: 5 });
-      }
+    // 여럿이 함께 쓰는 관에서 여럿을 골랐으면 ★ 하나에 수를 적는다(겹쳐 서면 맨 위 하나만 눌린다). 누르면 첫 회사가 열리고, 나머지는 그 카드의 아래에 있다(paintSame).
+    const spots = new Map();
+    for (const f of favList) for (const r of favSpots(f.rows)) { const k = `${r[3]},${r[4]}`; spots.set(k, [...(spots.get(k) || []), { f, r }]); }
+    for (const at of spots.values()) {
+      const { f, r } = at[0], lv = lvOfView(r[2]);
+      if ((st.lv && lv !== st.lv) || found.some((x) => x.c[0] === r[3] && x.c[1] === r[4])) continue;
+      const many = at.length > 1;
+      const b = el('button', { class: `fmap-fav-pin${many ? ' many' : ''}`, type: 'button', text: many ? `★${at.length}` : '★', 'aria-label': `고른 회사 ${many ? `${at.length}곳: ` : ''}${at.map((x) => favName(x.f, x.r)).join(', ')}`, onclick: () => goFav(f, r) });
+      tags.append(b); pins.push({ el: b, c: [r[3], r[4]], lv, up: 5 });
     }
     place();
   };
@@ -573,9 +581,9 @@ async function draw(root, opts, wait) {
     const show = () => { const on = getInterests().some((it) => it.id === id); b.textContent = on ? '★' : '☆'; b.setAttribute('aria-pressed', String(on)); };
     show();
     b.addEventListener('click', () => {
-      const ok = toggleInterest(id) !== null;
+      const ok = toggleInterest(id, b.getAttribute('aria-pressed') === 'true') !== null;
       card.querySelector('.fmap-fail')?.remove();
-      if (ok) { show(); loadFavs(); } else card.append(el('p', { class: 'note warn fmap-fail', role: 'alert', text: whyNotSaved() }));
+      if (ok) { show(); loadFavs(); paintNext(); } else card.append(el('p', { class: 'note warn fmap-fail', role: 'alert', text: whyNotSaved() }));
     });
     return b;
   };
@@ -583,16 +591,101 @@ async function draw(root, opts, wait) {
   // 「메모 쓰기」(R109)는 그 회사와 부스가 적힌 채로 기록 쓰기를 연다. 남기고 뒤로 오면 이 부스가 다시 열리게, 떠나기 전에 주소를 이 부스로 바꿔 둔다.
   const memoLink = (who) => el('a', { class: 'btn ghost fmap-memo', href: `#/record/new/at/${encodeURIComponent(who.id)}/${encodeURIComponent(who.booth || '-')}/${encodeURIComponent(who.name)}`, text: '메모 쓰기',
     onclick: () => { try { history.replaceState(history.state, '', `#/floormap/at/${encodeURIComponent(who.id)}/${encodeURIComponent(who.booth || '')}`); } catch { /* 주소를 못 바꾸면 뒤로 왔을 때 지도의 처음 모습이다 */ } } });
-  const showCard = (title, lines, desc = '', orig = '', who = null) => {
+  // 카드를 닫는다: 찾은 표시도 걷고 층의 높이도 되돌린다.
+  const shut = () => { card.hidden = true; st.find = null; buildTags(); if (!st.lv) fly({ elev: 0 }); };
+  const favName = (f, r) => f.guest?.name || koNameOf(meta, f.id) || r[0];
+  const goFav = (f, r) => (f.guest ? goRow(r, f.guest) : goGroup(f.rows));
+
+  // 오늘 차례에 든 곳(R111): 그 부스의 줄(row)과 회사(firm). 함께 쓰는 관에서 누구인지 모르면 firm이 비어 있다.
+  let todays = [], picks = [], here = null; // here: 열린 카드가 어디의 것인가 { who, codes, stop }
+  const loadStops = async (day) => {
+    const list = await todayStops(day).catch(() => []);
+    const put = (out) => {
+      if (day !== nextDay) return; // 그 사이 날이 또 바뀌었다
+      todays = out;
+      if (!card.hidden && here) { here.stop = out.find((s) => s.id === here.stop?.id) || stopOf(here); paintActs(); paintSame(); }
+    };
+    const rows = list.flatMap((pin) => {
+      const code = String(pin.stop.부스 || '').split('@')[0], row = code && rowOf(meta, { id: '', code });
+      if (!row) return [];
+      const its = same(row[0], pin.name) || same(koNameOf(meta, row[5]), pin.name);
+      return [{ id: pin.stop.id, navId: pin.id, name: pin.name, code, row, its, firm: its ? String(row[5] || '') : null }];
+    });
+    put(rows);
+    // 칸의 이름과 다른 줄만 회사의 목록에서 찾는다. 목록은 폰에 담겨 있어 바로 온다. 못 읽으면 이름으로만 찾는다.
+    if (rows.every((s) => s.its)) return;
+    const ex = (await getExhibitors().catch(() => null))?.ex;
+    put(rows.map((s) => (s.its ? s : { ...s, firm: firmAt(meta, s.row, s.name, ex) })));
+  };
+  const stateOf = (s) => (getStopsSeen()[s.id] ? 'seen' : getStopsSkip()[s.id] ? 'skip' : '');
+  // 이 카드에 맞는 오늘 차례의 줄: 부스와 회사가 다 맞아야 한다. 부스마다 하나다(한 부스를 두 번 가는 날이면 아직 안 간 줄이 먼저다).
+  const stopsOf = ({ who, codes }) => { const fit = who ? todays.filter((s) => s.firm && s.firm === who.id && codes.includes(s.code)) : []; return [...new Set(fit.map((s) => s.code))].map((c) => { const at = fit.filter((s) => s.code === c); return at.find((s) => !stateOf(s)) || at[0]; }); };
+  // 칸이 여럿인 회사가 오늘 차례에 부스 둘로 들었으면 어느 줄인지 모른다: 짐작해 적지 않고 비운다(회사를 아직 찾는 중인 줄이 있을 때도). 카드 아래에 줄을 세워 고르게 한다(paintSame).
+  const stopOf = (at) => { const fit = stopsOf(at); return fit.length === 1 && !todays.some((s) => s.firm === null && at.codes.includes(s.code)) ? fit[0] : null; };
+  const goStop = (s) => goRow(s.row, s.its ? null : { id: s.firm, name: s.name, day: '' }, s);
+  // 누르면 앱 지도의 차례 카드처럼 카드가 닫힌다. 지도는 그대로이고 「다음 갈 곳」 줄이 바뀐다. 잘못 눌렀으면 그 카드를 다시 열어 되돌린다.
+  // spot: { id, navId, code, pick }. 차례의 줄이거나(pick 아님) 고른 회사다.
+  const markStop = async (s, mark, on) => {
+    card.querySelector('.fmap-fail')?.remove();
+    if (mark(s.id, on) === false) {
+      const line = el('p', { class: 'note warn fmap-fail', role: 'alert', text: whyNotSaved() });
+      card.querySelector('.fmap-acts').append(line);
+      return;
+    }
+    // 앱 지도에서 이곳으로 안내하던 중이면 안내도 끝낸다(앱 지도에서 누를 때와 같다).
+    const nav = on ? getNav() : null;
+    if (nav && (nav.id === s.navId || ((s.pick || !nav.id.startsWith('stop:')) && nav.key.endsWith(`|${s.code}`)))) setNav(null);
+    nextLine.hidden = true; // 앞의 곳이 잠깐 비치지 않게
+    shut();
+    await paintNext();
+    if (root.isConnected) (nextLine.checkVisibility() ? nextLine : map.getCanvas()).focus({ preventScroll: true }); // 누른 단추가 없어졌으니 초점을 다음 곳으로 옮긴다
+  };
+  const acts = el('div', { class: 'actions fmap-acts' }), sames = el('div', { class: 'fmap-same' });
+  const paintActs = () => {
+    const { who, codes, stop } = here, was = stop && stateOf(stop);
+    const btn = (text, cls, mark, on, s = stop) => el('button', { class: cls, type: 'button', text, onclick: () => markStop(s, mark, on) });
+    // 차례를 다 돈 날의 고른 회사: 차례에도 들었던 회사면 차례를 되돌리는 단추도 둔다.
+    const pick = who && picks.includes(who.id) ? { id: who.id, navId: who.id, code: codes[0], pick: true } : null;
+    const been = !!pick && !!getInterests().find((it) => it.id === pick.id)?.seen;
+    acts.classList.toggle('on', !!stop || !!pick);
+    acts.replaceChildren(
+      ...(been ? [el('span', { class: 'tag', text: '다녀옴' }), btn('안 간 곳으로', 'btn ghost', markInterestSeen, false, pick)]
+        : pick ? [btn('다녀왔어요', 'btn', markInterestSeen, true, pick), ...(stop ? [btn(was === 'skip' ? '다시 넣어요' : '안 간 곳으로', 'btn ghost', was === 'skip' ? markStopSkip : markStopSeen, false)] : [])]
+        : !stop ? [] : was === 'seen' ? [el('span', { class: 'tag', text: '다녀옴' }), btn('안 간 곳으로', 'btn ghost', markStopSeen, false)]
+        : was === 'skip' ? [el('span', { class: 'tag', text: '건너뜀' }), btn('다시 넣어요', 'btn ghost', markStopSkip, false)]
+          : [btn('다녀왔어요', 'btn', markStopSeen, true), btn('건너뛰어요', 'btn ghost', markStopSkip, true)]),
+      ...(who?.id ? [memoLink(who)] : []));
+    acts.hidden = !acts.childElementCount;
+  };
+  // 카드 아래의 줄: 오늘 차례에 부스 둘로 든 회사의 줄들과, 같은 부스에 있는 다른 곳(오늘 차례에 든 곳 · 고른 회사 ★). 함께 쓰는 관의 칸을 누르면 관의 주인만 열려서, 나머지로 가는 길을 여기에 둔다.
+  const paintSame = () => {
+    if (!here) return;
+    const { who, codes, stop } = here;
+    const go = (text, open) => el('button', { class: 'fmap-at', type: 'button', text, onclick: () => { open(); card.querySelector('.fmap-close').focus({ preventScroll: true }); } });
+    const mine = stop ? [] : stopsOf(here);
+    const plan = [...mine, ...todays.filter((s) => s !== stop && codes.includes(s.code) && !(s.firm && s.firm === who?.id))];
+    const label = (s) => (mine.includes(s) && !s.name.includes(s.code) ? `${s.name} (${s.code})` : s.name); // 같은 회사의 줄끼리는 부스 번호로 가른다
+    const favs = favList.filter((f) => f.id !== who?.id && !plan.some((s) => s.firm === f.id)).flatMap((f) => { const r = f.rows.find((x) => codes.includes(String(x[1]))); return r ? [{ f, r }] : []; });
+    sames.replaceChildren(...plan.map((s) => go(['오늘 차례', label(s), { seen: '다녀옴', skip: '건너뜀' }[stateOf(s)]].filter(Boolean).join(' · '), () => goStop(s))),
+      ...favs.map(({ f, r }) => go(`★ ${favName(f, r)}`, () => goFav(f, r))));
+    sames.hidden = !sames.childElementCount;
+  };
+  // codes: 이 카드가 가리키는 부스 번호들 · stop: 오늘 차례의 줄에서 바로 열었으면 그 줄.
+  const showCard = (title, lines, desc = '', orig = '', who = null, codes = [], stop = null) => {
+    here = { who, codes, stop };
+    here.stop ||= stopOf(here);
+    paintActs();
+    paintSame();
+    card.scrollTop = 0;
     const fav = who?.id ? favBtn(who.id, title) : null;
     card.classList.toggle('has-fav', !!fav);
-    card.replaceChildren(el('button', { class: 'icon-btn fmap-close', type: 'button', 'aria-label': '닫기', onclick: () => { card.hidden = true; st.find = null; buildTags(); if (!st.lv) fly({ elev: 0 }); } }, cross()), ...(fav ? [fav] : []),
+    card.replaceChildren(el('button', { class: 'icon-btn fmap-close', type: 'button', 'aria-label': '닫기', onclick: shut }, cross()), ...(fav ? [fav] : []),
       // 줄은 글이거나, 건물을 고르는 단추({ text, on, go }: 여러 건물에 칸이 있는 회사).
       el('h2', { text: title }), ...lines.filter(Boolean).map((t) => (typeof t === 'string' ? el('p', { class: 'note', text: t }) : el('button', { class: 'fmap-at', type: 'button', text: t.text, 'aria-pressed': String(!!t.on), onclick: t.go }))),
       // 소개는 석 줄로 접어 두고 누르면 편다. 한국어로 옮긴 소개는 폈을 때 원래 글을 아래에 같이 보인다.
       ...(desc ? [el('button', { class: 'fmap-desc', type: 'button', 'aria-expanded': 'false', onclick: (e) => { const b = e.currentTarget; b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true')); } },
         el('span', { class: 'fmap-text', text: desc }), orig ? el('span', { class: 'fmap-orig', lang: 'en', text: orig }) : null)] : []),
-      ...(who?.id ? [memoLink(who)] : []));
+      acts, sames);
     card.hidden = false;
   };
   const showPlace = (p) => showCard(String(p.name || ''), [String(p.description || '')]);
@@ -601,13 +694,13 @@ async function draw(root, opts, wait) {
   getCategories().then((d) => { ko = d?.ko || {}; }).catch(() => { /* 분야의 한글 이름이 없으면 받은 이름 그대로 */ });
   // 별표와 메모는 회사가 있는 칸에만 있다(배정 전 · 짐작인 칸에는 없다). 함께 쓰는 관에서 골라 온 회사는 그 회사의 것이고, 누구인지 모르면(id가 없다) 관의 주인에게 붙이지 않고 비운다.
   const whoOf = (p) => { const id = String((p.guest ? p.guest.id : p.exhname && p.exhid) || ''); return id ? { id, name: String(p.guest?.name || p.exhname), booth: String(p.booth || p.id || '') } : null; };
-  const showBooth = (p, where) => { const c = cardOf(meta, p, where, ko); showCard(c.title, c.lines, c.desc, c.orig, whoOf(p)); };
-  const goRow = (row, guest = null) => {
+  const showBooth = (p, where, stop = null) => { const c = cardOf(meta, p, where, ko); showCard(c.title, c.lines, c.desc, c.orig, whoOf(p), [String(p.booth || p.id || '')], stop); };
+  const goRow = (row, guest = null, stop = null) => {
     const lv = Number(meta.viewLevel?.[row[2]]) || floors[0].lv;
     st.find = { n: String(row[1]), c: [row[3], row[4]], lv: floors.some((f) => f.lv === lv) ? lv : floors[0].lv };
     if (st.lv && st.lv !== st.find.lv) setLv(st.find.lv); else buildTags();
     fly({ center: st.find.c, elev: zOf(st.find.lv), zoom: Math.max(map.getZoom(), 17.6) });
-    showBooth({ booth: row[1], exhname: row[0], exhid: row[5], guest }, hallOf(meta, row[2]));
+    showBooth({ booth: row[1], exhname: row[0], exhid: row[5], guest }, hallOf(meta, row[2]), stop);
   };
   // 칸이 여럿인 회사를 고르면 한 번에 고른다: 칸마다 표시를 세우고 그 건물의 칸들이 한 화면에 들어오게 간다. 여러 건물에 있으면 카드에서 건물을 고른다.
   const lvOfView = (view) => { const lv = Number(meta.viewLevel?.[view]) || floors[0].lv; return floors.some((f) => f.lv === lv) ? lv : floors[0].lv; };
@@ -622,16 +715,19 @@ async function draw(root, opts, wait) {
     const at = `${hallOf(meta, here.view)} · 부스 ${here.rows[0][1]}`;
     const c = cardOf(meta, { booth: here.rows[0][1], exhname: rows[0][0], exhid: rows[0][5] }, hallOf(meta, here.view), ko);
     const where = places.length > 1 ? places.map((pl, i) => ({ text: placeLine(meta, pl), on: pl === here, go: () => goGroup(rows, i) })) : [placeLine(meta, here)];
-    showCard(c.title, c.lines.flatMap((l) => (l === at ? where : [l])), c.desc, c.orig, rows[0][5] ? { id: String(rows[0][5]), name: String(rows[0][0]), booth: here.rows.length === 1 ? String(here.rows[0][1]) : '' } : null);
+    showCard(c.title, c.lines.flatMap((l) => (l === at ? where : [l])), c.desc, c.orig, rows[0][5] ? { id: String(rows[0][5]), name: String(rows[0][0]), booth: here.rows.length === 1 ? String(here.rows[0][1]) : '' } : null, rows.map((r) => String(r[1])));
   };
   // 전시 날의 「다음 갈 곳」(R107). 이 지도에 그 칸이 있으면 여기서 열고, 없으면(호텔 방 등) 고른 회사 화면에서 누를 때와 같은 주소로 간다.
   // 갈 곳이 없거나 다 돌았거나 전시 날이 아니면 줄이 없다. 카드 · 찾은 줄 · 펼친 설명이 열려 있는 동안에는 비킨다(app.css).
-  let nextDay = '', next = null, nextRow = null;
+  let nextDay = '', next = null, nextRow = null, asked = 0, stopsP = Promise.resolve();
   const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
   const paintNext = async () => {
-    const day = nextDay = todayIn();
-    const n = await todayNext(day).catch(() => null);
-    if (day !== nextDay) return; // 그 사이 날이 또 바뀌었다
+    const day = todayIn(), turn = ++asked;
+    if (day !== nextDay) { nextDay = day; todays = []; stopsP = loadStops(day); } // 오늘 차례의 줄들은 날이 바뀔 때만 다시 읽는다
+    const [n, ids] = await Promise.all([todayNext(day).catch(() => null), todayPicks(day).catch(() => [])]);
+    if (turn !== asked) return; // 그 사이 날이 또 바뀌었거나 다녀온 곳이 늘었다
+    picks = ids;
+    if (!card.hidden && here) paintActs();
     next = n && n.kind !== 'done' ? n : null;
     nextRow = next && rowOf(meta, { id: next.kind === 'pick' ? next.id : '', code: next.code });
     nextLine.hidden = !next;
@@ -644,12 +740,13 @@ async function draw(root, opts, wait) {
     if (!nextRow) return;
     e.preventDefault();
     const to = next, row = nextRow;
-    // 칸의 이름이 가려던 곳과 다르면(여럿이 함께 쓰는 관) 가려던 곳을 제목에 둔다.
-    const its = (to.kind === 'pick' && row[5] === to.id) || same(row[0], to.name) || same(koNameOf(meta, row[5]), to.name);
-    // 별표와 메모가 붙을 회사도 찾아 넘긴다. 목록은 폰에 담겨 있어 바로 온다. 못 읽으면 이름으로만 찾는다.
-    const id = its ? '' : to.kind === 'pick' ? to.id : firmAt(meta, row, to.name, (await getExhibitors().catch(() => null))?.ex);
+    // 칸의 이름이 가려던 곳과 다르면(여럿이 함께 쓰는 관) 가려던 곳을 제목에 두고, 별표 · 메모 · 다녀온 표시가 붙을 곳도 그곳으로 넘긴다.
+    const mine = () => (to.kind === 'stop' ? todays.find((s) => s.id === to.id) : null);
+    if (to.kind === 'stop' && mine()?.firm == null) await stopsP;
     if (!root.isConnected) return;
-    goRow(row, its ? null : { id, name: to.name, day: '' });
+    const stop = mine();
+    if (stop) goStop(stop);
+    else { const its = row[5] === to.id || same(row[0], to.name) || same(koNameOf(meta, row[5]), to.name); goRow(row, its ? null : { id: to.kind === 'pick' ? to.id : '', name: to.name, day: '' }); }
     card.querySelector('.fmap-close')?.focus({ preventScroll: true }); // 누른 줄이 비키니 초점을 카드로 옮긴다
   });
   paintNext();

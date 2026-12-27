@@ -7,7 +7,7 @@ import { isBusy, run } from './idb.js';
 import { getPeople } from './people-store.js';
 import { personCard, personRow } from './people-ui.js';
 import { createCardShell } from './plancard.js';
-import { clearMine, getDiary, getEvents, getFuture, getInterests, getLinkedin, getMyStops, getPrepDone, getPrepExtra, getPrepList, getProfile, getStopsPeople, getStopsSeen, getStopsSkip, getTopics, getWhere, hasTrail, load } from './store.js';
+import { clearMine, getDiary, getEvents, getFuture, getInterests, getLinkedin, getMyStops, getPrepDone, getPrepExtra, getPrepList, getProfile, getStopsPeople, getStopsSeen, getStopsSkip, getTopics, getWhere, hasTrail, isPutting, load, wroteMark, wroteSince } from './store.js';
 
 const FEW = 3; // 만난 사람은 최근 몇 명만 먼저 보인다
 const ASK_MS = 5000; // 한 번 누른 뒤 이만큼 안에 한 번 더 눌러야 지운다
@@ -42,6 +42,17 @@ async function notInFile() {
   return names.length ? `이것들은 파일에 안 들어가요: ${names.join(' · ')}.` : '';
 }
 
+// 화면 전체를 덮는다: 밑의 글 칸 · 단추 · 탭을 누르거나 키보드로 갈 수 없다. 뒤로 가기는 밑의 화면만 바꾸고 덮개는 그대로다.
+function coverAll(text) {
+  const behind = [...document.body.children].filter((n) => !n.inert && n.tagName !== 'SCRIPT');
+  const line = el('p', { role: 'status', text });
+  const box = el('div', { class: 'wiping', role: 'dialog', 'aria-modal': 'true', 'aria-label': '이 폰의 내 자료 지우기', tabindex: '-1' }, line);
+  behind.forEach((n) => { n.inert = true; });
+  document.body.append(box);
+  box.focus({ preventScroll: true });
+  return { say: (t, id) => { line.textContent = t; line.id = id; }, lift: () => { box.remove(); behind.forEach((n) => { n.inert = false; }); } };
+}
+
 // onChange: 사람을 지운 뒤 "파일로 받기" 칸을 다시 그리게 알린다.
 export function mineSections({ onChange }) {
   // ---- 만난 사람: 앱에 있던 줄과 카드 그대로(people-ui.js). 여기서는 보기와 지우기만 한다.
@@ -72,6 +83,7 @@ export function mineSections({ onChange }) {
   const wipe = el('button', { class: 'btn ghost warn-btn', type: 'button', id: 'mine-wipe', text: '이 폰의 내 자료 지우기', 'aria-describedby': 'mine-what mine-left' });
   let asked = 0;
   let timer = 0;
+  let mark = null; // 처음 눌렀을 때 적혀 있던 것
   const calm = () => { clearTimeout(timer); asked = 0; wipe.textContent = '이 폰의 내 자료 지우기'; };
   // 한 번 쓸까 말까 한 칸이라 접어 둔다. 펴면 무엇이 지워지는지부터 보인다.
   const wipeBox = el('section', { class: 'panel', id: 'mine-box' }, el('details', { class: 'more' }, el('summary', { text: '이 폰의 내 자료' }),
@@ -83,6 +95,8 @@ export function mineSections({ onChange }) {
   wipe.addEventListener('click', async () => {
     if (!asked) {
       asked = Date.now();
+      status.textContent = '';
+      mark = wroteMark();
       paint(); // 다른 창에서 바뀐 것이 있어도 지금 있는 것을 말한다
       wipe.textContent = '한 번 더 누르면 모두 지워요';
       timer = setTimeout(calm, ASK_MS);
@@ -90,33 +104,44 @@ export function mineSections({ onChange }) {
     }
     if (Date.now() - asked < TWICE_MS) return;
     calm();
-    wipe.disabled = true;
-    const page = wipeBox.closest('.page');
-    // 처음 들어온 것처럼 다시 연다. 다른 창이 사진 칸을 붙들고 있었으면 그 창이 닫혀 마저 지워진 뒤에 온다(그 사이 다른 화면으로 갔으면 그대로 둔다).
-    const restart = () => {
-      if (!page.isConnected) return;
-      page.replaceChildren(el('section', { class: 'panel' }, el('p', { role: 'status', id: 'mine-gone', text: '지웠어요. 처음부터 시작해요.' })));
-      setTimeout(() => { history.replaceState(null, '', `${location.pathname}${location.search}#/`); location.reload(); }, 900);
-    };
-    let cleared = false;
-    const photosGone = await dropAllAudio(() => { if (cleared) restart(); });
-    cleared = clearMine() !== null;
-    if (!cleared) {
+    if (wroteSince(mark)) {
       paint();
-      status.textContent = photosGone ? '이 폰의 저장 공간이 막혀 있어 글을 지우지 못했어요.' : '이 폰의 저장 공간이 막혀 있어 지우지 못했어요.';
-      wipe.disabled = false;
+      status.textContent = '그 사이 새 글이 생겨서 지우지 않았어요. 그래도 지우려면 다시 두 번 눌러 주세요.';
       return;
     }
+    // 글은 누른 그때 바로 지운다. 넣던 파일을 기다리지 않는다: 기다리는 동안 쓴 새 글까지 지워진다. 넣기는 지운 것을 보고 그만둔다(web/restore-put.js).
+    const putting = isPutting();
+    if (clearMine() === null) {
+      paint();
+      status.textContent = '이 폰의 저장 공간이 막혀 있어 지우지 못했어요.';
+      return;
+    }
+    const page = wipeBox.closest('.page');
+    const cover = coverAll('지우는 중이에요. 잠시만 기다려 주세요.');
+    page.replaceChildren(); // 이미 지운 줄과 쓰던 칸은 화면에서도 뺀다(남은 칸이 다시 적지 않게)
+    // 처음 들어온 것처럼 다시 연다. 덮개는 그때까지 둔다.
+    const restart = (over) => {
+      over.say(`지웠어요. ${putting ? '넣던 파일도 그만뒀어요. ' : ''}처음부터 시작해요.`, 'mine-gone');
+      setTimeout(() => { history.replaceState(null, '', `${location.pathname}${location.search}#/`); location.reload(); }, 900);
+    };
+    const half = el('section', { class: 'panel', id: 'mine-half' },
+      el('h2', { text: '이 폰의 내 자료' }),
+      el('p', { role: 'status', text: '글은 이미 지웠어요. 사진 · 녹음 · 배치도는 아직 남아 있어요. 앱의 다른 창을 닫으면 마저 지워지고 처음부터 시작해요. 그래도 이 글이 그대로면 앱을 다시 열어 한 번 더 지워요.' }));
+    // 다른 창이 사진 칸을 붙들고 있었으면 그 창이 닫혀 마저 지워진 뒤에 다시 연다(그 사이 다른 화면으로 갔으면 그대로 둔다).
+    const photosGone = await dropAllAudio(() => { if (half.isConnected) restart(coverAll('')); });
+    if (photosGone) { restart(cover); return; }
+    // 글은 지워졌는데 사진 칸이 남았다. 덮개 밑에서 뒤로 갔으면 지금 있는 화면에 말한다.
+    (page.isConnected ? page : document.querySelector('#view > .page') || document.querySelector('#view')).replaceChildren(half);
+    // 글자 크기와 화면 색의 설정도 지워졌다. 덮개가 있는 동안에는 쓰던 대로 두고(큰 글자로 보던 사람이 읽게) 여기서 맞춘다. 다시 열 때는 저절로 맞는다.
     window.cesTheme?.apply();
     window.cesText?.apply();
-    if (photosGone) { restart(); return; }
-    // 글은 지워졌는데 사진 칸이 남았다. 이미 지운 줄과 쓰던 칸은 화면에서도 뺀다(남은 칸이 다시 적지 않게).
-    page.replaceChildren(el('section', { class: 'panel', id: 'mine-half' },
-      el('h2', { text: '이 폰의 내 자료' }),
-      el('p', { role: 'status', text: '글은 이미 지웠어요. 사진 · 녹음 · 배치도는 아직 남아 있어요. 앱의 다른 창을 닫으면 마저 지워지고 처음부터 시작해요. 그래도 이 글이 그대로면 앱을 다시 열어 한 번 더 지워요.' })));
+    cover.lift();
   });
 
   paint();
+  // 받은 파일을 넣었거나 떠나온 화면의 일이 끝났다(views/record.js): 사람 줄과 지울 것의 수를 다시 적는다. 열어 둔 카드는 그대로다.
+  const again = () => { if (wipeBox.isConnected) paint(); else window.removeEventListener('ces-record', again); };
+  window.addEventListener('ces-record', again);
   return [
     el('section', { class: 'panel', id: 'mine-people' }, head, listBox, el('div', { class: 'actions' }, more), said, shell.node),
     wipeBox,
