@@ -433,10 +433,10 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   await p2.locator('.fmap-close').click();
 
   // 7-다2. 지도의 범위(R113): 전시장과 숙소 둘레(400m쯤) 밖으로는 옮겨지지 않는다.
-  const edge = await map(p2, (m) => { const was = { center: m.getCenter(), zoom: m.getZoom(), bearing: m.getBearing(), pitch: m.getPitch() }, b = m.getMaxBounds()?.toArray().flat(); m.jumpTo({ center: [-115.05, 36.25], zoom: 17, pitch: 0, bearing: 0 }); const c = m.getCenter(); m.jumpTo(was);
-    return { b, c: [c.lng, c.lat], home: m.getSource('ko').serialize().data.features.find((f) => f.properties.name === '숙소: 지어낸 호텔').geometry.coordinates }; });
-  const span = edge.b ? [(edge.b[2] - edge.b[0]) * 89900, (edge.b[3] - edge.b[1]) * 110574].map(Math.round) : [];
-  check(!!edge.b && span[0] > 800 && span[0] < 1100 && span[1] > 1900 && span[1] < 2200 && edge.c[0] <= edge.b[2] + 1e-9 && edge.c[1] <= edge.b[3] + 1e-9 && edge.c[0] > edge.b[0] && edge.c[1] > edge.b[1] && edge.home[1] > edge.b[1],
+  const edge = await map(p2, (m) => { const was = { center: m.getCenter(), zoom: m.getZoom(), bearing: m.getBearing(), pitch: m.getPitch() }, far = (center) => { m.jumpTo({ center, zoom: 17, pitch: 0, bearing: 0 }); const c = m.getCenter(); return [c.lng, c.lat]; }, b = [...far([-115.3, 36]), ...far([-115.05, 36.25])]; m.jumpTo(was);
+    return { b, home: m.getSource('ko').serialize().data.features.find((f) => f.properties.name === '숙소: 지어낸 호텔').geometry.coordinates }; });
+  const span = [(edge.b[2] - edge.b[0]) * 89900, (edge.b[3] - edge.b[1]) * 110574].map(Math.round); // 남서와 북동으로 멀리 보냈을 때 가운데가 닿는 두 끝
+  check(span[0] > 800 && span[0] < 1100 && span[1] > 1900 && span[1] < 2200 && edge.home[0] > edge.b[0] && edge.home[0] < edge.b[2] && edge.home[1] > edge.b[1] && edge.home[1] < edge.b[3],
     `지도는 전시장과 숙소 둘레 밖으로 옮겨지지 않는다 (범위 ${span.join(' x ')}m, 멀리 보내도 그 안)`);
   // 7-라. 숙소와 오가는 길(R102 · R112): 지도 위의 「숙소」 이름표를 누르면 카드에 숙소와 거기서 타는 셔틀이 뜬다. 「숙소」 단추는 없다. 공항 · 다른 호텔의 셔틀은 그리지 않는다.
   const noStay = await page.evaluate(() => !document.querySelector('.fmap-stay') && !document.querySelector('.fmap-home'));
@@ -665,6 +665,8 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     await cold(h.page, '#/floormap');
     await asking;
     await h.page.waitForTimeout(1200);
+    await until(h.page, () => h.page.evaluate(() => /받는 중/.test(document.querySelector('.fmap-say')?.textContent || '')), 2000);
+    const heard = await h.page.evaluate(() => ({ name: document.querySelector('.fmap-more summary').getAttribute('aria-label'), say: document.querySelector('.fmap-say')?.textContent || '' }));
     const during = { state: (await state(h.page)).state, day: `${await gotDay(h.page)} · ${await h.page.evaluate(() => document.querySelector('.fmap-more summary').innerText.replace(/\s+/g, ' ').trim())}`, canvas: await h.page.evaluate(() => !!document.querySelector('.fmap canvas')) };
     await t.shot(h.page, 'floormap-renewing');
     const spot = during.canvas ? await map(h.page, (m) => { m.jumpTo({ zoom: 17.2, bearing: 20 }); return m.getZoom(); }) : 0;
@@ -672,6 +674,8 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     const renewed = await until(h.page, async () => (await state(h.page)).state === 'ready' && /12\/26$/.test(await gotDay(h.page)));
     const same2 = renewed && await map(h.page, (m) => Math.abs(m.getZoom() - 17.2) < 0.01 && Math.abs(m.getBearing() - 20) < 0.01);
     check(during.state === 'ready' && during.canvas && /12\/1 · i ?새 지도 받는 중/.test(during.day) && spot && same2, `새 지도를 받는 동안 옛 지도를 그대로 보고(${during.state} · ${during.day}), 다 받으면 보던 자리에서 새 지도로 바뀐다`);
+    const after = await h.page.evaluate(() => ({ name: document.querySelector('.fmap-more summary').getAttribute('aria-label'), say: !!document.querySelector('.fmap-say') }));
+    check(heard.name === '지도 정보 · 새 지도 받는 중' && heard.say === '새 지도를 받는 중이에요. 그동안 지금 지도를 볼 수 있어요.' && after.name === '지도 정보' && !after.say, `새 지도를 받는 중이라는 말이 화면 읽기에도 들리고(단추 이름 · 알림 한 번), 다 받으면 걷힌다 (${heard.name} · ${heard.say})`);
     await h.context.close();
     // 11-라. 겉은 맞고 속이 깨진 묶음: 말없이 머물지 않는다. 앱 지도로 갈 수 있고, 성한 묶음을 다시 넣으면 열린다.
     for (const [what, edit] of [['칸의 모양이 없는', (m) => { m.geo.slabs.features[0].geometry = null; }], ['그림 규칙이 깨진', (m) => { m.layers[1].type = 'nope'; }], ['시작 자리가 깨진', (m) => { m.pack.start.center = ['x', 'y']; }]]) {

@@ -8,6 +8,7 @@
 import { getCategories, getExhibitors } from '../data.js';
 import { watchDayTurn } from '../dayturn.js';
 import { cross, el } from '../dom.js';
+import { hull, leash, merc } from '../mapfit.js';
 import { getInterests, load, save, toggleInterest, whyNotSaved } from '../store.js';
 import { todayIn } from '../nextup.js';
 import { NEXT_KO, nextName, todayNext } from '../todaynext.js';
@@ -406,10 +407,31 @@ async function draw(root, opts, wait) {
   const cam = (() => { try { return JSON.parse(sessionStorage.getItem('ces2027.fmapCam') || 'null'); } catch { return null; } })();
   const start = cam || meta.pack?.start || { center: [-115.1518, 36.1325], zoom: 15.6 };
   let map;
+  // 가장 멀리 물러났을 때 들어와야 하는 것(R115): 보이는 층의 칸 전부, 숙소의 이름표, 숙소에서 타는 셔틀 타는 곳.
+  const box = boundsOf(meta);
+  const edges = floors.map((f) => { const out = []; const take = (c) => { if (typeof c?.[0] === 'number') out.push(merc(c)); else if (Array.isArray(c)) c.forEach(take); }; for (const b of dataOf(meta, meta.sources[meta.layers.find((l) => l.id === `x-b${f.lv}`)?.source])?.features || []) take(b.geometry?.coordinates); return { f, pts: hull(out) }; });
+  // 가리지 않는 자리: 찾기 · 층 단추 · 「다음 갈 곳」 줄의 아래. 정보 단추(ⓘ)는 세운 화면에서는 그 위까지, 눕힌 화면에서는 그 오른쪽부터 쓴다(높이가 모자라다).
+  // 「다음 갈 곳」 줄은 카드가 열리면 비키지만 닫으면 돌아오므로, 섰던 높이를 비워 둔다.
+  let nextH = 0;
+  const roomOf = (w, h) => {
+    const gap = 8, tops = [q, gapBtn].map((n) => n.offsetHeight);
+    nextH = nextLine.hidden ? 0 : Math.max(nextH, nextLine.offsetHeight);
+    if (nextH) tops.push(nextH);
+    const top = q.getBoundingClientRect().top - mapBox.getBoundingClientRect().top + tops.reduce((a, b) => a + b + gap, 0), i = 44 + 2 * gap;
+    return w > h ? [i, top, w - gap, h - gap] : [gap, top, w - gap, h - i];
+  };
+  const scene = () => {
+    const w = mapBox.clientWidth, h = mapBox.clientHeight, at = map?.getCenterElevation() || 0;
+    const pts = edges.filter((x) => !st.lv || x.f.lv === st.lv).flatMap((x) => x.pts.map((m) => ({ m, up: liftOf(x.f, st.g) + 4 - at })));
+    if (stay) { const t = tags.querySelector('.fmap-home'), tw = t?.offsetWidth || 48, th = t?.offsetHeight || 28; pts.push({ m: merc(stay.home.geometry.coordinates), up: -at, pad: [18, 14, tw - 18, th - 14] }, ...stay.stops.map((f) => ({ m: merc(f.geometry.coordinates), up: -at }))); }
+    return { pts, view: { w, h, bearing: map?.getBearing() ?? start.bearing ?? BEAR, pitch: map?.getPitch() ?? start.pitch ?? PITCH }, room: roomOf(w, h), most: (meta.pack?.start?.zoom ?? 15.6) - 1 };
+  };
+  const held = box ? leash({ box, scene, zoomNow: () => map?.getZoom() ?? start.zoom, again: () => map.setTransformConstrain(tie()) }) : null;
+  const tie = () => (c, z) => { const t = held.hold(c, z); return { center: new gl.LngLat(t.lng, t.lat), zoom: t.zoom }; };
+  const hold = held && tie();
   try {
-    const box = boundsOf(meta);
-    map = new gl.Map({ container: mapBox, style: styleOf(meta), center: start.center, zoom: start.zoom, bearing: start.bearing ?? BEAR, pitch: start.pitch ?? PITCH, maxPitch: 72, maxZoom: 21, minZoom: 11, attributionControl: false,
-      ...(box ? { maxBounds: [[box[0], box[1]], [box[2], box[3]]] } : {}), // 전시장(과 숙소) 둘레 밖으로는 옮겨지지 않는다(R113)
+    map = new gl.Map({ container: mapBox, style: styleOf(meta), center: start.center, zoom: start.zoom, bearing: start.bearing ?? BEAR, pitch: start.pitch ?? PITCH, maxPitch: 72, maxZoom: 21, minZoom: 9, attributionControl: false,
+      ...(held ? { transformConstrain: hold } : {}), // 가운데는 전시장(과 숙소) 둘레 밖으로 옮겨지지 않고(R113), 끝까지 멀어지면 다 들어온다(R115)
       localIdeographFontFamily: "'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif" });
   } catch (e) {
     if (!/webgl/i.test(String(e?.message))) throw e; // 폰이 아니라 묶음 탓이다(시작 자리가 숫자가 아니다 …)
@@ -429,7 +451,8 @@ async function draw(root, opts, wait) {
     try { const c = map.getCenter(); sessionStorage.setItem('ces2027.fmapCam', JSON.stringify({ center: [c.lng, c.lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() })); } catch { /* 못 남겨도 된다 */ }
     map.remove();
   };
-  root.fmap = { map, close };
+  if (held) map.on('move', held.moved);
+  root.fmap = { map, close, far: held?.end };
   wait.onGone = close;
   map.on('error', (e) => { console.error(e.error || e); wait.trouble(); });
 
@@ -543,7 +566,7 @@ async function draw(root, opts, wait) {
     cancelAnimationFrame(anim);
     const from = st.g, t0 = performance.now(), ms = still() ? 0 : 450;
     if (st.lv) fly({ elev: liftOf(floors.find((f) => f.lv === st.lv), to) });
-    const step = (now) => { const k = ms ? Math.min(1, (now - t0) / ms) : 1; st.g = from + (to - from) * (1 - (1 - k) ** 3); paint(); place(); if (k < 1) anim = requestAnimationFrame(step); else buildTags(); };
+    const step = (now) => { const k = ms ? Math.min(1, (now - t0) / ms) : 1; st.g = from + (to - from) * (1 - (1 - k) ** 3); paint(); held?.moved(); place(); if (k < 1) anim = requestAnimationFrame(step); else buildTags(); };
     anim = requestAnimationFrame(step);
   };
   // 보는 가운데를 층의 높이에 맞춰 옮긴다(위층을 고르면 그 층이 화면 가운데에 온다). 엔진의 움직임은 높이를 같이 옮기지 못해 여기서 한 장씩 옮긴다.
@@ -639,6 +662,7 @@ async function draw(root, opts, wait) {
     nextLine.href = next.href;
     nextLine.dataset.next = next.id;
     nextLine.replaceChildren(el('b', { text: `${NEXT_KO} · ${nextName(next)}` }), el('span', { class: 'note', text: [next.code && `부스 ${next.code}`, next.hall].filter(Boolean).join(' · ') }));
+    held?.moved(); // 끝까지 물러나 있었으면 이 줄 아래로 다 들어오게
   };
   nextLine.addEventListener('click', async (e) => {
     if (!nextRow) return;
@@ -730,8 +754,15 @@ export async function render({ rest = [], replace = (h) => location.replace(h) }
       const mb = (n) => Math.max(1, Math.round(n / 1e6));
       const say = (text) => { const line = root.querySelector('.fmap-new'); if (line) line.textContent = text; };
       say('새 지도 받는 중');
+      // 화면 읽기에는 단추의 이름과 한 마디로 알린다. 받은 만큼은 자주 바뀌어 읽어 주지 않는다. 안내 칸은 받는 동안에만 둔다(빈 칸이 다른 알림보다 앞에 서지 않게).
+      const named = root.querySelector('.fmap-more summary'), told = el('p', { class: 'sr-only fmap-say', role: 'status' });
+      named?.setAttribute('aria-label', '지도 정보 · 새 지도 받는 중');
+      root.append(told);
+      setTimeout(() => { told.textContent = '새 지도를 받는 중이에요. 그동안 지금 지도를 볼 수 있어요.'; }, 100); // 칸이 먼저 서야 읽어 준다
       const res = await takeOnce(ship, (got) => say(`새 지도 받는 중 ${mb(got)} / ${mb(ship.bytes)}MB`));
       say('');
+      told.remove();
+      named?.setAttribute('aria-label', '지도 정보');
       if (!res.ok || !root.isConnected || root.dataset.state === 'busy') return;
       root.fmap?.close(); // 두 지도를 한꺼번에 띄우지 않는다
       open();
