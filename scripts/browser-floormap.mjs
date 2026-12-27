@@ -162,6 +162,14 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   check(star0 === `☆|false|${NAMES[1][0]} 고르기` && star1 === `★|true|${NAMES[1][0]} 고르기` && kept1 === 'x10' && under === '' && pinned === `고른 회사 ${NAMES[1][0]}` && reopened,
     `카드의 별표로 회사를 고르면 폰의 관심 목록에 들고, 그 칸에 ★가 선다. ★를 누르면 그 회사가 열린다 (${star0} → ${star1} · ${kept1} · ${pinned})`);
   await t.shot(page, 'floormap-fav');
+  // 카드를 연 채 다른 곳(받은 파일 넣기 · 다른 창)에서 관심 목록이 바뀌었다: 보이던 별을 누르면 거꾸로 뒤집지 않고 지금 상태를 보인다.
+  await page.evaluate(() => localStorage.setItem('ces2027.interests.v1', '[]'));
+  await page.locator('.fmap-fav').click();
+  const staleOff = `${await starNow()}/${await favIds()}`;
+  await page.evaluate(() => localStorage.setItem('ces2027.interests.v1', JSON.stringify([{ id: 'x10', day: 1 }])));
+  await page.locator('.fmap-fav').click();
+  const staleOn = `${await starNow()}/${await favIds()}`;
+  check(/^☆.*\/$/.test(staleOff) && /^★.*\/x10$/.test(staleOn), `카드를 연 채 관심 목록이 다른 곳에서 바뀌었으면 그것을 뒤집지 않는다 (${staleOff} · ${staleOn})`);
   // 다시 열어도 ★가 그대로이고, 별표를 풀면 ★도 관심 목록에서도 빠진다.
   await cold(page, '#/floormap');
   await ready(page);
@@ -215,6 +223,36 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     await c.page.evaluate(() => { const n = document.querySelector('.fmap-card'); n.scrollTop = n.scrollHeight; });
     const end = await reach('.fmap-memo');
     check(top && end, `${width}x${height} · 글자 ${text}단계 · 긴 이름: 카드의 닫기 · 별표가 보이고 「메모 쓰기」를 누를 수 있다 (닫기 · 별표 ${top} · 메모 ${end})`);
+    await c.context.close();
+  }
+
+  // 6-가5. 함께 쓰는 관에서 회사를 여럿 고르면 ★ 하나에 수가 적히고, 카드에서 고른 회사를 모두 열 수 있다.
+  {
+    const by = new Map();
+    for (const r of (await t.json('data/exhibitors.json')).ex) for (const b of r[7] || []) if (/^\d+@/.test(b)) by.set(b, [...(by.get(b) || []), r]);
+    const [booth, firms] = [...by].find(([, l]) => l.length > 5), three = firms.slice(0, 3);
+    const c = await t.phone({ width: 390, height: 844, hasTouch: true });
+    await cold(c.page, '#/floormap');
+    await c.page.evaluate((ids) => localStorage.setItem('ces2027.interests.v1', JSON.stringify(ids.map((id) => ({ id, day: 0 })))), three.map((r) => r[0]));
+    await cold(c.page, '#/floormap');
+    await put(c.page, fakePack({ edit: (m) => { m.search[2][1] = booth.split('@')[0]; } }).gz, '지도.gz');
+    await ready(c.page);
+    await until(c.page, () => c.page.evaluate(() => !!document.querySelector('.fmap-fav-pin')), 5000);
+    await settled(c.page);
+    const pin = await c.page.evaluate(() => [...document.querySelectorAll('.fmap-fav-pin')].map((n) => `${n.textContent} ${n.getAttribute('aria-label')}`));
+    const spot = await c.page.locator('.fmap-fav-pin').first().boundingBox();
+    await c.page.mouse.click(spot.x + spot.width / 2, spot.y + spot.height / 2);
+    await c.page.locator('.fmap-card:not([hidden])').waitFor();
+    const opened = [await c.page.locator('.fmap-card h2').textContent()], focus = [];
+    for (const r of three.slice(1)) {
+      const b = c.page.locator('.fmap-same .fmap-at', { hasText: r[1] });
+      if (!(await b.count())) break;
+      await b.first().click();
+      opened.push(await c.page.locator('.fmap-card h2').textContent());
+      focus.push(await c.page.evaluate(() => document.activeElement.className.includes('fmap-close')));
+    }
+    check(pin.length === 1 && pin[0] === `★3 고른 회사 3곳: ${three.map((r) => r[1]).join(', ')}` && opened.join('|') === three.map((r) => r[1]).join('|') && focus.every(Boolean), `함께 쓰는 관에서 고른 회사 셋: ★ 하나에 수가 적히고, 셋 다 열린다 (${pin.join(' + ')} · 연 곳 ${opened.length})`);
+    await t.shot(c.page, 'floormap-fav-many');
     await c.context.close();
   }
 
