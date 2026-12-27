@@ -31,6 +31,11 @@ function dayList({ date, info, places, stops, seen = {}, skip = {} }) {
 }
 // 그 날 차례 가운데 고른 사람의 것(사람을 안 골랐으면 모두).
 export const stopsOn = (o) => (dayList(o)?.list || []).filter((p) => forWho(p.stop, o.who || ''));
+// 그 날 차례를 다 돌았으면(또는 차례가 없으면) 그 날로 고른 회사의 id들. 차례가 남아 있으면 비어 있다: 「다음 갈 곳」이 고른 회사로 넘어가는 때(nextToday)와 같다.
+export function picksOn(o) {
+  const that = dayList(o);
+  return !that || goalOf(that.list, o.who || '') ? [] : (o.interests || []).filter((it) => (it.day || 0) === that.day).map((it) => it.id);
+}
 
 // { day, ko, kind: 'stop' | 'pick' | 'done', id, name, code, hall, when, no, total, href } 또는 null(전시 날이 아니다 · 그 날 볼 것이 없다: 화면은 다른 날과 같다).
 //   seen · skip: 다녀온 곳과 건너뛴 곳(R94). 둘 다 다음 곳에서 빠진다.

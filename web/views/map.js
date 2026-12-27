@@ -9,7 +9,7 @@
 import { el, out } from '../dom.js';
 import { getCategories, getExhibitors, getHall, getIndoorPaths, getInfo, getOfficialSpots, getOsm, getPlaces, getPlan, forgetPlan, planLate } from '../data.js';
 import { boothColorer, boothGrouper, groupColor, groupName, legend, MODES } from '../colors.js';
-import { getInterests, getMyStops, getStops, getStopsPeople, getStopsSeen, getStopsSkip, getStopsWho, getWhere, hasInterest, load, markStopSeen, markStopSkip, save, setInterests, setStopsWho, setWhere, storeOpen, toggleInterest } from '../store.js';
+import { getInterests, getMyStops, getStops, getStopsPeople, getStopsSeen, getStopsSkip, getStopsWho, getWhere, hasInterest, load, markInterestSeen, markStopSeen, markStopSkip, save, setInterests, setStopsWho, setWhere, storeOpen, toggleInterest } from '../store.js';
 import { bbox, inside, layout, xzOf } from '../geo.js';
 import { boothSpots, spotOf } from '../spots.js';
 import { mapsLink } from '../maps.js';
@@ -1183,7 +1183,7 @@ export async function render({ rest = [] } = {}) {
   }
   const targetOf = (p) => { const b = splitBooth(p.booth); return { id: p.id, name: p.name, key: `${b.place}|${b.code}`, code: b.code, place: placeBy.get(b.place), spot: { x: p.x, z: p.z }, pin: p.stop ? p : null }; };
   function markSeen(target, on = true) {
-    if (!target.pin) return setInterests(getInterests().map((x) => (x.id === target.id ? { ...x, seen: on } : x)));
+    if (!target.pin) return markInterestSeen(target.id, on);
     return markStopSeen(target.pin.stop.id, on);
   }
   // 「건너뛴다」(R94): 현장에서 안 가기로 한 정류장. 다음 갈 곳이 그 뒤로 넘어가고, 「다시 넣는다」로 되돌린다. 번호는 그대로다.

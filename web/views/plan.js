@@ -4,7 +4,7 @@
 
 import { el, out } from '../dom.js';
 import { getExhibitors, getInfo, getMeta, getPlaces, getSettings } from '../data.js';
-import { getDayLimit, getEvents, getHours, getInterests, getPace, setDayLimit, setInterests } from '../store.js';
+import { getDayLimit, getEvents, getHours, getInterests, getPace, setDayLimit, setInterests, withSeen } from '../store.js';
 import { clock, dayLimits, dayList, eventsOn, hoursFor, timeline, toMin } from '../days.js';
 import { placeLink } from './days.js';
 import { getMarks } from '../notify.js';
@@ -118,7 +118,7 @@ export async function render() {
   const diaryLink = (id) => el('a', { class: 'pick', href: `#/diary/new/${id}`, text: '일기 쓰기' });
   // 다녀왔다: 그 곳이 목록에서 빠져 "다녀온 곳"으로 가고, 아래에 "일기 쓰기"가 다음에 무엇을 누를 때까지 뜬다(카드가 열려 있으면 카드 안에 같은 단추가 있다).
   const setSeen = (id, seen) => {
-    change((l) => l.map((x) => (x.id === id ? { ...x, seen } : x)));
+    change((l) => withSeen(l, id, seen));
     if (seen && !shell.isOpen && byId.has(id)) showToast(`${nameOf(id)} 다녀왔어요.`, diaryLink(id), true);
     else hideToast();
   };

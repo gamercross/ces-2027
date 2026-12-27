@@ -5,13 +5,14 @@
 // 동선 · 사람 이름은 그리지 않는다(묶음에 들어 있어도 읽지 않는다).
 // 전시 날에는 층 단추 아래에 「다음 갈 곳」 한 줄이 선다(R107). 고른 회사 화면의 칸(R104)과 같은 것을 부른다(todaynext.js).
 // 오늘 차례에 든 곳의 카드에는 「다녀왔어요」 · 「건너뛰어요」가 있다(R111). 적는 곳은 앱 지도의 차례 카드와 같다(store.js의 markStopSeen · markStopSkip).
+// 차례를 다 돈 날에는 그 날로 고른 회사의 카드에도 「다녀왔어요」가 있다. 갈 곳 목록의 것과 같은 표시다(markInterestSeen). 목록에 없는 「건너뛰어요」는 여기에도 없다.
 
 import { getCategories, getExhibitors } from '../data.js';
 import { watchDayTurn } from '../dayturn.js';
 import { cross, el } from '../dom.js';
-import { getInterests, getNav, getStopsSeen, getStopsSkip, load, markStopSeen, markStopSkip, save, setNav, toggleInterest, whyNotSaved } from '../store.js';
+import { getInterests, getNav, getStopsSeen, getStopsSkip, load, markInterestSeen, markStopSeen, markStopSkip, save, setNav, toggleInterest, whyNotSaved } from '../store.js';
 import { todayIn } from '../nextup.js';
-import { NEXT_KO, nextName, todayNext, todayStops } from '../todaynext.js';
+import { NEXT_KO, nextName, todayNext, todayPicks, todayStops } from '../todaynext.js';
 import { T } from '../tokens.js';
 import { KIND, backToApp, dropPack, noteShipId, openPack, packState, putPack, sameShip, shipped, takeShipped } from '../mappack.js';
 
@@ -566,7 +567,7 @@ async function draw(root, opts, wait) {
   const goFav = (f, r) => (f.guest ? goRow(r, f.guest) : goGroup(f.rows));
 
   // 오늘 차례에 든 곳(R111): 그 부스의 줄(row)과 회사(firm). 함께 쓰는 관에서 누구인지 모르면 firm이 비어 있다.
-  let todays = [], here = null; // here: 열린 카드가 어디의 것인가 { who, codes, stop }
+  let todays = [], picks = [], here = null; // here: 열린 카드가 어디의 것인가 { who, codes, stop }
   const loadStops = async (day) => {
     const list = await todayStops(day).catch(() => []);
     const put = (out) => {
@@ -578,7 +579,7 @@ async function draw(root, opts, wait) {
       const code = String(pin.stop.부스 || '').split('@')[0], row = code && rowOf(meta, { id: '', code });
       if (!row) return [];
       const its = same(row[0], pin.name) || same(koNameOf(meta, row[5]), pin.name);
-      return [{ id: pin.stop.id, pin, name: pin.name, code, row, its, firm: its ? String(row[5] || '') : null }];
+      return [{ id: pin.stop.id, navId: pin.id, name: pin.name, code, row, its, firm: its ? String(row[5] || '') : null }];
     });
     put(rows);
     // 칸의 이름과 다른 줄만 회사의 목록에서 찾는다. 목록은 폰에 담겨 있어 바로 온다. 못 읽으면 이름으로만 찾는다.
@@ -591,6 +592,7 @@ async function draw(root, opts, wait) {
   const stopOf = ({ who, codes }) => { const fit = who ? todays.filter((s) => s.firm && s.firm === who.id && codes.includes(s.code)) : []; return fit.find((s) => !stateOf(s)) || fit[0] || null; };
   const goStop = (s) => goRow(s.row, s.its ? null : { id: s.firm, name: s.name, day: '' }, s);
   // 누르면 앱 지도의 차례 카드처럼 카드가 닫힌다. 지도는 그대로이고 「다음 갈 곳」 줄이 바뀐다. 잘못 눌렀으면 그 카드를 다시 열어 되돌린다.
+  // spot: { id, navId, code, pick }. 차례의 줄이거나(pick 아님) 고른 회사다.
   const markStop = async (s, mark, on) => {
     card.querySelector('.fmap-fail')?.remove();
     if (mark(s.id, on) === false) {
@@ -600,7 +602,7 @@ async function draw(root, opts, wait) {
     }
     // 앱 지도에서 이곳으로 안내하던 중이면 안내도 끝낸다(앱 지도에서 누를 때와 같다).
     const nav = on ? getNav() : null;
-    if (nav && (nav.id === s.pin.id || (!nav.id.startsWith('stop:') && nav.key.endsWith(`|${s.code}`)))) setNav(null);
+    if (nav && (nav.id === s.navId || ((s.pick || !nav.id.startsWith('stop:')) && nav.key.endsWith(`|${s.code}`)))) setNav(null);
     nextLine.hidden = true; // 앞의 곳이 잠깐 비치지 않게
     shut();
     await paintNext();
@@ -608,11 +610,17 @@ async function draw(root, opts, wait) {
   };
   const acts = el('div', { class: 'actions fmap-acts' }), sames = el('div', { class: 'fmap-same' });
   const paintActs = () => {
-    const { who, stop } = here, was = stop && stateOf(stop);
-    const btn = (text, cls, mark, on) => el('button', { class: cls, type: 'button', text, onclick: () => markStop(stop, mark, on) });
-    acts.classList.toggle('on', !!stop);
+    const { who, codes, stop } = here, was = stop && stateOf(stop);
+    const btn = (text, cls, mark, on, s = stop) => el('button', { class: cls, type: 'button', text, onclick: () => markStop(s, mark, on) });
+    // 차례를 다 돈 날의 고른 회사: 말과 되돌리는 법은 갈 곳 목록과 같다. 차례에도 들었던 회사면 차례를 되돌리는 단추도 둔다.
+    const pick = who && picks.includes(who.id) ? { id: who.id, navId: who.id, code: codes[0], pick: true } : null;
+    const been = !!pick && !!getInterests().find((it) => it.id === pick.id)?.seen;
+    const pickBtn = pick && btn(been ? '다녀옴 · 되돌리기' : '다녀왔어요', been ? 'btn ghost' : 'btn', markInterestSeen, !been, pick);
+    pickBtn?.setAttribute('aria-pressed', String(been));
+    acts.classList.toggle('on', !!stop || !!pick);
     acts.replaceChildren(
-      ...(!stop ? [] : was === 'seen' ? [el('span', { class: 'tag', text: '다녀옴' }), btn('안 간 곳으로', 'btn ghost', markStopSeen, false)]
+      ...(pick ? [pickBtn, ...(stop && !been ? [btn(was === 'skip' ? '다시 넣어요' : '안 간 곳으로', 'btn ghost', was === 'skip' ? markStopSkip : markStopSeen, false)] : [])]
+        : !stop ? [] : was === 'seen' ? [el('span', { class: 'tag', text: '다녀옴' }), btn('안 간 곳으로', 'btn ghost', markStopSeen, false)]
         : was === 'skip' ? [el('span', { class: 'tag', text: '건너뜀' }), btn('다시 넣어요', 'btn ghost', markStopSkip, false)]
           : [btn('다녀왔어요', 'btn', markStopSeen, true), btn('건너뛰어요', 'btn ghost', markStopSkip, true)]),
       ...(who?.id ? [memoLink(who)] : []));
@@ -693,8 +701,10 @@ async function draw(root, opts, wait) {
   const paintNext = async () => {
     const day = todayIn(), turn = ++asked;
     if (day !== nextDay) { nextDay = day; todays = []; stopsP = loadStops(day); } // 오늘 차례의 줄들은 날이 바뀔 때만 다시 읽는다
-    const n = await todayNext(day).catch(() => null);
+    const [n, ids] = await Promise.all([todayNext(day).catch(() => null), todayPicks(day).catch(() => [])]);
     if (turn !== asked) return; // 그 사이 날이 또 바뀌었거나 다녀온 곳이 늘었다
+    picks = ids;
+    if (!card.hidden && here) paintActs();
     next = n && n.kind !== 'done' ? n : null;
     nextRow = next && rowOf(meta, { id: next.kind === 'pick' ? next.id : '', code: next.code });
     nextLine.hidden = !next;
