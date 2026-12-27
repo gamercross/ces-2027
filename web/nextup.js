@@ -21,17 +21,31 @@ export function fairNow(now = new Date()) {
 // 전시 날일 수 있나: 자료를 받기 전에 먼저 거른다. 다른 날에는 아무것도 더 받지 않는다.
 export const mayBeFair = (date) => date >= ROUTE_FROM && date <= ROUTE_TO;
 
+// 그 날의 차례(stops.js의 stopPins). 층 지도의 카드(todaynext.js의 todayStops)도 같은 것을 쓴다. 전시 날이 아니면 null.
+function dayList({ date, info, places, stops, seen = {}, skip = {} }) {
+  const day = dayKeyOf(info, date);
+  if (!day || day === PRE_KEY) return null;
+  const L = layout(places);
+  const placeOf = (k) => L.list.find((p) => p.k === k) || L.city.find((p) => p.k === k);
+  return { day, placeOf, list: stopPins(stops, { info, places, spotOf: () => null, placeOf, seen, skip }).filter((p) => p.day === day) };
+}
+// 그 날 차례 가운데 고른 사람의 것(사람을 안 골랐으면 모두).
+export const stopsOn = (o) => (dayList(o)?.list || []).filter((p) => forWho(p.stop, o.who || ''));
+// 그 날 차례를 다 돌았으면(또는 차례가 없으면) 그 날로 고른 회사의 id들. 차례가 남아 있으면 비어 있다: 「다음 갈 곳」이 고른 회사로 넘어가는 때(nextToday)와 같다.
+export function picksOn(o) {
+  const that = dayList(o);
+  return !that || goalOf(that.list, o.who || '') ? [] : (o.interests || []).filter((it) => (it.day || 0) === that.day).map((it) => it.id);
+}
+
 // { day, ko, kind: 'stop' | 'pick' | 'done', id, name, code, hall, when, no, total, href } 또는 null(전시 날이 아니다 · 그 날 볼 것이 없다: 화면은 다른 날과 같다).
 //   seen · skip: 다녀온 곳과 건너뛴 곳(R94). 둘 다 다음 곳에서 빠진다.
 //   no · total: 그 날 차례의 번호와 수(지도의 번호와 같다) · rows: 전시사 줄(id → 줄). 고른 회사의 이름과 부스를 안다. 아직 없으면 고른 회사는 보이지 않는다.
 export function nextToday({ date, info, places, stops, seen = {}, skip = {}, who = '', interests = [], rows = null }) {
-  const day = dayKeyOf(info, date);
-  if (!day || day === PRE_KEY) return null;
+  const that = dayList({ date, info, places, stops, seen, skip });
+  if (!that) return null;
+  const { day, placeOf, list } = that;
   const ko = dayByKey(info, day).ko;
-  const L = layout(places);
-  const placeOf = (k) => L.list.find((p) => p.k === k) || L.city.find((p) => p.k === k);
   const where = (booth, none) => { const { code, place } = splitBooth(booth); const p = placeOf(place); return { code, hall: p ? shortName(p.ko) : code ? '' : none }; };
-  const list = stopPins(stops, { info, places, spotOf: () => null, placeOf, seen, skip }).filter((p) => p.day === day);
   const goal = goalOf(list, who);
   if (goal) return { day, ko, kind: 'stop', id: goal.stop.id, name: goal.name, ...where(goal.booth, placed(goal) ? '' : '자리는 지도에 없어요'), when: goal.stop.때 || '', no: goal.no, total: list.length, href: `#/map/day/${day}/${encodeURIComponent(goal.stop.id)}` };
   const pick = nextStop(interests.filter((it) => rows?.has(it.id)), day);

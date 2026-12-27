@@ -17,6 +17,7 @@ export function render() {
   const sizes = () => el('section', { class: 'panel nc-text' }, sizeGroup());
 
   function edit(now) {
+    let had = getLinkedin(); // 이 칸을 열 때 폰에 있던 주소
     const input = el('input', { type: 'text', name: 'linkedin', inputmode: 'url', autocapitalize: 'none', autocomplete: 'off', spellcheck: 'false', placeholder: 'linkedin.com/in/아이디', value: now || '', 'aria-describedby': 'in-error' });
     const error = el('p', { class: 'field-error', id: 'in-error', role: 'alert', hidden: true, text: '링크드인 프로필 주소를 적어요. 예: linkedin.com/in/아이디' });
     const form = el('form', { class: 'panel stack in-form' },
@@ -27,6 +28,14 @@ export function render() {
       ev.preventDefault();
       const url = linkedinUrl(input.value);
       if (!url) { error.hidden = false; input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
+      // 칸을 연 뒤에 다른 주소가 들어왔다(받은 파일 넣기 · 다른 창): 말없이 덮지 않고 한 번 더 묻는다.
+      const there = getLinkedin();
+      if (there && there !== had && there !== url) {
+        had = there;
+        error.textContent = `그 사이 이 폰에 다른 주소가 들어왔어요: ${there.replace(/^https:\/\/www\./, '')}. 적은 주소로 바꾸려면 한 번 더 눌러요.`;
+        error.hidden = false;
+        return;
+      }
       show(url, setLinkedin(url));
     });
     root.replaceChildren(el('h1', { text: '링크드인' }), el('p', { class: 'note', text: '주소는 이 폰에만 남아요.' }), form, toCard(), sizes());
@@ -47,5 +56,12 @@ export function render() {
 
   const saved = getLinkedin() || linkedinUrl(getProfile()?.linkedin || '') || '';
   if (saved) show(saved); else edit('');
+  // 주소가 없던 화면을 연 채 받은 파일의 주소가 들어왔다: 칸이 아직 비어 있으면 그 QR을 보인다.
+  const arrived = () => {
+    if (!root.isConnected) { window.removeEventListener('ces-record', arrived); return; }
+    const box = root.querySelector('.in-form input');
+    if (box && !box.value && getLinkedin()) show(getLinkedin());
+  };
+  window.addEventListener('ces-record', arrived);
   return root;
 }

@@ -376,16 +376,20 @@ check(diary.fileName(who, new Date(2027, 0, 7)) === 'ces2027-일기-물개-20270
     talks: [{ id: 't1', date: '2027-01-06', exhibitorId: 'ID01', company: 'Alpha Robotics', booth: '', source: 'paste', kind: 'pairs', pairs: [{ who: 'me', en: 'Hi', ko: '안녕' }] }, { id: 't2', date: '2027-01-06', kind: 'block', lines: [{ lang: 'en', text: 'Hello' }, { lang: 'ko', text: '안녕' }] }, { id: 't3', date: '2027-01-06', kind: 'pairs', pairs: [] }] };
   const read = R.readBackup(JSON.stringify(file));
   const all = R.pickNew(read.doc, { diary: [], future: {}, talks: [], people: [], interests: [], linkedin: '' });
-  const some = R.pickNew(read.doc, { diary: [wrote[0]], future: { '2027-01-06': '폰의 줄' }, talks: [], people: [{ id: 'p1' }], interests: [{ id: 'ID01', day: 0 }], linkedin: 'https://www.linkedin.com/in/mine' });
-  const odd = R.pickNew({ entries: [{ id: 'z', date: 'bad' }, { id: '', date: '2027-01-06' }, null, { id: 'k', date: '2027-01-06', photo: 'javascript:alert(1)', saw: 'x'.repeat(5000) }, { id: 'k', date: '2027-01-07', saw: '같은 id' }] }, {});
+  const some = R.pickNew(read.doc, { diary: [wrote[0]], photos: ['a1'], future: { '2027-01-06': '폰의 줄' }, talks: [], people: [{ id: 'p1' }], interests: [{ id: 'ID01', day: 0 }], linkedin: 'https://www.linkedin.com/in/mine' });
+  const odd = R.pickNew({ entries: [{ id: 'z', date: 'bad' }, { id: '', date: '2027-01-06' }, null, { id: 'k', date: '2027-01-06', photo: 'javascript:alert(1)', saw: 'x'.repeat(5000), felt: 'x'.repeat(200000) }, { id: 'k', date: '2027-01-07', saw: '같은 id' }] }, {});
   check(read.ok && all.diary.length === 3 && all.diary[0].exId === 'ID01' && all.diary[0].sent === null && !('photo' in all.diary[0]) && !!all.photos.a1 && Object.keys(all.future).length === 2 && all.interests.length === 2 && all.interests[0].seen === true
     && all.people.length === 1 && all.linkedin.includes('made-up') && R.anyNew(all) && R.newText(all, 1) === '기록 3개 · 사진 1장 · 하루 한 줄 2개 · 대화 2개 · 만난 사람 1명 · 고른 회사 2곳 · 내 링크드인 주소'
     && all.talks[0].exId === 'ID01' && all.talks[0].src === 'paste' && all.talks[0].pairs[0].ko === '안녕' && all.talks[1].text === 'Hello\n안녕' && R.pickNew(read.doc, { talks: [{ id: 't1' }] }).talks.map((t) => t.id).join() === 't2'
     && some.diary.map((e) => e.id).join() === 'a2,a3' && !some.photos.a1 && Object.keys(some.future).join() === '2027-01-07' && some.interests.map((i) => i.id).join() === 'ID02' && some.people.length === 0 && some.linkedin === ''
-    && !R.anyNew(R.pickNew(read.doc, { diary: wrote, future: file.future, talks: file.talks, people: [{ id: 'p1' }], interests: file.interests, linkedin: 'x' })),
+    && !R.anyNew(R.pickNew(read.doc, { diary: wrote, photos: ['a1'], future: file.future, talks: file.talks, people: [{ id: 'p1' }], interests: file.interests, linkedin: 'x' })),
     '받은 파일 넣기: 빈 폰에는 기록 · 사진 · 하루 한 줄 · 대화 · 만난 사람 · 고른 회사 · 링크드인 주소가 모두 돌아오고, 폰에 있는 것(같은 id · 같은 날 · 적어 둔 주소)은 폰의 것이 남아 없는 것만 더한다');
-  check(!R.readBackup('{').ok && !R.readBackup('{"entries":[]}').ok && /새 앱/.test(R.readBackup(JSON.stringify({ ...file, v: 2 })).why) && odd.diary.map((e) => `${e.id}${e.saw.length}`).join() === 'k2000' && !Object.keys(odd.photos).length,
-    '받은 파일 넣기: 이 앱의 파일이 아니거나 더 새 판이면 읽지 않고, 꼴이 틀린 기록 · 사진 아닌 주소 · 파일 안에서 겹친 id는 넣지 않으며 긴 글은 자른다');
+  check(!R.readBackup('{').ok && !R.readBackup('{"entries":[]}').ok && /새 앱/.test(R.readBackup(JSON.stringify({ ...file, v: 2 })).why) && odd.diary.map((e) => `${e.id}${e.saw.length}`).join() === 'k5000' && odd.diary[0].felt.length === 100000 && odd.cut === 1 && all.cut === 0 && !Object.keys(odd.photos).length,
+    '받은 파일 넣기: 이 앱의 파일이 아니거나 더 새 판이면 읽지 않고, 꼴이 틀린 기록 · 사진 아닌 주소 · 파일 안에서 겹친 id는 넣지 않는다. 앱에서 쓸 수 있는 긴 글은 그대로 두고, 터무니없이 긴 글만 자르고 센다');
+  const bare = R.pickNew(read.doc, { diary: wrote, photos: [], future: file.future, talks: file.talks, people: [{ id: 'p1' }], interests: file.interests, linkedin: 'x' });
+  check(R.anyNew(bare) && Object.keys(bare.photos).join() === 'a1' && !bare.diary.length && R.newText(bare) === '사진 1장' && !/새 앱/.test(R.readBackup(JSON.stringify({ ...file, v: 0 })).why)
+    && R.hasRoute({ stops: [{ 날: '2027-01-06', 줄: [] }] }) && !R.hasRoute({ stops: [{ 날: '2027-01-06', 줄: [] }] }, { stops: [{ 날: '2027-01-06', 줄: [] }] }) && !R.hasRoute({ stops: [] }),
+    '받은 파일 넣기: 기록은 폰에 있는데 사진이 없으면 그 사진은 넣을 것으로 고르고, 더 옛 판에는 「새 앱」이라고 하지 않으며, 넣지 않는 동선이 든 것을 안다');
 }
 // 내 기록: "배운 것" · "영어 말"은 적은 기록에만 파일에 들어가고, 화면에는 밖으로 부르는 코드가 없다.
 {
@@ -1477,7 +1481,7 @@ const mustCache = ['./', 'index.html', 'app.js', 'app.css', 'tokens.css', 'token
   for (const f of swFiles.filter((x) => x.endsWith('.js') && !x.startsWith('vendor/maplibre/'))) { const src = await readFile(join(dist, f), 'utf8').catch(() => ''); if (/watchDayTurn\(/.test(src) && f !== 'dayturn.js') users.push(f); }
   check(users.sort().join() === 'views/find.js,views/floormap.js,views/map.js,views/prep.js,views/record.js,views/trip.js' && swFiles.includes('dayturn.js')
     && /let day = today\(\);/.test(recSrc) && /for \(const kind of \['focus', 'pointerdown', 'blur'\]\) mine\.addEventListener\(kind, turn\);/.test(recSrc) && !/addEventListener\('(keydown|beforeinput)'/.test(recSrc.slice(0, recSrc.indexOf('function form(')))
-    && /if \(unsaved && !keepLine\(\)\) \{ paintMine\(now\); return; \}/.test(recSrc) && /if \(now !== day && Date\.now\(\) - typedAt >= WRITING && !getFuture\(\)\[now\]\) \{/.test(recSrc) && (recSrc.match(/\bday = /g) || []).length === 3 && /day = now;\s+typedAt = 0;\s+mine\.value = getFuture\(\)\[day\] \|\| '';/.test(recSrc) && (recSrc.match(/setFuture\(/g) || []).length === 1 && (recSrc.match(/delete future\[/g) || []).length === 1 && /else delete future\[day\];/.test(recSrc)
+    && /if \(unsaved && !keepLine\(\)\) \{ paintMine\(now\); return; \}/.test(recSrc) && /if \(now !== day && Date\.now\(\) - typedAt >= WRITING && !getFuture\(\)\[now\]\) \{/.test(recSrc) && (recSrc.match(/\bday = /g) || []).length === 3 && /day = now;\s+typedAt = 0;\s+known = getFuture\(\)\[day\] \|\| '';\s+mine\.value = known;/.test(recSrc) && (recSrc.match(/setFuture\(/g) || []).length === 1 && (recSrc.match(/delete future\[/g) || []).length === 1 && /else delete future\[day\];/.test(recSrc)
     && /watchDayTurn\('record', \(\) => \{\s+if \(!page\.isConnected\) return false;/.test(recSrc)
     && /let today = todayKey\(\);/.test(prepSrc) && /function paintBody\(\) \{\s+today = todayKey\(\);/.test(prepSrc) && /watchDayTurn\('prep', dayLook\);/.test(prepSrc)
     && !/scrollTo\(0, 0\)|select\(|showChip|tabsBox/.test(prepSrc.slice(prepSrc.indexOf('const dayLook = () => {'), prepSrc.indexOf("watchDayTurn('prep', dayLook);"))),
@@ -2631,7 +2635,7 @@ if (await exists('data/meta.json')) {
   check(fav.map((f) => `${f.id}:${f.rows.map((r) => r[1]).join('+')}:${f.guest ? `${f.guest.id}/${f.guest.name}/${f.guest.day}` : ''}`).join() === 'x13:1003+1004+2002:,guest1:1002:guest1/Guest Co/11/30'
     && FM.favRows(fmany, ['guest1']).length === 0 && FM.favRows(fmany, []).length === 0
     && FM.favSpots(rooms).map((r) => r[1]).join() === '777,Room A' && FM.favSpots(fav[0].rows).length === 3
-    && fmSrc.includes("class: 'fmap-fav'") && fmSrc.includes("class: 'fmap-fav-pin'") && fmSrc.includes('toggleInterest(id) !== null') && fmSrc.includes('whyNotSaved()')
+    && fmSrc.includes("class: 'fmap-fav'") && fmSrc.includes('class: `fmap-fav-pin${many') && fmSrc.includes("toggleInterest(id, b.getAttribute('aria-pressed') === 'true') !== null") && fmSrc.includes('whyNotSaved()')
     && /\.fmap-fav\[aria-pressed="true"\] \{ color: var\(--accent\); \}/.test(await readFile(join(dist, 'app.css'), 'utf8')),
     '층 지도의 고른 회사(R106): 카드의 별표가 목록 화면과 같은 관심 목록에 넣고 빼며, 고른 회사의 칸에 ★가 선다. 함께 쓰는 관의 회사는 부스 번호가 같은 칸에, 이 지도에 없는 회사는 서지 않는다. 칸이 많은 건물은 첫 칸 하나에만');
   // 「다음 갈 곳」을 눌러 연 칸의 별표와 메모가 붙을 회사(R106 · R107 · R109)
@@ -2639,6 +2643,10 @@ if (await exists('data/meta.json')) {
   const hallOfFirms = [['own', 'Big Pavilion'], ['g1', 'Small Corp.'], ['g2', 'Other Lab']];
   check(firm('SMALL', hallOfFirms) === 'g1' && firm('모르는 곳', hallOfFirms) === '' && firm('퀄컴', [['own', 'Big Pavilion']]) === 'own' && firm('퀄컴', null) === '' && firm('Pavilion', null) === 'own' && firm('Corp', [...hallOfFirms, ['g3', 'Third Corp.']]) === '',
     '층 지도의 다음 갈 곳: 함께 쓰는 관에서는 이름이 맞는 회사에 별표와 메모가 붙고, 모르면 관의 주인에게 붙이지 않는다. 혼자 쓰는 부스는 이름이 달라도(퀄컴) 그 회사다');
+  // 부스가 바뀐 회사(R111): 적은 이름이 다른 부스의 회사와 맞으면 지금 그 부스에 있는 회사의 것이 아니다. 이름 뒤에 적은 부스 번호는 견주지 않는다.
+  const away = (name) => FM.firmAt({}, ['Big Pavilion', '10', 0, 0, 0, 'own'], name, [['own', 'Big Pavilion', '', '', '', '', '', ['10@LVCC_N']], ['far', 'Moved Robotics Inc', '', '', '', '', '', ['20@LVCC_N']]]);
+  check(away('Moved Robotics') === '' && away('Moved Robotics (10)') === '' && away('Pavilion (10)') === 'own' && away('고려대학교') === 'own' && away('퀄컴 (10)') === 'own',
+    '층 지도의 오늘 차례: 적은 이름이 다른 부스의 회사와 맞으면(부스가 바뀐 회사) 이 부스의 회사로 보지 않는다. 목록에 안 맞는 한글 이름은 그 부스의 회사다');
   // 누르기: 위층 바닥판에 가린 아래층 부스는 고르지 않는다.
   const hit = (...ids) => ids.map((id) => ({ layer: { id } }));
   check(FM.topHit(hit('x-b1', 'slab2'), [4, 2, 1]) === null && FM.topHit(hit('slab2', 'x-b2', 'x-b1'), [4, 2, 1])?.layer.id === 'x-b2' && FM.topHit(hit('x-b1'), [4, 2, 1])?.layer.id === 'x-b1'
