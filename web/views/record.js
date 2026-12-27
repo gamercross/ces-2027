@@ -227,7 +227,7 @@ function list(go) {
 
   const row = (e) => {
     const title = titleOf(e);
-    const sub = [e.learned, e.phrase].map(oneLine).find((s) => s && s !== title);
+    const sub = [whereOf(e.company, e.company ? e.booth : ''), e.learned, e.phrase].map(oneLine).find((s) => s && s !== title && s !== e.company);
     const photoLine = el('span', { class: 'where', hidden: true });
     const sayPhoto = (lost) => { photoLine.textContent = storing.has(e.id) ? '사진을 담는 중이에요' : lost; photoLine.hidden = false; };
     if (storing.has(e.id)) sayPhoto('');
@@ -302,7 +302,9 @@ function list(go) {
   return page;
 }
 
-function form(entry, done) {
+// about: 지도의 카드에서 「메모 쓰기」로 왔을 때의 회사 { exId, company, booth }(R109). 새 기록에만 쓰고, 남길 때 기록에 같이 적는다.
+const whereOf = (company, booth) => [company, booth ? `부스 ${booth}` : ''].filter(Boolean).join(' · ');
+function form(entry, done, about = null) {
   const draft = entry ? null : spare() || load(DRAFT, null);
   const inputs = Object.fromEntries(FIELDS.map(({ k, rows, max }) => {
     const box = el('textarea', { name: k, rows, maxlength: max });
@@ -418,7 +420,7 @@ function form(entry, done) {
   const fail = (msg) => { lock(false); error.textContent = msg; error.hidden = false; };
 
   // 옛 일기에 있던 다른 칸은 읽기만 한다(고쳐도 남는다).
-  const old = entry ? [['회사', entry.company], ['느낀 점', entry.felt], ['푸는 문제', entry.problem]].filter(([, v]) => v) : [];
+  const old = entry ? [['회사', whereOf(entry.company, entry.company ? entry.booth : '')], ['느낀 점', entry.felt], ['푸는 문제', entry.problem]].filter(([, v]) => v) : [];
 
   const del = entry ? el('button', { class: 'btn ghost warn-btn', type: 'button', text: '이 기록 지우기' }) : null;
   del?.addEventListener('click', async () => {
@@ -451,6 +453,7 @@ function form(entry, done) {
   const node = el('form', { class: 'panel form diary-form', novalidate: true },
     el('h1', { text: entry ? '기록 고치기' : '기록 쓰기' }),
     when,
+    about ? el('p', { class: 'note record-about' }, el('span', { class: 'label', text: '회사' }), ` ${whereOf(about.company, about.booth)}`) : null,
     el('div', { class: 'field photo-field', role: 'group', 'aria-label': '사진' }, pick, file, el('div', { class: 'row-actions' }, drop), photoNote, revivedNote),
     leftBox,
     ...FIELDS.map(({ k, label, hint }) => el('label', { class: 'field' }, el('span', { class: 'label', text: label }), inputs[k], hint ? el('span', { class: 'hint', text: hint }) : null)),
@@ -478,7 +481,7 @@ function form(entry, done) {
       const { draft: _draft, photo: _photo, sent: _sent, ...keep } = was;
       next = { ...keep, ...now, sent: null };
     } else {
-      next = { id, date: today(), exId: '', company: '', booth: '', ...now, felt: '', for: [], sent: null };
+      next = { id, date: today(), exId: about?.exId || '', company: about?.company || '', booth: about?.booth || '', ...now, felt: '', for: [], sent: null };
     }
     if (meta) next.photo = meta;
     // 글을 먼저 남긴다. 글을 못 남기면 사진에는 손대지 않는다(주인 없는 사진이 쌓이거나 있던 사진이 바뀌지 않게).
@@ -526,7 +529,10 @@ export async function render({ rest, go, replace }) {
     if (message) noteLater(message);
     if (history.state?.d > 0) history.back(); else replace('#/record');
   };
-  if (rest[0] === 'new') holder.append(form(null, done));
+  // #/record/new/at/<회사 id>/<부스>/<회사 이름>: 층 지도의 카드에서 온 길. 이름이 없으면 그냥 새 기록이다.
+  const part = (s) => { try { return decodeURIComponent(s || '').slice(0, 160); } catch { return ''; } };
+  const about = rest[0] === 'new' && rest[1] === 'at' && part(rest[4]) ? { exId: part(rest[2]), company: part(rest[4]), booth: part(rest[3]) === '-' ? '' : part(rest[3]) } : null;
+  if (rest[0] === 'new') holder.append(form(null, done, about));
   else if (rest[0] === 'edit') {
     const entry = getDiary().find((e) => e.id === rest[1]);
     if (entry) holder.append(form(entry, done)); else replace('#/record');

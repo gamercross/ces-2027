@@ -535,15 +535,20 @@ async function draw(root, opts, wait) {
     });
     return b;
   };
-  const showCard = (title, lines, desc = '', orig = '', favId = '') => {
-    const fav = favId ? favBtn(favId, title) : null;
+  // who: 카드가 회사의 것일 때 { id, name, booth }. 별표와 「메모 쓰기」는 회사의 카드에만 있다.
+  // 「메모 쓰기」(R109)는 그 회사와 부스가 적힌 채로 기록 쓰기를 연다. 남기고 뒤로 오면 이 부스가 다시 열리게, 떠나기 전에 주소를 이 부스로 바꿔 둔다.
+  const memoLink = (who) => el('a', { class: 'btn ghost fmap-memo', href: `#/record/new/at/${encodeURIComponent(who.id)}/${encodeURIComponent(who.booth || '-')}/${encodeURIComponent(who.name)}`, text: '메모 쓰기',
+    onclick: () => { try { history.replaceState(history.state, '', `#/floormap/at/${encodeURIComponent(who.id)}/${encodeURIComponent(who.booth || '')}`); } catch { /* 주소를 못 바꾸면 뒤로 왔을 때 지도의 처음 모습이다 */ } } });
+  const showCard = (title, lines, desc = '', orig = '', who = null) => {
+    const fav = who?.id ? favBtn(who.id, title) : null;
     card.classList.toggle('has-fav', !!fav);
     card.replaceChildren(el('button', { class: 'icon-btn fmap-close', type: 'button', 'aria-label': '닫기', onclick: () => { card.hidden = true; st.find = null; buildTags(); if (!st.lv) fly({ elev: 0 }); } }, cross()), fav,
       // 줄은 글이거나, 건물을 고르는 단추({ text, on, go }: 여러 건물에 칸이 있는 회사).
       el('h2', { text: title }), ...lines.filter(Boolean).map((t) => (typeof t === 'string' ? el('p', { class: 'note', text: t }) : el('button', { class: 'fmap-at', type: 'button', text: t.text, 'aria-pressed': String(!!t.on), onclick: t.go }))),
       // 소개는 석 줄로 접어 두고 누르면 편다. 한국어로 옮긴 소개는 폈을 때 원래 글을 아래에 같이 보인다.
       ...(desc ? [el('button', { class: 'fmap-desc', type: 'button', 'aria-expanded': 'false', onclick: (e) => { const b = e.currentTarget; b.setAttribute('aria-expanded', String(b.getAttribute('aria-expanded') !== 'true')); } },
-        el('span', { class: 'fmap-text', text: desc }), orig ? el('span', { class: 'fmap-orig', lang: 'en', text: orig }) : null)] : []));
+        el('span', { class: 'fmap-text', text: desc }), orig ? el('span', { class: 'fmap-orig', lang: 'en', text: orig }) : null)] : []),
+      who?.id ? memoLink(who) : null);
     card.hidden = false;
   };
   const showPlace = (p) => showCard(String(p.name || ''), [String(p.description || '')]);
@@ -560,9 +565,9 @@ async function draw(root, opts, wait) {
   });
   let ko = {};
   getCategories().then((d) => { ko = d?.ko || {}; }).catch(() => { /* 분야의 한글 이름이 없으면 받은 이름 그대로 */ });
-  // 별표는 회사가 있는 칸에만 있다(배정 전 · 짐작인 칸에는 없다). 함께 쓰는 관에서 골라 온 회사는 그 회사를 고른다.
-  const favOf = (p) => String(p.guest?.id || (p.exhname && p.exhid) || '');
-  const showBooth = (p, where) => { const c = cardOf(meta, p, where, ko); showCard(c.title, c.lines, c.desc, c.orig, favOf(p)); };
+  // 별표와 메모는 회사가 있는 칸에만 있다(배정 전 · 짐작인 칸에는 없다). 함께 쓰는 관에서 골라 온 회사는 그 회사의 것이다.
+  const whoOf = (p) => { const id = String(p.guest?.id || (p.exhname && p.exhid) || ''); return id ? { id, name: String(p.guest?.name || p.exhname), booth: String(p.booth || p.id || '') } : null; };
+  const showBooth = (p, where) => { const c = cardOf(meta, p, where, ko); showCard(c.title, c.lines, c.desc, c.orig, whoOf(p)); };
   const goRow = (row, guest = null) => {
     const lv = Number(meta.viewLevel?.[row[2]]) || floors[0].lv;
     st.find = { n: String(row[1]), c: [row[3], row[4]], lv: floors.some((f) => f.lv === lv) ? lv : floors[0].lv };
@@ -583,7 +588,7 @@ async function draw(root, opts, wait) {
     const at = `${hallOf(meta, here.view)} · 부스 ${here.rows[0][1]}`;
     const c = cardOf(meta, { booth: here.rows[0][1], exhname: rows[0][0], exhid: rows[0][5] }, hallOf(meta, here.view), ko);
     const where = places.length > 1 ? places.map((pl, i) => ({ text: placeLine(meta, pl), on: pl === here, go: () => goGroup(rows, i) })) : [placeLine(meta, here)];
-    showCard(c.title, c.lines.flatMap((l) => (l === at ? where : [l])), c.desc, c.orig, String(rows[0][5] || ''));
+    showCard(c.title, c.lines.flatMap((l) => (l === at ? where : [l])), c.desc, c.orig, rows[0][5] ? { id: String(rows[0][5]), name: String(rows[0][0]), booth: here.rows.length === 1 ? String(here.rows[0][1]) : '' } : null);
   };
   map.on('click', (e) => {
     const tops = [...floors].reverse().map((f) => f.lv);
