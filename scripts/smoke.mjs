@@ -368,6 +368,25 @@ const packText = JSON.stringify(pack);
 check(pack.app === 'ces-2027-diary' && pack.v === 1 && pack.entries.length === 3 && pack.author.nick === '물개' && !packText.includes('octocat') && !packText.includes('seal.bot') && !('sent' in pack.entries[0]), '일기 묶음에는 일기와 별명 · 태그만 들어간다 (깃허브 · 디스코드는 없다)');
 check(diary.collectorUrl({ collectorUrl: '' }) === '' && diary.collectorUrl({}) === '' && diary.collectorUrl({ collectorUrl: 'http://x.example/a' }) === '' && diary.collectorUrl({ collectorUrl: ' https://x.example/a ' }) === 'https://x.example/a', '모으는 곳 주소가 비어 있으면 보내는 길이 꺼진다 (https만 받는다)');
 check(diary.fileName(who, new Date(2027, 0, 7)) === 'ces2027-일기-물개-20270107.json' && diary.asText(wrote, who, (k) => ({ stu: '학생', job: '취준생', ret: '정년', mid: '장년' }[k])).includes('- Alpha Robotics (학생 · 취준생에게)'), '내보내는 파일 이름과 단톡방용 글');
+// 받은 파일 넣기(R110): 「파일로 받기」의 묶음을 거꾸로 읽어 폰에 없는 것만 고른다. 폰에 있는 것은 폰의 것이 남는다.
+{
+  const R = await import('../web/restore.js');
+  const file = { ...diary.bundle(wrote, who, new Date('2027-01-07T03:00:00Z'), null, { a1: 'data:image/jpeg;base64,AAAA' }), future: { '2027-01-06': '한 줄', '2027-01-07': '둘째 줄' },
+    interests: [{ id: 'ID01', day: 1, seen: true }, { id: 'ID02', day: 0 }], people: [{ id: 'p1', nick: '지어낸 사람', links: [] }], linkedin: 'https://www.linkedin.com/in/made-up',
+    talks: [{ id: 't1', date: '2027-01-06', exhibitorId: 'ID01', company: 'Alpha Robotics', booth: '', source: 'paste', kind: 'pairs', pairs: [{ who: 'me', en: 'Hi', ko: '안녕' }] }, { id: 't2', date: '2027-01-06', kind: 'block', lines: [{ lang: 'en', text: 'Hello' }, { lang: 'ko', text: '안녕' }] }, { id: 't3', date: '2027-01-06', kind: 'pairs', pairs: [] }] };
+  const read = R.readBackup(JSON.stringify(file));
+  const all = R.pickNew(read.doc, { diary: [], future: {}, talks: [], people: [], interests: [], linkedin: '' });
+  const some = R.pickNew(read.doc, { diary: [wrote[0]], future: { '2027-01-06': '폰의 줄' }, talks: [], people: [{ id: 'p1' }], interests: [{ id: 'ID01', day: 0 }], linkedin: 'https://www.linkedin.com/in/mine' });
+  const odd = R.pickNew({ entries: [{ id: 'z', date: 'bad' }, { id: '', date: '2027-01-06' }, null, { id: 'k', date: '2027-01-06', photo: 'javascript:alert(1)', saw: 'x'.repeat(5000) }, { id: 'k', date: '2027-01-07', saw: '같은 id' }] }, {});
+  check(read.ok && all.diary.length === 3 && all.diary[0].exId === 'ID01' && all.diary[0].sent === null && !('photo' in all.diary[0]) && !!all.photos.a1 && Object.keys(all.future).length === 2 && all.interests.length === 2 && all.interests[0].seen === true
+    && all.people.length === 1 && all.linkedin.includes('made-up') && R.anyNew(all) && R.newText(all, 1) === '기록 3개 · 사진 1장 · 하루 한 줄 2개 · 대화 2개 · 만난 사람 1명 · 고른 회사 2곳 · 내 링크드인 주소'
+    && all.talks[0].exId === 'ID01' && all.talks[0].src === 'paste' && all.talks[0].pairs[0].ko === '안녕' && all.talks[1].text === 'Hello\n안녕' && R.pickNew(read.doc, { talks: [{ id: 't1' }] }).talks.map((t) => t.id).join() === 't2'
+    && some.diary.map((e) => e.id).join() === 'a2,a3' && !some.photos.a1 && Object.keys(some.future).join() === '2027-01-07' && some.interests.map((i) => i.id).join() === 'ID02' && some.people.length === 0 && some.linkedin === ''
+    && !R.anyNew(R.pickNew(read.doc, { diary: wrote, future: file.future, talks: file.talks, people: [{ id: 'p1' }], interests: file.interests, linkedin: 'x' })),
+    '받은 파일 넣기: 빈 폰에는 기록 · 사진 · 하루 한 줄 · 대화 · 만난 사람 · 고른 회사 · 링크드인 주소가 모두 돌아오고, 폰에 있는 것(같은 id · 같은 날 · 적어 둔 주소)은 폰의 것이 남아 없는 것만 더한다');
+  check(!R.readBackup('{').ok && !R.readBackup('{"entries":[]}').ok && /새 앱/.test(R.readBackup(JSON.stringify({ ...file, v: 2 })).why) && odd.diary.map((e) => `${e.id}${e.saw.length}`).join() === 'k2000' && !Object.keys(odd.photos).length,
+    '받은 파일 넣기: 이 앱의 파일이 아니거나 더 새 판이면 읽지 않고, 꼴이 틀린 기록 · 사진 아닌 주소 · 파일 안에서 겹친 id는 넣지 않으며 긴 글은 자른다');
+}
 // 내 기록: "배운 것" · "영어 말"은 적은 기록에만 파일에 들어가고, 화면에는 밖으로 부르는 코드가 없다.
 {
   const e = { id: 'r1', date: '2027-01-06', company: '', exId: '', booth: '', saw: '', felt: '', learned: '배운 것', phrase: 'How much? (얼마예요)', for: [] };

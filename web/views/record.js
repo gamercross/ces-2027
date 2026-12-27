@@ -11,6 +11,7 @@ import { extras, extrasText, mineSections } from '../record-mine.js';
 import { handFile } from '../handoff.js';
 import { keepData } from '../offline.js';
 import { isBusy, isFull, dropPhoto, loadPhoto, photosFor, savePhoto } from '../photo-store.js';
+import { putBack } from '../restore-put.js';
 import { getDiary, getFuture, getProfile, getTalks, load, save, setDiary, setFuture, whyNotSaved } from '../store.js';
 
 const DRAFT = 'recordDraft.v1';
@@ -104,7 +105,8 @@ function thumb(e, lost) {
   return av;
 }
 
-function list(go) {
+// putSaid: 받은 파일을 넣고 다시 그릴 때 「기록 옮기기」 칸에 보일 한 줄.
+function list(go, putSaid = '') {
   const read = () => getDiary().sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
   let all = read();
   const message = el('p', { class: 'note', role: 'status' });
@@ -133,8 +135,26 @@ function list(go) {
 
   // 파일로 받기. 사진은 화면을 열 때 미리 꺼내 둔다: 누른 뒤에 오래 걸리면 아이폰이 공유 창을 막는다.
   let photos = null;
-  const got = el('p', { class: 'note', role: 'status' });
+  const got = el('p', { class: 'note', role: 'status', text: putSaid });
   const take = el('button', { class: 'btn ghost', type: 'button', text: '파일로 받기', disabled: true });
+  // 받은 파일 넣기(R110). 넣었으면 화면을 통째로 다시 그린다: 날 묶음 · 하루 한 줄 칸 · 만난 사람이 모두 바뀔 수 있다.
+  const backFile = el('input', { type: 'file', accept: '.json,application/json', class: 'file-hidden', tabindex: '-1', 'aria-label': '받아 둔 파일 고르기' });
+  const back = el('button', { class: 'btn ghost', type: 'button', id: 'record-back', text: '받은 파일 넣기', onclick: () => backFile.click() });
+  backFile.addEventListener('change', async () => {
+    const f = backFile.files?.[0];
+    backFile.value = '';
+    if (!f || back.disabled) return;
+    back.disabled = true;
+    const r = await putBack(f).catch(() => ({ ok: false, text: '파일을 읽지 못했어요.' }));
+    back.disabled = false;
+    if (!page.isConnected) return;
+    if (!r.ok || unsaved) { got.textContent = r.text; if (r.ok) refresh(); return; } // 못 적은 하루 한 줄이 칸에 있으면 칸을 그대로 둔다
+    const next = list(go, r.text);
+    page.replaceWith(next);
+    // 넣은 것을 말하는 줄이 보이게: 위의 날 묶음이 늘어 칸이 아래로 밀렸다(아래 붙은 「기록 쓰기」에 가리지 않게 가운데로).
+    next.querySelector('#record-back')?.focus({ preventScroll: true });
+    next.querySelector('#record-back')?.closest('section').scrollIntoView({ block: 'center' });
+  });
   const contacts = el('p', { class: 'note', id: 'record-contacts' });
   const nothing = el('p', { class: 'note', text: '남긴 것이 생기면 받을 수 있어요.' });
   const about = el('p', { class: 'note', text: '사진과 동선까지 파일 하나에 담아요(녹음은 빼고). 폰의 자료는 지워질 수 있으니 날마다 받아 두세요.' });
@@ -261,7 +281,7 @@ function list(go) {
     el('h2', { text: '기록 옮기기' }),
     about,
     nothing,
-    el('div', { class: 'actions' }, take),
+    el('div', { class: 'actions' }, take, back, backFile),
     contacts,
     got);
   paintTake();
