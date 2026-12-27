@@ -68,6 +68,11 @@ function stamp() {
   show.ran = true;
 }
 function replaceTo(hash) { replacing = true; location.replace(hash); }
+// 지도 묶음이 있는 폰(mapKind가 pack)의 지도는 층 지도다. 길 안내 중에는 안내하던 앱 지도가 먼저다.
+const packMap = () => load('mapKind.v1', '') === 'pack' && !getNav();
+// 앱을 열 때의 첫 화면(R105): 층 지도가 있으면 바로 지도, 없으면 고른 회사(가벼운 목록).
+const home = () => (packMap() ? '#/floormap' : '#/find');
+let landed = false; // 주소 없이 열어 목록에 닿은 채인가: 그 사이에 이 배포의 지도를 알게 되면 지도로 옮긴다
 const backButton = document.getElementById('back');
 let parent = '#/map';
 let fromMap = true; // 지도 탭에서 마지막으로 본 것이 지도인가(목록이 아니라)
@@ -82,7 +87,10 @@ function frameFor(name, rest) {
   const tab = intro ? 'intro' : TAB_OF[name] || 'map';
   // 길 안내 중에 지도를 보다가 다른 탭에 갔으면 「지도」는 그 지도로 돌아간다. 고른 회사(목록)를 보다 갔으면 목록으로, 지도 탭 안에서는 늘 목록으로.
   if (tab === 'map') fromMap = name === 'map';
-  document.querySelector('.tabs a[data-tab="map"]')?.setAttribute('href', tab !== 'map' && fromMap && getNav() ? '#/map' : '#/find');
+  // 층 지도가 있는 폰(R105): 「지도」는 어디서든 층 지도를 열고, 층 지도를 보는 중에는 고른 회사(목록)로 간다.
+  const mapTab = packMap() ? (name === 'floormap' ? '#/find' : '#/floormap') : tab !== 'map' && fromMap && getNav() ? '#/map' : '#/find';
+  document.querySelector('.tabs a[data-tab="map"]')?.setAttribute('href', mapTab);
+  document.querySelector('a.brand')?.setAttribute('href', home());
   parent = document.querySelector(`.tabs a[data-tab="${tab}"]`)?.getAttribute('href') || '#/map';
   backButton.hidden = root;
   document.body.dataset.tab = tab;
@@ -95,14 +103,16 @@ function frameFor(name, rest) {
 async function show() {
   const mine = ++turn;
   const { name, rest, lost } = route();
-  // 앱을 열면(주소에 화면이 없으면) 지도 탭의 첫 화면(고른 회사). 명함은 명함 탭에서 만든다.
+  // 앱을 열면(주소에 화면이 없으면) 지도 탭의 첫 화면: 지도 묶음이 있는 폰은 바로 층 지도(R105), 없는 폰은 고른 회사. 명함은 명함 탭에서 만든다.
   // 뺀 화면(홈 · 갈 곳 · 설정 …)의 옛 주소로 들어와도 지도 탭으로 간다. 그 화면에 남긴 자료는 폰에 그대로 있다.
   // 옛 일기 주소(#/diary)는 내 기록으로 간다.
   if (lost === 'diary') { replaceTo('#/record'); return; }
   if ((name === '' && !lost) || GONE.has(lost)) {
-    replaceTo('#/find');
+    landed = !packMap();
+    replaceTo(home());
     return;
   }
+  if (name !== 'find') landed = false;
   // 지도 묶음을 넣은 폰(mapKind가 pack)에서는 지도가 층 지도다. 회사를 골라 온 주소(#/map/at/…)도 층 지도에서 그 부스를 연다.
   // 층 지도에 없는 곳은 층 지도가 끝에 app을 붙여 돌려보낸다(#/map/at/…/app). 날의 동선(#/map/day/…) · 길 안내(#/map/go/… · 안내 중)는 앱 지도 그대로다.
   if (name === 'map' && load('mapKind.v1', '') === 'pack' && !getNav()) {
@@ -200,7 +210,7 @@ let askedShip = false;
 function askShip() {
   if (askedShip || (route().name === 'got' && !getProfile())) return;
   askedShip = true;
-  import('./mappack.js').then((m) => m.noteShipped()).then((on) => { if (on && location.hash === '#/map' && !getNav()) replaceTo('#/floormap'); }).catch(() => {});
+  import('./mappack.js').then((m) => m.noteShipped()).then((on) => { if (on && !getNav() && (location.hash === '#/map' || (landed && location.hash === '#/find'))) replaceTo('#/floormap'); }).catch(() => {});
 }
 window.addEventListener('hashchange', askShip);
 askShip();
