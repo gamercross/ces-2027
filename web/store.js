@@ -85,9 +85,11 @@ export const setInterests = (list) => save('interests.v1', list);
 export const markInterestSeen = (id, on = true) => setInterests(getInterests().map((x) => (x.id === id ? { ...x, seen: on } : x)));
 export const hasInterest = (id) => getInterests().some((it) => it.id === id);
 // 넣거나 뺀다. 넣었으면 true, 뺐으면 false, 폰에 남기지 못했으면 null(고른 것은 그대로다).
-export function toggleInterest(id) {
+// shown: 누른 단추가 보이던 상태. 그 사이 다른 곳(받은 파일 넣기 · 다른 창)에서 이미 바뀌었으면 거꾸로 뒤집지 않고 지금 상태를 준다: ☆를 눌렀는데 막 들어온 ★가 빠지지 않는다.
+export function toggleInterest(id, shown = null) {
   const list = getInterests();
   const at = list.findIndex((it) => it.id === id);
+  if (shown !== null && shown !== at >= 0) return at >= 0;
   if (at >= 0) list.splice(at, 1); else list.push({ id, day: 0 });
   return setInterests(list) ? at < 0 : null;
 }
@@ -209,6 +211,25 @@ export function setNav(v) {
   if (v && save('nav.v1', { id: v.id, key: v.key, at: Date.now(), ...(v.off ? { off: true } : {}) })) return true;
   try { localStorage.removeItem(`${PREFIX}nav.v1`); return !v; } catch { return false; }
 }
+
+// 받은 파일을 넣는 동안 폰에 표를 하나 둔다(web/restore-put.js). clearMine이 ces2027. 열쇠를 다 지우므로, 표가 사라졌으면 그 사이 「이 폰의 내 자료 지우기」를 한 것이다. 다른 창에서 지운 것도 안다.
+// 표도 못 적게 꽉 찬 폰에서는, 넣기 시작할 때 있던 기록 칸이 사라졌나로 본다(기록을 하나씩 지우면 칸은 빈 채로 남는다). 넣다가 앱이 꺼지면 몇 글자가 남는데, 적은 때가 있어 오래된 것은 세지 않는다.
+const PUT = `${PREFIX}putting.`;
+export function watchWipe() {
+  const key = `${PUT}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  let on = false, had = [];
+  try { had = ['diary.v1', 'future.v1', 'talks.v1', 'people.v1', 'interests.v1'].map((n) => PREFIX + n).filter((k) => localStorage.getItem(k) !== null); localStorage.setItem(key, String(Date.now())); on = true; } catch { /* 꽉 찼다 */ }
+  return {
+    wiped: () => { try { return on ? localStorage.getItem(key) === null : had.length > 0 && had.every((k) => localStorage.getItem(k) === null); } catch { return false; } },
+    done: () => { try { localStorage.removeItem(key); } catch { /* 막힌 폰 */ } },
+  };
+}
+export const isPutting = () => { try { return Object.keys(localStorage).some((k) => k.startsWith(PUT) && Math.abs(Date.now() - Number(localStorage.getItem(k))) < 10 * 60 * 1000); } catch { return false; } };
+
+// 사람이 적은 것의 표. 지우겠다고 한 번 누른 뒤 새로 생기거나 고친 것이 있는지(다른 창 · 막 끝난 파일 넣기) 지우기 바로 앞에서 견준다. 줄어든 것은 치지 않는다.
+const WROTE = ['diary.v1', 'future.v1', 'talks.v1', 'people.v1', 'interests.v1', 'linkedin.v1', 'recordDraft.v1', 'recordEdit.v1'];
+export const wroteMark = () => new Set(WROTE.flatMap((name) => { const v = load(name, null); return (v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => JSON.stringify(Array.isArray(v) ? x : [k, x])) : v ? [JSON.stringify(v)] : []).map((s) => name + s); }));
+export const wroteSince = (mark) => [...wroteMark()].some((s) => !mark.has(s));
 
 // 이 폰의 내 자료를 모두 지운다: 명함 · 관심 · 동선 · 일기 · 만난 사람 · 대화 · 주제 · 일정 · 설정 · 표시 · 이 탭에서 적어 둔 것(ces2027.로 시작하는 열쇠 전부).
 // 앱 껍데기(인터넷 없이 열리게 담아 둔 파일)는 여기 없다 — 건드리지 않는다. 지운 열쇠 수를 돌려주고, 저장 공간이 막혀 있으면 null.

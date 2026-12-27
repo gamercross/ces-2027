@@ -581,7 +581,7 @@ async function draw(root, opts, wait) {
     const show = () => { const on = getInterests().some((it) => it.id === id); b.textContent = on ? '★' : '☆'; b.setAttribute('aria-pressed', String(on)); };
     show();
     b.addEventListener('click', () => {
-      const ok = toggleInterest(id) !== null;
+      const ok = toggleInterest(id, b.getAttribute('aria-pressed') === 'true') !== null;
       card.querySelector('.fmap-fail')?.remove();
       if (ok) { show(); loadFavs(); paintNext(); } else card.append(el('p', { class: 'note warn fmap-fail', role: 'alert', text: whyNotSaved() }));
     });
