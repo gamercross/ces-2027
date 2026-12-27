@@ -1103,6 +1103,8 @@ a.prep-next-day { text-decoration: none; }
 .fmap-card.has-fav .fmap-desc { width: calc(100% + var(--tap-min)); margin-right: calc(var(--tap-min) * -1); } /* 소개는 별표 아래라 전과 같은 너비로 */
 .fmap-card > .fmap-fav { position: absolute; right: var(--tap-min); top: 0; display: grid; place-items: center; width: var(--tap-min); height: var(--tap-min); margin: 0; padding: 0; border: 0; background: transparent; color: var(--ink-2); font-size: 24px; line-height: 1; cursor: pointer; }
 .fmap-fav[aria-pressed="true"] { color: var(--accent); }
+/* 「메모 쓰기」(R109): 카드 맨 아래 왼쪽의 밑줄 글 단추. */
+.fmap-card > .fmap-memo { display: inline-flex; width: auto; min-width: 0; margin-top: var(--s1); padding-inline: 0; }
 .fmap-fav-pin { position: absolute; left: 0; top: 0; width: 26px; height: 26px; margin: -13px 0 0 -13px; padding: 0; border: 2px solid var(--accent); border-radius: 50%; background: var(--panel); color: var(--accent); font-size: 13px; line-height: 1; pointer-events: auto; cursor: pointer; }
 .fmap-more { position: absolute; left: var(--s2); bottom: var(--s2); max-width: calc(100% - 2 * var(--s2)); padding: 2px var(--s2); border-radius: var(--radius-tag); background: color-mix(in srgb, var(--panel) 90%, transparent); font-size: var(--fs-fine); color: var(--ink-2); }
 .fmap-more[open] { padding: var(--s2) var(--s3) var(--s3); background: var(--panel); }
