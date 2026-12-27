@@ -1126,7 +1126,7 @@ export async function render({ rest = [] } = {}) {
       interestBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
       interestBtn.classList.toggle('ghost', on);
     };
-    interestBtn.addEventListener('click', () => { if (toggleInterest(id) === null) { saveFail(interestBtn.parentElement); return; } afterInterests(); paint(); });
+    interestBtn.addEventListener('click', () => { if (toggleInterest(id, interestBtn.getAttribute('aria-pressed') === 'true') === null) { saveFail(interestBtn.parentElement); return; } afterInterests(); paint(); });
     const guide = bk ? guideBlock(bk, place, spot, row) : null;
     const logoBox = el('div', { class: 'card-logo' });
     attachImage(logoBox, id, name, meta);
