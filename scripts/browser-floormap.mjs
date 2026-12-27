@@ -1,6 +1,6 @@
 // 브라우저 시험: 층 지도(#/floormap, R97). 폰에 넣은 지도 묶음을 3D로 그리고 층을 벌려 본다. 크롬 · WebKit 둘 다.
 //   1. 안 넣은 폰: 「지도 파일 고르기」만 보이고, 지도 탭의 지도는 앱 지도 그대로다. 앱 지도의 「지도 보기」에 「층 지도」가 있다.
-//   2. 넣기: 틀린 파일은 한 줄로 거절하고 아무것도 남기지 않는다. 묶음 파일(gzip)을 넣으면 지도가 열린다. 받은 날이 보인다.
+//   2. 넣기: 틀린 파일은 한 줄로 거절하고 아무것도 남기지 않는다. 묶음 파일(gzip)을 넣으면 지도가 열린다. 받은 날은 정보 단추 안에 있다(R111).
 //   3. 그림 규칙: 동선 층은 걷어 내고 모든 부스를 그린다. 장소 이름표는 숨긴다.
 //   4. 층 벌리기: 켜면 층 사이가 벌어지고(0 · 120 · 240), 끄면 실제 높이(0 · 16 · 34)다. 오르내리는 기둥은 지도에 있는 층끼리만 잇는다.
 //   5. 층 고르기: 고른 층의 부스만 보이고, 보는 가운데가 그 층의 높이로 간다.
@@ -9,7 +9,7 @@
 //   7. 지도 HTML 파일로 넣어도 같다. 파일 안의 코드는 돌리지 않는다.
 //      묶음에 한국어로 옮긴 이름 · 소개가 있으면(R99) 한국어를 앞에 두고 원래 이름을 같이 보인다. 한국어 이름으로도 찾는다.
 //      찾기는 회사마다 한 줄이다(R100): 칸이 여럿인 회사를 고르면 칸마다 표시가 서고, 여러 건물에 있으면 카드에서 건물을 고른다.
-//   8. 넣은 뒤 지도는 층 지도 하나다(R98): 지도(#/map)도, 회사를 골라 온 주소(#/map/at/…)도 층 지도에서 열린다. 「앱 지도」 단추(R108)는 앱 지도를 한 번 열 뿐이고, 다음에 지도를 열면 다시 층 지도다.
+//   8. 넣은 뒤 지도는 층 지도 하나다(R98): 지도(#/map)도, 회사를 골라 온 주소(#/map/at/…)도 층 지도에서 열린다. 이 지도가 앱의 지도라서 「앱 지도」 단추는 없다(R111).
 //      층 지도에 없는 회사와 날의 동선(#/map/day/…)만 앱 지도가 받는다.
 //   9. 인터넷을 끊고 다시 열어도 열린다. 밖으로 나가는 요청이 없다. 파일로 넣은 지도는 뺄 수 있고, 빼면 넣기 전으로 돌아간다. 360px에서 위 줄이 넘치지 않는다.
 //  10. 배포에 묶음이 실려 있으면(map-pack.json) 파일을 고르지 않아도 지도(#/map)가 바로 층 지도로 열리고, 끊고 다시 열어도 열린다. 안 실린 배포는 앱 지도 그대로이고, 묻지도 폰에 적지도 않는다. 손님 화면(#/got)에서도 묻지 않는다.
@@ -68,9 +68,12 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   await put(page, pack.gz, '지도.gz');
   check(await ready(page), '묶음 파일(gzip)을 넣으면 층 지도가 열린다');
   await settled(page);
-  const first = await page.evaluate(() => ({ segs: [...document.querySelectorAll('.fmap-floors .seg')].map((b) => `${b.textContent}${b.getAttribute('aria-pressed') === 'true' ? '*' : ''}`).join(' '), gap: document.querySelector('.fmap-gap').getAttribute('aria-pressed'), note: document.querySelector('.fmap-more summary').textContent, canvas: !!document.querySelector('.fmap-map canvas'), kind: localStorage.getItem('ces2027.mapKind.v1') }));
+  const first = await page.evaluate(() => ({ segs: [...document.querySelectorAll('.fmap-floors .seg')].map((b) => `${b.textContent}${b.getAttribute('aria-pressed') === 'true' ? '*' : ''}`).join(' '), gap: document.querySelector('.fmap-gap').getAttribute('aria-pressed'), note: document.querySelector('.fmap-got')?.textContent, face: document.querySelector('.fmap-more summary').innerText.trim(), faceName: document.querySelector('.fmap-more summary').getAttribute('aria-label'), shown: document.querySelector('.fmap-got')?.checkVisibility(), canvas: !!document.querySelector('.fmap-map canvas'), kind: localStorage.getItem('ces2027.mapKind.v1') }));
   check(first.segs === '모두* 1층 2층 4층' && first.gap === 'true' && first.canvas && first.kind === '"pack"', `층 단추는 묶음에 든 층이고(${first.segs}) 벌리기가 켜진 채 열린다`);
-  check(first.note === '공식 배치도 · 받은 날 12/1', `받은 날이 화면에 보인다 (${first.note})`);
+  await page.locator('.fmap-more summary').click();
+  const opened0 = await page.evaluate(() => document.querySelector('.fmap-got')?.checkVisibility() === true);
+  await page.locator('.fmap-more summary').click();
+  check(first.note === '공식 배치도 · 받은 날 12/1' && first.face === 'i' && first.faceName === '지도 정보' && first.shown === false && opened0, `지도의 얼굴에는 받은 날 줄이 없고(작은 정보 단추 하나), 누르면 출처와 받은 날이 보인다 (${first.note} · 얼굴 "${first.face}")`);
 
   await t.shot(page, 'floormap-first');
 
@@ -281,21 +284,11 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   await page.locator('.fmap-more summary').click();
   const choice = await page.evaluate(() => ({ drop: document.querySelector('.fmap-more button')?.textContent || '' }));
   check(turned === '#/floormap' && choice.drop === '지도 파일 빼기', `넣은 폰의 지도는 층 지도다 (${turned})`);
-  // 8-가. 「앱 지도」 단추(R108): 늘 보이고, 누르면 오늘 동선 · 관심이 있는 앱 지도가 열린다. 골라 두는 것이 아니라서 다음에 지도를 열면 층 지도다.
-  const underMore = await page.evaluate(() => document.querySelector('.fmap-app')?.checkVisibility() === false);
+  // 8-가. 이 지도가 앱의 지도다(R111): 다른 지도로 건너가는 「앱 지도」 단추도, 「숙소」 단추도 없다. 숙소는 지도 위의 이름표로 연다(9-나).
   await page.locator('.fmap-more summary').click();
-  const appBtn = await page.evaluate(() => { const b = document.querySelector('.fmap-app'), v = b?.getBoundingClientRect(); return b && b.checkVisibility() ? { text: b.textContent, name: b.getAttribute('aria-label'), big: v.width >= 44 && v.height >= 44 } : null; });
-  check(appBtn?.text === '앱 지도' && appBtn.name.startsWith('앱 지도') && appBtn.big && underMore, `층 지도에 「앱 지도」 단추가 늘 보이고, 펼친 설명은 가리지 않는다 (${JSON.stringify(appBtn)})`);
-  if (appBtn) {
-    await page.locator('.fmap-app').click();
-    const opened = await until(page, () => page.evaluate(() => !document.querySelector('.fmap') && !!document.querySelector('.map-frame .map, .map-frame canvas')));
-    const there = await page.evaluate(() => ({ hash: location.hash, kind: localStorage.getItem('ces2027.mapKind.v1'), back: document.querySelector('a.floormap-link')?.getAttribute('href') }));
-    await page.goBack();
-    const backTo = await ready(page);
-    await cold(page, '#/map');
-    check(opened && there.hash === '#/map/app' && there.kind === '"pack"' && there.back === '#/floormap' && backTo && (await ready(page)), `「앱 지도」를 누르면 앱 지도가 열린다. 「뒤로」 오거나 다음에 지도를 열면 층 지도다 (${there.hash})`);
-  }
-  // 폭 · 글자 · 숙소가 있고 없고: 단추끼리, 접힌 「공식 배치도」 · 찾기 · 층 단추와 겹치지 않는다.
+  const face = await page.evaluate(() => ({ app: !!document.querySelector('.fmap-app, .fmap a[href="#/map/app"]'), stay: !!document.querySelector('.fmap-stay, .fmap-side'), words: [...document.querySelectorAll('.fmap :is(a, button, summary)')].filter((n) => n.checkVisibility()).map((n) => n.textContent.trim()).filter((x) => /앱 지도|숙소와/.test(x)) }));
+  check(!face.app && !face.stay && !face.words.length, `층 지도에 「앱 지도」 단추와 「숙소」 단추가 없다 (${JSON.stringify(face)})`);
+  // 폭 · 글자 · 숙소가 있고 없고: 접힌 정보 단추가 찾기 · 층 단추 · 아래 탭과 겹치지 않고 44px 이상이다.
   for (const [width, height, text, colorScheme, stay] of [[390, 844, 1, 'light', true], [844, 390, 1, 'dark', true], [320, 568, 1, 'light', false], [320, 568, 4, 'light', false], [320, 568, 4, 'dark', true]]) {
     const c = await t.phone({ width, height, hasTouch: true, colorScheme });
     await cold(c.page, '#/floormap');
@@ -304,14 +297,14 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     await put(c.page, fakePack({ stay }).gz, '지도.gz');
     await ready(c.page);
     const hit = await c.page.evaluate(() => {
-      const all = ['.fmap-app', '.fmap-stay', '.fmap-more', '.fmap-q', '.fmap-bar', '.tabs'].map((q) => [q, document.querySelector(q)]).filter(([, n]) => n?.checkVisibility()).map(([q, n]) => [q, n.getBoundingClientRect()]), bad = [];
+      const all = ['.fmap-more', '.fmap-q', '.fmap-bar', '.tabs'].map((q) => [q, document.querySelector(q)]).filter(([, n]) => n?.checkVisibility()).map(([q, n]) => [q, n.getBoundingClientRect()]), bad = [];
       all.forEach(([p, a], i) => all.slice(i + 1).forEach(([q, b]) => { if (a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5) bad.push(`${p} ${q}`); }));
-      const a = all.find(([q]) => q === '.fmap-app')?.[1];
-      return { bad, ok: !!a && a.left >= 0 && a.right <= innerWidth && a.height >= 44 };
+      const a = all.find(([q]) => q === '.fmap-more')?.[1];
+      return { bad, ok: !!a && a.left >= 0 && a.right <= innerWidth && a.height >= 44 && a.width >= 44 && a.width <= 60 };
     });
-    check(hit.ok && !hit.bad.length, `${width}x${height} · 글자 ${text}단계 · ${colorScheme} · 숙소 ${stay ? '있음' : '없음'}: 「앱 지도」가 다 보이고 다른 것과 겹치지 않는다 (${hit.bad.join(', ') || '겹침 없음'})`);
+    check(hit.ok && !hit.bad.length, `${width}x${height} · 글자 ${text}단계 · ${colorScheme} · 숙소 ${stay ? '있음' : '없음'}: 정보 단추가 작게 다 보이고 다른 것과 겹치지 않는다 (${hit.bad.join(', ') || '겹침 없음'})`);
     await c.page.waitForTimeout(700);
-    await t.shot(c.page, `floormap-app-${width}x${height}-글자${text}-${colorScheme}`);
+    await t.shot(c.page, `floormap-face-${width}x${height}-글자${text}-${colorScheme}`);
     await c.context.close();
   }
   // 앱을 열면 바로 지도(R105): 주소 없이 열어도 층 지도이고, 「지도」 탭은 어디서든 층 지도로, 층 지도에서는 목록으로 간다
@@ -403,9 +396,9 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   await p2.locator('.fmap-hit').first().click();
   await settled(p2);
   const en1 = await koCard();
-  const saidKo = await p2.evaluate(() => document.querySelector('.fmap-more .note')?.textContent || '');
+  const saidKo = await p2.evaluate(() => document.querySelector('.fmap-more .note:not(.fmap-got)')?.textContent || '');
   check(enHit === `${NAMES[4][0]}부스 4001 · 4층` && en1.title === NAMES[4][0] && en1.notes.join('|') === '연습 타워 4층 · 부스 4001' && !en1.orig && /한국어 이름과 소개는 기계가 옮긴 것이라\(12\/2\) 원래 글과 다를 수 있어요/.test(saidKo)
-    && !/기계가 옮긴/.test(await page.evaluate(() => document.querySelector('.fmap-more .note')?.textContent || '')),
+    && !/기계가 옮긴/.test(await page.evaluate(() => document.querySelector('.fmap-more .note:not(.fmap-got)')?.textContent || '')),
     `옮긴 이름이 없는 회사는 원래 이름 그대로이고, 기계가 옮겼다는 말과 옮긴 날은 옮긴 것이 든 지도에서만 보인다 (${en1.notes[0]})`);
   await p2.locator('.fmap-close').click();
 
@@ -438,16 +431,21 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
   check(codeHit.join() === '부스 1003 · 1층' && single.pins === '1003' && single.at === 0 && single.notes === '연습 홀 1층 · 부스 1003', `부스 번호로 찾으면 그 칸 하나만 고른다 (${single.notes})`);
   await p2.locator('.fmap-close').click();
 
-  // 7-라. 숙소와 오가는 길(R102): 「숙소」를 누르면 숙소와 셔틀 길이 한 화면에 들어오고, 카드에 숙소와 거기서 타는 셔틀이 뜬다. 공항 · 다른 호텔의 셔틀은 그리지 않는다.
+  // 7-라. 숙소와 오가는 길(R102 · R111): 지도 위의 「숙소」 이름표를 누르면 카드에 숙소와 거기서 타는 셔틀이 뜬다. 「숙소」 단추는 없다. 공항 · 다른 호텔의 셔틀은 그리지 않는다.
   const noStay = await page.evaluate(() => !document.querySelector('.fmap-stay') && !document.querySelector('.fmap-home'));
-  const stayBtn = await p2.evaluate(() => { const b = document.querySelector('.fmap-stay'), r = b?.getBoundingClientRect(); return b ? { text: b.textContent, ok: r.width >= 44 && r.height >= 44 && r.right <= innerWidth && r.left >= 0, tag: document.querySelector('.fmap-home')?.textContent } : null; });
-  await p2.locator('.fmap-stay').click();
+  const stayTag = await p2.evaluate(() => ({ btn: !!document.querySelector('.fmap-stay'), tag: document.querySelector('.fmap-home')?.textContent }));
+  // 층을 「모두」로 돌리고, 숙소와 셔틀이 닿는 곳이 한 화면에 들어오게 지도를 옮겨 놓고 이름표를 누른다.
+  await p2.locator('.fmap-floors .seg').first().click();
   await settled(p2);
-  const stayed = await p2.evaluate(() => ({ title: document.querySelector('.fmap-card h2')?.textContent, notes: [...document.querySelectorAll('.fmap-card .note')].map((n) => n.textContent).join('|'), gone: !document.querySelector('.fmap-stay').checkVisibility() }));
+  await map(p2, (m) => { const cs = m.getSource('ko').serialize().data.features.filter((f) => ['숙소: 지어낸 호텔', '연습 홀 셔틀 승하차장', '지어낸 역', '셔틀 99번 탑승'].includes(f.properties.name)).flatMap((f) => (f.geometry.type === 'Point' ? [f.geometry.coordinates] : f.geometry.type === 'LineString' ? f.geometry.coordinates : [])); const xs = cs.map((c) => c[0]), ys = cs.map((c) => c[1]); m.jumpTo({ pitch: 0, bearing: 0, elevation: 0 }); m.fitBounds([[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]], { padding: 70, animate: false }); });
+  await settled(p2);
+  await p2.locator('.fmap-home').click();
+  await settled(p2);
+  const stayed = await p2.evaluate(() => ({ title: document.querySelector('.fmap-card h2')?.textContent, notes: [...document.querySelectorAll('.fmap-card .note')].map((n) => n.textContent).join('|') }));
   const seen = await map(p2, (m) => { const fs = m.getSource('ko').serialize().data.features, at = (n) => m.project(fs.find((f) => f.properties.name === n).geometry.coordinates), box = m.getContainer().getBoundingClientRect(); const inside = (p) => p.x > 0 && p.x < box.width && p.y > 0 && p.y < box.height;
     return { home: inside(at('숙소: 지어낸 호텔')), hall: inside(at('연습 홀 셔틀 승하차장')), pts: [...new Set(m.queryRenderedFeatures({ layers: ['ko-pts'] }).map((f) => f.properties.name))].sort().join(), lines: [...new Set(m.queryRenderedFeatures({ layers: ['ko-lines', 'fm-walk'] }).map((f) => `${f.layer.id}:${f.properties.name}`))].sort().join(), kept: fs.length }; });
-  check(noStay && stayBtn?.text === '숙소' && stayBtn.ok && stayBtn.tag === '숙소', '숙소가 든 묶음에서만 「숙소」 단추와 숙소 이름표가 생긴다 (360px에서 44px보다 작지 않다)');
-  check(stayed.title === '숙소: 지어낸 호텔' && stayed.notes === 'Made Up Hotel|셔틀 99번 탑승 · 지어낸 버스 구역 · 20분마다' && stayed.gone && seen.home && seen.hall, `「숙소」를 누르면 숙소와 셔틀이 닿는 곳이 한 화면에 들어오고 카드에 거기서 타는 셔틀이 뜬다 (${stayed.notes})`);
+  check(noStay && !stayTag.btn && stayTag.tag === '숙소', '숙소가 든 묶음에서만 지도 위에 숙소 이름표가 서고, 「숙소」 단추는 어느 묶음에도 없다');
+  check(stayed.title === '숙소: 지어낸 호텔' && stayed.notes === 'Made Up Hotel|셔틀 99번 탑승 · 지어낸 버스 구역 · 20분마다' && seen.home && seen.hall, `숙소 이름표를 누르면 카드에 숙소와 거기서 타는 셔틀이 뜬다 (${stayed.notes})`);
   check(seen.pts === '셔틀 99번 탑승,연습 홀 셔틀 승하차장,지어낸 역' && seen.lines === 'fm-walk:도보 약 2분,ko-lines:셔틀 99번 → 연습 홀' && seen.kept === 9, `공항 · 다른 호텔의 셔틀과 숙소의 점은 그리지 않고 걷는 길은 점선 층에 그린다. 자료는 그대로 있다 (점 ${seen.pts} · 선 ${seen.lines})`);
   await t.shot(p2, 'floormap-stay');
   await p2.locator('.fmap-close').click();
@@ -540,7 +538,7 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     await b.page.waitForTimeout(1500);
     check(pulls === 1 && (await state(b.page)).state === 'ready', `배포의 지도가 그대로면 다시 열어도 다시 받지 않는다 (받은 횟수 ${pulls})`);
     // 배포의 지도가 바뀌면: 이 배포에서 받은 폰은 다음에 열 때 새것으로 바뀐다. 파일로 넣은 폰은 그대로다.
-    const gotDay = (pg) => pg.evaluate(() => document.querySelector('.fmap-more summary')?.textContent || '');
+    const gotDay = (pg) => pg.evaluate(() => document.querySelector('.fmap-got')?.textContent || '');
     const next = fakePack({ pack: { v: 1, got: '2026-12-25', credit: '지어낸 배치도, 둘째 판' } });
     await writeFile(files[1], next.gz);
     await writeFile(files[0], JSON.stringify({ v: 1, file: 'map-pack.gz', bytes: next.gz.length }));
@@ -584,17 +582,17 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     const retaken = await until(b.page, async () => pulls === was2 + 1 && (await state(b.page)).state === 'ready' && (await noted(b.page)) === idNext);
     await reopen();
     check(retaken && pulls === was2 + 1 && (await kept(b.page)) === 2, `크기가 같아도 지문이 다르면 새로 받고, 그다음에는 다시 받지 않는다 (받은 횟수 ${pulls - was2})`);
-    // 배포에서 받은 지도: 빼는 단추가 없다. 「앱 지도」 단추는 있다(R108). 예전에 「앱 지도」를 골라 둔 폰도 층 지도로 열린다.
+    // 배포에서 받은 지도: 빼는 단추가 없다. 「앱 지도」 단추도 없다(R111). 예전에 「앱 지도」를 골라 둔 폰도 층 지도로 열린다.
     await cold(b.page, '#/floormap');
     await ready(b.page);
     await b.page.locator('.fmap-more summary').click();
-    const only = await b.page.evaluate(() => !!document.querySelector('.fmap a.fmap-app[href="#/map/app"]') && !document.querySelector('.fmap-more button'));
+    const only = await b.page.evaluate(() => !document.querySelector('.fmap a[href="#/map/app"]') && !document.querySelector('.fmap-more button'));
     await b.page.evaluate(() => { localStorage.setItem('ces2027.mapKind.v1', '"app"'); localStorage.removeItem('ces2027.mapShipAsked.v1'); });
     await cold(b.page, '#/find');
     const again = await until(b.page, async () => (await kind(b.page))[0] === '"pack"', 6000);
     await cold(b.page, '#/map');
     await b.page.locator('.fmap').waitFor();
-    check(only && again && (await ready(b.page)), '배포에서 받은 지도에는 「지도 파일 빼기」가 없고 「앱 지도」는 있다. 예전에 앱 지도를 골라 둔 폰도 층 지도로 열린다');
+    check(only && again && (await ready(b.page)), '배포에서 받은 지도에는 「지도 파일 빼기」도 「앱 지도」도 없다. 예전에 앱 지도를 골라 둔 폰도 층 지도로 열린다');
     await t.shot(b.page, 'floormap-shipped');
     await b.context.close();
 
@@ -660,13 +658,13 @@ await run({ title: 'floormap', timeout: 20000 }, async (t) => {
     await cold(h.page, '#/floormap');
     await asking;
     await h.page.waitForTimeout(1200);
-    const during = { state: (await state(h.page)).state, day: await gotDay(h.page), canvas: await h.page.evaluate(() => !!document.querySelector('.fmap canvas')) };
+    const during = { state: (await state(h.page)).state, day: `${await gotDay(h.page)} · ${await h.page.evaluate(() => document.querySelector('.fmap-more summary').innerText.replace(/\s+/g, ' ').trim())}`, canvas: await h.page.evaluate(() => !!document.querySelector('.fmap canvas')) };
     await t.shot(h.page, 'floormap-renewing');
     const spot = during.canvas ? await map(h.page, (m) => { m.jumpTo({ zoom: 17.2, bearing: 20 }); return m.getZoom(); }) : 0;
     release();
     const renewed = await until(h.page, async () => (await state(h.page)).state === 'ready' && /12\/26$/.test(await gotDay(h.page)));
     const same2 = renewed && await map(h.page, (m) => Math.abs(m.getZoom() - 17.2) < 0.01 && Math.abs(m.getBearing() - 20) < 0.01);
-    check(during.state === 'ready' && during.canvas && /12\/1 · 새 지도 받는 중/.test(during.day) && spot && same2, `새 지도를 받는 동안 옛 지도를 그대로 보고(${during.state} · ${during.day}), 다 받으면 보던 자리에서 새 지도로 바뀐다`);
+    check(during.state === 'ready' && during.canvas && /12\/1 · i ?새 지도 받는 중/.test(during.day) && spot && same2, `새 지도를 받는 동안 옛 지도를 그대로 보고(${during.state} · ${during.day}), 다 받으면 보던 자리에서 새 지도로 바뀐다`);
     await h.context.close();
     // 11-라. 겉은 맞고 속이 깨진 묶음: 말없이 머물지 않는다. 앱 지도로 갈 수 있고, 성한 묶음을 다시 넣으면 열린다.
     for (const [what, edit] of [['칸의 모양이 없는', (m) => { m.geo.slabs.features[0].geometry = null; }], ['그림 규칙이 깨진', (m) => { m.layers[1].type = 'nope'; }], ['시작 자리가 깨진', (m) => { m.pack.start.center = ['x', 'y']; }]]) {
