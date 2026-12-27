@@ -566,7 +566,8 @@ async function draw(root, opts, wait) {
   let ko = {};
   getCategories().then((d) => { ko = d?.ko || {}; }).catch(() => { /* 분야의 한글 이름이 없으면 받은 이름 그대로 */ });
   // 별표는 회사가 있는 칸에만 있다(배정 전 · 짐작인 칸에는 없다). 함께 쓰는 관에서 골라 온 회사는 그 회사를 고른다.
-  const favOf = (p) => String(p.guest?.id || (p.exhname && p.exhid) || '');
+  // 다른 이름으로 연 칸(손님)인데 그 회사의 id를 모르면(「다음 갈 곳」의 정류장 등) 별표가 없다: 제목과 다른 회사를 고르게 되지 않게.
+  const favOf = (p) => String((p.guest ? p.guest.id : p.exhname && p.exhid) || '');
   const showBooth = (p, where) => { const c = cardOf(meta, p, where, ko); showCard(c.title, c.lines, c.desc, c.orig, favOf(p)); };
   const goRow = (row, guest = null) => {
     const lv = Number(meta.viewLevel?.[row[2]]) || floors[0].lv;
