@@ -546,6 +546,7 @@ await run({ title: 'quick', timeout: 8000, lasting: true }, async (t) => {
       await page.reload();
       const back = await wideIs(page, 60);
       check(back && /첫 창의 글 더/.test(d) && !/회사 카드에서/.test(d) && (await diary(page))[0].saw === '둘째 창의 글' && (await diary(page))[0].photo.w === 90, `두 창의 사진이 저마다 남고, 다른 창에서 버린 글은 돌아오지 않는다 (${back} · ${d})`);
+      await page.waitForTimeout(500); // 목록의 작은 그림이 다 서서 자리가 더 움직이지 않을 때 누른다
       await page.locator('#record-more > summary').click();
       await page.locator('#mine-box summary').click();
       await page.locator('#mine-wipe').click();
