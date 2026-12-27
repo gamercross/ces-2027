@@ -2561,7 +2561,7 @@ if (await exists('data/meta.json')) {
     && cL.title === 'Old List Co' && cL.lines.join('|') === '1층 · 부스 1091 · 짐작 (11/30 목록)'
     && cN.title === 'Practice Beta' && cN.lines.join('|') === '1층 · 부스 1002' && !cN.desc,
     `층 지도의 카드: 전시사는 건물 · 부스 번호에 분야 셋까지와 소개, 이름 없는 칸은 「배정 전」, 옛 목록에만 이름이 있는 칸은 그 이름과 「짐작」 (${cE.lines[0]} / ${cL.lines[0]})`);
-  // 지도는 하나(R98): 회사를 골라 온 길은 층 지도의 그 부스로, 층 지도에 없는 회사는 앱 지도로. 「앱 지도」로 고르는 단추는 없다.
+  // 지도는 하나(R98): 회사를 골라 온 길은 층 지도의 그 부스로, 층 지도에 없는 회사는 앱 지도로. 「앱 지도」 단추(R108)는 한 번 열 뿐, 지도를 앱 지도로 적어 두지 않는다.
   const appSrc = await readFile(join(dist, 'app.js'), 'utf8');
   const fmSrc = await readFile(join(dist, 'views', 'floormap.js'), 'utf8');
   const cG = FM.cardOf(fm, { booth: '1001', exhname: 'Practice Alpha', exhid: 'x10', guest: { name: 'Small Guest Co', day: '11/30' } }, '1층');
@@ -2569,8 +2569,8 @@ if (await exists('data/meta.json')) {
     && FM.rowOf(fm, { id: 'none', code: '1001' })?.[5] === 'x10' && FM.rowOf(fm, { id: '', code: '4001' })?.[5] === 'x40' && FM.rowOf(fm, { id: '', code: '' }) === null
     && cG.title === 'Small Guest Co' && cG.lines.join('|') === '1층 · 부스 1001|Practice Alpha · 11/30 목록' && !cG.desc
     && appSrc.includes("if (rest[0] === 'at' && rest[1] && rest[3] !== 'app') { replaceTo(`#/floormap/at/${rest[1]}${rest[2] ? `/${rest[2]}` : ''}`); return; }")
-    && !fmSrc.includes("text: '앱 지도'") && !fmSrc.includes("save(KIND, 'app')") && fmSrc.includes("fromFile ? el('div', { class: 'actions' }, drop) : null"),
-    '지도는 하나: 묶음이 있는 폰에서 회사를 골라 지도로 오면 층 지도의 그 부스가 열리고(다른 이름의 칸 안에 있는 회사는 부스 번호로 찾아 그 회사 이름을 제목에 둔다), 층 지도에 없는 회사만 앱 지도로 넘긴다. 「앱 지도」로 고르는 단추는 없고 빼기는 파일로 넣은 지도에만 있다');
+    && fmSrc.includes("class: 'btn fmap-app', href: '#/map/app', text: '앱 지도'") && !fmSrc.includes("save(KIND, 'app')") && fmSrc.includes("fromFile ? el('div', { class: 'actions' }, drop) : null"),
+    '지도는 하나: 묶음이 있는 폰에서 회사를 골라 지도로 오면 층 지도의 그 부스가 열리고(다른 이름의 칸 안에 있는 회사는 부스 번호로 찾아 그 회사 이름을 제목에 둔다), 층 지도에 없는 회사만 앱 지도로 넘긴다. 「앱 지도」 단추는 한 번 열 뿐이고 빼기는 파일로 넣은 지도에만 있다');
   // 한국어(R99): 묶음에 옮긴 이름 · 소개 · 건물 이름이 있으면 한국어를 앞에 두고 원래 이름을 같이 보인다. 없는 회사는 원래대로.
   const fk = fakePack({ ko: true }).meta;
   const koCats = { Robotics: '로봇', Audio: '오디오' };
