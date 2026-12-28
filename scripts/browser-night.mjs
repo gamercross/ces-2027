@@ -302,6 +302,8 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
     };
   }, BOX);
   const lines = (raw) => JSON.parse(raw || '{}');
+  // 하루 한 줄은 「더 보기」 안에 있다(R114): 열 때마다 펴고 본다.
+  const openRec = async (page) => { await openAt(page, '#/record', '.record-page'); await page.locator('#record-more > summary').click(); await page.locator(BOX).waitFor(); };
   const same = (raw, want) => JSON.stringify(Object.entries(lines(raw)).sort()) === JSON.stringify(Object.entries(want).sort());
   const typeIn = async (page, text) => { await page.locator(BOX).click(); await page.keyboard.type(text); };
   const leave = async (page) => { await page.evaluate(() => document.activeElement?.blur()); await page.waitForTimeout(150); }; // 칸 밖을 누른 것과 같다
@@ -309,7 +311,7 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
 
   // 6-가. 자정 전에 적어 둔 줄 → 다음 날 아침 화면으로 돌아와 새로 쓴다
   const r = await plain('2027-01-06T23:00:00-08:00', REC);
-  await openAt(r.page, '#/record', BOX);
+  await openRec(r.page);
   await typeIn(r.page, EVENING);
   await leave(r.page);
   await r.page.evaluate(() => window.scrollTo(0, 90));
@@ -332,7 +334,7 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
 
   // 6-나. 돌아왔다는 신호가 없다: 아침에 칸을 눌러서 쓴다
   const s2 = await plain('2027-01-06T23:00:00-08:00', REC);
-  await openAt(s2.page, '#/record', BOX);
+  await openRec(s2.page);
   await typeIn(s2.page, EVENING);
   await leave(s2.page);
   await sleep(s2.page, 9 * HOUR); // 날짜만 넘어간다
@@ -347,7 +349,7 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
 
   // 6-다. 신호도 없고 칸에 손이 간 채 밤을 넘겼다: 그대로 이어 쳐도 어제 줄은 안 바뀐다
   const s3 = await plain('2027-01-06T23:00:00-08:00', REC);
-  await openAt(s3.page, '#/record', BOX);
+  await openRec(s3.page);
   await typeIn(s3.page, EVENING);
   await sleep(s3.page, 9 * HOUR);
   await s3.page.keyboard.type(' 아침에 이어 친 글');
@@ -358,7 +360,7 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
   await s3.context.close();
   // 한글처럼 키 누름 없이 들어오는 글 · 붙여 넣기 · 받아쓰기: 어제 줄은 그대로 두고, 칸의 글은 오늘 것으로 적는다(첫 글자를 잃지 않는다)
   const s3k = await plain('2027-01-06T23:00:00-08:00', REC);
-  await openAt(s3k.page, '#/record', BOX);
+  await openRec(s3k.page);
   await typeIn(s3k.page, EVENING);
   await sleep(s3k.page, 9 * HOUR);
   await s3k.page.keyboard.insertText('이어');
@@ -368,7 +370,7 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
     `하루 한 줄: 밤을 넘긴 뒤 한글이 들어와도(글자 넣기) 첫 글자를 잃지 않고, 어제 줄은 그대로다 (1/6 "${s3n['2027-01-06']}" · 1/7 "${s3n['2027-01-07'] || ''}" · 칸 "${s3r.box}")`);
   await s3k.context.close();
   const s3p = await plain('2027-01-06T23:00:00-08:00', REC);
-  await openAt(s3p.page, '#/record', BOX);
+  await openRec(s3p.page);
   await typeIn(s3p.page, EVENING);
   await sleep(s3p.page, 9 * HOUR);
   await s3p.page.evaluate((sel) => { const box = document.querySelector(sel); box.value += ' 붙여 넣은 글'; box.dispatchEvent(new Event('input', { bubbles: true })); }, BOX);
@@ -380,7 +382,7 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
   // 6-라. 쓰는 중에 자정을 넘긴다: 쓰던 글은 쓰기 시작한 날(1/6)의 줄이고, 화면에 그 날짜가 보인다. 칸 밖을 누르면 칸이 새 날 것으로 바뀐다.
   const BEFORE = '자정 전에 쓰기 시작한', AFTER = ' 글을 이어 쓴다';
   const s4 = await plain('2027-01-06T23:59:40-08:00', REC);
-  await openAt(s4.page, '#/record', BOX);
+  await openRec(s4.page);
   await typeIn(s4.page, BEFORE);
   const s4at = await s4.page.evaluate(() => new Date().toTimeString().slice(0, 8));
   const crossed = await until(s4.page, () => s4.page.evaluate(() => new Date().getDate() === 7), 40000);
@@ -402,7 +404,7 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
 
   // 6-마. 같은 날 고쳐 쓰기: 그 날 줄만 바뀌고, 비우면 그 날 줄만 없어진다
   const s5 = await plain('2027-01-06T20:00:00-08:00', REC);
-  await openAt(s5.page, '#/record', BOX);
+  await openRec(s5.page);
   await typeIn(s5.page, '저녁에 적은 줄');
   await leave(s5.page);
   await night(s5.page, HOUR); // 같은 날 밤 9시에 돌아온다
@@ -418,7 +420,7 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
 
   // 6-바. 폰에 적지 못한 글이 칸에 있으면 밤을 넘겨도 칸에서 지우지 않는다
   const s6 = await plain('2027-01-06T23:00:00-08:00', REC);
-  await openAt(s6.page, '#/record', BOX);
+  await openRec(s6.page);
   await s6.page.evaluate(() => { const real = Storage.prototype.setItem; Storage.prototype.setItem = function set(k, v) { if (String(k).includes('future')) throw new DOMException('꽉 찼다', 'QuotaExceededError'); return real.call(this, k, v); }; });
   await typeIn(s6.page, '폰에 적지 못한 글');
   await leave(s6.page);
@@ -441,7 +443,7 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
     const fwd = dir === '앞으로';
     const from = fwd ? '2027-01-05' : '2027-01-06', to = fwd ? '2027-01-06' : '2027-01-05';
     const c = await plain(fwd ? '2027-01-05T23:57:00-08:00' : '2027-01-06T10:00:00-08:00', { 'future.v1': { '2027-01-03': '그제 줄', ...(has ? { [to]: PLANE } : {}) } });
-    await openAt(c.page, '#/record', BOX);
+    await openRec(c.page);
     await typeIn(c.page, FIRST);
     if (signal) await hide(c.page, true);
     await sleep(c.page, rest * MIN);
@@ -467,7 +469,7 @@ await run({ title: 'night', timeout: 25000 }, async (t) => {
   const LONG = '가'.repeat(590), TAIL = 'abcdefghijklmnopqrst', OLD = '나'.repeat(300);
   for (const has of [true, false]) {
     const c = await plain('2027-01-05T23:57:00-08:00', { 'future.v1': { '2027-01-03': '그제 줄', ...(has ? { '2027-01-06': OLD } : {}) } });
-    await openAt(c.page, '#/record', BOX);
+    await openRec(c.page);
     await c.page.locator(BOX).fill(LONG);
     await sleep(c.page, 12 * MIN);
     await c.page.keyboard.type(TAIL);
