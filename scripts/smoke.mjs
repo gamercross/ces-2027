@@ -399,6 +399,17 @@ check(diary.fileName(who, new Date(2027, 0, 7)) === 'ces2027-일기-물개-20270
   const view = await readFile(join(dist, 'views/record.js'), 'utf8');
   check(got.learned === '배운 것' && got.phrase === e.phrase && !('learned' in plain) && !('phrase' in plain) && !/fetch\(|XMLHttpRequest|sendBeacon|WebSocket|https?:\/\//.test(view),
     '내 기록: "배운 것" · "영어 말"은 적은 기록에만 파일에 들어가고, 화면에는 밖으로 보내는 코드가 없다');
+  // 빨리 적는 것이 먼저(R114): 목록 맨 위가 쓰는 칸이고(「기록 쓰기」 화면과 같은 틀), 날마다 쓰지 않는 것은 「더 보기」 안에 있다. 「기록 옮기기」는 그 밖에 있다.
+  const listSrc = view.slice(view.indexOf('function list('), view.indexOf('function form('));
+  const pageSrc = listSrc.slice(listSrc.indexOf("const page = el('div'"));
+  const moreAt = pageSrc.indexOf("id: 'record-more'");
+  check(listSrc.includes('putQuick(quickBox)') && view.split(', null, true);').length === 2 && view.includes("class: 'panel form quick-form'") && !listSrc.includes("go('#/record/new')") && !listSrc.includes('dock solo')
+    && pageSrc.indexOf('quickBox,') > 0 && pageSrc.indexOf('quickBox,') < pageSrc.indexOf('...dayNodes,') && pageSrc.indexOf('...dayNodes,') < pageSrc.indexOf('moving,') && pageSrc.indexOf('moving,') < moreAt
+    && pageSrc.indexOf('mineHead,') > moreAt && pageSrc.indexOf('...mineNodes') > moreAt && pageSrc.indexOf("href: '#/interpret'") < pageSrc.indexOf('quickBox,'),
+  '내 기록: 맨 위가 쓰는 칸이고 그 아래 날 묶음 · 기록 옮기기, 하루 한 줄 · 만난 사람 · 자료 지우기는 「더 보기」 안이다. 통역은 머리에 있다');
+  const appSrc = await readFile(join(dist, 'app.js'), 'utf8');
+  check(/const BOXES = '[^']*\.quick-form textarea'/.test(appSrc) && /const FORMS = '\.diary-form, /.test(appSrc) && view.includes("pick.toggleAttribute('data-unsaved', quick && !!blob)") && appSrc.includes("window.addEventListener('ces-record', () => setTimeout(paintUpdate))"),
+    '내 기록의 쓰는 칸은 글이 들었거나 사진을 골랐을 때만 새 판 띠를 숨기고, 남기고 비워지면 띠를 다시 본다');
 }
 // 누구의 어떤 문제를 푸나(R64): 적은 일기에만 "problem" 칸이 들어가고 판 번호는 그대로 1이다. 칸 없는 일기의 묶음은 전과 글자까지 같다.
 const wroteProblem = [{ ...wrote[0], problem: '물류 창고 직원 · 무거운 짐 나르기' }, wrote[1], wrote[2]];

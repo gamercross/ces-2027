@@ -227,7 +227,7 @@ export function watchWipe() {
 export const isPutting = () => { try { return Object.keys(localStorage).some((k) => k.startsWith(PUT) && Math.abs(Date.now() - Number(localStorage.getItem(k))) < 10 * 60 * 1000); } catch { return false; } };
 
 // 사람이 적은 것의 표. 지우겠다고 한 번 누른 뒤 새로 생기거나 고친 것이 있는지(다른 창 · 막 끝난 파일 넣기) 지우기 바로 앞에서 견준다. 줄어든 것은 치지 않는다.
-const WROTE = ['diary.v1', 'future.v1', 'talks.v1', 'people.v1', 'interests.v1', 'linkedin.v1', 'recordDraft.v1', 'recordEdit.v1'];
+const WROTE = ['diary.v1', 'future.v1', 'talks.v1', 'people.v1', 'interests.v1', 'linkedin.v1', 'recordDraft.v1', 'recordEdit.v1', 'recordPhoto.v1'];
 export const wroteMark = () => new Set(WROTE.flatMap((name) => { const v = load(name, null); return (v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => JSON.stringify(Array.isArray(v) ? x : [k, x])) : v ? [JSON.stringify(v)] : []).map((s) => name + s); }));
 export const wroteSince = (mark) => [...wroteMark()].some((s) => !mark.has(s));
 

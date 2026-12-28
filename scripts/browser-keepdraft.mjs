@@ -33,13 +33,15 @@ await run({ title: 'keepdraft', timeout: 6000, lasting: true }, async (t) => {
   const phone = (width = 390, height = 844, size = 1) => t.phone({ width, height, init: SEED, initArg: [DIARY, PEOPLE, size] });
   const raw = (page, k) => page.evaluate((x) => localStorage.getItem(`ces2027.${x}`), k);
   const get = async (page, k) => JSON.parse(await raw(page, k));
-  const open = async (page, hash, sel) => { await page.goto('about:blank'); await page.goto(`${url}${hash}`); await page.locator(sel).first().waitFor(); };
+  // 만난 사람 · 지우기 칸은 내 기록의 「더 보기」 안에 있다(R114): 목록을 열 때마다 펴 놓는다.
+  const more = async (page) => { await page.locator('#record-more > summary').waitFor(); if (!(await page.evaluate(() => document.querySelector('#record-more').open))) { await page.locator('#record-more > summary').evaluate((n) => n.scrollIntoView({ block: 'center' })); await page.locator('#record-more > summary').click(); } };
+  const open = async (page, hash, sel) => { await page.goto('about:blank'); await page.goto(`${url}${hash}`); await page.locator(sel).first().waitFor(); if (hash === '#/record') await more(page); };
   const edit = (page, id) => open(page, `#/record/edit/${id}`, '.diary-form');
   const box = (page, name) => page.locator(`textarea[name="${name}"]`);
   const button = (page, name) => page.locator('.diary-form').getByRole('button', { name, exact: true });
   const photo = async (page) => { await page.locator('.diary-form input[type="file"]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: PNG }); await page.locator('.photo-pick.filled').waitFor(); };
   const edits = async (page) => Object.keys((await get(page, 'recordEdit.v1')) || {}).length;
-  const list = (page) => page.locator('.record-page').waitFor();
+  const list = async (page) => { await page.locator('.record-page').waitFor(); await more(page); };
   // 폰에 있는 사진: 지문 대신 글자로 통째로 견준다.
   const photos = (page) => page.evaluate(async () => {
     const { loadPhoto } = await import(`${location.origin}/photo-store.js`);
@@ -378,8 +380,7 @@ await run({ title: 'keepdraft', timeout: 6000, lasting: true }, async (t) => {
     await button(page, '그만두기').click();
     check(await button(page, '쓰던 것 버리기').count() === 1 && await page.locator('.photo-pick.filled').count() === 1, '사진만 고른 새 기록도 한 번에 버리지 않는다');
     await open(page, '#/record', '.record-page');
-    await page.getByRole('button', { name: '기록 쓰기' }).click();
-    await page.locator('.diary-form').waitFor();
+    await open(page, '#/record/new', '.diary-form');
     await button(page, '그만두기').click();
     await list(page);
     check(true, '빈 새 기록은 한 번에 그만둔다');
