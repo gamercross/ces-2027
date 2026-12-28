@@ -821,6 +821,20 @@ body.scan-open { overflow: hidden; }
 /* 만난 사람 줄에는 오른쪽에 "열기"가 있다(기록 줄에는 없다). */
 #mine-people .stop { grid-template-columns: minmax(0, 1fr) auto; }
 .diary-form .photo-pick:not(.filled) { min-height: 96px; }
+/* 내 기록 맨 위의 쓰는 칸과 접어 둔 것(R114) */
+.quick-form .photo-pick:not(.filled) { min-height: var(--tap); }
+.quick-form .photo-pick .photo { max-height: 30vh; max-height: 30dvh; }
+.quick-form { gap: var(--s2); }
+.quick-form > div:empty { display: none; }
+.quick-form .photo-field > .note:empty, .quick-form .row-actions:has(> [hidden]:only-child) { display: none; }
+.quick-form details.record-add > summary { min-height: var(--tap-min); font-weight: 400; color: var(--ink-2); }
+.quick-form details.record-add > .field + .field { margin-top: var(--s2); }
+.quick-form .actions { margin-top: 0; }
+.quick-form .actions .btn { flex: 1 1 auto; }
+.record-talk { display: inline-flex; align-items: center; gap: 2px; min-height: var(--tap-min); min-width: var(--tap-min); justify-content: flex-end; color: var(--ink-2); font-size: var(--fs-small); text-decoration: none; }
+.record-talk svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.record-more { padding: 0 var(--s1); }
+.record-more-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); margin: 0 calc(-1 * var(--s1)); }
 /* 글자가 커지면 회사 카드의 날짜 칩은 두 줄로 접는다("날짜 없음"이 옆으로 숨지 않게) */
 :root[data-text="3"] .pcard .segs, :root[data-text="4"] .pcard .segs { flex-wrap: wrap; overflow: visible; }
 
