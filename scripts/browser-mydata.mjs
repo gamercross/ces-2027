@@ -505,7 +505,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
   });
   // ---- 9. 받은 파일 넣기(R110): 지운 폰에 받아 둔 파일을 넣으면 기록 · 사진 · 하루 한 줄 · 만난 사람 · 고른 회사가 돌아온다. 폰에 있는 것은 그대로 두고 없는 것만 더한다.
   await part('끊은 채 받은 파일 넣기', async () => {
-    const pickFile = (file) => d.page.locator('input[aria-label="받아 둔 파일 고르기"]').setInputFiles(file);
+    const pickFile = async (file) => { const [chooser] = await Promise.all([d.page.waitForEvent('filechooser'), d.page.locator('#record-back').click()]); await chooser.setFiles(file); }; // 사람처럼 단추를 눌러 고른다(아이폰의 초점이 다르다)
     const said = () => d.page.locator('.record-page section:has(#record-back) [role="status"]').innerText();
     const photoSize = () => d.page.evaluate(async () => {
       const db = await new Promise((ok, no) => { const q = indexedDB.open('ces2027'); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
@@ -826,6 +826,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
       await move(r.page, '#/find', '.fc-page');
       await move(r.page, '#/record', '#record-back');
       await free(r.page);
+      await more(r.page);
       const seen = [await mine.inputValue(), await r.page.locator('.record-page .stop-open', { hasText: '글 e1' }).count(), await r.page.locator('#mine-people h2').innerText(), /^넣었어요/.test(await top(r.page))].join(' · ');
       await mine.click(); await r.page.keyboard.press('ControlOrMeta+End'); await r.page.keyboard.type(' 그리고 새 줄');
       const now = (await get(r.page, 'future.v1'))[today];
@@ -1023,7 +1024,8 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
       const lines = [];
       for (const [name, f] of [['넣음', file([one('e1'), one('e2', { date: '2027-01-05' })], { future: { '2027-01-05': '지어낸 한 줄' }, people: [person(1)], interests: [{ id: 'x', day: 1 }], linkedin: 'https://www.linkedin.com/in/made-up', stops: STOPS })], ['못 넣음', file([one('e1')], { v: 2 })]]) {
         await clean({ 'text.v1': 4, 'diary.v1': [{ id: 'm1', date: '2027-01-07', exId: '', company: '', booth: '', saw: '폰의 글', felt: '', for: [], sent: null }] });
-        await put(r.page, f);
+        const [chooser] = await Promise.all([r.page.waitForEvent('filechooser'), r.page.locator('#record-back').click()]);
+        await chooser.setFiles(f);
         await ended(r.page);
         await r.page.waitForTimeout(400);
         lines.push(`${name} ${await seen()}`);
