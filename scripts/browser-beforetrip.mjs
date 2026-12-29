@@ -20,6 +20,7 @@ const LIST = { 이름: '연습 목록', 묶음: [{ id: 'g', 제목: '연습 묶�
 
 // __off: 인터넷이 끊긴 폰 흉내 · __hold: 사진 줄이기가 멈춘다('bad'로 풀면 못 읽는 사진) · 탭에 deaf를 적어 두면 사진 칸이 대답하지 않는다
 const HOOK = () => {
+  try { window.__boot = [!!navigator.serviceWorker?.controller, localStorage.getItem('ces2027.boot.v1')]; } catch { /* 빈 쪽 */ }
   Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => !window.__off });
   Object.defineProperty(navigator, 'canShare', { configurable: true, value: undefined });
   const size = window.createImageBitmap.bind(window);
@@ -32,11 +33,14 @@ await run({ title: 'beforetrip', timeout: 8000, lasting: true }, async (t) => {
   const { check, url } = t;
   const part = async (name, body) => { const p = await t.phone({ width: 390, height: 844, init: HOOK, acceptDownloads: true }); try { await body(p.page, p.context); } catch (e) { check(false, `${name}: 하다가 멈췄다 (${String(e.message).split('\n')[0].slice(0, 160)})`); } finally { await p.context.close(); } };
   const until = async (page, ok, ms = 15000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await ok().catch(() => false)) return true; await page.waitForTimeout(100); } return false; };
-  const open = async (page, hash) => { await page.goto('about:blank'); await page.goto(`${url}${hash}`); await page.locator('#view > :not(.wait)').first().waitFor(); await page.waitForTimeout(300); };
+  // 앱 지도의 바깥 칸(.mappage)은 높이가 늘 0이라 지도가 떠 있어도 「숨음」으로 친다. 속 칸(.mapx)을 본다.
+  const open = async (page, hash) => { await page.goto('about:blank'); await page.goto(`${url}${hash}`); await page.locator('#view > :not(.wait):not(.mappage), .mapx').first().waitFor(); await page.waitForTimeout(300); };
   const get = (page, k) => page.evaluate((x) => JSON.parse(localStorage.getItem(`ces2027.${x}`)), k);
   const put = (page, values) => page.evaluate((v) => { for (const [k, x] of Object.entries(v)) localStorage.setItem(`ces2027.${k}`, JSON.stringify(x)); }, values);
   const unfold = async (page) => { for (const s of ['#record-more', '#mine-box details']) { const n = page.locator(`${s} > summary`); await n.evaluate((x) => x.scrollIntoView({ block: 'center' })); if (!(await page.locator(s).evaluate((d) => d.open))) await n.click(); } };
   const wipe = page => page.locator('#mine-wipe').evaluate((n) => { n.scrollIntoView({ block: 'center' }); n.click(); });
+  // 지운 뒤 앱은 스스로 다시 열리고, 서비스 워커가 있으면 파일을 새로 받아 한 번 더 열린다(index.html). 그것까지 끝나기를 기다린다: 그 사이에 옮겨 가면 서로 끊는다.
+  const reopened = (page) => until(page, () => page.evaluate(() => location.hash !== '#/record' && !document.querySelector('.wiping') && !!document.querySelector('#view > :not(.wait)') && (!window.__boot[0] || (!!window.__boot[1] && window.__boot[1] === localStorage.getItem('ces2027.boot.v1')))));
   const mineSaid = (page) => page.evaluate(() => document.querySelector('#mine-box [role="status"]')?.textContent || '');
 
   // ---- 1. 층 지도의 찾기 칸
@@ -137,11 +141,8 @@ await run({ title: 'beforetrip', timeout: 8000, lasting: true }, async (t) => {
     await wipe(page);
     const cover = await page.locator('.wiping').waitFor({ timeout: 3000 }).then(() => true, () => false);
     await two.close();
-    await page.waitForFunction(() => location.hash !== '#/record' && !document.querySelector('.wiping'), null, { timeout: 12000 }).catch(() => {});
-    // 지운 뒤 앱이 스스로 다시 열린다. 그 틈에 끊긴 읽기는 다시 읽는다
-    let kept = null;
-    await until(page, async () => { kept = await page.evaluate(() => ['diary', 'profile', 'prepDone'].filter((k) => localStorage.getItem(`ces2027.${k}.v1`) !== null)); return true; });
-    check(cover && kept?.length === 0, `그 사이 거두기만 했거나 앱을 열기만 했으면 전처럼 지워진다 (덮개 ${cover})`);
+    await reopened(page);
+    check(cover && !(await get(page, 'diary.v1')) && !(await get(page, 'profile.v1')) && !(await get(page, 'prepDone.v1')), `그 사이 거두기만 했거나 앱을 열기만 했으면 전처럼 지워진다 (덮개 ${cover})`);
   });
 
   // ---- 4. 받은 파일로 동선 되살리기
@@ -167,7 +168,7 @@ await run({ title: 'beforetrip', timeout: 8000, lasting: true }, async (t) => {
     await wipe(page);
     await page.waitForTimeout(700);
     await wipe(page);
-    await page.waitForFunction(() => location.hash !== '#/record' && !document.querySelector('.wiping'), null, { timeout: 12000 });
+    if (!(await reopened(page))) throw new Error('지운 뒤 앱이 다시 열리지 않는다');
     await page.waitForTimeout(500);
     const empty = await route(page);
     await open(page, '#/record');
@@ -217,9 +218,9 @@ await run({ title: 'beforetrip', timeout: 8000, lasting: true }, async (t) => {
       await saw(page).fill('성한 사진의 글');
       await pick(page);
       await keep(page).click();
-      await until(page, async () => await count(page) === 2, 5000);
-      await page.waitForTimeout(300);
-      check((await get(page, 'diary.v1')).find((x) => x.saw === '성한 사진의 글').photo?.bytes > 0 && await top(page) === '기록을 폰에 남겼어요.', '그다음 성한 사진은 전처럼 말끔히 남는다');
+      await until(page, async () => await count(page) === 2 && await top(page) === '기록을 폰에 남겼어요.', 8000); // 글을 적은 다음 사진을 담고 나서야 말한다
+      const fine = (await get(page, 'diary.v1')).find((x) => x.saw === '성한 사진의 글')?.photo?.bytes, told = await top(page);
+      check(fine > 0 && told === '기록을 폰에 남겼어요.', `그다음 성한 사진은 전처럼 말끔히 남는다 (사진 ${fine} · "${told}")`);
     }),
     part('못 꺼낸 사진', async (page) => {
       await open(page, '#/record');
