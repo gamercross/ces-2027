@@ -37,7 +37,7 @@ const DIARY = [
   { id: 'new-1', date: '2027-01-07', exId: '', company: '', booth: '', saw: '본 것', learned: '배운 것', phrase: 'Hello', felt: '', for: [], sent: null },
 ];
 const FUTURE = { '2027-01-06': '앞 판의 하루 한 줄' };
-const STOPS = [{ 날: '2027-01-06', 줄: [{ id: 's1', 때: '10:00', 글: '지어낸 정류장', 부스: '' }] }];
+const STOPS = [{ 날: '2027-01-06', 줄: [{ id: 's1', 때: '10:00', 글: '지어낸 정류장', 부스: '1001@LVCC_N' }] }];
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
@@ -534,7 +534,7 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
     check(photo?.bytes === 70 && photo.w === 1 && photo.h === 1 && await photoSize() === 'image/png 70' && !diary.find((e) => e.id === 'new-1').photo, `사진도 폰에 다시 담긴다 (${JSON.stringify(photo)} · ${await photoSize()})`);
     check(JSON.stringify(await get(d.page, 'future.v1')) === JSON.stringify(kept.data.future) && JSON.stringify(await get(d.page, 'interests.v1')) === JSON.stringify(kept.data.interests) && (await get(d.page, 'people.v1')).map((p) => p.id).join() === kept.data.people.map((p) => p.id).join() && /만난 사람 4명/.test(text) && /앞 판의 하루 한 줄/.test(text),
       '하루 한 줄 · 고른 회사(다녀온 표시째) · 만난 사람도 돌아오고 화면에 바로 보인다');
-    check(/^넣었어요: 기록 2개 · 사진 1장 · 하루 한 줄 1개 · 만난 사람 4명 · 고른 회사 \d+곳\. 동선은 넣지 않아요\.$/.test(line.trim()), `무엇을 넣었는지 단추 곁에 한 줄로 말한다 (${line.trim()})`);
+    check(/^넣었어요: 기록 2개 · 사진 1장 · 하루 한 줄 1개 · 만난 사람 4명 · 고른 회사 \d+곳 · 동선 1일 치 · 다녀온 정류장 1곳\.$/.test(line.trim()), `무엇을 넣었는지 단추 곁에 한 줄로 말한다 (${line.trim()})`);
     const shown = await d.page.evaluate(() => { const n = document.querySelector('#record-back').closest('section').querySelector('[role="status"]'); const r = n.getBoundingClientRect(); return document.elementFromPoint(r.left + 8, r.top + r.height / 2) === n && document.activeElement?.id === 'record-back'; });
     check(shown, '넣은 뒤 그 한 줄이 화면에 보인다(아래 탭에 가리지 않는다)');
     await t.shot(d.page, 'put-back');
@@ -728,11 +728,11 @@ await run({ title: 'mydata', timeout: 5000, lasting: true }, async (t) => {
       await clean();
       await put(r.page, file([], { stops: STOPS, stopsSeen: { s1: true } }));
       const only = await ended(r.page);
-      check(/동선은 넣지 않아요/.test(only) && !/이미 다 있어요/.test(only) && (await get(r.page, 'stops.v1')) === null, `동선만 든 파일에는 동선을 넣지 않는다고 말한다 (${only})`);
+      check(/^넣었어요: 동선 1일 치 · 다녀온 정류장 1곳\.$/.test(only) && JSON.stringify((await get(r.page, 'stops.v1'))?.[0].줄.map((s) => s.id)) === '["s1"]' && (await get(r.page, 'stopsSeen.v1'))?.s1 === true, `동선만 든 파일도 넣는다 (${only})`);
       await clean();
       await put(r.page, file([one('e1')], { stops: STOPS }));
       const both = await ended(r.page);
-      check(/^넣었어요: 기록 1개 · 사진 1장\. 동선은 넣지 않아요\.$/.test(both), `다른 것을 넣을 때도 동선은 빠진다고 말한다 (${both})`);
+      check(/^넣었어요: 기록 1개 · 사진 1장 · 동선 1일 치\.$/.test(both), `다른 것과 함께 동선도 넣고 그렇게 말한다 (${both})`);
       await clean();
       await put(r.page, file([one('e1')], { v: 0 }));
       const old = await ended(r.page);

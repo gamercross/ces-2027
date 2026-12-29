@@ -143,6 +143,8 @@ await run({ title: 'ourroute', timeout: 15000 }, async (t) => {
     check(told !== '' && told === stopIntro('', [], 'FT-04@FONT'), `파일이 이름을 달리 적은 회사(IonQ 연습)에도 한 줄 소개가 나온다 ("${told}")`);
     await cold(page, '#/prep/list');
     await page.getByRole('button', { name: '기본 목록으로' }).click();
+    await page.waitForTimeout(700); // 두 번 눌러야 지운다(2026-12-29)
+    await page.locator('.prep-reset').click();
     await openDay(page, 1);
     const back = await rows(page);
     check(back.length === OUR_ROUTE[0].줄.length && /다녀옴/.test(back.find((r) => r.id === 'd7-nvidia').all), `파일을 빼면 앱에 든 차례로 돌아온다 (${back.length}곳, 다녀온 표시 그대로)`);

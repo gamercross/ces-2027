@@ -115,6 +115,13 @@ const FIELDS = [
   { k: 'phrase', label: '영어 말', rows: 3, max: 2000, hint: '들은 말이나 할 말. 번역은 폰의 번역 앱에서 하고 뜻도 여기에 붙여 두세요.' },
 ];
 
+// 줄이기를 기다린다. 40번(20초쯤) 세도 안 끝나면 false. 폰이 통째로 멈춰 있던 동안은 한 번으로만 친다(web/idb.js와 같은 셈).
+const inTime = (work) => new Promise((ok) => {
+  let left = 40;
+  const timer = setInterval(() => { if (--left <= 0) { clearInterval(timer); ok(false); } }, 500);
+  Promise.resolve(work).finally(() => { clearInterval(timer); ok(true); });
+});
+
 const today = () => { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
 const dayName = (k) => `${Number(k.slice(5, 7))}월 ${Number(k.slice(8, 10))}일`;
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -481,6 +488,8 @@ function form(entry, done, about = null, quick = false) {
   }
   let shrinking = null; // 줄이는(앱을 다시 켰으면 꺼내는) 중에 "폰에 남기기"를 누르면 끝날 때까지 기다린다(사진 없이 남지 않게)
   let picked = 0; // 몇 번째로 고른 사진인가. 앞에 고른 큰 사진이 늦게 끝나도 뒤에 고른 것을 덮지 않는다
+  let unread = 0; // 읽지 못한 사진이 몇 번째로 고른 것인가
+  let stuck = false; // 골라 둔 사진이 폰에 있는데 사진 칸이 대답하지 않아 못 꺼냈다. 남겨도 그 사본은 지우지 않는다
   let shotAt = ''; // 폰에 골라 둔 사진(SHOT) 가운데 이 칸의 것
   // 고른 사진을 폰에도 둔다. 못 두면 그때 말한다: 앱을 닫으면 돌아오지 않는다.
   const keepShot = async () => {
@@ -503,20 +512,21 @@ function form(entry, done, about = null, quick = false) {
       const small = await shrink(chosen);
       if (nth !== picked || from !== wipes) return;
       photoNew = small;
-      photoGone = false;
+      photoGone = stuck = false;
       showPhoto(photoNew.blob);
       error.hidden = true;
       photoNote.textContent = '';
       if (quick) keepShot(); // 기다리지 않는다: 그 사이에도 남길 수 있다
-    } catch { if (nth === picked) photoNote.textContent = '이 사진을 읽지 못했어요. 다른 사진을 골라 주세요.'; }
+    } catch { if (nth === picked) { unread = nth; photoNote.textContent = '이 사진을 읽지 못했어요. 다른 사진을 골라 주세요.'; } }
   };
   // 앱을 껐다 켰으면 골라 둔 사진을 다시 보인다. 돌아오지 않았으면 그렇다고 말한다.
   const bringShot = async () => {
     const old = load(SHOT, null);
     if (!old?.at) return;
     shotAt = old.at;
-    const blob = await loadPhoto(SHOT_ID).catch(() => null);
+    const blob = await loadPhoto(SHOT_ID).catch((e) => { stuck = isBusy(e) && !photoNew; return null; });
     if (picked || shotAt !== old.at) return;
+    if (stuck) { photoNote.textContent = '골라 둔 사진을 꺼내지 못했어요. 앱의 다른 창을 닫고 다시 열면 돌아와요.'; return; }
     if (blob?.size !== old.bytes) { photoNote.textContent = '골라 둔 사진은 돌아오지 않았어요. 다시 골라 주세요.'; return; }
     photoNew = { blob, w: old.w, h: old.h };
     showPhoto(blob);
@@ -657,13 +667,23 @@ function form(entry, done, about = null, quick = false) {
     ev.preventDefault();
     if (saving) return;
     lock(true);
-    const from = wipes;
-    await shrinking;
+    const from = wipes, before = { unread, stuck };
+    const settled = await inTime(shrinking);
     if (from !== wipes) return; // 기다리는 사이 이 폰의 내 자료를 지웠다: 지운 폰에 적지 않는다
+    if (!settled) { // 줄이기가 끝나지 않는다: 이 사진은 그만두고 칸을 풀어 준다(늦게 끝나도 넣지 않는다)
+      picked += 1;
+      shrinking = null;
+      photoNote.textContent = '';
+      fail('사진을 줄이는 일이 끝나지 않아 아직 남기지 않았어요. 다른 사진을 고르거나, 다시 누르면 지금 칸에 보이는 대로 남겨요.');
+      if (!here()) tellList('사진을 줄이는 일이 끝나지 않아 기록을 남기지 않았어요. 쓰던 글은 그대로 있어요.');
+      return;
+    }
+    if (stuck && !before.stuck) return fail('골라 둔 사진을 꺼내지 못해 아직 남기지 않았어요. 다시 누르면 사진 없이 남겨요.');
+    const missed = unread !== before.unread ? '고른 사진은 읽지 못해 넣지 못했어요.' : ''; // 기다리는 사이에 알게 된 것만 말한다(그 전 것은 칸에서 이미 말했다)
     // 열 때 없던 사진이 그 사이 들어왔을 수 있다: 다시 보고 정말 없을 때만 표시를 뺀다. 사진 칸이 대답하지 않으면 모르는 것이니 표시를 둔다.
     if (photoLost && !photoNew && !photoGone) await loadPhoto(entry.id).then((blob) => { if (blob) { photoLost = false; hasPhoto = true; } }, () => { photoLost = false; });
     const now = texts();
-    if (!Object.values(now).some(Boolean) && !hasPhoto && !entry?.felt) { inputs.saw.setAttribute('aria-invalid', 'true'); fail('사진을 넣거나 한 칸은 적어 주세요.'); inputs.saw.focus(); return; }
+    if (!Object.values(now).some(Boolean) && !hasPhoto && !entry?.felt) { inputs.saw.setAttribute('aria-invalid', 'true'); fail('사진을 넣거나 한 칸은 적어 주세요.'); if (missed && !here()) tellList(`${missed} 사진뿐이던 기록이라 남기지 못했어요.`); inputs.saw.focus(); return; }
     const id = entry?.id || newId();
     const list = getDiary();
     const was = entry ? list.find((x) => x.id === id) || entry : null; // 화면을 연 뒤에 바뀌었을 수 있어 새로 읽는다
@@ -711,11 +731,12 @@ function form(entry, done, about = null, quick = false) {
         return tellList(said);
       }
     }
-    dropShot(shotAt);
+    if (!stuck) dropShot(shotAt);
     if (photoGone && was?.photo) await dropPhoto(id).catch(() => {});
     keepData();
     // 그 사이 다른 화면으로 갔으면 그 화면을 뒤로 넘기지 않는다.
-    if (node.isConnected) done('기록을 폰에 남겼어요.'); else if (quick) done(''); else tellList('');
+    const tail = missed && `${missed} 글은 목록에 있어요.`;
+    if (node.isConnected) done(tail || '기록을 폰에 남겼어요.'); else if (quick) done(tail); else tellList(tail);
   });
   // 맨 위의 쓰는 칸을 다시 놓을 때와 다른 칸에서 남긴 뒤: 그 사이 폰의 쓰던 글이 바뀌었으면 맞춘다.
   //   칸이 비어 있으면 폰의 글을 넣는다. 칸의 글이 이 창의 「기록 쓰기」에서 이어 써졌거나 남겨졌으면 칸도 그대로 따른다. 다른 창이 바꾼 것이면 칸의 글은 둔다.

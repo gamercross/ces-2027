@@ -5,10 +5,10 @@
 // 공개판에는 공식 전시 날짜와 기본 챙길 것만 있다. 내 일정 · 말하기 · 참관 계획 · 정해진 것은 「내 목록 넣기」로 폰에 한 번 넣는다.
 // 체크 · 내 목록 · 내가 더한 줄은 모두 이 폰(localStorage)에만 남는다. 글은 모두 글자(textContent)로만 그린다.
 
-import { chevron, el, out } from '../dom.js';
+import { chevron, el, out, sure } from '../dom.js';
 import { forgetPlan, getInfo, getPlan } from '../data.js';
 import { MAX_PLAN_BYTES, dropPlanDoc, looksLikePlan, parsePlan, savePlanDoc } from '../floorplan.js';
-import { getInterests, getPrepDone, getPrepExtra, getPrepList, getStops, getStopsPeople, getStopsWho, keepStops, setPrepDone, setPrepExtra, setPrepList, setStops, setStopsPeople, setStopsWho } from '../store.js';
+import { getInterests, getMyStops, getPrepDone, getPrepExtra, getPrepList, getStops, getStopsPeople, getStopsWho, keepStops, setPrepDone, setPrepExtra, setPrepList, setStops, setStopsPeople, setStopsWho } from '../store.js';
 import { importSays, savePrepImport } from '../prepsave.js';
 import { watchDayTurn } from '../dayturn.js';
 import { dayKeyOf } from '../days.js';
@@ -365,7 +365,14 @@ export async function render({ rest = [] } = {}) {
     }
   });
 
+  // 넣어 둔 목록과 동선은 원래 파일이 없으면 되살릴 수 없다: 첫 누름에는 무엇이 지워지는지만 보이고, 한 번 더 눌러야 지운다.
   resetBtn.addEventListener('click', () => {
+    const lost = [activePrep(custom).mine && '내 목록', getMyStops().length && `넣은 동선 ${getMyStops().length}일 치`, getStopsPeople().length && `같이 다니는 사람 ${getStopsPeople().length}명`].filter(Boolean);
+    if (!sure(resetBtn, '정말 되돌리기')) {
+      importLinks.replaceChildren();
+      importStatus.textContent = lost.length ? `한 번 더 누르면 지워요: ${lost.join(' · ')}.` : '한 번 더 누르면 앱에 든 차례로 돌아가요.';
+      return;
+    }
     const had = keepStops() != null; // 넣은 동선이 있거나 비워 두었나
     const ok = setPrepList(null) && (!had || (setStops(null) && setStopsPeople([]) && setStopsWho('')));
     sayBlocked(ok);

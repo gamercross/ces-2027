@@ -58,6 +58,31 @@ export const SPLIT_WORDS = (sel) => {
   return { bad: [...bad], n };
 };
 
+// WebKit은 쪽을 떠날 때 폰 저장(Cache)을 읽던 일이 끊기면, 앱이 그 실패를 받아 냈어도 「Context is stopped」를 자바스크립트 오류로 알린다. 앱이 없는 빈 쪽에서도 난다.
+// 오류를 못 본 척하지 않고 떠나는 때를 바로잡는다: 앱을 연 바로 뒤에 떠나면(goto · reload · close) 화면이 서고 Cache를 읽는 일이 끝날 때까지 기다린다. 이미 다 열린 앱에서는 기다리지 않는다.
+// 일부러 붙들어 둔 쪽(받기를 멈춘 시험)은 OPEN_MS가 지나면 그대로 떠난다.
+const OPEN_MS = 4000;
+const COUNT_CACHE = () => {
+  if (!globalThis.caches) return;
+  const now = window.__cache = { busy: 0, at: performance.now() };
+  for (const [proto, names] of [[CacheStorage.prototype, ['has', 'open', 'match', 'keys', 'delete']], [Cache.prototype, ['match', 'matchAll', 'keys', 'add', 'addAll', 'put', 'delete']]]) for (const name of names) {
+    const real = proto[name];
+    proto[name] = function (...args) {
+      const work = real.apply(this, args), done = () => { now.busy -= 1; now.at = performance.now(); };
+      now.busy += 1;
+      work.then(done, done);
+      return work;
+    };
+  }
+};
+const OPENED = async (ms) => {
+  const end = performance.now() + ms, view = document.querySelector('#view');
+  if (!view || !window.__cache) return;
+  // 서비스 워커가 주는 쪽은 담겼는지 한 번 알아본다(offline.checked). 그 일이 Cache를 읽는다.
+  const { offline } = navigator.serviceWorker?.controller ? await Promise.race([import(`${location.origin}/offline.js`), new Promise((ok) => setTimeout(ok, ms, {}))]).catch(() => ({})) : {};
+  while (performance.now() < end && !(document.readyState === 'complete' && view.querySelector(':scope > :not(.wait)') && offline?.checked !== false && !window.__cache.busy && performance.now() - window.__cache.at > 150)) await new Promise((ok) => setTimeout(ok, 20));
+};
+
 // 시험용 서버. net.up = false면 연결을 그냥 끊는다(비행기 모드처럼). net.swap(path, body)로 내용을 바꿔 줄 수 있고, net.cache로 담는 머리글을 바꾸며, net.served에 받은 길이 남는다.
 export async function serve(dist) {
   const net = { up: true, served: [], swap: null, cache: 'no-cache' };
@@ -140,6 +165,15 @@ export async function run({ title, timeout = 20000, prepare, lasting = false }, 
       await context.addInitScript(() => document.addEventListener('securitypolicyviolation', (e) => window.__violation(`${e.violatedDirective} ${e.blockedURI}`)));
       if (map === '2d') await context.addInitScript(() => { try { localStorage.setItem('ces2027.mapMode.v1', JSON.stringify('2d')); } catch { /* 빈 쪽에서는 저장소가 없다 */ } });
       if (!route) await context.addInitScript(() => { try { if (localStorage.getItem('ces2027.stops.v1') == null) localStorage.setItem('ces2027.stops.v1', JSON.stringify({ 비움: true })); } catch { /* 빈 쪽에서는 저장소가 없다 */ } });
+      if (engine === 'webkit') {
+        await context.addInitScript(COUNT_CACHE);
+        const opened = (p) => (p.url().startsWith(site.url) ? p.evaluate(OPENED, OPEN_MS).catch(() => {}) : null); // 그 사이 앱이 스스로 다시 열었으면 이미 떠난 것이다
+        const careful = (p) => { for (const name of ['goto', 'reload', 'close']) { const real = p[name].bind(p); p[name] = async (...args) => { await opened(p); return real(...args); }; } };
+        context.pages().forEach(careful);
+        context.on('page', careful);
+        const close = context.close.bind(context);
+        context.close = async (...args) => { await Promise.all(context.pages().map(opened)); return close(...args); };
+      }
       if (init) await context.addInitScript(init, initArg);
       context.on('request', (r) => { const u = r.url(); if (!u.startsWith(site.url) && !/^(data|blob|about):/.test(u)) outside.push(u); });
       // 빈 쪽(about:blank)에서 시험이 넣은 글이 낸 오류는 앱 것이 아니라서 세지 않는다.
