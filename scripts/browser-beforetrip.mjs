@@ -138,7 +138,10 @@ await run({ title: 'beforetrip', timeout: 8000, lasting: true }, async (t) => {
     const cover = await page.locator('.wiping').waitFor({ timeout: 3000 }).then(() => true, () => false);
     await two.close();
     await page.waitForFunction(() => location.hash !== '#/record' && !document.querySelector('.wiping'), null, { timeout: 12000 }).catch(() => {});
-    check(cover && !(await get(page, 'diary.v1')) && !(await get(page, 'profile.v1')) && !(await get(page, 'prepDone.v1')), `그 사이 거두기만 했거나 앱을 열기만 했으면 전처럼 지워진다 (덮개 ${cover})`);
+    // 지운 뒤 앱이 스스로 다시 열린다. 그 틈에 끊긴 읽기는 다시 읽는다
+    let kept = null;
+    await until(page, async () => { kept = await page.evaluate(() => ['diary', 'profile', 'prepDone'].filter((k) => localStorage.getItem(`ces2027.${k}.v1`) !== null)); return true; });
+    check(cover && kept?.length === 0, `그 사이 거두기만 했거나 앱을 열기만 했으면 전처럼 지워진다 (덮개 ${cover})`);
   });
 
   // ---- 4. 받은 파일로 동선 되살리기
