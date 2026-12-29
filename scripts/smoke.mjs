@@ -388,8 +388,16 @@ check(diary.fileName(who, new Date(2027, 0, 7)) === 'ces2027-일기-물개-20270
     '받은 파일 넣기: 이 앱의 파일이 아니거나 더 새 판이면 읽지 않고, 꼴이 틀린 기록 · 사진 아닌 주소 · 파일 안에서 겹친 id는 넣지 않는다. 앱에서 쓸 수 있는 긴 글은 그대로 두고, 터무니없이 긴 글만 자르고 센다');
   const bare = R.pickNew(read.doc, { diary: wrote, photos: [], future: file.future, talks: file.talks, people: [{ id: 'p1' }], interests: file.interests, linkedin: 'x' });
   check(R.anyNew(bare) && Object.keys(bare.photos).join() === 'a1' && !bare.diary.length && R.newText(bare) === '사진 1장' && !/새 앱/.test(R.readBackup(JSON.stringify({ ...file, v: 0 })).why)
-    && R.hasRoute({ stops: [{ 날: '2027-01-06', 줄: [] }] }) && !R.hasRoute({ stops: [{ 날: '2027-01-06', 줄: [] }] }, { stops: [{ 날: '2027-01-06', 줄: [] }] }) && !R.hasRoute({ stops: [] }),
-    '받은 파일 넣기: 기록은 폰에 있는데 사진이 없으면 그 사진은 넣을 것으로 고르고, 더 옛 판에는 「새 앱」이라고 하지 않으며, 넣지 않는 동선이 든 것을 안다');
+    && !bare.routeOut,
+    '받은 파일 넣기: 기록은 폰에 있는데 사진이 없으면 그 사진은 넣을 것으로 고르고, 더 옛 판에는 「새 앱」이라고 하지 않는다');
+  // 동선은 한 덩어리: 폰에 없을 때만 통째로 넣고, 있거나 비워 두었으면 폰의 것을 둔다. 표시는 폰에 표시가 없는 정류장의 것만.
+  const days = [{ 날: '2027-01-06', 줄: [{ id: 'a1', 글: '연습 가', 누구: ['ga'] }, { id: '2027-01-06-2', 글: '연습 나' }] }], mates = [{ id: 'ga', 이름: '연습 사람' }];
+  const trip = { entries: [], stops: days, stopsPeople: mates, stopsSeen: { a1: true, x: 'yes' }, stopsSkip: { a1: true, '2027-01-06-2': true } };
+  const none = R.pickNew(trip, {}), mine = R.pickNew(trip, { routed: true, stops: [{ 날: '2027-01-06', 줄: [{ id: 'q', 글: '폰의 것' }] }], stopsSkip: { a1: true } }), same = R.pickNew(trip, { routed: true, stops: days, stopsPeople: mates, stopsSeen: { a1: true }, stopsSkip: { '2027-01-06-2': true } });
+  const wrong = R.pickNew({ ...trip, stopsPeople: [] }, {});
+  check(JSON.stringify(none.route) === JSON.stringify({ stops: days, people: mates }) && JSON.stringify([none.seen, none.skip]) === '[{"a1":true},{"2027-01-06-2":true}]' && R.newText(none) === '동선 1일 치 · 같이 다니는 사람 1명 · 다녀온 정류장 1곳 · 건너뛴 정류장 1곳'
+    && !mine.route && mine.routeOut === 'kept' && !R.anyNew(mine) && !R.anyNew(same) && same.routeOut === '' && !wrong.route && wrong.routeOut === 'bad' && Object.keys(wrong.skip).length === 0,
+    '받은 파일 넣기: 동선은 폰에 없을 때만 사람 · 표시와 함께 통째로 넣고, 있거나 비워 두었으면 폰의 것을 둔다. 폰의 표시를 뒤집지 않고, 앱이 지은 id의 표시는 다른 동선에 옮기지 않으며, 꼴이 틀리면 넣지 않는다');
 }
 // 내 기록: "배운 것" · "영어 말"은 적은 기록에만 파일에 들어가고, 화면에는 밖으로 부르는 코드가 없다.
 {

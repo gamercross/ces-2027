@@ -5,8 +5,8 @@
 import { keepData } from './offline.js';
 import { getPeople, setPeople } from './people-store.js';
 import { addPhoto, dropPhoto, isBusy, isFull, loadPhoto, photoIds, savePhoto } from './photo-store.js';
-import { anyNew, hasRoute, newText, photoBlob, pickNew, readBackup } from './restore.js';
-import { getDiary, getFuture, getInterests, getLinkedin, getMyStops, getStopsPeople, getStopsSeen, getStopsSkip, getTalks, saveAll, setDiary, setFuture, setInterests, setLinkedin, setTalks, watchWipe, whyNotSaved } from './store.js';
+import { anyNew, newText, photoBlob, pickNew, readBackup, routeSays } from './restore.js';
+import { getDiary, getFuture, getInterests, getLinkedin, getMyStops, getStopsPeople, getStopsSeen, getStopsSkip, getTalks, keepStops, saveAll, setDiary, setFuture, setInterests, setLinkedin, setStops, setStopsPeople, setStopsSeen, setStopsSkip, setTalks, watchWipe, whyNotSaved } from './store.js';
 
 const BACKUP_MAX = 80e6; // 이보다 큰 파일은 읽지 않는다(사진이 든 파일도 보통 수 MB다)
 
@@ -33,19 +33,19 @@ function alone(work) {
 }
 const WIPED = { ok: false, text: '그 사이 이 폰의 내 자료를 지워서 파일 넣기를 그만뒀어요.' };
 
-const look = () => ({ diary: getDiary(), future: getFuture(), talks: getTalks(), people: getPeople(), interests: getInterests(), linkedin: getLinkedin() });
+const look = () => ({ diary: getDiary(), future: getFuture(), talks: getTalks(), people: getPeople(), interests: getInterests(), linkedin: getLinkedin(),
+  stops: getMyStops(), stopsPeople: getStopsPeople(), stopsSeen: getStopsSeen(), stopsSkip: getStopsSkip(), routed: getMyStops().length > 0 || keepStops()?.비움 === true });
 
 // wiped: 그 사이 폰의 자료를 지웠나.
 async function putDoc(doc, wiped) {
   if (wiped()) return WIPED;
-  // 동선은 넣지 않는다. 폰에 똑같이 있으면 말하지 않는다.
-  const route = hasRoute(doc, { stops: getMyStops(), stopsPeople: getStopsPeople(), stopsSeen: getStopsSeen(), stopsSkip: getStopsSkip() }) ? ' 동선은 넣지 않아요.' : '';
-  if (!anyNew(pickNew(doc, {}))) return { ok: false, text: hasRoute(doc) ? '이 파일에는 동선만 있어요. 동선은 넣지 않아요.' : '파일에 넣을 것이 없어요.' };
+  const all = pickNew(doc, {});
+  if (!anyNew(all)) return { ok: false, text: `파일에 넣을 것이 없어요.${routeSays(all)}` };
   const was = look();
   // 사진은 사진 칸에 있고 기록에 표시도 있을 때만 있는 것으로 친다. 칸에만 있고 표시가 없으면(넣다가 앱이 꺼졌다) 화면에도 받은 파일에도 안 나온다.
   const held = new Set(await photoIds().catch(() => []));
   const first = pickNew(doc, { ...was, photos: was.diary.filter((e) => e.photo && held.has(e.id)).map((e) => e.id) });
-  if (!anyNew(first)) return { ok: false, text: `이 폰에 이미 다 있어요.${route}` };
+  if (!anyNew(first)) return { ok: false, text: first.routeOut ? `새로 넣을 것이 없어요.${routeSays(first)}` : '이 폰에 이미 다 있어요.' };
 
   // 사진을 먼저 담는다. 못 담은 사진도 크기는 적어 둔다: 목록에 「사진이 빠졌어요」로 보이고, 같은 파일을 다시 넣으면 채워진다.
   const sizeOf = async (blob) => ({ bytes: blob.size, ...await createImageBitmap(blob).then((b) => { const wh = { w: b.width, h: b.height }; b.close?.(); return wh; }).catch(() => ({ w: 0, h: 0 })) });
@@ -68,12 +68,16 @@ async function putDoc(doc, wiped) {
 
   // 글을 한 번에 적는다. 위에서 지웠나를 본 때부터 적을 때까지는 기다리는 곳이 없어 다른 일이 끼어들지 않는다.
   const now = look();
-  const x = pickNew(doc, { diary: [...was.diary, ...now.diary], future: { ...was.future, ...now.future }, talks: [...was.talks, ...now.talks], people: [...was.people, ...now.people], interests: [...was.interests, ...now.interests], linkedin: was.linkedin || now.linkedin });
+  const x = pickNew(doc, { diary: [...was.diary, ...now.diary], future: { ...was.future, ...now.future }, talks: [...was.talks, ...now.talks], people: [...was.people, ...now.people], interests: [...was.interests, ...now.interests], linkedin: was.linkedin || now.linkedin,
+    stops: now.stops, stopsPeople: now.stopsPeople, routed: was.routed || now.routed, stopsSeen: { ...was.stopsSeen, ...now.stopsSeen }, stopsSkip: { ...was.stopsSkip, ...now.stopsSkip } });
+  const route = routeSays(x);
   const marked = (e) => (metas[e.id] && !e.photo ? { ...e, photo: metas[e.id] } : e); // 폰에 적힌 사진 표시는 바꾸지 않는다
   const diary = [...now.diary.map(marked), ...x.diary.map(marked)];
   const more = (list, set, have) => !list.length || set([...have, ...list]);
-  const ok = saveAll(['diary.v1', 'future.v1', 'talks.v1', 'people.v1', 'interests.v1', 'linkedin.v1'], () => (JSON.stringify(diary) === JSON.stringify(now.diary) || setDiary(diary)) && (!Object.keys(x.future).length || setFuture({ ...now.future, ...x.future }))
-    && more(x.talks, setTalks, now.talks) && more(x.people, setPeople, now.people) && more(x.interests, setInterests, now.interests) && (!x.linkedin || setLinkedin(x.linkedin)));
+  const ok = saveAll(['diary.v1', 'future.v1', 'talks.v1', 'people.v1', 'interests.v1', 'linkedin.v1', 'stops.v1', 'stopsPeople.v1', 'stopsSeen.v1', 'stopsSkip.v1'], () => (JSON.stringify(diary) === JSON.stringify(now.diary) || setDiary(diary)) && (!Object.keys(x.future).length || setFuture({ ...now.future, ...x.future }))
+    && more(x.talks, setTalks, now.talks) && more(x.people, setPeople, now.people) && more(x.interests, setInterests, now.interests) && (!x.linkedin || setLinkedin(x.linkedin))
+    && (!x.route?.stops.length || setStops(x.route.stops)) && (!x.route || setStopsPeople(x.route.people))
+    && (!Object.keys(x.seen).length || setStopsSeen({ ...now.stopsSeen, ...x.seen })) && (!Object.keys(x.skip).length || setStopsSkip({ ...now.stopsSkip, ...x.skip })));
 
   // 주인이 없는 사진은 도로 뺀다(글을 못 적었거나, 그 사이 폰에서 지운 기록이다). 넣다 만 것이 남지 않는다.
   const owned = new Set(getDiary().filter((e) => e.photo).map((e) => e.id));
@@ -85,5 +89,5 @@ async function putDoc(doc, wiped) {
     broken && ` 사진 ${broken}장은 파일에서 읽지 못했어요.`, x.cut && ` 너무 긴 글 ${x.cut}개는 앞부분만 넣었어요.`, route].filter(Boolean).join('');
   if (!ok) return { ok: photos > 0, text: `${whyNotSaved()} 파일의 글은 넣지 않았어요.${photos ? ` 사진 ${photos}장은 담았어요.` : ''}` };
   const added = newText(x, photos);
-  return { ok: !!added, text: (added ? `넣었어요: ${added}.${tail}` : tail === route ? `이 폰에 이미 다 있어요.${route}` : tail).trim() };
+  return { ok: !!added, text: (added ? `넣었어요: ${added}.${tail}` : tail === route ? `새로 넣을 것이 없어요.${route}` : tail).trim() };
 }

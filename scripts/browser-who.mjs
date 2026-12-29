@@ -103,6 +103,8 @@ await run({ title: 'who', timeout: 15000 }, async (t) => {
     await page.evaluate(() => localStorage.setItem('ces2027.stopsWho.v1', '"ga"'));
     await cold(page, '#/prep/list');
     await page.getByRole('button', { name: '기본 목록으로' }).click();
+    await page.waitForTimeout(700); // 두 번 눌러야 지운다(2026-12-29)
+    await page.locator('.prep-reset').click();
     const s4 = await saved(page);
     await open(page, 1);
     await until(page, async () => (await list(page)).rows.split(' ').length === OUR_ROUTE[0].줄.length);

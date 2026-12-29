@@ -227,7 +227,9 @@ export function watchWipe() {
 export const isPutting = () => { try { return Object.keys(localStorage).some((k) => k.startsWith(PUT) && Math.abs(Date.now() - Number(localStorage.getItem(k))) < 10 * 60 * 1000); } catch { return false; } };
 
 // 사람이 적은 것의 표. 지우겠다고 한 번 누른 뒤 새로 생기거나 고친 것이 있는지(다른 창 · 막 끝난 파일 넣기) 지우기 바로 앞에서 견준다. 줄어든 것은 치지 않는다.
-const WROTE = ['diary.v1', 'future.v1', 'talks.v1', 'people.v1', 'interests.v1', 'linkedin.v1', 'recordDraft.v1', 'recordEdit.v1', 'recordPhoto.v1'];
+// 앱이 스스로 적는 칸(걸은 길 · 위치 · 길 안내 · 지도의 꼴 · 띠와 알림의 표시)과 보기 설정(글자 크기 · 화면 색 · 누구의 동선)은 넣지 않는다: 앱을 열어 두기만 해도 지우기가 막힌다.
+const WROTE = ['diary.v1', 'future.v1', 'talks.v1', 'people.v1', 'interests.v1', 'linkedin.v1', 'recordDraft.v1', 'recordEdit.v1', 'recordPhoto.v1',
+  'profile.v1', 'prepDone.v1', 'prepList.v1', 'prepExtra.v1', 'events.v1', 'topics.v1', 'stops.v1', 'stopsPeople.v1', 'stopsSeen.v1', 'stopsSkip.v1'];
 export const wroteMark = () => new Set(WROTE.flatMap((name) => { const v = load(name, null); return (v && typeof v === 'object' ? Object.entries(v).map(([k, x]) => JSON.stringify(Array.isArray(v) ? x : [k, x])) : v ? [JSON.stringify(v)] : []).map((s) => name + s); }));
 export const wroteSince = (mark) => [...wroteMark()].some((s) => !mark.has(s));
 

@@ -457,7 +457,7 @@ async function draw(root, opts, wait) {
     map.remove();
   };
   if (held) map.on('move', held.moved);
-  root.fmap = { map, close, far: held?.end };
+  root.fmap = { map, close, far: held?.end, fit: held?.moved };
   wait.onGone = close;
   map.on('error', (e) => { console.error(e.error || e); wait.trouble(); });
 
@@ -834,6 +834,16 @@ async function draw(root, opts, wait) {
 
 export async function render({ rest = [], replace = (h) => location.replace(h) } = {}) {
   const root = el('section', { class: 'fmap', 'aria-label': '층 지도' });
+  // 위에 뜨는 머리 줄(「뒤로」 · 「인터넷 없음」)의 높이를 재서 찾기 칸을 그 아래에 둔다(앱 지도와 같은 --bar-h). 줄이 드나들면 다시 재고, 끝까지 물러나 있었으면 지도도 다시 맞춘다.
+  const bar = document.querySelector('.bar');
+  let seen = false;
+  const barWatch = bar && typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+    if (seen && !root.isConnected) { barWatch.disconnect(); return; }
+    seen ||= root.isConnected;
+    root.style.setProperty('--bar-h', `${Math.round(bar.getBoundingClientRect().height)}px`);
+    root.fmap?.fit?.();
+  }) : null;
+  barWatch?.observe(bar, { box: 'border-box' });
   // 회사를 골라 온 길: #/floormap/at/<회사 id>/<장소|부스 번호>. 이 지도에 없는 곳은 앱 지도가 받는다(끝의 app은 다시 이리로 돌리지 말라는 표시).
   const at = rest[0] === 'at' && rest[1] ? { id: rest[1], code: decodeURIComponent(rest[2] || '').split('|').pop().split('@')[0] } : null;
   const out = at ? `#/map/at/${rest[1]}/${rest[2] || '-'}/app` : '#/map/app'; // 앱 지도의 같은 곳

@@ -407,6 +407,8 @@ await run({ title: 'prep', timeout: 45000 }, async (t) => {
   // "기본 목록으로"로 되돌리기 + 폰에 있던 다른 자료(★ · 명함 · 옛 일기) 보존 확인. 내 목록의 갈래(말하기)도 같이 사라진다.
   await page.locator('.prep-tabs .seg[data-tab="list"]').click();
   await page.locator('.prep-reset').click();
+  await page.clock.setFixedTime(new Date(+NOW + 1000)); // 두 번 눌러야 지운다(2026-12-29). 이 폰의 시계는 멈춰 있어 손으로 옮긴다
+  await page.locator('.prep-reset').click();
   const resetState = await page.evaluate(() => ({
     name: document.querySelector('.prep-list-name').textContent,
     count: document.querySelector('.prep-count').textContent,
