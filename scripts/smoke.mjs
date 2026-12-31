@@ -2477,6 +2477,11 @@ if (await exists('data/meta.json')) {
       check(by.map((x) => x.length).join() === '4,0,3' && extra.every((x) => !words.test(x.글 + x.옆) && !all.some((s) => s.글 === x.글)) && !OR.extrasOn('2027-01-08', other).length && !OR.extrasOn('2027-01-08', []).length
         && OR.onlyInOurs('2027-01-08', old).map((s) => s.id).join() === 'd8-neura' && !OR.onlyInOurs('2027-01-08', other).length && !OR.onlyInOurs('2027-01-08', OUR_ROUTE).length,
         `시간 남으면(R116): 날마다 ${by.map((x) => x.length).join(' · ')}곳이 차례 밖에 있고, 다른 동선에는 나오지 않으며, 옛 동선이면 빠진 곳을 안다`);
+      // 「○○ 옆」 · 「○○과 같은 부스」의 ○○은 그 날 차례에 있는 곳이다: 차례에 없는 곳을 길잡이로 삼으면 어디인지 알 수 없다.
+      const astray = OUR_ROUTE.flatMap((d, i) => by[i].flatMap((x) => { const m = x.옆.match(/^(.+?)(?: 옆|[과와] 같은 부스)$/); return m ? m[1].split(' · ').filter((n) => !d.줄.some((s) => s.글 === n)).map((n) => `${x.글} → ${n}`) : /옆|같은 부스/.test(x.옆) ? [`${x.글} → ?`] : []; }));
+      check(!astray.length, `시간 남으면(R116): 길잡이로 적은 곳이 그 날 차례에 있다 (${astray.join(', ') || '없는 곳 없음'})`);
+      const renamed = [{ 날: '2027-01-08', 줄: OUR_ROUTE[2].줄.filter((s) => s.id !== 'd7-abbott').map((s) => (s.id === 'd8-neura' ? { ...s, id: 'my-neura', 글: '연습 이름' } : s)) }];
+      check(OR.onlyInOurs('2027-01-08', renamed).map((s) => s.id).join() === 'd7-abbott', '옛 동선 알림(R116): id와 이름이 달라도 부스가 같으면 있는 곳으로 보고, 뺀 곳만 알린다');
       if (doc) { const lost = extra.filter((x) => !doc.ex.some((r) => r[0] === x.id && r[7].includes(x.부스))); check(!lost.length, `시간 남으면(R116): 회사와 부스가 전시사 자료와 맞다 (${lost.map((x) => x.글).join(', ') || '틀린 것 없음'})`); }
     }
     const share = [['1', 'Alpha Inc.'], ['2', 'Beta'], ['3', 'Alpha Two']];
