@@ -5,7 +5,8 @@
 
 import { chevron, el } from '../dom.js';
 import { getInfo, getPlaces } from '../data.js';
-import { getEvents, getPrepDone, getPrepExtra, getPrepList, getStops, getStopsPeople, getStopsSeen, getStopsSkip, getStopsWho, setPrepDone } from '../store.js';
+import { behindText, extrasOn, onlyInOurs } from '../ourroute.js';
+import { getEvents, getMyStops, getPrepDone, getPrepExtra, getPrepList, getStops, getStopsPeople, getStopsSeen, getStopsSkip, getStopsWho, setPrepDone } from '../store.js';
 import { watchDayTurn } from '../dayturn.js';
 import { dayKeyOf } from '../days.js';
 import { hopsOf } from '../hops.js';
@@ -68,6 +69,11 @@ export async function render() {
     return el('li', { class: cls, 'data-kind': r.kind, 'data-row': r.id, 'data-mark': mark || null, 'data-other': forWho(r, who) && !(r.kind === 'stop' && skip[r.id] && !seen[r.id]) ? null : '1' }, // 다른 사람만의 줄과 건너뛴 줄은 옅다
       key ? el('a', { class: 'trip-go', href: `#/map/day/${key}/${encodeURIComponent(r.id)}` }, inside, chevron()) : el('div', { class: 'trip-go' }, inside));
   }
+  // 「시간 남으면」(R116): 번호 없이 따로 서고, 누르면 지도에서 그 회사의 카드가 열린다.
+  const extraRow = (x) => { const b = splitBooth(x.부스); return el('li', { class: 'trip-row', 'data-extra': x.id }, el('a', { class: 'trip-go', href: `#/map/at/${encodeURIComponent(x.id)}/${encodeURIComponent(`${b.place}|${b.code}`)}` },
+    el('span', { class: 'prep-ftime' }),
+    el('span', { class: 'prep-ftext' }, el('span', { class: 'prep-fmain' }, tie(x.글)), el('span', { class: 'prep-more' }, tie(`${x.옆} · ${whereOf(x)}`))),
+    chevron())); };
   const chips = el('div', { class: 'segs prep-tabs trip-days', role: 'group', 'aria-label': '날짜' });
   const dayBox = el('div', { class: 'trip-day' });
   const chipText = (date) => (date === today ? '오늘' : dayLabel(date).split(' ')[0]);
@@ -85,6 +91,7 @@ export async function render() {
     const goal = d.order.find((r) => !seen[r.id] && !skip[r.id] && forWho(r, who)) || null; // 때가 없는 차례(앱에 든 것, R93): 다녀오지 않은 첫 곳이 다음이다
     const key = info ? dayKeyOf(info, d.날) : null;
     const hops = hopsOf(d.order, placeKo, who, Object.fromEntries(Object.keys(skip).filter((id) => !seen[id]).map((id) => [id, true]))); // 건너뛴 곳(R94)은 세지 않는다
+    const extras = extrasOn(d.날, stops), missing = getMyStops().length ? onlyInOurs(d.날, stops) : [];
     const route = [...d.rows, ...d.order].filter((r) => r.kind === 'stop');
     // 공식 전시 날짜 줄: 전시 시간은 CES 공식 자료다. 내가 넣은 것과 섞이지 않게 머리에만 적는다.
     const official = d.show ? (d.show.open ? `CES 전시 ${d.show.hours}` : d.show.hours) : '';
@@ -95,10 +102,13 @@ export async function render() {
         d.line ? el('p', { class: 'prep-fold-line' }, tie(d.line)) : null,
         official ? el('p', { class: 'trip-official' }, el('span', { class: 'tag mint', text: '공식' }), el('span', {}, tie(official))) : null),
       chosen && route.some((r) => r.누구?.length) ? el('p', { class: 'note trip-who' }, tie(`고른 사람: ${chosen.이름} · ${route.filter((r) => forWho(r, who)).length}곳 (모두 ${route.length}곳)`)) : null,
+      missing.length ? el('p', { class: 'note stops-behind' }, behindText(missing), el('a', { href: '#/prep/list', text: '내 목록' }), '에 새 파일을 넣어요.') : null,
       now || next ? el('div', { class: 'trip-now', role: 'status' }, now ? bit('지금', now) : null, next ? bit('다음', next) : null) : null,
       d.rows.length ? el('ol', { class: 'trip-rows' }, d.rows.map((r) => rowNode(r, d, r === now ? '지금' : r === next ? '다음' : ''))) : d.title || d.order.length ? null : el('p', { class: 'note trip-empty', text: '이 날은 넣은 일정이 없어요.' }),
       d.order.length ? el('h4', { class: 'trip-order-h', text: `볼 곳 ${d.order.length}곳 · 차례대로` }) : null,
       d.order.length ? el('ol', { class: 'trip-rows trip-order' }, d.order.flatMap((r, i) => [hopRow(hops[i]), rowNode(r, d, r === goal ? '다음 갈 곳' : '')]).filter(Boolean)) : null,
+      extras.length ? el('h4', { class: 'trip-order-h', text: '시간 남으면' }) : null,
+      extras.length ? el('ul', { class: 'trip-rows trip-extra' }, extras.map(extraRow)) : null,
       d.notes.length ? el('details', { class: 'more trip-notes' }, el('summary', { text: `적어 둔 일정 ${d.notes.length}줄` }), el('ol', { class: 'trip-rows' }, d.notes.map((r) => rowNode(r, d, '')))) : null,
       d.stops && key ? el('a', { class: 'prep-picks trip-map', href: `#/map/day/${key}` }, el('span', { text: '이 날 동선을 지도에서 보기' }), chevron()) : null,
     ].filter(Boolean));

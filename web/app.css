@@ -616,6 +616,7 @@ a.pick-row { text-decoration: none; }
 .stop-row .stop-what { font-size: var(--fs-body); }
 .stops-done { margin-top: var(--s2); }
 .stops-from { margin-top: var(--s3); }
+.stops-extra-h { margin: var(--s4) 0 var(--s2); }
 .swatch { display: inline-flex; align-items: center; gap: 6px; }
 .swatch i { width: 14px; height: 14px; border-radius: 4px; flex: none; }
 .guide { margin-top: var(--s3); padding: var(--s3); border-radius: var(--radius-ctl); background: var(--panel-2); }

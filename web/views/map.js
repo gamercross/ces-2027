@@ -17,6 +17,7 @@ import { findBooth, fixProblem, nearBooth, nearestArea, nearestCampus } from '..
 import { nextStop, splitBooth } from '../route.js';
 import { fairNow } from '../nextup.js';
 import { dayByKey, dayKeyOf, dayList, dayRank } from '../days.js';
+import { behindText, extrasOn, onlyInOurs } from '../ourroute.js';
 import { beforeFor, forWho, goalOf, peopleIn, placed, stopPins, whoText } from '../stops.js';
 import { companyAt, introOf, stopIntro } from '../intros.js';
 import { boardText, partDash, partWidth, partsOf, rideNear, rideSpots, WAYS, wayLine, wayNames, wayOf, waySample } from '../ways.js';
@@ -1274,15 +1275,28 @@ export async function render({ rest = [] } = {}) {
     const box = stopsPart.closest('.sheet-body'), next = stopsPart.nextElementSibling;
     const at = box?.scrollTop > 0 && next && next.getBoundingClientRect().top < box.getBoundingClientRect().bottom ? next.getBoundingClientRect().top : null;
     if (at != null) box.style.overflowAnchor = 'none';
+    // 「시간 남으면」(R116): 차례 아래에 번호 없이 따로 선다. 누르면 회사 카드가 열려 자리와 길을 본다.
+    const date = dayByKey(info, day).date, missing = stopsMine ? onlyInOurs(date, getStops()) : [];
+    const extras = extrasOn(date, getStops()).map((x) => el('button', { class: 'pick-row extra-row', type: 'button', 'data-extra': x.id, onclick: () => openExtra(x) },
+      el('b', {}, tie(x.글)),
+      el('span', {}, tie([x.옆, stopWhere({ booth: x.부스 })].filter(Boolean).join(' · ')))));
     const name = who ? getStopsPeople().find((x) => x.id === who)?.이름 : '';
     stopsPart.replaceChildren(...[el('h2', { text: name ? `${dayName(day)} 동선 · ${name} ${list.filter(mine).length}곳 (모두 ${list.length}곳)` : `${dayName(day)} 동선 ${list.length}곳` }),
+      missing.length ? el('p', { class: 'note stops-behind' }, behindText(missing), el('a', { href: '#/prep/list', text: '내 목록' }), '에 새 파일을 넣어요.') : null,
       todo.length ? el('div', { class: 'pick-list' }, todo.flatMap((p) => [hopNode(hops[list.indexOf(p)]), rowOf(p)]).filter(Boolean)) : el('p', { class: 'note', text: '이 날 갈 곳을 모두 돌았어요.' }),
       done.length ? el('details', { class: 'more stops-done', open: wasOpen }, el('summary', { text: skipped ? [went ? `다녀온 곳 ${went}곳` : '', `건너뛴 곳 ${skipped}곳`].filter(Boolean).join(' · ') : `다녀온 곳 ${went}곳` }), el('div', { class: 'pick-list' }, done.map(rowOf))) : null,
+      extras.length ? el('h3', { class: 'stops-extra-h', text: '시간 남으면' }) : null,
+      extras.length ? el('div', { class: 'pick-list stops-extra' }, extras) : null,
       stopsMine ? null : el('p', { class: 'note stops-from' }, '앱에 들어 있는 차례예요. 모이는 때와 곳은 ', el('a', { href: '#/prep/list', text: '내 목록' }), '에 파일을 넣으면 보여요.')].filter(Boolean));
     if (at != null) {
       box.scrollTop += next.getBoundingClientRect().top - at;
       requestAnimationFrame(() => requestAnimationFrame(() => { box.style.overflowAnchor = ''; }));
     }
+  }
+  // 「시간 남으면」의 회사: 전시사 자료가 아직 없으면 받은 뒤에 그 부스로 연다.
+  async function openExtra(x) {
+    await ensureFull().catch(() => {});
+    if (mapx.isConnected) openCompany(rows.get(x.id), boothKey(x.부스));
   }
   // 날을 고른다(위의 날 칩 · 가기 전 준비의 "지도에서 보기"): 그 날의 번호와 선만 진하게, 판에는 그 날의 차례(위 한 줄의 "차례"로 연다). 지도는 그 날 간 곳이 다 들어오게 맞춘다.
   function pickDay(day) {
