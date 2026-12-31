@@ -40,6 +40,7 @@ const INTROS = {
   '0014V000046OAeSQAW': '기기끼리 주고받는 정보를 암호로 지키는 프로그램 회사', // wolfSSL
   '0014V00003Q4fMKQAZ': 'AI 계산을 맡는 전용 칩을 만드는 한국 회사', // Mobilint, Inc.
   '001Pp00001TsDyNIAV': '공장 · 창고에서 일하는 사람 모양 로봇을 만드는 회사', // Agility
+  '0014V000036qWHHQA2': '보고 듣고 느끼며 배우는 로봇을 만드는 독일 회사', // Neura Robotics GmbH (12/31에 회사 누리집을 읽고 쓴 줄)
   '0014V00003spzKMQAY': '기기 안에서 바로 도는 가벼운 AI를 만드는 회사', // Aizip
   '001Pp00001FYrLkIAL': '사람 손을 닮은 로봇 손과 사람 모양 로봇을 만드는 회사', // Sharpa
   '0013A00001aJRYBQA4': '기기 안에서 AI를 돌리는 칩을 만드는 회사', // Kneron, Inc.
