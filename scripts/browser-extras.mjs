@@ -75,7 +75,7 @@ await run({ title: 'extras', timeout: 15000 }, async (t) => {
   const filed = async () => {
     const { page, context } = await t.phone({ hasTouch: true, timezoneId: 'America/Los_Angeles' });
     const keep = (p) => p.evaluate(() => JSON.stringify(Object.keys(localStorage).filter((k) => /stops|diary|interests|prep/.test(k)).sort().map((k) => [k, localStorage.getItem(k)])));
-    const old = [{ 날: '2027-01-08', 줄: [{ id: 'z0', 때: '09:00', 글: '연습 모임' }, ...OUR_ROUTE[2].줄.filter((s) => s.id !== 'd8-neura')] }];
+    const old = [{ 날: '2027-01-08', 줄: [{ id: 'z0', 글: '연습 모임' }, ...OUR_ROUTE[2].줄.filter((s) => s.id !== 'd8-neura')] }];
     const seed = async (stops) => { await cold(page, '#/prep/list'); await page.evaluate((v) => { localStorage.setItem('ces2027.stops.v1', JSON.stringify(v)); localStorage.setItem('ces2027.stopsSeen.v1', '{"d7-zoox":true}'); localStorage.setItem('ces2027.diary.v1', '[{"id":"d1","text":"연습 기록"}]'); }, stops); return keep(page); };
     const k0 = await seed(old), s = await openDay(page, 3);
     check(s.stops.length === 23 && s.stops.some((x) => x.includes('연습 모임')) && !s.stops.some((x) => x.includes('Neura')) && /앱의 차례에만 있는 곳: Neura Robotics\./.test(s.behind) && s.extra.length === 3, `옛 동선을 넣어 둔 폰: 넣은 동선이 그대로 보이고 빠진 곳을 알린다 ("${s.behind}")`);
