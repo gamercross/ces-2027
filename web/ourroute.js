@@ -54,10 +54,10 @@ export const OUR_ROUTE = DAYS.map(([날, 줄]) => ({ 날, 줄: 줄.map(([id, 글
 // 줄: [회사 id(공식 전시사 자료), 이름, 부스, 어디인가(그 날 차례에 있는 곳의 옆이나 층)]. 회사 id를 적는 까닭: 한 부스를 수십 곳이 같이 써서 부스 번호로는 그 회사를 못 연다. 때는 적지 않는다(위와 같다).
 const EXTRAS = {
   '2027-01-06': [
-    ['001Pp00002XX5TEIA1', '노아온 (NOAON)', '63401@VEN_G', '한 층 아래(1층)'],
-    ['001Pp00002XYHNQIA5', '이지스리프트 (AegisLift)', '63401@VEN_G', '한 층 아래(1층)'],
+    ['001Pp00002XX5TEIA1', '노아온 (NOAON)', '63401@VEN_G', '베네시안 1층'],
+    ['001Pp00002XYHNQIA5', '이지스리프트 (AegisLift)', '63401@VEN_G', '베네시안 1층'],
     ['0013A00001Uad3fQAB', 'Myant', '53417@VEN_AD', 'Shoealls · AARP AgeTech 옆'],
-    ['0013000001KYVUxAAP', 'Withings', '53423@VEN_AD', 'AARP AgeTech와 같은 부스'],
+    ['0013000001KYVUxAAP', 'Withings', '53423@VEN_AD', 'AARP AgeTech 부스 · 따로 53818'],
   ],
   '2027-01-08': [
     ['0014V00002uhRZNQA2', 'WIRobotics', '40708@LVCC_S3', 'Simplexity Robotics 옆'],
