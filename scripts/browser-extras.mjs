@@ -45,7 +45,7 @@ await run({ title: 'extras', timeout: 15000 }, async (t) => {
       await openDay(page, n);
       const got = await page.locator('.extra-row').nth(i).evaluate((b) => b.click(), null, { timeout: 2000 }).then(() => page.locator('.card .card-head h2').first().textContent({ timeout: 5000 })).catch(() => '');
       const where = got ? await page.locator('.card').first().innerText() : '';
-      const marked = await page.evaluate(() => document.querySelector('#view > .page')?.mapApi?.view?.[2] < 1300).catch(() => false);
+      const marked = await until(() => page.evaluate(() => document.querySelector('#view > .page')?.mapApi?.view?.[2] < 1300).catch(() => false), 5000);
       opened.push(got && where.includes(want.split('|')[1]) && marked ? '' : want);
     }
     check(!opened.filter(Boolean).length && opened.length === 7, `일곱 곳을 누르면 그 회사의 카드에 부스 번호가 있고 지도가 그리로 간다 (안 된 것: ${opened.filter(Boolean).join(', ') || '없음'})`);
